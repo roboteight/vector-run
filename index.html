@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Another Rail Shooter</title>
+<title>Vector Run</title>
 <meta name="claude:search" content="A first-person rail shooter drawn in glowing wireframe vector lines on black, a modern take on a 1990s red stereoscopic headset console. You ride an auto-generated track, choosing left or right where tunnels fork, through tunnels, grid halls, open ranges and mountain crevasses, blasting faceted, spiky 3D wireframe enemies in green, yellow, magenta and violet with cyan mech cannons that upgrade from twin barrels to rotary, plasma-core and lightning gatling guns by shooting red crystals, a ring-fortress boss with a glowing core at the end of each sector, plasma beams, fiery explosions and power-ups like spread shot, rapid fire and nova bombs. Keyboard, mouse and touch play, with adjustable speed, aim assist, auto-fire and reduced motion.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -77,7 +77,7 @@ select{font:16px "Chakra Petch",system-ui,sans-serif;min-height:44px;padding:0 1
 </head>
 <body>
 <header class="band">
-<h1>Another Rail Shooter</h1>
+<h1>Vector Run</h1>
 <p>A first-person rail shooter in glowing neon vector. Ride an auto-generated track, grab power-ups and blow the neon pests apart before they reach you.</p>
 </header>
 <main>
@@ -96,11 +96,11 @@ select{font:16px "Chakra Petch",system-ui,sans-serif;min-height:44px;padding:0 1
    <progress id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
   </div>
   <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mt" aria-describedby="mp">
-   <div class="card"><h2 id="mt">Another Rail Shooter</h2><p id="mp">Loading the track…</p><div id="mb"></div></div>
+   <div class="card"><h2 id="mt">Vector Run</h2><p id="mp">Loading the track…</p><div id="mb"></div></div>
   </div>
-  <noscript><p class="nojs">Another Rail Shooter is drawn live on a canvas and needs JavaScript to run. How it plays is described below.</p></noscript>
+  <noscript><p class="nojs">Vector Run is drawn live on a canvas and needs JavaScript to run. How it plays is described below.</p></noscript>
  </div>
- <small>Rail Shooter viewer · full-colour upgrade</small>
+ <small>Vector Run · full-colour upgrade</small>
 </div>
 </main>
 <section class="band info">
@@ -113,10 +113,12 @@ select{font:16px "Chakra Petch",system-ui,sans-serif;min-height:44px;padding:0 1
    <dt>Dodge</dt><dd>Left <kbd>Shift</kbd> side-steps left, right <kbd>Shift</kbd> side-steps right, and you stay over on that side for as long as you hold it. Enemies aim where you are, so switch sides to slip past their shots. <kbd>K</kbd> or the Dodge button goes the way you're steering, otherwise away from the reticle. There's no cooldown: dodge as often as you like, and press the other Shift to switch sides straight away.</dd>
    <dt>Nova bomb</dt><dd><kbd>B</kbd> or the Nova button: wipes out every enemy and shot on screen.</dd>
    <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
+   <dt>Music</dt><dd><kbd>M</kbd> turns the metal soundtrack on or off. Volume is in Options.</dd>
    <dt>Poles</dt><dd>Telephone poles line the open range. Hit one, even by accident, and it sparks and topples (10 points).</dd>
-   <dt>Forks</dt><dd>Some tunnels split in two. Aim left or right as you approach (mouse or arrow keys) and the cyan outline shows your pick; it locks as you enter the chamber. The gold glow marks the bonus path, with a power-up and crystals.</dd>
+   <dt>Forks</dt><dd>Tunnels split in two, often twice in a row. Aim left or right as you approach (mouse or arrow keys) and the cyan outline shows your pick; it locks as you enter the chamber. The gold glow marks the bonus path, with a power-up and crystals.</dd>
+   <dt>Checkpoints</dt><dd>Each sector has gold checkpoint gates (usually three), the last one just before the boss. If you die, choose <b>Retry from checkpoint</b> to restart at the last gate you passed with your score, cannons, ammo and novas as they were there, and 3 shields. Your checkpoint is remembered in this browser, so you can continue from it later.</dd>
    <dt>Red crystals</dt><dd>Shoot the small red crystals floating through every level: 50 points each, and they fill your <b>cannon charge</b>. A full charge upgrades your cannons: Mk II rotary, Mk III plasma core, then Mk IV storm gatling with chain lightning. Upgraded guns have limited shots: Mk II 20, Mk III 30, Mk IV 40 (shown beside the Mark). Run out and you drop back to Mk I. At Mk IV each crystal adds 2 shots. Taking a hit drops you one Mark, with that Mark's full shots.</dd>
-   <dt>Boss</dt><dd>Every sector ends with the Bastion, a ring fortress that flies backwards down the rail ahead of you, weaving, lunging and launching dart ships. Shoot off its rose armour blocks (they carry its guns), then hit the gold core while it is exposed. Shots on the shielded core bounce off. Each armour block drops a power-up (mostly shield cells). Once the armour is gone the core stays open.</dd>
+   <dt>Boss</dt><dd>Every sector ends with a boss that flies backwards down the rail ahead of you, weaving, lunging and launching dart ships. There are four: the <b>Bastion</b> ring fortress, the <b>Maw</b> (a fanged head that sprays fire when its jaws open), the <b>Widow</b> (an eight-legged hunter that fires from its claws) and the <b>Reaper</b> (a horned crown of spinning blades around one eye). From sector 5 they come back bigger and angrier as Prime, then Omega. Shoot off the armour blocks (they carry the guns), then hit the core while it is exposed. Shots on the shielded core bounce off. Each armour block drops a power-up (mostly shield cells). Once the armour is gone the core stays open.</dd>
    <dt>Power-ups</dt><dd>Shoot or fly through the gold hexes. <b>Spread</b> hits three targets per shot, <b>Rapid</b> doubles fire rate (both 12 seconds), <b>Shield</b> adds a cell, <b>Nova</b> adds a bomb.</dd>
    <dt>Enemies</dt><dd><span class="c" style="color:#3dff8a">Green horned crystals</span> tumble and drift. <span class="c" style="color:#ffe14d">Yellow spike mines</span> hover ahead and fire. <span class="c" style="color:#ff52ea">Magenta dart ships</span> charge straight at you. <span class="c" style="color:#b48cff">Violet spiked hulks</span> soak four hits, fire spreads and always drop a power-up. Orange plasma can be shot down.</dd>
   </dl>
@@ -130,12 +132,14 @@ select{font:16px "Chakra Petch",system-ui,sans-serif;min-height:44px;padding:0 1
    <label><input type="checkbox" id="o-auto"> Auto-fire when the reticle is on a target</label>
    <label><input type="checkbox" id="o-calm"> Reduce motion: no banking or screen shake</label>
    <label><input type="checkbox" id="o-sound"> Sound effects</label>
+   <label><input type="checkbox" id="o-music"> Metal soundtrack (<kbd>M</kbd> toggles it in play)</label>
+   <label for="o-mvol">Music volume <input type="range" id="o-mvol" min="0" max="100" step="5"></label>
    <div class="row" role="radiogroup" aria-label="Track colour">
-    <label><input type="radio" name="pal" id="p-red" value="red"> Red track</label>
-    <label><input type="radio" name="pal" id="p-bone" value="bone"> Bone white track</label>
+    <label><input type="radio" name="pal" id="p-red" value="red"> Sector colours</label>
+    <label><input type="radio" name="pal" id="p-bone" value="bone"> Bone white everywhere</label>
    </div>
   </fieldset>
-  <p class="note">The track colour changes the tunnel and the HUD. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
+  <p class="note">Sector colours give every sector its own landscape colour: Crimson, Cobalt, Amber, then Silver, repeating. Bone white keeps every sector bone white, which suits anyone who finds some colours hard to see. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
  </form>
 </section>
 
@@ -163,19 +167,79 @@ const SMOKE=(()=>{const s=document.createElement('canvas');s.width=s.height=64;c
  r.addColorStop(0,'rgba(90,62,66,.9)');r.addColorStop(.5,'rgba(52,34,38,.5)');r.addColorStop(1,'rgba(30,20,22,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return s})();
 
 /* ---------- settings ---------- */
-const S={speed:'1',assist:false,auto:false,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,pal:'red',sound:true};
-try{Object.assign(S,JSON.parse(localStorage.getItem('rail-shooter-settings')||localStorage.getItem('rr-settings')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('rail-shooter-settings',JSON.stringify(S))}catch(e){}};
-let best=0;try{best=+(localStorage.getItem('rail-shooter-best')||localStorage.getItem('rr-best')||0)}catch(e){}
-const P=()=>PAL[S.pal]||PAL.red;
+const S={speed:'1',assist:false,auto:false,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,pal:'red',sound:true,music:true,mvol:.6};
+try{Object.assign(S,JSON.parse(localStorage.getItem('vector-run-settings')||localStorage.getItem('rail-shooter-settings')||localStorage.getItem('rr-settings')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('vector-run-settings',JSON.stringify(S))}catch(e){}};
+let best=0;try{best=+(localStorage.getItem('vector-run-best')||localStorage.getItem('rail-shooter-best')||localStorage.getItem('rr-best')||0)}catch(e){}
+/* each sector has its own landscape colours; the cannons, enemies and HUD keep theirs */
+const hx=a=>[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),sh=(c,f)=>'#'+c.map(v=>Math.min(255,Math.round(v*f)).toString(16).padStart(2,'0')).join('');
+const THEMES=[['Crimson','#ff2e2e','#8a2bd8'],['Cobalt','#4d7dff','#ff4f9a'],['Amber','#ffaa2e','#ff3b3b'],['Silver','#d6deea','#4d7dff']].map(([name,a,b])=>{const c=hx(a),d=hx(b);
+ return{name,line:[a,sh(c,.74),sh(c,.46),sh(c,.22)],fill:[sh(c,.11),sh(c,.075),sh(c,.045),sh(c,.02)],sky:{field:[sh(c,.13),sh(c,.32),sh(c,.2)],canyon:[sh(d,.15),sh(d,.33),sh(d,.2)]},haze:[sh(c,.35),sh(c,.11)]}});
+const THM=()=>THEMES[((G?G.sector:1)-1)%THEMES.length];
+const P=()=>S.pal==='bone'?PAL.bone:THM().line;
 const os=$('#o-speed');os.value=S.speed;os.onchange=()=>{S.speed=os.value;save()};
-for(const k of['assist','auto','calm','sound']){const el=$('#o-'+k);el.checked=!!S[k];el.onchange=()=>{S[k]=el.checked;save()}}
+for(const k of['assist','auto','calm','sound','music']){const el=$('#o-'+k);el.checked=!!S[k];el.onchange=()=>{S[k]=el.checked;save()}}
 for(const el of document.querySelectorAll('[name=pal]')){el.checked=el.value===S.pal;el.onchange=()=>{if(el.checked){S.pal=el.value;scr.dataset.pal=S.pal;save()}}}
 scr.dataset.pal=S.pal;
+{const mv=$('#o-mvol');mv.value=Math.round(S.mvol*100);mv.oninput=()=>{S.mvol=mv.value/100;save();if(MU&&MU.on)MU.bus.gain.setTargetAtTime(muVol(),AC.currentTime,.05)}}
+$('#o-music').addEventListener('change',()=>{if(S.music)muInit()});
 
 /* ---------- sound ---------- */
 let AC=null;
-function au(){if(!S.sound)return null;try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){return null}return AC}
+function ac(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){return null}return AC}
+function au(){return S.sound?ac():null}
+/* ---------- music: an original metal soundtrack synthesised live (distorted guitar, bass, drums) ----------
+   one riff per sector colour, faster each sector; bosses get their own blast-beat riff */
+const RIFF={
+ 0:{bpm:150,g:'0-000-000-00c-b-0-000-00e--d--c-',k:'k-k-k-k-k-k-k-k-',s:'----s-------s---',h:'h-h-h-h-h-h-h-h-'},
+ 1:{bpm:132,g:'a--0-0a--0-0a-0-f--0-0e--0-0d-c-',k:'k--k-kk--k-kk-k-',s:'----s-------s---',h:'h---h---h---h---'},
+ 2:{bpm:172,g:'0000c0000b0000e00000c000d000e0f0',k:'k-k-k-k-k-k-k-k-',s:'--s---s---s---s-',h:'h-h-h-h-h-h-h-h-'},
+ 3:{bpm:96,g:'a-------b---a---e-------d---c-b-',k:'k-----k-k-------',s:'--------s-------',h:'h---h---h---h---'},
+ boss:{bpm:188,g:'01010101060606060303030305050e-h',k:'kkkkkkkkkkkkkkkk',s:'-s-s-s-s-s-s-s-s',h:'h-h-h-h-h-h-h-h-'}};
+const NOTE={a:0,b:1,c:3,d:5,e:6,f:7,g:10,h:12,'0':0,'1':1,'3':3,'5':5,'6':6,'7':7};
+let MU=null;
+function musicOn(){return S.music&&state==='play'&&G&&G.live}
+function muVol(){return S.mvol*.55}
+function muInit(){
+ const a=ac();if(!a||MU)return MU;
+ const bus=a.createGain(),comp=a.createDynamicsCompressor();bus.gain.value=0;bus.connect(comp);comp.connect(a.destination);
+ const curve=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;curve[i]=Math.tanh(x*9)*.9}
+ const gIn=a.createGain(),ws=a.createWaveShaper(),hp=a.createBiquadFilter(),lp=a.createBiquadFilter(),mid=a.createBiquadFilter(),cab=a.createBiquadFilter(),gOut=a.createGain();
+ ws.curve=curve;ws.oversample='4x';hp.type='highpass';hp.frequency.value=90;lp.type='lowpass';lp.frequency.value=900;mid.type='peaking';mid.frequency.value=650;mid.gain.value=-7;mid.Q.value=.9;cab.type='lowpass';cab.frequency.value=5200;gOut.gain.value=.22;
+ gIn.connect(ws);ws.connect(hp);hp.connect(lp);lp.connect(mid);mid.connect(cab);cab.connect(gOut);
+ const pl=a.createStereoPanner(),pr=a.createStereoPanner(),dl=a.createDelay();pl.pan.value=-.65;pr.pan.value=.65;dl.delayTime.value=.014;gOut.connect(pl);gOut.connect(dl);dl.connect(pr);pl.connect(bus);pr.connect(bus);
+ const bIn=a.createGain(),bws=a.createWaveShaper(),blp=a.createBiquadFilter();bws.curve=curve.map(v=>v*.6);blp.type='lowpass';blp.frequency.value=420;bIn.gain.value=.3;bIn.connect(bws);bws.connect(blp);blp.connect(bus);
+ const dOut=a.createGain();dOut.gain.value=.55;dOut.connect(bus);
+ const nb=a.createBuffer(1,a.sampleRate,a.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+ MU={bus,gIn,lp,bIn,dOut,nb,next:a.currentTime+.1,step:0,bar:0,style:null,dt:.1,on:false};
+ setInterval(muTick,25);return MU;
+}
+function env(g,t,peak,att,dec){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+att);g.gain.exponentialRampToValueAtTime(.0008,t+att+dec)}
+function noiseHit(t,type,freq,q,peak,dec){const a=AC,src=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();src.buffer=MU.nb;f.type=type;f.frequency.value=freq;f.Q.value=q;src.connect(f);f.connect(g);g.connect(MU.dOut);env(g,t,peak,.002,dec);src.start(t,Math.random()*.5);src.stop(t+dec+.05)}
+function kick(t){const a=AC,o=a.createOscillator(),g=a.createGain();o.frequency.setValueAtTime(170,t);o.frequency.exponentialRampToValueAtTime(42,t+.09);o.connect(g);g.connect(MU.dOut);env(g,t,1,.002,.24);o.start(t);o.stop(t+.3);noiseHit(t,'highpass',3000,.7,.18,.012)}
+function snare(t){const a=AC,o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.setValueAtTime(210,t);o.frequency.exponentialRampToValueAtTime(160,t+.06);o.connect(g);g.connect(MU.dOut);env(g,t,.35,.002,.08);o.start(t);o.stop(t+.12);noiseHit(t,'bandpass',1900,.7,.75,.17)}
+function guitar(t,semi,open,dur){
+ const a=AC,f=82.41*Math.pow(2,semi/12),g=a.createGain();g.connect(MU.gIn);
+ for(const[m,d]of[[1,-8],[1,7],[1.4983,0],[2,4]]){const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f*m;o.detune.value=d;o.connect(g);o.start(t);o.stop(t+(open?dur:.13)+.05)}
+ env(g,t,.32,.003,open?dur:.1);MU.lp.frequency.setValueAtTime(open?3300:720,t);
+ const b=a.createOscillator(),bg=a.createGain();b.type='sawtooth';b.frequency.value=f/2;b.connect(bg);bg.connect(MU.bIn);env(bg,t,.9,.004,open?dur:.12);b.start(t);b.stop(t+(open?dur:.14)+.05);
+}
+function muStyle(){return G.boss&&G.boss.phase!=='die'?'boss':(G.sector-1)%4}
+function muTick(){
+ const a=AC;if(!MU||!a)return;
+ const want=musicOn();
+ if(want!==MU.on){MU.on=want;const t=a.currentTime;MU.bus.gain.cancelScheduledValues(t);MU.bus.gain.setTargetAtTime(want?muVol():0,t,want?.15:.08);if(want){MU.next=t+.08;MU.step=0;MU.bar=0;MU.style=null}}
+ if(!want)return;
+ while(MU.next<a.currentTime+.16){
+  const t=MU.next,st=MU.step;
+  if(st%16===0){const w=muStyle();if(w!==MU.style){MU.style=w;MU.bar=0;if(st!==0){MU.step=0}}
+   const R=RIFF[MU.style];MU.dt=60/(R.bpm*Math.min(1.3,1+(G.sector-1)*.025))/4;if(MU.bar%4===0||MU.style==='boss'&&MU.bar%2===0)noiseHit(t,'highpass',4500,.5,.32,1.1)}
+  const R=RIFF[MU.style],i=MU.step,ch=R.g[i],j=i%16;
+  if(ch!=='-'){let n=1;while(i+n<32&&R.g[i+n]==='-'&&n<8)n++;const open=/[a-h]/.test(ch);guitar(t,NOTE[ch],open,open?MU.dt*n*.95:.1)}
+  if(R.k[j]==='k')kick(t);if(R.s[j]==='s')snare(t);if(R.h[j]==='h')noiseHit(t,'highpass',7800,.7,.14,j%4?.03:.06);
+  MU.next+=MU.dt;MU.step=(MU.step+1)%32;if(MU.step%16===0)MU.bar++;
+ }
+}
 function tone(f1,f2,d,type,vol,delay=0){const a=au();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d)}
 function crunch(vol,len=.35,cut=1400){const a=au();if(!a)return;const n=a.sampleRate*len|0,b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;
  const s=a.createBufferSource(),g=a.createGain(),f=a.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(cut,a.currentTime);f.frequency.exponentialRampToValueAtTime(120,a.currentTime+len);g.gain.value=vol;s.buffer=b;s.connect(f).connect(g).connect(a.destination);s.start()}
@@ -184,7 +248,7 @@ function crunch(vol,len=.35,cut=1400){const a=au();if(!a)return;const n=a.sample
 function rng(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const TYPES={grub:{hp:1,pts:100,r:1.7},wisp:{hp:2,pts:150,r:1.8},imp:{hp:1,pts:200,r:1.8},orb:{hp:4,pts:400,r:2.4},pu:{hp:1,pts:0,r:2.2}};
 const BIOME={tube:'Neon bore',hall:'Grid hall',field:'Open range',canyon:'Crevasse'};
-const BL=['tube','hall','field','canyon'];
+const BL=['tube','hall','field','canyon'],BLW=['tube','tube','hall','field','canyon'];
 function zoneAt(L,z){let b=L.zones[0].b;for(const q of L.zones){if(q.z0<=z)b=q.b;else break}return b}
 const biomeAt=z=>zoneAt(G.L,z);
 const AMMO=[0,0,20,30,40];
@@ -194,10 +258,12 @@ function level(seed,n){
  const wav=k=>Array.from({length:3},()=>{const f=.004+r()*.014;return{a:(.03+r()*.08)*k/f,f,p:r()*6.283}});
  const L={px:wav(1),py:wav(.3),len:900+n*160,waves:[],pylons:[],hills:[]};
  L.zones=[];L.cw=r()*6;
- for(let z=-60,prev=null;z<L.len+4000;){let b;if(n===1&&z<0)b='tube';else do b=BL[Math.floor(r()*BL.length)];while(b===prev);L.zones.push({z0:z,b});prev=b;z+=300+r()*250}
+ for(let z=-60,prev=null;z<L.len+4000;){let b;if(n===1&&z<0)b='tube';else do b=BLW[Math.floor(r()*BLW.length)];while(b===prev);L.zones.push({z0:z,b});prev=b;z+=300+r()*250}
  if(n===2)L.zones[0].b='canyon';
  L.forks=[];
- for(let i=0;i<L.zones.length;i++){const q=L.zones[i];if(q.b!=='tube')continue;const zc=Math.max(110,Math.ceil((q.z0+70)/SP)*SP);if(zc+FL+60>=L.len)continue;const need=zc+FL+30,nx=L.zones[i+1];if(nx&&nx.z0<need){const d=need-nx.z0;for(let j=i+1;j<L.zones.length;j++)L.zones[j].z0+=d}L.forks.push({zc,s:null,rich:r()<.5?-1:1,warned:0})}
+ for(let i=0;i<L.zones.length;i++){const q=L.zones[i];if(q.b!=='tube')continue;let zc=Math.max(110,Math.ceil((q.z0+70)/SP)*SP);
+  /* two forks in a row per tunnel stretch: the zone is lengthened to fit them */
+  for(let f=0;f<2;f++,zc+=FL+70){if(zc+FL+60>=L.len)break;const need=zc+FL+30,nx=L.zones[i+1];if(nx&&nx.z0<need){const d=need-nx.z0;for(let j=i+1;j<L.zones.length;j++)L.zones[j].z0+=d}L.forks.push({zc,s:null,rich:r()<.5?-1:1,warned:0})}}
  L.biome=L.zones[0].b;
  const pool=['grub','grub','wisp'].concat(n>1?['imp','wisp']:[],n>2?['orb','imp']:[]);
  for(let z=140;z<L.len-80;z+=Math.max(40,105-n*8)+r()*45){
@@ -225,6 +291,10 @@ function level(seed,n){
  for(let i=0;i<72;i++)L.hills.push(4+r()*14+(i%5===0?r()*22:0));
  const inF=z=>L.forks.some(f=>z>f.zc-40&&z<f.zc+FL+10);
  L.waves=L.waves.filter(w=>!inF(w.z));L.deco=L.deco.filter(d=>!inF(d.z));
+ {/* flags at about a third and two thirds, kept out of forks and at least 160 apart; the last sits just before the boss */
+  const free=z=>{for(const f of L.forks)if(z>f.zc-50&&z<f.zc+FL+20)z=f.zc+FL+30;return z};L.flags=[];let prev=0;
+  for(const fr of[1/3,2/3]){let z=free(Math.max(Math.round(L.len*fr/SP)*SP,prev+160));z=free(z);if(z<L.len-200){L.flags.push({z,boss:false,hit:0});prev=z}}
+  L.flags.push({z:L.len-40,boss:true,hit:0});L.flags.forEach((f,i)=>{f.n=i+1});L.nflags=L.flags.length}
  return L;
 }
 const sum=(ws,z)=>ws.reduce((s,w)=>s+w.a*Math.sin(w.f*z+w.p),0);
@@ -238,6 +308,16 @@ const X=z=>sum(G.L.px,z)+forkOff(z),Y=z=>sum(G.L.py,z),dX=z=>X(z+.5)-X(z-.5),dY=
 
 /* ---------- state ---------- */
 let G=null,state='title',rx=W/2,ry=H/2,keys={},kFire=false,pFire=false,cool=0,saved={};
+/* checkpoints: three gold gates per sector; dying offers a retry from the last one, and it survives a reload */
+const saveCp=c=>{try{localStorage.setItem('vector-run-checkpoint',JSON.stringify(c))}catch(e){}};
+const loadCp=()=>{try{return JSON.parse(localStorage.getItem('vector-run-checkpoint')||localStorage.getItem('rail-shooter-checkpoint')||'null')}catch(e){return null}};
+const clearCp=()=>{try{localStorage.removeItem('vector-run-checkpoint');localStorage.removeItem('rail-shooter-checkpoint')}catch(e){}};
+function fromCp(c){
+ makeRun(c.seed,c.sector,c.score,3,true,c.bombs??1,c.tier||1);G.ammo=c.ammo??G.ammo;G.cp=c;G.z=c.z;
+ for(const f of G.L.flags)if(f.z<=c.z)f.hit=1;
+ const wi=G.L.waves.findIndex(w=>w.z>c.z+50);G.wi=wi<0?G.L.waves.length:wi;
+ popText(W/2,H*.2,c.boss?'Back at the boss':`Checkpoint ${c.n} of ${c.of||3}`,ECOL.pu,1.6);
+}
 function makeRun(seed,sector,score,shield,live,bombs=1,tier=1){
  G={seed,sector,score,shield,live,bombs,tier,ammo:AMMO[tier]||0,chg:0,roll:0,shx:0,shy:0,rec:[0,0],side:0,dust:Array.from({length:70},()=>({x:(Math.random()-.5)*30,y:(Math.random()-.5)*18,z:5+Math.random()*120})),mz:[[[W/2-110,H-70]],[[W/2+110,H-70]]]};enter();
 }
@@ -247,9 +327,9 @@ function enter(){
 function play(){
  state='play';menu.hidden=true;$('#hud').hidden=false;cv.classList.add('play');hc={};
  scr.focus({preventScroll:true});
- announce(`Sector ${G.sector}, ${BIOME[G.L.biome]}. Shield ${G.shield} of 5. ${G.bombs} nova.`);
+ announce(`Sector ${G.sector}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of 5. ${G.bombs} nova.`);
 }
-function newRun(){makeRun(Math.floor(Math.random()*1e6),1,0,3,true);play()}
+function newRun(){clearCp();makeRun(Math.floor(Math.random()*1e6),1,0,3,true);play()}
 
 /* ---------- menus ---------- */
 const MT=$('#mt'),MP=$('#mp'),MB=$('#mb');
@@ -263,7 +343,8 @@ function titleMenu(){
  state='title';$('#hud').hidden=true;
  const b=[['Start run','new']];
  if(saved.sector)b.unshift([`Continue sector ${saved.sector}`,'cont']);
- show('Another Rail Shooter',`Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best?` Best score ${best}.`:''}`,b);
+ {const c=loadCp();if(c&&c.sector)b.unshift([`Continue sector ${c.sector} from ${c.boss?'the boss':`checkpoint ${c.n}`}`,'cpl'])}
+ show('Vector Run',`Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best?` Best score ${best}.`:''}`,b);
 }
 function pause(){if(state!=='play')return;state='pause';show('Paused',`Sector ${G.sector} · score ${G.score}. Options below apply straight away.`,[['Resume','resume'],['Restart run','new']]);announce('Paused')}
 function clear(){
@@ -272,15 +353,17 @@ function clear(){
  announce(`Sector ${G.sector} clear. Score ${G.score}.`);tone(440,880,.4,'triangle',.12);
 }
 function over(){
- state='over';G.live=false;const nb=G.score>best;if(nb){best=G.score;try{localStorage.setItem('rail-shooter-best',best)}catch(e){}}
- show('Run over',`Score ${G.score}${nb?', a new best':` · best ${best}`}. You reached sector ${G.sector}.`,[['Run it again','new']]);
+ state='over';G.live=false;const nb=G.score>best;if(nb){best=G.score;try{localStorage.setItem('vector-run-best',best)}catch(e){}}
+ show('Run over',`Score ${G.score}${nb?', a new best':` · best ${best}`}. You reached sector ${G.sector}.${G.cp?` Retry from ${G.cp.boss?'the checkpoint before the boss':`checkpoint ${G.cp.n}`} with your score and cannons as they were there, and 3 shields.`:''}`,G.cp?[['Retry from checkpoint','cp'],['Run it again','new']]:[['Run it again','new']]);
  announce(`Run over. Score ${G.score}.`);saved={};
 }
 function act(a){
- au();
+ au();if(S.music)muInit();
  if(a==='new')newRun();
  else if(a==='cont'){makeRun(saved.seed||1,saved.sector,saved.score||0,saved.shield||3,true,saved.bombs??1,saved.tier||1);saved={};play()}
  else if(a==='resume')play();
+ else if(a==='cp'&&G.cp){fromCp(G.cp);play()}
+ else if(a==='cpl'){const c=loadCp();if(c){fromCp(c);play()}else newRun()}
  else if(a==='next'){G.sector++;enter();play()}
 }
 MB.onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.a)};
@@ -489,6 +572,9 @@ function update(dt,rdt){
   cool-=rdt;
   if(cool<=0&&(kFire||pFire||(S.auto&&target())))fire();
   {const zb=biomeAt(G.z+20);if(zb!==G.zb){if(G.zb&&!G.boss){popText(W/2,96,BIOME[zb],P()[0]);announce(`Entering ${BIOME[zb]}.`)}G.zb=zb}}
+  for(const f of L.flags)if(!f.hit&&G.z>=f.z){f.hit=1;if(on){
+   G.cp={seed:G.seed,sector:G.sector,score:G.score,bombs:G.bombs,tier:G.tier,ammo:G.ammo,z:f.z,n:f.n,of:L.nflags,boss:f.boss};saveCp(G.cp);
+   popText(W/2,H*.2,f.boss?'Checkpoint: boss ahead':`Checkpoint ${f.n} of ${L.nflags}`,ECOL.pu,1.8);announce(f.boss?'Checkpoint reached. Boss ahead.':`Checkpoint ${f.n} of ${L.nflags} reached.`);tone(660,990,.18,'triangle',.08);tone(990,1320,.22,'triangle',.07,.12)}}
   if(!G.boss&&G.z>=L.len)startBoss();
   if(G.boss)bossStep(dt,rdt);
  }else if(state==='title'&&G.z>L.len){G.z=0;G.wi=0;G.en=[];G.bul=[]}
@@ -604,7 +690,7 @@ function canyonProf(k,z){const w=1+.3*Math.sin(z*.012+G.L.cw);return CAN.map(([u
 function clipN(poly){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],ia=a[2]>=NEAR,ib=b[2]>=NEAR;if(ia)out.push(a);if(ia!==ib){const t=(NEAR-a[2])/(b[2]-a[2]);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,NEAR])}}return out}
 const pj=v=>[W/2+v[0]/v[2]*F,H/2-v[1]/v[2]*F];
 function seg2(a,b){if(a[2]<NEAR&&b[2]<NEAR||a[2]>FAR+20&&b[2]>FAR+20)return;if(a[2]<NEAR)a=clip(a,b);else if(b[2]<NEAR)b=clip(b,a);const u=pj(a),v=pj(b);ctx.moveTo(u[0],u[1]);ctx.lineTo(v[0],v[1])}
-const FILL={tube:['#1c030a','#130207','#0b0104','#050102'],hall:['#17030c','#0f0208','#090104','#050102'],canyon:['#1f040b','#150208','#0c0104','#060102']},FILLB=['#1a1816','#131110','#0c0b0a','#060606'];
+const FILLB=['#1a1816','#131110','#0c0b0a','#060606'];
 /* every landscape shares one 16-point cross-section (floor centre, then round anticlockwise) so one can morph into the next */
 const T16=Array.from({length:16},(_,j)=>{const a=(-90+22.5*j)*Math.PI/180,r=j%2?10:10*Math.cos(Math.PI/8);return[Math.cos(a)*r,Math.sin(a)*r]});
 const H16=[[0,-6],[6,-6],[12,-6],[12,-2.5],[12,1],[12,4.5],[12,8],[6,8],[0,8],[-6,8],[-12,8],[-12,4.5],[-12,1],[-12,-2.5],[-12,-6],[-6,-6]];
@@ -637,7 +723,7 @@ function drawSolid(){
   if(q.bulk){const B2=q.bulk,all=[B2.outer,...B2.holes];
    if(all.every(pl=>pl.every(v=>v[2]>NEAR))){
     ctx.beginPath();for(const pl of all){const s0=pj(pl[0]);ctx.moveTo(s0[0],s0[1]);for(let j=1;j<pl.length;j++){const s1=pj(pl[j]);ctx.lineTo(s1[0],s1[1])}ctx.closePath()}
-    ctx.fillStyle=(bone?FILLB:FILL.tube)[k];ctx.fill('evenodd');
+    ctx.fillStyle=(bone?FILLB:THM().fill)[k];ctx.fill('evenodd');
     const f=B2.f,sel=f.s||(rx<W/2?-1:1);
     B2.holes.forEach((h,i)=>{const sd=i?1:-1,pts=h.map(pj),cx=pts.reduce((a,v)=>a+v[0],0)/pts.length,cy=pts.reduce((a,v)=>a+v[1],0)/pts.length,rad=Math.abs(pts[4][0]-cx)+4;
      if(sd===f.rich&&!f.s){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.55;ctx.drawImage(glow(ECOL.pu),cx-rad,cy-rad,rad*2,rad*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
@@ -646,10 +732,10 @@ function drawSolid(){
     });
    }
   }
-  if(q.quads.length){const fc=(bone?FILLB:FILL[q.fill]||FILL.canyon)[k];ctx.fillStyle=fc;
+  if(q.quads.length){const fc=(bone?FILLB:THM().fill)[k];ctx.fillStyle=fc;
    for(let lvl=4;lvl>0;lvl--){ctx.beginPath();let any=0;for(const[poly,a]of q.quads){if(Math.max(1,Math.round(a*4))!==lvl)continue;const c=clipN(poly);if(c.length<3)continue;any=1;const s0=pj(c[0]);ctx.moveTo(s0[0],s0[1]);for(let j=1;j<c.length;j++){const s1=pj(c[j]);ctx.lineTo(s1[0],s1[1])}ctx.closePath()}
     if(any){ctx.globalAlpha=lvl/4;ctx.fill()}}ctx.globalAlpha=1}
-  ctx.strokeStyle=p[k];ctx.lineWidth=k?1.3:q.quads.length?1.8:2;
+  ctx.strokeStyle=q.col||p[k];ctx.lineWidth=q.col?2.4:k?1.3:q.quads.length?1.8:2;
   for(let lvl=4;lvl>0;lvl--){ctx.beginPath();let any=0;for(const l of q.lines){const w=l[2]??1;if(w<.02||Math.max(1,Math.round(w*4))!==lvl)continue;any=1;seg2(l[0],l[1])}if(any){ctx.globalAlpha=al*lvl/4;ctx.stroke()}}
   ctx.globalAlpha=1;
   if(q.nodes.length&&q.dz<90){ctx.fillStyle=p[0];for(const v of q.nodes)if(v[2]>NEAR){const s1=pj(v);ctx.fillRect(s1[0]-1.5,s1[1]-1.5,3,3)}}
@@ -691,6 +777,12 @@ function world(){
   }
   prev=cur;
  }
+ for(const f of G.L.flags){const dz=f.z-C.z;if(dz<-2||dz>FAR)continue;
+  const cx=X(f.z),cy=Y(f.z)+1,P3=(u,v)=>cs(cx+u,cy+v,f.z),R=5.6,ring=Array.from({length:9},(_,i)=>{const a=i*Math.PI/4+Math.PI/8;return P3(Math.cos(a)*R,Math.sin(a)*R)}),lines=[];
+  for(let i=0;i<8;i++)lines.push([ring[i],ring[i+1],1]);
+  lines.push([P3(R,1),P3(R+3.6,2.2),1],[P3(R+3.6,2.2),P3(R,3.4),1],[P3(R,-1.5),P3(R,3.4),1]);
+  if(!f.hit)for(let i=0;i<8;i+=2){const a=i*Math.PI/4+Math.PI/8;lines.push([P3(Math.cos(a)*(R-1.4),Math.sin(a)*(R-1.4)),P3(Math.cos(a)*(R+1.2),Math.sin(a)*(R+1.2)),1])}
+  CQ.push({dz,quads:[],lines,nodes:[],col:f.hit?'#7a6620':ECOL.pu})}
  for(const d of G.L.deco){
   d.sx=null;const dz=d.z-C.z;if(d.gone||dz<-4||dz>FAR)continue;
   if(d.y<-30)continue;
@@ -749,20 +841,23 @@ const GUNS=(()=>{
   add([60,-52,92,-70,140,-64,160,-48]);add([40,64,104,74,150,62,170,48]);add([28,64,60,80,120,82,180,64]);g4.mz=[[278,-22],[278,20]]}
  return[null,g1,g2,g3,g4];
 })();
+/* arms fade and dip when you aim low, so targets behind them stay visible */
+let GA=1,GDIP=0;
 function cockpit(){
+ const lo=Math.max(0,Math.min(1,(ry-H*.5)/(H*.32)));GA=1-.65*lo;GDIP=lo*46;ctx.globalAlpha=GA;
  ctx.lineJoin='round';const g=GUNS[G.tier]||GUNS[1],pulse=.55+.3*Math.sin(performance.now()/120);
  [-1,1].forEach((s,i)=>{
-  const bx=W/2+s*200,by=H+34,ang=Math.atan2(ry-by,rx-bx),rec=G.rec[i]*14;
+  const bx=W/2+s*200,by=H+34+GDIP,ang=Math.atan2(ry-by,rx-bx),rec=G.rec[i]*14;
   ctx.save();ctx.translate(bx,by);ctx.rotate(ang);if(s>0)ctx.scale(1,-1);ctx.translate(-rec,0);
   ctx.fillStyle='#000a12';for(const p of g.P)if(p.fill){ctx.beginPath();poly(p.a,1);ctx.fill()}
   ctx.beginPath();for(const p of g.P)poly(p.a,p.closed);
-  ctx.strokeStyle=GUN;ctx.globalAlpha=.3;ctx.lineWidth=7;ctx.stroke();
-  ctx.globalAlpha=1;ctx.lineWidth=2;ctx.stroke();
-  ctx.strokeStyle='#ffffff';ctx.globalAlpha=.45;ctx.lineWidth=.8;ctx.stroke();ctx.globalAlpha=1;
+  ctx.strokeStyle=GUN;ctx.globalAlpha=(.3)*GA;ctx.lineWidth=7;ctx.stroke();
+  ctx.globalAlpha=(1)*GA;ctx.lineWidth=2;ctx.stroke();
+  ctx.strokeStyle='#ffffff';ctx.globalAlpha=(.45)*GA;ctx.lineWidth=.8;ctx.stroke();ctx.globalAlpha=(1)*GA;
   ctx.globalCompositeOperation='lighter';
-  for(const p of g.P)if(p.glo){ctx.beginPath();poly(p.a,1);ctx.fillStyle=GUN;ctx.globalAlpha=pulse;ctx.fill();ctx.strokeStyle='#ffffff';ctx.globalAlpha=1;ctx.lineWidth=1.5;ctx.stroke()}
-  if(G.rec[i]>0){ctx.globalAlpha=G.rec[i]*.6;for(const m of g.mz){const my=m[1]*(1-m[0]*.0011);ctx.drawImage(glow(GUN),m[0]-30,my-28,56,56)}}
-  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  for(const p of g.P)if(p.glo){ctx.beginPath();poly(p.a,1);ctx.fillStyle=GUN;ctx.globalAlpha=(pulse)*GA;ctx.fill();ctx.strokeStyle='#ffffff';ctx.globalAlpha=(1)*GA;ctx.lineWidth=1.5;ctx.stroke()}
+  if(G.rec[i]>0){ctx.globalAlpha=(G.rec[i]*.6)*GA;for(const m of g.mz){const my=m[1]*(1-m[0]*.0011);ctx.drawImage(glow(GUN),m[0]-30,my-28,56,56)}}
+  ctx.globalAlpha=(1)*GA;ctx.globalCompositeOperation='source-over';
   ctx.restore();
   const c=Math.cos(ang),sn=Math.sin(ang);
   G.mz[i]=g.mz.map(m=>{let my=m[1]*(1-m[0]*.0011);if(s>0)my=-my;const mx=m[0]-rec;return[bx+c*mx-sn*my,by+sn*mx+c*my]});
@@ -778,18 +873,20 @@ function drawBolts(){
   const k=Math.min(1,b.t/b.dur),hx=b.x0+(b.x1-b.x0)*k,hy=b.y0+(b.y1-b.y0)*k,dx=b.x1-b.x0,dy=b.y1-b.y0,L=Math.hypot(dx,dy)||1,tl=Math.min(170,L*k),tx=hx-dx/L*tl,ty=hy-dy/L*tl,s=1-k*.55;
   const tw=1+((b.tier||1)-1)*.18;
   ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(hx,hy);
-  ctx.strokeStyle=pc;ctx.globalAlpha=.35;ctx.lineWidth=10*s*tw;ctx.stroke();
-  ctx.globalAlpha=1;ctx.lineWidth=4*s*tw;ctx.stroke();
+  ctx.strokeStyle=pc;ctx.globalAlpha=(.35)*GA;ctx.lineWidth=10*s*tw;ctx.stroke();
+  ctx.globalAlpha=(1)*GA;ctx.lineWidth=4*s*tw;ctx.stroke();
   ctx.strokeStyle='#ffffff';ctx.lineWidth=1.6*s*tw;ctx.stroke();
-  if(b.tier>2){ctx.beginPath();jag(tx,ty,hx,hy,7*s);ctx.strokeStyle='#bff8ff';ctx.globalAlpha=.85;ctx.lineWidth=1.3;ctx.stroke();ctx.globalAlpha=1}
+  if(b.tier>2){ctx.beginPath();jag(tx,ty,hx,hy,7*s);ctx.strokeStyle='#bff8ff';ctx.globalAlpha=(.85)*GA;ctx.lineWidth=1.3;ctx.stroke();ctx.globalAlpha=(1)*GA}
   const r=18*s*tw;ctx.drawImage(glow(pc),hx-r,hy-r,r*2,r*2);
  }
  ctx.lineCap='butt';ctx.globalCompositeOperation='source-over';
 }
 function reticle(lock){
- const c=lock?'#ffffff':GUN;ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();
+ /* drawn after the glow pass, with a dark outline, so flashes and white beams never swallow it */
+ const c=lock?'#ffffff':GUN;ctx.beginPath();
  circ(rx,ry,lock?13:18);for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])poly([rx+a*26,ry+b*26,rx+a*(lock?8:11),ry+b*(lock?8:11)]);
- if(lock)poly([rx,ry-20,rx+20,ry,rx,ry+20,rx-20,ry],1);ctx.stroke();
+ if(lock)poly([rx,ry-20,rx+20,ry,rx,ry+20,rx-20,ry],1);
+ ctx.strokeStyle='#000000';ctx.globalAlpha=.75;ctx.lineWidth=5.5;ctx.stroke();ctx.globalAlpha=1;ctx.strokeStyle=c;ctx.lineWidth=2.2;ctx.stroke();
  if(G.pw.spread){ctx.beginPath();ctx.arc(rx,ry,30,-2.4,-.74);ctx.strokeStyle=ECOL.pu;ctx.stroke()}
  ctx.fillStyle=c;ctx.fillRect(rx-1.5,ry-1.5,3,3);
 }
@@ -800,13 +897,13 @@ function backdrop(){
  const mh=mixAt(C.z+30),open=b=>b==='field'||b==='canyon',th=1-((open(mh.b0)?1-mh.t:0)+(open(mh.b1)?mh.t:0));
  const k=G.sk||(G.sk={f:tf,c:tc,h:th});k.f+=(tf-k.f)*.05;k.c+=(tc-k.c)*.05;k.h+=(th-k.h)*.06;
  for(const[b,wt]of[['field',k.f],['canyon',k.c]]){if(wt<.01)continue;ctx.globalAlpha=wt;
-  const g=ctx.createLinearGradient(0,hy-280,0,hy);g.addColorStop(0,'#000000');g.addColorStop(.7,bone?'#1b1917':b==='canyon'?'#1c0630':'#22040f');g.addColorStop(1,bone?'#34302c':b==='canyon'?'#43103f':'#520c1c');
+  const g=ctx.createLinearGradient(0,hy-280,0,hy);g.addColorStop(0,'#000000');const sk=THM().sky[b];g.addColorStop(.7,bone?'#1b1917':sk[0]);g.addColorStop(1,bone?'#34302c':sk[1]);
   ctx.fillStyle=g;ctx.fillRect(-320,hy-280,W+640,281);
-  const g2=ctx.createLinearGradient(0,hy,0,hy+140);g2.addColorStop(0,bone?'#2a2724':b==='canyon'?'#2a0828':'#330612');g2.addColorStop(1,'#000000');ctx.fillStyle=g2;ctx.fillRect(-320,hy,W+640,140)}
+  const g2=ctx.createLinearGradient(0,hy,0,hy+140);g2.addColorStop(0,bone?'#2a2724':sk[2]);g2.addColorStop(1,'#000000');ctx.fillStyle=g2;ctx.fillRect(-320,hy,W+640,140)}
  ctx.globalAlpha=1;
  if(k.h>.01){const v=cs(X(C.z+180),Y(C.z+180),C.z+180);if(v[2]<1)return;
   const x=W/2+v[0]/v[2]*F,y=H/2-v[1]/v[2]*F,g=ctx.createRadialGradient(x,y,0,x,y,300);
-  g.addColorStop(0,bone?'#3a3532':'#580a18');g.addColorStop(.35,bone?'#161413':'#1c0207');g.addColorStop(1,'#00000000');ctx.globalAlpha=k.h;ctx.fillStyle=g;ctx.fillRect(-320,-320,W+640,H+640);ctx.globalAlpha=1}
+  g.addColorStop(0,bone?'#3a3532':THM().haze[0]);g.addColorStop(.35,bone?'#161413':THM().haze[1]);g.addColorStop(1,'#00000000');ctx.globalAlpha=k.h;ctx.fillStyle=g;ctx.fillRect(-320,-320,W+640,H+640);ctx.globalAlpha=1}
 }
 function render(){
  const z=G.z,a=Math.atan(dX(z+8)),pt=Math.atan(dY(z+8));
@@ -824,19 +921,26 @@ function render(){
  ctx.restore();
  drawFx();
  if(state!=='title'){
-  cockpit();drawBolts();
-  if(state==='play')reticle(!!target());
+  cockpit();ctx.globalAlpha=1;drawBolts();
  }
  if(G.dodge>0){ctx.globalAlpha=G.dodge/.3*.5;ctx.strokeStyle=GUN;ctx.lineWidth=6;ctx.strokeRect(5,5,W-10,H-10);ctx.globalAlpha=1}
- if(G.hurt>0){ctx.globalAlpha=G.hurt/.7*.8;ctx.strokeStyle=P()[0];ctx.lineWidth=14;ctx.strokeRect(7,7,W-14,H-14);ctx.globalAlpha=1}
+ if(G.hurt>0){ctx.globalAlpha=G.hurt/.7*.8;ctx.strokeStyle=S.pal==='bone'?PAL.bone[0]:PAL.red[0];ctx.lineWidth=14;ctx.strokeRect(7,7,W-14,H-14);ctx.globalAlpha=1}
  smx.clearRect(0,0,sm.width,sm.height);smx.drawImage(cv,0,0,sm.width,sm.height);
  sm2x.clearRect(0,0,sm2.width,sm2.height);sm2x.drawImage(sm,0,0,sm2.width,sm2.height);
  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.7;ctx.drawImage(sm,0,0,W,H);ctx.globalAlpha=.85;ctx.drawImage(sm2,0,0,W,H);
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+ if(state==='play')reticle(!!target());
 }
 
-/* ---------- boss: the Bastion (ring fortress from boss-1 concept) ---------- */
-const BCOL='#ff3d7f',BCORE='#ffe9a8';
+/* ---------- bosses: Bastion (from the boss-1 concept), Maw, Widow, Reaper ---------- */
+let BCOL='#ff3d7f',BCORE='#ffe9a8',BNAME='Bastion';
+/* four bosses, one per sector colour; from sector 5 they return bigger and nastier as Prime, then Omega */
+const BDEF={
+ bastion:{dist:1,name:'Bastion',col:'#ff3d7f',core:'#ffe9a8',n:6,ang:i=>(i*60+30),rs:1,spin:1,intro:'a ring fortress'},
+ maw:{dist:1.35,name:'Maw',col:'#b6ff3d',core:'#ff3030',n:8,ang:i=>[40,75,105,140,220,255,285,320][i],rs:.85,spin:0,intro:'a fanged head whose jaws open to bare its throat'},
+ widow:{dist:1.25,name:'Widow',col:'#c04dff',core:'#ff2a4a',n:8,ang:i=>22.5+45*i,rs:.7,spin:.5,intro:'an eight-legged hunter that reaches for you'},
+ reaper:{dist:1.45,name:'Reaper',col:'#ff1f3d',core:'#ffffff',n:10,ang:i=>i*36,rs:1.15,spin:1,intro:'a horned crown of spinning blades around a single eye'}};
+const BORDER=['bastion','maw','widow','reaper'];
 const BM=(()=>{
  const seg={v:[],e:[]},A=[-22,0,22].map(d=>d*Math.PI/180);
  for(const z of[-3,3])for(let ai=0;ai<3;ai++)for(const rr of[17,ai===1?28:26])seg.v.push([Math.cos(A[ai])*rr,Math.sin(A[ai])*rr,z]);
@@ -854,25 +958,31 @@ const BM=(()=>{
 })();
 const coreOpen=()=>G.boss&&G.boss.open>.6;
 function startBoss(){
- const n=G.sector,b={phase:'in',t:0,d:210,z:G.z+210,ox:0,oy:0,bank:0,lg:0,open:0,rot:0,rot2:0,fireT:2.5,minT:7,wasOpen:0,dieT:0,nextBoom:0};
- b.segs=Array.from({length:6},(_,i)=>({seg:1,i,a:(i*60+30)*Math.PI/180,hp:8+n*2,hit:0,sx:null}));
+ const n=G.sector,kind=BORDER[(n-1)%4],def=BDEF[kind],loop=Math.floor((n-1)/4);
+ BCOL=def.col;BCORE=def.core;BNAME=def.name+(loop===1?' Prime':loop>1?' Omega':'');
+ const b={kind,def,loop,S:Math.min(1.45,1+.15*loop),phase:'in',t:0,d:210,z:G.z+210,ox:0,oy:0,bank:0,lg:0,open:0,rot:0,rot2:0,fireT:2.5,minT:7,wasOpen:0,dieT:0,nextBoom:0,emit:0};
+ const shp=Math.round((8+n*2)*Math.min(1,7/def.n));
+ b.segs=Array.from({length:def.n},(_,i)=>({seg:1,i,a:def.ang(i)*Math.PI/180,hp:shp,hit:0,sx:null}));
  b.core={core:1,hp:30+n*10,max:30+n*10,hit:0,sx:null};
  b.total=b.segs.reduce((s,g)=>s+g.hp,0)+b.core.max;
  G.boss=b;G.en=G.en.filter(e=>e.type==='pu');G.wi=G.L.waves.length;G.shield=Math.min(5,G.shield+1);
- announce('Warning. The Bastion is ahead. Shoot off its armour blocks, then hit the gold core whenever it opens.');
+ popText(W/2,H*.16,'Warning: '+BNAME,BCOL,2.4);
+ announce(`Warning. ${BNAME} is ahead: ${def.intro}. Shoot off its armour blocks, then hit the core whenever it opens.`);
  tone(220,220,.5,'square',.06);tone(165,165,.5,'square',.06,.55);tone(220,220,.5,'square',.06,1.1);
 }
 /* the boss flies backwards down the rail ahead of you, weaving and banking with the track */
-function bWorld(lx,ly,lz,rot){const b=G.boss;rot+=b.bank;const c=Math.cos(rot),s=Math.sin(rot);return[X(b.z)+b.ox+lx*c-ly*s,Y(b.z)+b.oy+lx*s+ly*c,b.z+lz]}
+function bWorld(lx,ly,lz,rot){const b=G.boss,S=b.S||1;lx*=S;ly*=S;lz*=S;rot+=b.bank;const c=Math.cos(rot),s=Math.sin(rot);return[X(b.z)+b.ox+lx*c-ly*s,Y(b.z)+b.oy+lx*s+ly*c,b.z+lz]}
+function segOff(g,b){if(b.kind!=='maw')return[0,0];const o=4+b.open*12+Math.sin(b.t*9)*(1-b.open)*1.2;return[0,g.i<4?o:-o]}
+function segPos(g,b,r0){const rs=b.def.rs,ca=Math.cos(g.a),sa=Math.sin(g.a),o=segOff(g,b);return[ca*r0*rs+o[0],sa*r0*rs+o[1]]}
 function bossLeft(){const b=G.boss;return b.segs.reduce((s,g)=>s+(g.gone?0:Math.max(0,g.hp)),0)+Math.max(0,b.core.hp)}
 function bossStep(dt,rdt){
  const b=G.boss;b.t+=dt;
  const cyc=b.t%11,lunge=b.phase==='fight'&&cyc>8&&cyc<9.8?1:0;b.lg+=(lunge-b.lg)*Math.min(1,dt*1.6);
- const want=60+Math.sin(b.t*.5)*10-b.lg*26;
+ const want=(60+Math.sin(b.t*.5)*10-b.lg*26)*b.def.dist*(b.S||1);
  if(b.phase==='in'){b.d=Math.max(want,b.d-45*dt);if(b.d<=want+.5){b.phase='fight';b.t=0;popText(W/2,H*.24,'Shoot the armour blocks',BCOL,2.6);popText(W/2,H*.24+22,'then hit the core when it opens',BCORE,2.6)}}
  else b.d+=(want-b.d)*Math.min(1,dt*2);
  b.z=G.z+b.d;
- const ox=Math.sin(b.t*.7)*7,oy=1+Math.sin(b.t*1.1)*3;b.bank=(ox-b.ox)/Math.max(dt,1e-3)*.04;b.bank=Math.max(-.35,Math.min(.35,b.bank));b.ox=ox;b.oy=oy;
+ const ox=Math.sin(b.t*.7)*7,oy=7*b.def.dist*(b.S||1)+Math.sin(b.t*1.1)*3;b.bank=(ox-b.ox)/Math.max(dt,1e-3)*.04;b.bank=Math.max(-.35,Math.min(.35,b.bank));b.ox=ox;b.oy=oy;
  G.arena+=(.35-G.arena)*Math.min(1,rdt*1.5);
  b.rot+=dt*.12;b.rot2-=dt*.35;b.tip=(b.tip||0)-rdt;
  for(const g of[...b.segs,b.core]){g.hit=Math.max(0,g.hit-dt);g.fl=Math.max(0,(g.fl||0)-rdt);g.flc=(g.flc||0)-rdt}
@@ -884,10 +994,14 @@ function bossStep(dt,rdt){
   b.fireT-=dt;
   if(b.fireT<=0){
    b.fireT=Math.max(1.6,2.8-G.sector*.1)*(.85+Math.random()*.3);
-   if(bare){const c=bWorld(0,0,-4,0);for(const sp of[-6,0,6])shootAt(c,sp,2.8,2.5)}
-   else{const g=alive[Math.floor(Math.random()*alive.length)],m=bWorld(Math.cos(g.a)*21.5,Math.sin(g.a)*21.5,-3,b.rot);shootAt(m,0,2.7,4);if(G.sector>2)shootAt(m,(Math.random()-.5)*8,3,4)}
+   b.fireT*=Math.pow(.88,b.loop)*(b.kind==='reaper'?.85:1);const rot=b.rot*b.def.spin,from=g=>{const p=segPos(g,b,21.5);return bWorld(p[0],p[1],-3,rot)};
+   if(b.kind==='maw'&&(bare||b.open>.6)){const c=bWorld(0,0,-6,0);for(const sp of bare?[-12,-6,0,6,12]:[-8,0,8])shootAt(c,sp,2.9,2.2)}
+   else if(bare){const c=bWorld(0,0,-4,0);const sps=b.kind==='widow'?[-15,-9,-3,3,9,15]:[-6,0,6];for(const sp of sps)shootAt(c,sp,2.8,2.5)}
+   else if(b.kind==='widow'){for(let i=0;i<2;i++){const L=Math.floor(Math.random()*8),a=(22.5+45*L)*Math.PI/180+b.rot*.5;shootAt(bWorld(Math.cos(a)*58,Math.sin(a)*58,-22,0),(Math.random()-.5)*6,2.6,3.5)}}
+   else if(b.kind==='reaper'){for(let i=0;i<3;i++){const g=alive[(b.emit++)%alive.length];shootAt(from(g),(i-1)*5,2.8,3.5)}}
+   else{const g=alive[Math.floor(Math.random()*alive.length)],m=from(g);shootAt(m,0,2.7,4);if(G.sector>2)shootAt(m,(Math.random()-.5)*8,3,4)}
   }
-  if(alive.length<=3)b.minT-=dt;
+  if(alive.length<=Math.floor(b.def.n/2))b.minT-=dt;
   if(b.minT<=0){b.minT=Math.max(8,12-G.sector*.4);for(const s of[-1,1])G.en.push({type:'imp',z:b.z-4,ox:b.ox+s*30,oy:b.oy,bx:b.ox+s*30,by:b.oy,hp:1,t:Math.random()*6,ph:0,fire:99,hold:0,life:0,hit:0})}
  }else if(b.phase==='die'){
   b.dieT-=rdt;b.nextBoom-=rdt;b.open=Math.min(1,b.open+rdt*3);
@@ -902,10 +1016,10 @@ function skipToBoss(){
 }
 function bossHit(o){
  const b=G.boss;
- if(o.seg){const got=500;G.score+=got;G.en.push(makePu(b.z-2,b.ox+Math.cos(o.a)*18,b.oy+Math.sin(o.a)*12,['shield','rapid','shield','nova','shield','spread'][o.i]));boom(o.sx,o.sy,48,BCOL,true);popText(o.sx,o.sy-30,'+'+got,'#fff3e6');crunch(.35,.7,800);tone(120,40,.4,'sine',.2);
+ if(o.seg){const got=500;G.score+=got;G.en.push(makePu(b.z-2,b.ox+Math.cos(o.a)*18,b.oy+Math.sin(o.a)*12,['shield','rapid','shield','nova','shield','spread','shield','rapid','spread','shield'][o.i%10]));boom(o.sx,o.sy,48,BCOL,true);popText(o.sx,o.sy-30,'+'+got,'#fff3e6');crunch(.35,.7,800);tone(120,40,.4,'sine',.2);
   const left=b.segs.filter(g=>!g.gone).length;announce(left?`Armour block down. ${left} left.`:'Armour stripped. The core is open for good.');return}
  const got=3000*G.sector;G.score+=got;popText(o.sx,o.sy-60,'+'+got,BCORE);b.phase='die';b.dieT=2.2;b.nextBoom=0;G.bul=[];
- announce('Bastion core destroyed.');
+ announce(`${BNAME} destroyed.`);
 }
 function projV(vs,f){const Q=[];for(const v of vs){const q=f(v);if(q[2]<NEAR)return null;Q.push(W/2+q[0]/q[2]*F,H/2-q[1]/q[2]*F)}return Q}
 function strokeQ(Q,e,col,lw,bright,a=1){
@@ -913,33 +1027,81 @@ function strokeQ(Q,e,col,lw,bright,a=1){
  ctx.strokeStyle=col;ctx.globalAlpha=.3*a;ctx.lineWidth=lw*3.5;ctx.stroke();ctx.globalAlpha=a;ctx.lineWidth=lw;ctx.stroke();
  if(bright){ctx.globalAlpha=bright*a;ctx.strokeStyle='#ffffff';ctx.lineWidth=lw*.45;ctx.stroke()}ctx.globalAlpha=1;
 }
+const shade=(c,f)=>sh(hx(c),f),mixW=(c,f)=>'#'+hx(c).map(v=>Math.round(v+(255-v)*f).toString(16).padStart(2,'0')).join('');
+function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),L=[],U=[];
+ for(const p of P){while(L.length>1&&cr(L[L.length-2],L[L.length-1],p)<=0)L.pop();L.push(p)}for(const p of P.reverse()){while(U.length>1&&cr(U[U.length-2],U[U.length-1],p)<=0)U.pop();U.push(p)}return L.slice(0,-1).concat(U.slice(0,-1))}
+function bLines(pls,rot,col,lw,bright,fade){
+ const Q=[],e=[];let idx=0;
+ for(const pl of pls){for(let i=0;i<pl.length;i++){const w=bWorld(pl[i][0],pl[i][1],pl[i][2],rot),c=cs(w[0],w[1],w[2]);if(c[2]<NEAR)return;Q.push(W/2+c[0]/c[2]*F,H/2-c[1]/c[2]*F);if(i)e.push(idx+i-1,idx+i)}idx+=pl.length}
+ strokeQ(Q,e,col,lw,bright,fade)}
+const arcP=(r,a0,a1,n,dy=0,z=0)=>Array.from({length:n+1},(_,i)=>{const a=(a0+(a1-a0)*i/n)*Math.PI/180;return[Math.cos(a)*r,Math.sin(a)*r+dy,z]});
+const diam=(x,y,z,s)=>[[x,y+s,z],[x+s*.7,y,z],[x,y-s,z],[x-s*.7,y,z],[x,y+s,z]];
+function bossExtras(b,fade){
+ const t=b.t,C1=BCOL,C2=BCORE;
+ if(b.kind==='bastion'){strokeQ(projV(BM.deco.v,v=>{const w=bWorld(v[0],v[1],v[2],b.rot);return cs(w[0],w[1],w[2])}),BM.deco.e,C1,1.6,0,fade)}
+ else if(b.kind==='maw'){
+  const o=4+b.open*12+Math.sin(t*9)*(1-b.open)*1.2,J=[];
+  for(const s of[1,-1]){const dy=s*o,a0=s>0?8:188,a1=s>0?172:352;J.push(arcP(36,a0,a1,16,dy),arcP(21,a0+6,a1-6,12,dy));
+   for(let i=0;i<7;i++){const a=(a0+18+i*(a1-a0-36)/6)*Math.PI/180,w=.09,L=i%3===0?5:9;J.push([[Math.cos(a-w)*21,Math.sin(a-w)*21+dy,0],[Math.cos(a)*L,Math.sin(a)*L+dy*.6,-4],[Math.cos(a+w)*21,Math.sin(a+w)*21+dy,0]])}}
+  for(const s of[-1,1])J.push([[s*20,28+o,0],[s*34,52+o,-6],[s*30,74+o,-12],[s*20,86+o,-16]],[[s*26,40+o,-3],[s*38,46+o,-4]]);
+  bLines(J,0,C1,2,.3,fade);
+  bLines([diam(-12,28+o,-5,3.2),diam(12,28+o,-5,3.2)],0,C2,2.2,.9,fade);
+  for(const s of[-1,1]){const c=cs(...bWorld(s*12,28+o,-5,0));if(c[2]>NEAR){const x=W/2+c[0]/c[2]*F,y=H/2-c[1]/c[2]*F,r=Math.min(60,5*F/c[2]);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.7*fade;ctx.drawImage(glow(C2),x-r,y-r,r*2,r*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}}
+ }else if(b.kind==='widow'){
+  const L=[],rot=b.rot*.5;
+  for(let i=0;i<8;i++){const a=(22.5+45*i)*Math.PI/180+Math.sin(t*3+i*1.7)*.08,ca=Math.cos(a),sa=Math.sin(a),reach=b.lg*14,tw=Math.sin(t*4+i)*3;
+   const hip=[ca*16,sa*16,0],knee=[ca*40,sa*40+6,-6],foot=[ca*(58+reach*.3),sa*(58+reach*.3)-4,-22-reach+tw];
+   L.push([hip,knee,foot],[knee,[ca*44,sa*44+11,-4]],[[foot[0]*.93,foot[1]*.93,foot[2]+3],foot])}
+  L.push(arcP(14,0,360,8,0,0),arcP(9,22,382,8,0,-2));
+  bLines(L,rot,C1,1.9,.3,fade);
+  const E=[];for(let i=0;i<6;i++){const a=(55+i*14)*Math.PI/180,r=i%2?8.5:10.5;E.push(diam(Math.cos(a)*r,Math.sin(a)*r,-7,1.4))}
+  bLines(E,0,C2,1.6,.9,fade);
+ }else{
+  const L=[],sr=-b.rot*2.5;
+  for(let i=0;i<10;i++){const a=i*36*Math.PI/180+sr,p=(r,da,z=0)=>[Math.cos(a+da)*r,Math.sin(a+da)*r,z];L.push([p(34,0),p(50,.25),p(58,.55,-4),p(46,.42),p(36,.16),p(34,0)])}
+  bLines(L,0,C1,1.7,.25,fade);
+  const H2=[];for(const s of[-1,1])H2.push([[s*16,32,0],[s*34,52,-4],[s*40,74,-8],[s*30,94,-10],[s*14,102,-12]],[[s*34,52,-4],[s*44,50,-4]],[[s*40,74,-8],[s*50,76,-8]]);
+  for(let i=0;i<5;i++){const a=(66+i*12)*Math.PI/180;H2.push([[Math.cos(a)*36,Math.sin(a)*36,0],[Math.cos(a)*(54+(i===2?10:0)),Math.sin(a)*(54+(i===2?10:0)),-3]])}
+  bLines(H2,0,C1,2.2,.35,fade);
+  bLines([[[-15,0,-9],[0,7,-9],[15,0,-9],[0,-7,-9],[-15,0,-9]]],0,C1,2.4,.5,fade);
+ }
+ if(b.loop>0){const R=[],n=12+b.loop*4;for(let i=0;i<n;i++){const a=i/n*6.283+b.rot2*.6;R.push([[Math.cos(a)*62,Math.sin(a)*62,4],[Math.cos(a+.08)*80,Math.sin(a+.08)*80,0],[Math.cos(a+.16)*62,Math.sin(a+.16)*62,4]])}bLines(R,0,C1,1.3,.2,fade*.85)}
+}
 function bossDraw(){
  const b=G.boss,dying=b.phase==='die',fade=dying?Math.max(0,b.dieT/2.2):1;
- const P3=rot=>v=>{const w=bWorld(v[0],v[1],v[2],rot);return cs(w[0],w[1],w[2])};
- const cc=cs(...bWorld(0,0,0,0));if(cc[2]<NEAR*2)return;const k=F/cc[2];
- strokeQ(projV(BM.deco.v,P3(b.rot)),BM.deco.e,BCOL,1.6,0,fade);
+ const cc=cs(...bWorld(0,0,0,0));if(cc[2]<NEAR*2)return;const k=F/cc[2]*(b.S||1);
+ bossExtras(b,fade);
+ const rot=b.rot*b.def.spin,rs=b.def.rs;
  for(const g of b.segs){
   g.sx=null;if(g.gone)continue;
-  const ca=Math.cos(g.a),sa=Math.sin(g.a),Q=projV(BM.seg.v,v=>{const w=bWorld(v[0]*ca-v[1]*sa,v[0]*sa+v[1]*ca,v[2],b.rot);return cs(w[0],w[1],w[2])});
-  strokeQ(Q,BM.seg.e,BCOL,g.hit>0?3.2:2,g.hit>0?.9:.35,fade);
-  const m=cs(...bWorld(ca*21.5,sa*21.5,-3,b.rot));
+  const ca=Math.cos(g.a),sa=Math.sin(g.a),o=segOff(g,b),Q=projV(BM.seg.v,v=>{const w=bWorld((v[0]*ca-v[1]*sa)*rs+o[0],(v[0]*sa+v[1]*ca)*rs+o[1],v[2],rot);return cs(w[0],w[1],w[2])});
+  if(Q){/* the parts you can shoot are solid fluorescent; everything else on a boss is outline */
+   const face=ids=>{ctx.beginPath();ids.forEach((j,n)=>ctx[n?'lineTo':'moveTo'](Q[j*2],Q[j*2+1]));ctx.closePath()};
+   ctx.globalAlpha=fade;ctx.fillStyle=shade(BCOL,.28);face([7,9,11,10,8,6]);ctx.fill();
+   for(const[a1,a2]of[[1,3],[3,5],[0,2],[2,4]]){face([a1,a2,a2+6,a1+6]);ctx.fill()}
+   const fx=(Q[2]+Q[10])/2,fy=(Q[3]+Q[11])/2,gx=(Q[0]+Q[8])/2,gy=(Q[1]+Q[9])/2,lg=ctx.createLinearGradient(gx,gy,fx,fy);
+   lg.addColorStop(0,shade(BCOL,.42));lg.addColorStop(.7,shade(BCOL,.62));lg.addColorStop(1,shade(BCOL,.75));ctx.fillStyle=lg;face([1,3,5,4,2,0]);ctx.fill();ctx.globalAlpha=1}
+  strokeQ(Q,BM.seg.e,BCOL,g.hit>0?3.2:2,g.hit>0?.9:.3,fade);
+  const sp=segPos(g,b,21.5),m=cs(...bWorld(sp[0],sp[1],-3,rot));
   if(g.fl>0&&Q&&m[2]>NEAR){const f=g.fl/.16;ctx.globalCompositeOperation='lighter';ctx.beginPath();[1,3,5,4,2,0].forEach((j,n)=>ctx[n?'lineTo':'moveTo'](Q[j*2],Q[j*2+1]));ctx.closePath();
-   ctx.fillStyle='#ffffff';ctx.globalAlpha=f*.5;ctx.fill();const fr=Math.min(150,11*F/m[2]),fx=W/2+m[0]/m[2]*F,fy=H/2-m[1]/m[2]*F;ctx.globalAlpha=f*.7;ctx.drawImage(glow(BCOL),fx-fr,fy-fr,fr*2,fr*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}if(m[2]>NEAR){[g.sx,g.sy]=toScr(W/2+m[0]/m[2]*F,H/2-m[1]/m[2]*F);g.sr=5.5*F/m[2];g.cz=m[2]}
+   ctx.fillStyle='#ffffff';ctx.globalAlpha=f*.5;ctx.fill();const fr=Math.min(150,11*F/m[2]),fx=W/2+m[0]/m[2]*F,fy=H/2-m[1]/m[2]*F;ctx.globalAlpha=f*.7;ctx.drawImage(glow(BCOL),fx-fr,fy-fr,fr*2,fr*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+  if(m[2]>NEAR){[g.sx,g.sy]=toScr(W/2+m[0]/m[2]*F,H/2-m[1]/m[2]*F);g.sr=5.5*rs*(b.S||1)*F/m[2];g.cz=m[2]}
  }
  const ro=9+b.open*6;
- for(let i=0;i<10;i++){const a=i*Math.PI/5+b.rot2;
+ if(b.kind==='bastion'||b.kind==='reaper')for(let i=0;i<10;i++){const a=i*Math.PI/5+b.rot2;
   const Q=projV(BM.blk.v,v=>{const aa=a+v[0],rr=ro+v[1];const w=bWorld(Math.cos(aa)*rr,Math.sin(aa)*rr,v[2],0);return cs(w[0],w[1],w[2])});
   strokeQ(Q,BM.blk.e,BCOL,1.6,.25,fade)}
  const spin=b.t*.6,cs1=Math.cos(spin),sn1=Math.sin(spin),open=b.open,hot=b.core.hit>0;
  const Qc=projV(BM.core.v,v=>{const x=v[0]*cs1+v[2]*sn1,z=-v[0]*sn1+v[2]*cs1;const w=bWorld(x,v[1],z,0);return cs(w[0],w[1],w[2])});
  const sx=W/2+cc[0]/cc[2]*F,sy=H/2-cc[1]/cc[2]*F;
  ctx.globalCompositeOperation='lighter';const gr=Math.min(130,(6+open*8)*k*(hot?1.2:1));ctx.globalAlpha=(.2+open*.45)*fade;ctx.drawImage(glow(BCORE),sx-gr,sy-gr,gr*2,gr*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+ if(Qc&&open>.05){const pts=[];for(let i=0;i<Qc.length;i+=2)pts.push([Qc[i],Qc[i+1]]);const h=hull(pts);ctx.beginPath();h.forEach((p,n)=>ctx[n?'lineTo':'moveTo'](p[0],p[1]));ctx.closePath();
+  const rg=ctx.createRadialGradient(sx,sy,0,sx,sy,Math.max(4,7*k));rg.addColorStop(0,mixW(BCORE,.4));rg.addColorStop(.5,shade(BCORE,.7));rg.addColorStop(1,shade(BCORE,.45));ctx.fillStyle=rg;ctx.globalAlpha=Math.min(1,open*1.2)*fade;ctx.fill();ctx.globalAlpha=1}
  strokeQ(Qc,BM.core.e,BCORE,hot?3:2,.3+open*.5,(.45+open*.55)*fade);
  if(b.core.fl>0){const f=b.core.fl/.16,fr=Math.min(150,13*k);ctx.globalCompositeOperation='lighter';ctx.globalAlpha=f*.75;ctx.drawImage(glow('#ffffff'),sx-fr*.6,sy-fr*.6,fr*1.2,fr*1.2);ctx.drawImage(glow(BCORE),sx-fr,sy-fr,fr*2,fr*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
  if(open>.6&&!dying){ctx.strokeStyle=BCORE;ctx.lineWidth=1.5;ctx.globalAlpha=.6;ctx.beginPath();for(let i=0;i<8;i++){const a=i*.785+b.t;circ(sx+Math.cos(a)*ro*k*.85,sy+Math.sin(a)*ro*k*.85,1.5)}ctx.stroke();ctx.globalAlpha=1}
  [b.core.sx,b.core.sy]=toScr(sx,sy);b.core.sr=7*k;b.core.cz=cc[2];
 }
-
 /* ---------- HUD ---------- */
 let hc={};
 const hs=(k,v,fn)=>{if(hc[k]!==v){hc[k]=v;fn(v)}};
@@ -954,7 +1116,7 @@ function hud(){
  hs('sh',G.shield,v=>{$('#h-shield').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<v?'on':''}"></i>`).join('');$('#h-shield-t').textContent=`Shield ${v} of 5`});
  hs('bm',G.bombs,v=>{const b=$('#bomb');b.textContent=`Nova ×${v}`;b.disabled=!v;b.setAttribute('aria-label',`Nova bomb, ${v} left`)});
  hs('bs',G.boss&&G.boss.phase!=='die'?Math.ceil(bossLeft()):-1,v=>{$('#h-bossw').hidden=v<0;if(v>=0){$('#h-boss').max=G.boss.total;$('#h-boss').value=v}});
- hs('bo',G.boss&&G.boss.phase==='fight'?(coreOpen()?'Bastion · core exposed':'Bastion · core shielded'):'Bastion',v=>$('#h-boss-t').textContent=v);
+ hs('bo',G.boss?(G.boss.phase==='fight'?`${BNAME} · core ${coreOpen()?'exposed':'shielded'}`:BNAME):'',v=>{$('#h-boss-t').textContent=v;$('#h-boss').setAttribute('aria-label',`${BNAME} health`)});
  hs('pr',Math.min(100,Math.round(G.z/G.L.len*100)),v=>$('#h-prog').value=v);
 }
 
@@ -966,6 +1128,7 @@ addEventListener('keydown',e=>{
  if(e.key.length===1){CB=(CB+e.key.toLowerCase()).slice(-8);if(CB==='imboring'){CB='';e.preventDefault();skipToBoss();return}}
  if(MAP[e.key]){keys[MAP[e.key]]=true;e.preventDefault()}
  else if(e.key===' '||e.key==='j'||e.key==='J'){if(e.target.id==='bomb')return;kFire=true;e.preventDefault()}
+ else if((e.key==='m'||e.key==='M')&&!CB.endsWith('im')){e.preventDefault();if(!e.repeat){S.music=!S.music;$('#o-music').checked=S.music;save();if(S.music)muInit();announce(S.music?'Music on.':'Music off.')}}
  else if(e.key==='b'||e.key==='B'){e.preventDefault();if(!e.repeat&&!CB.endsWith('imb'))nova()}
  else if(e.key==='Shift'||e.key==='k'||e.key==='K'){e.preventDefault();if(!e.repeat){const sd=e.code==='ShiftLeft'?-1:e.code==='ShiftRight'?1:0;if(sd&&state==='play'){G.dhold=sd;(G.sh||(G.sh={}))[sd]=1}dodge(sd)}}
  else if(e.key==='Escape'||e.key==='p'||e.key==='P'){e.preventDefault();pause()}

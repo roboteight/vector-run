@@ -1,4 +1,4 @@
-# Another Rail Shooter: mech and weapon art brief
+# Vector Run: mech and weapon art brief
 
 Prompts to paste into Gemini. Use the **style block** at the start of every prompt so all the art matches.
 
