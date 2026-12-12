@@ -2,7 +2,7 @@
 
 A first-person rail shooter in glowing vector graphics. You pilot a giant mech along an auto-generated track through tunnels, grid halls, open ranges and mountain crevasses, blasting neon enemies and a boss at the end of every sector.
 
-It's a single HTML file with no libraries or build step. Open `rail-shooter.html` in a browser to play.
+It's a single HTML file with no libraries or build step. Open `index.html` in a browser to play.
 
 ## Controls
 
