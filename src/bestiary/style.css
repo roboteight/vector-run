@@ -1,0 +1,253 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0203;
+  --panel: #140608;
+  --line: #5a2328;
+  --ink: #ffdcd8;
+  --soft: #d9a9a4;
+  --hi: #fff3e6;
+  --gold: #ffd23d;
+  --gun: #2ee8ff;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.55 'Chakra Petch',
+    system-ui,
+    sans-serif;
+  padding-inline: max(4vw, 16px);
+}
+.top,
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.top {
+  padding-block: clamp(20px, 3vw, 40px) 8px;
+}
+h1 {
+  font: 700 clamp(28px, 4.5vw, 46px) / 1.05 'Chakra Petch', system-ui, sans-serif;
+  color: var(--hi);
+  margin: 0 0 10px;
+  text-shadow: 0 0 18px #ff2e2e88;
+}
+h2 {
+  font-size: clamp(22px, 3vw, 30px);
+  color: var(--hi);
+  margin: 40px 0 8px;
+}
+h3 {
+  font-size: 21px;
+  color: var(--hi);
+  margin: 12px 0 0;
+}
+p {
+  max-width: 75ch;
+}
+code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.88em;
+  color: var(--hi);
+}
+.lead,
+.note,
+.help,
+.id {
+  color: var(--soft);
+}
+.id {
+  margin: 0;
+  font-size: 14px;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.bar .help {
+  font-size: 14px;
+  flex-basis: 100%;
+  order: 9;
+  margin: -4px 0 0;
+}
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+input[type='range'] {
+  width: min(260px, 50vw);
+  accent-color: var(--gun);
+}
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--gun);
+}
+button,
+select {
+  font: inherit;
+  color: var(--hi);
+  background: #24090c;
+  border: 1px solid #b0545b;
+  border-radius: 4px;
+  padding: 6px 14px;
+  min-height: 36px;
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  background: #3a1015;
+}
+:focus-visible {
+  outline: 3px solid var(--gun);
+  outline-offset: 2px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+}
+.bosses {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px 14px;
+}
+.card.wide {
+  grid-column: span 2;
+}
+@media (max-width: 640px) {
+  .card.wide {
+    grid-column: auto;
+  }
+}
+.card canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #000;
+  border-radius: 4px;
+}
+.card.wide canvas {
+  aspect-ratio: 691 / 269;
+}
+.card p {
+  margin: 8px 0 0;
+}
+.card .save {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.card > p:last-of-type {
+  margin-bottom: 12px;
+}
+.sw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--c);
+  border: 1px solid #fff6;
+  forced-color-adjust: none;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 10px 0 0;
+}
+dt {
+  color: var(--soft);
+}
+dd {
+  margin: 0;
+}
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+.tablewrap {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 640px;
+}
+th,
+td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+thead th {
+  color: var(--hi);
+}
+.rep {
+  color: var(--soft);
+}
+.nojs {
+  border: 1px solid var(--gold);
+  padding: 10px 14px;
+  border-radius: 6px;
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  padding: 8px 12px;
+  background: var(--hi);
+  color: #000;
+  z-index: 2;
+}
+.skip:focus {
+  left: 8px;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+main {
+  padding-bottom: 48px;
+}
+@media (forced-colors: active) {
+  .card,
+  .bar {
+    border-color: CanvasText;
+  }
+  .card canvas {
+    border: 1px solid CanvasText;
+  }
+}

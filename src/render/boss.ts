@@ -2,7 +2,7 @@
    everything else is outline. */
 import { F, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { bWorld, look, segOff, segPos } from '../game/boss';
+import { bWorld, look, segOff, segPos } from '../game/bossShape';
 import { mixW, shade } from '../settings';
 import { G } from '../state';
 import type { Boss, V3 } from '../types';
