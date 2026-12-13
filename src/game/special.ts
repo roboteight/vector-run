@@ -10,6 +10,7 @@ import type { Missile, OnScreen, SpecialKind } from '../types';
 import { coreOpen } from './boss';
 import { allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
+import { showRevolver } from '../ui/revolver';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
 
@@ -100,8 +101,14 @@ export function cycleSpecial(quiet = false): boolean {
     if (G.sp[k] > 0) {
       if (k !== G.ssel || !quiet) {
         G.ssel = k;
-        popText(W / 2, H - 120, `${SPEC[k].name} ×${G.sp[k]}`, GUN, 1);
-        if (!quiet) announce(`${SPEC[k].name} selected, ${G.sp[k]} left.`);
+        if (quiet) popText(W / 2, H - 120, `${SPEC[k].name} ×${G.sp[k]}`, GUN, 1);
+        else {
+          /* a hand swap spins the revolver and clicks a chamber into place */
+          showRevolver();
+          tone(1800, 1200, 0.04, 'square', 0.05);
+          tone(900, 700, 0.05, 'square', 0.04, 0.05);
+          announce(`${SPEC[k].name} selected, ${G.sp[k]} left.`);
+        }
       }
       return true;
     }

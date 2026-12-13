@@ -1,0 +1,73 @@
+/* The special-weapon revolver: on a swap, a four-chamber cylinder pops up above the special buttons and
+   turns, always the same way, until the chosen weapon sits at the top, then fades. Every chamber shows its
+   ammunition, so you can see what's in the box. Visual only: the swap is already announced. */
+import { SPEC, SPECIALS } from '../config';
+import { $ } from '../dom';
+import { S } from '../settings';
+import { G } from '../state';
+import type { SpecialKind } from '../types';
+
+/* small line icons, like the pickup diamonds */
+const ICON: Record<SpecialKind, string> = {
+  seek: 'M12 3l3 5v9h-6V8zM9 14l-3 5M15 14l3 5',
+  swarm: 'M4 17l3-7 3 7M10.5 13l3-7 3 7M17 17l3-7 3 7',
+  laser: 'M2 12h20M5 7h14M5 17h14',
+  nuke: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 9l-3-6h6zM9.4 13.5l-6.4 2.6 3 5zM14.6 13.5l6.4 2.6-3 5z',
+};
+const STEP = 360 / SPECIALS.length;
+
+let el: HTMLElement | null = null,
+  cyl: HTMLElement,
+  turn = 0,
+  at = -1,
+  timer: number | undefined;
+const chambers: Record<string, { box: HTMLElement; n: HTMLElement }> = {};
+
+function build() {
+  el = $('#h-rev');
+  cyl = document.createElement('div');
+  cyl.className = 'cyl';
+  SPECIALS.forEach((k, i) => {
+    const box = document.createElement('div'),
+      n = document.createElement('b');
+    box.className = 'ch';
+    box.style.setProperty('--a', `${i * STEP}deg`);
+    box.innerHTML = `<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><i>${SPEC[k].name}</i></span>`;
+    box.firstElementChild!.append(n);
+    cyl.append(box);
+    chambers[k] = { box, n };
+  });
+  el.append(cyl);
+}
+
+/** show the cylinder turning to the selected special */
+export function showRevolver() {
+  if (!G.ssel) return;
+  if (!el) build();
+  const i = SPECIALS.indexOf(G.ssel);
+  /* turn forward only, like a revolver: the chamber at index i comes to the top */
+  if (at < 0) turn = -i * STEP;
+  else turn -= (((i - at) % SPECIALS.length) + SPECIALS.length) % SPECIALS.length * STEP;
+  at = i;
+  const calm = S.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el!.classList.toggle('calm', calm);
+  cyl.style.setProperty('--t', `${turn}deg`);
+  for (const k of SPECIALS) {
+    const c = chambers[k];
+    c.n.textContent = G.sp[k] ? `×${G.sp[k]}` : 'empty';
+    c.box.classList.toggle('empty', !G.sp[k]);
+    c.box.classList.toggle('on', k === G.ssel);
+  }
+  el!.hidden = false;
+  el!.classList.remove('out');
+  clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    el!.classList.add('out');
+    timer = window.setTimeout(() => (el!.hidden = true), 350);
+  }, 1600);
+}
+/** hide it straight away (new run, pause) */
+export function hideRevolver() {
+  if (el) el.hidden = true;
+  at = -1;
+}

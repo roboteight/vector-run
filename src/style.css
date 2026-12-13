@@ -147,6 +147,119 @@ canvas.play {
   text-shadow: 0 0 10px #2ee8ff99;
   pointer-events: none;
 }
+/* the special-weapon revolver */
+#h-rev {
+  --r: 62px;
+  position: absolute;
+  right: 18px;
+  bottom: 70px;
+  width: calc(var(--r) * 2 + 72px);
+  aspect-ratio: 1;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+#h-rev[hidden] {
+  display: none;
+}
+#h-rev.out {
+  opacity: 0;
+}
+#h-rev::before {
+  /* the frame and the sight notch at the top */
+  content: '';
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  border: 2px solid #2ee8ff66;
+  background: radial-gradient(#001418ee 55%, #00141899);
+}
+#h-rev::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  border: 7px solid transparent;
+  border-top-color: #2ee8ff;
+}
+#h-rev .cyl {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--t, 0deg));
+  transition: transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+#h-rev.calm .cyl,
+#h-rev.calm .ch span,
+#h-rev.calm {
+  transition: none;
+}
+#h-rev .ch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 66px;
+  height: 66px;
+  margin: -33px;
+  border-radius: 50%;
+  border: 2px solid #2ee8ff;
+  background: #000d;
+  transform: rotate(var(--a)) translateY(calc(var(--r) * -1));
+}
+#h-rev .ch span {
+  /* keep each chamber's label upright while the cylinder turns */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  line-height: 1;
+  color: #2ee8ff;
+  transform: rotate(calc(-1 * (var(--a) + var(--t, 0deg))));
+  transition: transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+#h-rev svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+#h-rev i {
+  font-style: normal;
+  font-size: 12px;
+}
+#h-rev b {
+  font-size: 12px;
+}
+#h-rev .ch.on {
+  border-width: 3px;
+  box-shadow: 0 0 14px #2ee8ff;
+  background: #00262e;
+}
+#h-rev .ch.on span {
+  color: #fff;
+}
+#h-rev .ch.empty {
+  border-style: dashed;
+  border-color: #2ee8ff66;
+}
+#h-rev .ch.empty span {
+  color: #8fb8bf;
+}
+@media (forced-colors: active) {
+  #h-rev .ch,
+  #h-rev::before {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  #h-rev .ch.on {
+    border-color: Highlight;
+  }
+  #h-rev .ch span {
+    color: CanvasText;
+  }
+}
 #h-hint[hidden] {
   display: none;
 }
