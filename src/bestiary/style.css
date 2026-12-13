@@ -251,3 +251,21 @@ main {
     border: 1px solid CanvasText;
   }
 }
+fieldset.look {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  margin: 0;
+  padding: 2px 12px 6px;
+}
+fieldset.look legend {
+  color: var(--soft);
+  padding: 0 4px;
+}
+input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gun);
+}

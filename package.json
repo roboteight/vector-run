@@ -13,9 +13,13 @@
     "build:bestiary": "vite build --mode bestiary"
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }

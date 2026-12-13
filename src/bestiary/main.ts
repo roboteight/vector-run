@@ -11,6 +11,8 @@ import { sm, sm2, sm2x, smx } from '../render/canvas';
 import { drawObjects } from '../render/objects';
 import { setG } from '../state';
 import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game } from '../types';
+import { makeStage } from '../render3d/stage';
+import { FOV_SQUARE, FOV_WIDE, scenes, type Scene3 } from './three';
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
 const G = {
@@ -210,10 +212,16 @@ const crop = (scale: number, wide: boolean) => {
   return [(W * scale - cw) / 2, (H * scale - ch) / 2, cw, ch] as const;
 };
 
+/* the Three.js look, if this browser has WebGL */
+const stage = makeStage(),
+  S3: Record<string, Scene3> = stage ? scenes(stage, reach) : {};
+let look3 = !!stage;
+
 interface Card {
   el: HTMLElement;
   canvas: HTMLCanvasElement;
   draw: Draw;
+  draw3?: Scene3;
   wide: boolean;
   name: string;
   visible: boolean;
@@ -235,7 +243,7 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     r?.addEventListener('change', () => ((c.reach = r.checked), paint()));
     draw = (t) => drawBoss(c, t);
   } else draw = ENEMY[id!];
-  const card: Card = { el, canvas, draw, wide: el.classList.contains('wide'), name, visible: true };
+  const card: Card = { el, canvas, draw, draw3: id ? S3[id] : undefined, wide: el.classList.contains('wide'), name, visible: true };
   cards.push(card);
   el.querySelector('.save')!.addEventListener('click', () => save(card));
 }
@@ -251,11 +259,21 @@ function paintCard(c: Card) {
     c.canvas.width = pw;
     c.canvas.height = ph;
   }
+  const g = c.canvas.getContext('2d')!;
+  if (look3 && c.draw3 && stage) {
+    render3(c, pw, ph);
+    g.drawImage(stage.renderer.domElement, 0, 0, pw, ph);
+    return;
+  }
   const [, , cw] = crop(1, c.wide),
     scale = Math.min(3, Math.max(1, pw / cw));
   frame(scale, () => c.draw(clock));
-  const g = c.canvas.getContext('2d')!;
   g.drawImage(cv, ...crop(scale, c.wide), 0, 0, pw, ph);
+}
+function render3(c: Card, w: number, h: number) {
+  stage!.size(w, h, c.wide ? FOV_WIDE : FOV_SQUARE);
+  c.draw3!(clock, hitFx);
+  stage!.render();
 }
 function paint() {
   for (const c of cards) if (c.visible) paintCard(c);
@@ -263,6 +281,14 @@ function paint() {
 
 /** export a 2048-pixel picture on pure black (the worm card exports wide) */
 function save(c: Card) {
+  if (look3 && c.draw3 && stage) {
+    const h = 2048,
+      w = c.wide ? Math.round((h * 0.9 * W) / (0.6 * H)) : h;
+    render3(c, w, h);
+    stage.renderer.domElement.toBlob((blob) => download(blob, c.name + ' 3d'), 'image/png');
+    paint();
+    return;
+  }
   const scale = 2048 / (c.wide ? H * 0.6 : H);
   frame(scale, () => c.draw(clock));
   const [x, y, w, h] = crop(scale, c.wide),
@@ -270,16 +296,17 @@ function save(c: Card) {
   out.width = Math.round(w);
   out.height = Math.round(h);
   out.getContext('2d')!.drawImage(cv, x, y, w, h, 0, 0, out.width, out.height);
-  out.toBlob((blob) => {
-    if (!blob) return;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `vector-run-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }, 'image/png');
+  out.toBlob((blob) => download(blob, c.name), 'image/png');
   frame(1, () => {});
   paint();
+}
+function download(blob: Blob | null, name: string) {
+  if (!blob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vector-run-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* only animate the cards on screen */
@@ -311,6 +338,22 @@ pose.addEventListener('input', () => {
   clock = +pose.value / 100;
   paint();
 });
+/* the look: current 2D lines or the new Three.js models */
+const note = document.querySelector<HTMLElement>('#boss3d')!;
+const setLook = (v: boolean) => {
+  look3 = v && !!stage;
+  note.hidden = !look3;
+  paint();
+};
+for (const r of document.querySelectorAll<HTMLInputElement>('[name=look]')) {
+  if (!stage && r.value === '3d') {
+    r.disabled = true;
+    r.closest('label')!.append(' (needs WebGL, which this browser doesn\'t have)');
+  }
+  r.checked = (r.value === '3d') === look3;
+  r.addEventListener('change', () => r.checked && setLook(r.value === '3d'));
+}
+setLook(look3);
 hit.addEventListener('change', () => {
   hitFx = hit.checked;
   paint();
