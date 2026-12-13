@@ -46,6 +46,9 @@ export interface Enemy extends Target {
   /** neon worms: the shared body and this segment's place in it (0 is the head) */
   grp?: { n: number; left: number };
   idx?: number;
+  /** dart ships: the spot this ship closes in on (its place in the squad), so a squad keeps its shape */
+  tx?: number;
+  ty?: number;
 }
 
 /** a player missile, flown in screen space */
@@ -97,6 +100,10 @@ export interface Wave {
   type: EnemyType;
   kind?: PowerKind;
   offs: V2[];
+  /** dart ship squads: how far behind the leader each ship flies, and where each one ends up relative to the
+      squad's centre as the squad closes in on the middle of the track */
+  dz?: number[];
+  to?: V2[];
 }
 export interface Zone {
   z0: number;

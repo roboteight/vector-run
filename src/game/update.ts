@@ -48,16 +48,19 @@ function spawn() {
         });
       continue;
     }
+    /* a dart squad weaves in step */
+    const st = Math.random() * 6;
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,
-        z: w.z + (w.type === 'imp' ? i * 7 : 0),
+        z: w.z + (w.dz ? w.dz[i] : w.type === 'imp' ? i * 7 : 0),
+        ...(w.to ? { tx: w.to[i][0], ty: w.to[i][1] } : {}),
         ox: o[0],
         oy: o[1],
         bx: o[0],
         by: o[1],
         hp: TYPES[w.type].hp,
-        t: Math.random() * 6,
+        t: w.to ? st : Math.random() * 6,
         ph: i * 1.3,
         /* crystals wait a little before their first shot */
         fire: (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
@@ -82,11 +85,11 @@ function moveEnemies(dt: number, on: boolean) {
       e.ox = e.bx + Math.sin(e.t * 1.3 + e.ph) * 2;
       e.oy = e.by + Math.sin(e.t * 3 + e.ph) * 0.6;
     } else if (e.type === 'imp') {
-      /* dart ships charge straight at you */
+      /* dart ships charge straight at you, closing on the middle of the track while keeping their place in the squad */
       e.z -= 32 * dt;
       const k = Math.min(1, dt * 0.7);
-      e.bx -= e.bx * k;
-      e.by -= e.by * k;
+      e.bx -= (e.bx - (e.tx ?? 0)) * k;
+      e.by -= (e.by - (e.ty ?? 0)) * k;
       e.ox = e.bx + Math.sin(e.t * 7) * 0.8;
       e.oy = e.by;
     } else if (e.type === 'worm') {

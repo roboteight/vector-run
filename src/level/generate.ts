@@ -59,6 +59,8 @@ export function level(seed: number, n: number): Level {
   }
   L.biome = L.zones[0].b;
 
+  /* dart ship formations draw from their own stream, so adding them left every other layout unchanged */
+  const sq = rng(seed + n * 7919 + 101);
   /* enemy waves get denser and nastier each sector */
   const pool: EnemyType[] = ['grub', 'grub', 'wisp'].concat(
     n > 1 ? ['imp', 'wisp'] : [],
@@ -87,7 +89,8 @@ export function level(seed: number, n: number): Level {
             : [cx + Math.cos(a) * 4, cy + Math.sin(a) * 3],
       );
     }
-    L.waves.push({ z, type, offs });
+    if (type === 'imp') L.waves.push({ z, type, ...squad(sq, n) });
+    else L.waves.push({ z, type, offs });
   }
   /* special weapon pickups (cyan diamonds) */
   for (let z = 260 + r() * 80; z < L.len - 80; z += Math.max(170, 300 - n * 16) + r() * 120)
@@ -177,3 +180,35 @@ export function level(seed: number, n: number): Level {
   return L;
 }
 
+/** dart ship squads: single file, a line abreast, a V, or a diamond, wider and bigger in later sectors.
+    Each ship keeps its place in the squad while the whole squad closes in on the middle of the track. */
+export function squad(r: () => number, n: number): Pick<Wave, 'offs' | 'dz' | 'to'> {
+  const forms = ['file', 'line'].concat(n > 2 ? ['vee', 'vee'] : [], n > 3 ? ['diamond'] : []),
+    form = forms[Math.floor(r() * forms.length)],
+    cx = (r() - 0.5) * 8,
+    cy = (r() - 0.5) * 4,
+    at: [number, number, number][] = [];
+  if (form === 'file') {
+    /* the original attack: one after another down the middle */
+    const c = 4 + Math.floor(r() * 3);
+    for (let i = 0; i < c; i++) at.push([0, 0, i * 7]);
+  } else if (form === 'line') {
+    /* abreast, all arriving at once: dodge to the end of the line or shoot a gap */
+    const c = 4 + Math.min(2, Math.floor(n / 3)),
+      gap = 2.6;
+    for (let i = 0; i < c; i++) at.push([(i - (c - 1) / 2) * gap, 0, 0]);
+  } else if (form === 'vee') {
+    /* a leader with wingmen stepped back on both sides */
+    const wings = 2 + (n > 5 ? 1 : 0);
+    at.push([0, 0, 0]);
+    for (let i = 1; i <= wings; i++) at.push([-i * 2.2, i * 0.7, i * 3.5], [i * 2.2, i * 0.7, i * 3.5]);
+  } else {
+    /* four points and a ship in the middle, the centre one a beat behind */
+    at.push([0, 2, 0], [-2.6, 0, 2.5], [2.6, 0, 2.5], [0, -2, 5], [0, 0, 7]);
+  }
+  return {
+    offs: at.map(([x, y]): V2 => [cx + x * 1.6, cy + y * 1.6]),
+    to: at.map(([x, y]): V2 => [x, y]),
+    dz: at.map((a) => a[2]),
+  };
+}
