@@ -10,6 +10,7 @@ import type { Enemy, OnScreen, PowerKind, Target, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
+import { hint } from '../ui/hints';
 
 /** seconds between shots for each enemy type, shorter each sector */
 export const rate = (e: Enemy) =>
@@ -332,6 +333,7 @@ function grant(o: Enemy) {
   tone(660, 1320, 0.18, 'triangle', 0.1);
   tone(990, 1980, 0.18, 'triangle', 0.08, 0.09);
   if (!sp) announce(`${PU[k]} picked up.`);
+  if (k === 'nova') hint('nova', 'Press B to set off a Nova bomb', 'Tap Nova to set off a Nova bomb');
 }
 
 export function makePu(z: number, ox: number, oy: number, kind: PowerKind): Enemy {

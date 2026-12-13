@@ -9,6 +9,7 @@ import { G, mode } from '../state';
 import type { Missile, OnScreen, SpecialKind } from '../types';
 import { coreOpen } from './boss';
 import { allT, kill, live, target } from './combat';
+import { hint, hinted } from '../ui/hints';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
 
@@ -114,6 +115,10 @@ export function grantSpecial(k: SpecialKind) {
   G.sp[k] += SPEC[k].per;
   if (!G.ssel || !G.sp[G.ssel]) G.ssel = k;
   announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. Press F to fire, Q to switch.`);
+  const held = SPECIALS.filter((s) => G.sp[s] > 0).length;
+  /* first time with this weapon: how to fire it; once you hold two kinds: how to switch */
+  if (!hinted('sp-' + k)) hint('sp-' + k, `Press F to fire ${SPEC[k].name}`, `Tap Special to fire ${SPEC[k].name}`);
+  else if (held > 1) hint('swap', 'Press Q to switch special weapons', 'Tap Swap to switch special weapons');
 }
 
 /** the deflector shield: toggled on and off; drains while on and recharges while off */

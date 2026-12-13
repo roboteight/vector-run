@@ -130,6 +130,31 @@ canvas.play {
   color: var(--hi);
   text-shadow: 0 0 8px #fff3e699;
 }
+#h-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 16px;
+  max-width: 90%;
+  text-align: center;
+  font-size: clamp(15px, 2.4vw, 24px);
+  color: #2ee8ff;
+  background: #000c;
+  border: 1px solid #2ee8ff;
+  border-radius: 6px;
+  text-shadow: 0 0 10px #2ee8ff99;
+  pointer-events: none;
+}
+#h-hint[hidden] {
+  display: none;
+}
+@media (forced-colors: active) {
+  #h-hint {
+    border-color: CanvasText;
+  }
+}
 #hud[hidden] {
   display: none;
 }

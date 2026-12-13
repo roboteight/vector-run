@@ -1,4 +1,5 @@
 /* Starting runs and sectors, and checkpoints (three gold gates per sector; the latest survives a reload). */
+import { clearHint } from '../ui/hints';
 import { AMMO, ECOL, H, W, SPECIALS } from '../config';
 import { level } from '../level/generate';
 import { popText } from '../render/fx';
@@ -39,6 +40,7 @@ export function makeRun(
   bombs = 1,
   tier = 1,
 ) {
+  clearHint();
   setG({
     seed,
     sector,
