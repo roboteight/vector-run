@@ -1,0 +1,629 @@
+/* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
+   so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
+   shows through a wall. */
+import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
+import { ctx } from '../dom';
+import { crunch } from '../audio/sfx';
+import { hsh } from '../level/rng';
+import { biomeAt, ease, FD, forkAt, LC, X, Y } from '../level/track';
+import { P, S, THM } from '../settings';
+import { G, inp } from '../state';
+import type { Biome, Fork, V2, V3 } from '../types';
+import { C, clipN, cs, pj, seg2, toScr } from './camera';
+import { glow } from './canvas';
+import { boom } from './fx';
+import { BIT, ROCK } from './meshes';
+
+interface Ring {
+  p: V3[];
+  lv: number[];
+  fv: number[];
+  /** the inner frame of a double tunnel ring */
+  in2?: V3[];
+}
+type Line = [V3, V3, number];
+interface QItem {
+  dz: number;
+  quads: [V3[], number][];
+  lines: Line[];
+  nodes: V3[];
+  col?: string;
+  bulk?: { outer: V3[]; holes: V3[][]; f: Fork };
+}
+/** the paint queue for this frame */
+const CQ: QItem[] = [];
+
+/* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */
+const CAN: V2[] = [
+  [-40, 50],
+  [-30, 34],
+  [-22, 21],
+  [-15, 10],
+  [-10, 1],
+  [-6, -5],
+  [-2, -6.5],
+  [2, -6.5],
+  [6, -5],
+  [10, 1],
+  [15, 10],
+  [22, 21],
+  [30, 34],
+  [40, 50],
+];
+function canyonProf(k: number, z: number): V2[] {
+  const w = 1 + 0.3 * Math.sin(z * 0.012 + G.L.cw);
+  return CAN.map(([u, v], i) => {
+    const e = Math.abs(u) > 3 ? 1 : 0,
+      top = i === 0 || i === 13 ? 1 : 0;
+    return [u * w + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
+  });
+}
+const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
+
+const T16: V2[] = Array.from({ length: 16 }, (_, j) => {
+  const a = ((-90 + 22.5 * j) * Math.PI) / 180,
+    r = j % 2 ? 10 : 10 * Math.cos(Math.PI / 8);
+  return [Math.cos(a) * r, Math.sin(a) * r];
+});
+const H16: V2[] = [
+  [0, -6],
+  [6, -6],
+  [12, -6],
+  [12, -2.5],
+  [12, 1],
+  [12, 4.5],
+  [12, 8],
+  [6, 8],
+  [0, 8],
+  [-6, 8],
+  [-12, 8],
+  [-12, 4.5],
+  [-12, 1],
+  [-12, -2.5],
+  [-12, -6],
+  [-6, -6],
+];
+const F16: V2[] = [
+  [0, -5],
+  [12, -5],
+  [24, -5],
+  [36, -5],
+  [48, -5],
+  [48, 15],
+  [36, 40],
+  [18, 50],
+  [0, 50],
+  [-18, 50],
+  [-36, 40],
+  [-48, 15],
+  [-48, -5],
+  [-36, -5],
+  [-24, -5],
+  [-12, -5],
+];
+const ONES = Array(16).fill(1) as number[],
+  FLOOR = Array.from({ length: 16 }, (_, j) => (j < 4 || j > 11 ? 1 : 0)),
+  CANV = Array.from({ length: 16 }, (_, j) => (j === 7 || j === 8 ? 0 : 1));
+/** per landscape: which cross-section lines show (lv), which faces are solid (fv), and the lengthwise edges */
+const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
+  tube: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
+  hall: { lv: ONES, fv: ONES, long: [2, 6, 10, 14, 15, 0, 1] },
+  field: { lv: FLOOR, fv: Array(16).fill(0), long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
+  canyon: { lv: CANV, fv: CANV, long: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] },
+};
+function prof16(b: Biome, k: number, z: number): V2[] {
+  if (b === 'tube') return T16;
+  if (b === 'hall') return H16;
+  if (b === 'field') return F16;
+  const c = canyonProf(k, z);
+  return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
+}
+
+/** landscape changes blend over 2×TW units */
+const TW = 25;
+export function mixAt(z: number) {
+  const Z = G.L.zones;
+  let i = 0;
+  while (i + 1 < Z.length && Z[i + 1].z0 <= z) i++;
+  const q = Z[i],
+    n = Z[i + 1];
+  if (n && z > n.z0 - TW) return { b0: q.b, b1: n.b, t: ease((z - (n.z0 - TW)) / (2 * TW)) };
+  if (i > 0 && z < q.z0 + TW) return { b0: Z[i - 1].b, b1: q.b, t: ease((z - (q.z0 - TW)) / (2 * TW)) };
+  return { b0: q.b, b1: q.b, t: 0 };
+}
+const lerpA = <T extends number[]>(a: T, b: T, t: number) => a.map((v, i) => v + (b[i] - v) * t) as T;
+
+/** the line pattern of one landscape style between ring A and ring B, at weight w (cross-fading during a change) */
+function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: number[], q: QItem) {
+  const L = q.lines,
+    seg = (j: number) => {
+      if (lv[j] > 0.01) L.push([B[j], B[(j + 1) % 16], w * lv[j]]);
+    },
+    vis = (j: number) => Math.max(lv[j], lv[(j + 15) % 16]);
+  if (st === 'tube') {
+    for (let j = 0; j < 16; j++) seg(j);
+    if (Math.abs(k - 1) % 2 === 0 && A.in2) {
+      for (let j = 0; j < 16; j++) L.push([A.in2[j], A.in2[(j + 1) % 16], w]);
+      for (let j = 1; j < 16; j += 2) L.push([A.p[j], A.in2[j], w]);
+    }
+  } else if (st === 'hall') {
+    for (let j = 0; j < 16; j++) if (k % 2 === 0 || j < 2 || j > 13) seg(j);
+  } else if (st === 'field') {
+    for (let j = 0; j < 16; j++) seg(j);
+  } else {
+    for (let j = 0; j < 16; j++) {
+      seg(j);
+      if (lv[j] > 0.01)
+        L.push([(j + k) % 2 ? A.p[j] : A.p[(j + 1) % 16], (j + k) % 2 ? B[(j + 1) % 16] : B[j], w * lv[j]]);
+    }
+  }
+  for (const j of PROF[st].long) {
+    const v = vis(j) * w;
+    if (v > 0.01) L.push([A.p[j], B[j], v]);
+  }
+  if (w > 0.5 && q.dz < 90) {
+    if (st === 'tube') for (let j = 1; j < 16; j += 2) q.nodes.push(B[j]);
+    else if (st === 'hall') for (const j of [2, 6, 10, 14]) q.nodes.push(B[j]);
+  }
+}
+
+const tracePoly = (pl: V3[]) => {
+  const s0 = pj(pl[0]);
+  ctx.moveTo(s0[0], s0[1]);
+  for (let j = 1; j < pl.length; j++) {
+    const s1 = pj(pl[j]);
+    ctx.lineTo(s1[0], s1[1]);
+  }
+  ctx.closePath();
+};
+
+/** which branch the reticle points at: left/right, or up/down for vertical forks */
+const aimSide = (f: Fork): -1 | 1 => (f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1);
+
+/** the fork bulkhead: a wall with two tunnel mouths, the chosen one outlined and the bonus one glowing gold */
+function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {
+  const all = [B2.outer, ...B2.holes];
+  if (!all.every((pl) => pl.every((v) => v[2] > NEAR))) return;
+  ctx.beginPath();
+  for (const pl of all) tracePoly(pl);
+  ctx.fillStyle = fill;
+  ctx.fill('evenodd');
+  const f = B2.f,
+    sel = f.s || aimSide(f);
+  B2.holes.forEach((h, i) => {
+    const sd = i ? 1 : -1,
+      pts = h.map(pj),
+      cx = pts.reduce((a, v) => a + v[0], 0) / pts.length,
+      cy = pts.reduce((a, v) => a + v[1], 0) / pts.length,
+      rad = Math.max(Math.abs(pts[4][0] - cx), Math.abs(pts[0][1] - cy)) + 4;
+    if (sd === f.rich && !f.s) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(glow(ECOL.pu), cx - rad, cy - rad, rad * 2, rad * 2);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (sd === sel) {
+      ctx.beginPath();
+      pts.forEach((v, j) => (j ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])));
+      ctx.closePath();
+      ctx.strokeStyle = GUN;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (!f.s) {
+        /* arrow pointing the way you're about to go */
+        ctx.beginPath();
+        const w = rad * 0.35;
+        if (f.v) {
+          /* screen y runs down, so "up" (sd 1) points to smaller y */
+          const ax = cx,
+            ay = cy - sd * rad * 0.15;
+          ctx.moveTo(ax - w, ay + sd * w);
+          ctx.lineTo(ax, ay - sd * w * 0.2);
+          ctx.lineTo(ax + w, ay + sd * w);
+        } else {
+          const ay = cy,
+            ax = cx + sd * rad * 0.15;
+          ctx.moveTo(ax - sd * w, ay - w);
+          ctx.lineTo(ax + sd * w * 0.2, ay);
+          ctx.lineTo(ax - sd * w, ay + w);
+        }
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+  });
+}
+
+/** paint the queue far to near: fills first, then lines bucketed into four opacity levels */
+export function drawSolid() {
+  if (!CQ.length) return;
+  const p = P(),
+    bone = S.pal === 'bone',
+    al = 1 - (G.arena || 0) * 0.85,
+    fills = bone ? FILLB : THM().fill;
+  CQ.sort((u, v) => v.dz - u.dz);
+  ctx.lineJoin = 'round';
+  for (const q of CQ) {
+    const k = q.dz < 35 ? 0 : q.dz < 85 ? 1 : q.dz < 150 ? 2 : 3;
+    if (q.bulk) drawBulkhead(q.bulk, fills[k]);
+    if (q.quads.length) {
+      ctx.fillStyle = fills[k];
+      for (let lvl = 4; lvl > 0; lvl--) {
+        ctx.beginPath();
+        let any = 0;
+        for (const [poly, a] of q.quads) {
+          if (Math.max(1, Math.round(a * 4)) !== lvl) continue;
+          const c = clipN(poly);
+          if (c.length < 3) continue;
+          any = 1;
+          tracePoly(c);
+        }
+        if (any) {
+          ctx.globalAlpha = lvl / 4;
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = q.col || p[k];
+    ctx.lineWidth = q.col ? 2.4 : k ? 1.3 : q.quads.length ? 1.8 : 2;
+    for (let lvl = 4; lvl > 0; lvl--) {
+      ctx.beginPath();
+      let any = 0;
+      for (const l of q.lines) {
+        const w = l[2] ?? 1;
+        if (w < 0.02 || Math.max(1, Math.round(w * 4)) !== lvl) continue;
+        any = 1;
+        seg2(l[0], l[1]);
+      }
+      if (any) {
+        ctx.globalAlpha = (al * lvl) / 4;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (q.nodes.length && q.dz < 90) {
+      /* glowing joints */
+      ctx.fillStyle = p[0];
+      for (const v of q.nodes)
+        if (v[2] > NEAR) {
+          const s1 = pj(v);
+          ctx.fillRect(s1[0] - 1.5, s1[1] - 1.5, 3, 3);
+        }
+    }
+  }
+}
+
+const ring = (pts: V3[], lv?: number[], fv?: number[]): Ring => ({ p: pts, lv: lv || ONES, fv: fv || ONES });
+function tubeQ(a: Ring, b: Ring, z: number): QItem {
+  const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
+  for (let i = 0; i < 16; i++) {
+    const j = (i + 1) % 16;
+    q.quads.push([[a.p[i], a.p[j], b.p[j], b.p[i]], 1]);
+    q.lines.push([b.p[i], b.p[j], 1]);
+    if (i % 2) q.lines.push([a.p[i], b.p[i], 1]);
+  }
+  if (q.dz < 90) for (let j = 1; j < 16; j += 2) q.nodes.push(b.p[j]);
+  return q;
+}
+/** one ring of a fork: the chamber widens, then a bulkhead splits it into two branches that curve apart
+   (sideways, or up and down for a vertical fork) */
+function forkRing(k: number, f: Fork, prev: Ring | null, PB: Record<number, Ring>): Ring | null {
+  const z = k * SP,
+    u = z - f.zc,
+    /* the unforked centre line, and the direction the branches split in */
+    xn = X(z) - (f.s && !f.v ? f.s * FD(u) : 0),
+    cy = Y(z) - (f.s && f.v ? f.s * FD(u) : 0),
+    ox = f.v ? 0 : 1,
+    oy = f.v ? 1 : 0;
+  if (u <= LC) {
+    const t = ease(Math.min(1, u / 20)),
+      wide = 1 + 1.4 * t,
+      thin = 1 + 0.5 * t,
+      sx = f.v ? thin : wide,
+      sy = f.v ? wide : thin,
+      R = ring(T16.map(([a, c]) => cs(xn + a * sx, cy + c * sy, z)));
+    if (prev) CQ.push(tubeQ(prev, R, z));
+    if (u === LC) {
+      const holes = [-1, 1].map((sd) => T16.map(([a, c]) => cs(xn + sd * 12 * ox + a, cy + sd * 12 * oy + c, z))),
+        lines: Line[] = [];
+      for (const pl of [R.p, ...holes]) for (let i = 0; i < 16; i++) lines.push([pl[i], pl[(i + 1) % 16], 1]);
+      CQ.push({ dz: z - C.z - 0.01, quads: [], lines, nodes: [], bulk: { outer: R.p, holes, f } });
+      PB[-1] = ring(holes[0]);
+      PB[1] = ring(holes[1]);
+    }
+    return R;
+  }
+  for (const sd of [-1, 1]) {
+    const R = ring(T16.map(([a, c]) => cs(xn + sd * FD(u) * ox + a, cy + sd * FD(u) * oy + c, z)));
+    if (PB[sd]) CQ.push(tubeQ(PB[sd], R, z));
+    PB[sd] = R;
+  }
+  return f.s ? PB[f.s] : null;
+}
+
+function queueTrack() {
+  const k0 = Math.floor(C.z / SP),
+    k1 = k0 + Math.ceil(FAR / SP),
+    PB: Record<number, Ring> = {};
+  let prev: Ring | null = null;
+  for (let k = k0; k <= k1; k++) {
+    const z = k * SP;
+    {
+      const fz = biomeAt(z) === 'tube' ? forkAt(z) : null;
+      if (fz) {
+        prev = forkRing(k, fz, prev, PB);
+        continue;
+      }
+    }
+    const m = mixAt(z),
+      cx = X(z),
+      cy = Y(z),
+      A = prof16(m.b0, k, z),
+      Bp = m.t > 0 ? prof16(m.b1, k, z) : A,
+      pr = m.t > 0 ? A.map((v, i) => lerpA(v, Bp[i], m.t)) : A;
+    const P0 = PROF[m.b0],
+      P1 = PROF[m.b1],
+      lv = m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv,
+      fv = m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv;
+    const cur = ring(
+      pr.map(([u, v]) => cs(cx + u, cy + v, z)),
+      lv,
+      fv,
+    );
+    if (prev) {
+      const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
+      for (let j = 0; j < 16; j++) {
+        const a = Math.min(prev.fv[j], fv[j]);
+        if (a > 0.02) {
+          const jj = (j + 1) % 16;
+          q.quads.push([[prev.p[j], prev.p[jj], cur.p[jj], cur.p[j]], a]);
+        }
+      }
+      /* every other tunnel ring is doubled */
+      const tubeIn = (m.b0 === 'tube' || m.b1 === 'tube') && Math.abs(k - 1) % 2 === 0;
+      if (tubeIn) {
+        const z2 = (k - 1) * SP + 1.6,
+          mm = mixAt(z2),
+          pa = prof16(mm.b0, k - 1, z2),
+          pb2 = prof16(mm.b1, k - 1, z2),
+          c2x = X(z2),
+          c2y = Y(z2);
+        prev.in2 = pa.map((v, i) => {
+          const w = lerpA(v, pb2[i], mm.t);
+          return cs(c2x + w[0] * 0.92, c2y + w[1] * 0.92, z2);
+        });
+      }
+      if (m.b0 === m.b1) styleLines(m.b0, 1, k, prev, cur.p, lv, q);
+      else {
+        styleLines(m.b0, 1 - m.t, k, prev, cur.p, lv, q);
+        styleLines(m.b1, m.t, k, prev, cur.p, lv, q);
+      }
+      CQ.push(q);
+    }
+    prev = cur;
+  }
+}
+
+/** gold checkpoint gates: a ring with a pennant; passed ones dim */
+function queueFlags() {
+  for (const f of G.L.flags) {
+    const dz = f.z - C.z;
+    if (dz < -2 || dz > FAR) continue;
+    const cx = X(f.z),
+      cy = Y(f.z) + 1,
+      P3 = (u: number, v: number) => cs(cx + u, cy + v, f.z),
+      R = 5.6,
+      rg = Array.from({ length: 9 }, (_, i) => {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        return P3(Math.cos(a) * R, Math.sin(a) * R);
+      }),
+      lines: Line[] = [];
+    for (let i = 0; i < 8; i++) lines.push([rg[i], rg[i + 1], 1]);
+    lines.push([P3(R, 1), P3(R + 3.6, 2.2), 1], [P3(R + 3.6, 2.2), P3(R, 3.4), 1], [P3(R, -1.5), P3(R, 3.4), 1]);
+    if (!f.hit)
+      for (let i = 0; i < 8; i += 2) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        lines.push([
+          P3(Math.cos(a) * (R - 1.4), Math.sin(a) * (R - 1.4)),
+          P3(Math.cos(a) * (R + 1.2), Math.sin(a) * (R + 1.2)),
+          1,
+        ]);
+      }
+    CQ.push({ dz, quads: [], lines, nodes: [], col: f.hit ? '#7a6620' : ECOL.pu });
+  }
+}
+
+/** wall rocks and the red crystals you can shoot */
+function queueDeco() {
+  for (const d of G.L.deco) {
+    d.sx = null;
+    const dz = d.z - C.z;
+    if (d.gone || dz < -4 || dz > FAR || d.y < -30) continue;
+    const m = d.rock ? ROCK : BIT,
+      cx = X(d.z) + d.x,
+      cy = Y(d.z) + d.y,
+      a = d.a + G.z * 0.04 * d.sp,
+      ca = Math.cos(a),
+      sa = Math.sin(a);
+    if (d.cr) {
+      const c = cs(cx, cy, d.z);
+      if (c[2] > NEAR * 2) {
+        [d.sx, d.sy] = toScr(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
+        d.sr = Math.max(6, (d.r * 1.4 * F) / c[2]);
+        d.cz = c[2];
+      }
+    }
+    const q = m.v.map((p) =>
+      cs(cx + (p[0] * ca + p[2] * sa) * d.r, cy + p[1] * d.r, d.z + (-p[0] * sa + p[2] * ca) * d.r),
+    );
+    const lines: Line[] = [];
+    for (let i = 0; i < m.e.length; i += 2) lines.push([q[m.e[i]], q[m.e[i + 1]], 1]);
+    CQ.push({ dz, quads: [], lines, nodes: [] });
+  }
+}
+
+/** telephone poles with crossarms, insulators and sagging wires; shot ones topple away from the track */
+function queuePoles() {
+  for (const y of G.L.pylons) {
+    y.sx = null;
+    const d = y.z - C.z;
+    if (d < -2 || d > FAR || biomeAt(y.z) !== 'field') continue;
+    const PL: Line[] = [],
+      ln = (a: V3, b: V3) => PL.push([a, b, 1]);
+    const bx = X(y.z) + y.x,
+      g = Y(y.z) - 5,
+      h = y.h,
+      th = y.fallT != null ? Math.min(1, y.fallT) ** 2 * 1.45 : 0,
+      c = Math.cos(th),
+      s = Math.sin(th),
+      sd = y.sd;
+    const Pp = (lx: number, ly: number) => cs(bx + lx * c + sd * ly * s, g - sd * lx * s + ly * c, y.z);
+    ln(Pp(0, 0), Pp(0, h));
+    ln(Pp(-3, h - 1.5), Pp(3, h - 1.5));
+    ln(Pp(-2, h - 3.2), Pp(2, h - 3.2));
+    ln(Pp(-1.6, h - 1.5), Pp(0, h - 2.6));
+    ln(Pp(1.6, h - 1.5), Pp(0, h - 2.6));
+    for (const e of [-3, 3]) ln(Pp(e, h - 1.5), Pp(e, h - 0.7));
+    for (const e of [-2, 2]) ln(Pp(e, h - 3.2), Pp(e, h - 2.5));
+    if (!y.gone) {
+      const m = cs(bx, g + h * 0.55, y.z);
+      if (m[2] > NEAR * 2) {
+        [y.sx, y.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
+        y.sr = Math.max(8, (h * 0.32 * F) / m[2]);
+        y.cz = m[2];
+      }
+      const o = y.prev != null && y.prev >= 0 ? G.L.pylons[y.prev] : null;
+      if (o && !o.gone && y.z - o.z < 130)
+        for (const [e, dy] of [
+          [-3, -0.7],
+          [3, -0.7],
+          [-2, -2.5],
+          [2, -2.5],
+        ]) {
+          let pv: V3 | null = null;
+          for (let i = 0; i <= 4; i++) {
+            const t = i / 4,
+              zi = o.z + (y.z - o.z) * t,
+              q = cs(
+                X(zi) + o.x + (y.x - o.x) * t + e,
+                Y(zi) - 5 + o.h + (h - o.h) * t + dy - Math.sin(t * Math.PI) * 1.3,
+                zi,
+              );
+            if (pv) ln(pv, q);
+            pv = q;
+          }
+        }
+    } else if (y.fallT! >= 1 && !y.landed) {
+      y.landed = 1;
+      const tp = Pp(0, h);
+      if (tp[2] > NEAR) {
+        const q = toScr(W / 2 + (tp[0] / tp[2]) * F, H / 2 - (tp[1] / tp[2]) * F);
+        boom(q[0], q[1], 14, P()[1], false);
+        crunch(0.1, 0.3, 500);
+      }
+    }
+    CQ.push({ dz: d, quads: [], lines: PL, nodes: [] });
+  }
+}
+
+/** build this frame's paint queue */
+export function world() {
+  CQ.length = 0;
+  queueTrack();
+  queueFlags();
+  queueDeco();
+  queuePoles();
+}
+
+/** horizon hills, seen across the open range */
+export function hills() {
+  const hy = H / 2 + Math.tan(C.pitch) * F,
+    h = G.L.hills,
+    p = P();
+  ctx.strokeStyle = p[2];
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  let on = false;
+  for (let i = 0; i <= 72; i++) {
+    let rel = ((i * 5 - 180) * Math.PI) / 180 - C.yaw;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    if (Math.abs(rel) > 1.1) {
+      on = false;
+      continue;
+    }
+    const x = W / 2 + Math.tan(rel) * F,
+      y = hy - h[i % 72] * 2.2;
+    if (on) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+    on = true;
+  }
+  ctx.stroke();
+  ctx.strokeStyle = p[3];
+  ctx.beginPath();
+  ctx.moveTo(-200, hy);
+  ctx.lineTo(W + 200, hy);
+  ctx.stroke();
+}
+
+/** the sky belongs to whichever open landscape is in view; it fades rather than switching. Tunnels get a haze. */
+export function backdrop() {
+  const bone = S.pal === 'bone',
+    hy = H / 2 + Math.tan(C.pitch) * F;
+  let tf = 0,
+    tc = 0;
+  for (let z = C.z - 10; z < C.z + FAR; z += 10) {
+    const m = mixAt(z);
+    for (const b of [m.b0, m.b1]) {
+      if (b === 'field' && !tc) tf = 1;
+      if (b === 'canyon' && !tf) tc = 1;
+    }
+    if (tf || tc) break;
+  }
+  const mh = mixAt(C.z + 30),
+    open = (b: Biome) => b === 'field' || b === 'canyon',
+    th = 1 - ((open(mh.b0) ? 1 - mh.t : 0) + (open(mh.b1) ? mh.t : 0));
+  const k = G.sk || (G.sk = { f: tf, c: tc, h: th });
+  k.f += (tf - k.f) * 0.05;
+  k.c += (tc - k.c) * 0.05;
+  k.h += (th - k.h) * 0.06;
+  for (const [b, wt] of [
+    ['field', k.f],
+    ['canyon', k.c],
+  ] as const) {
+    if (wt < 0.01) continue;
+    ctx.globalAlpha = wt;
+    const g = ctx.createLinearGradient(0, hy - 280, 0, hy),
+      sk = THM().sky[b];
+    g.addColorStop(0, '#000000');
+    g.addColorStop(0.7, bone ? '#1b1917' : sk[0]);
+    g.addColorStop(1, bone ? '#34302c' : sk[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(-320, hy - 280, W + 640, 281);
+    const g2 = ctx.createLinearGradient(0, hy, 0, hy + 140);
+    g2.addColorStop(0, bone ? '#2a2724' : sk[2]);
+    g2.addColorStop(1, '#000000');
+    ctx.fillStyle = g2;
+    ctx.fillRect(-320, hy, W + 640, 140);
+  }
+  ctx.globalAlpha = 1;
+  if (k.h > 0.01) {
+    const v = cs(X(C.z + 180), Y(C.z + 180), C.z + 180);
+    if (v[2] < 1) return;
+    const x = W / 2 + (v[0] / v[2]) * F,
+      y = H / 2 - (v[1] / v[2]) * F,
+      g = ctx.createRadialGradient(x, y, 0, x, y, 300);
+    g.addColorStop(0, bone ? '#3a3532' : THM().haze[0]);
+    g.addColorStop(0.35, bone ? '#161413' : THM().haze[1]);
+    g.addColorStop(1, '#00000000');
+    ctx.globalAlpha = k.h;
+    ctx.fillStyle = g;
+    ctx.fillRect(-320, -320, W + 640, H + 640);
+    ctx.globalAlpha = 1;
+  }
+}

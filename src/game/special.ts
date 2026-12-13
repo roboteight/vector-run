@@ -1,0 +1,250 @@
+/* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke) and the
+   deflector shield the player toggles on to ride out a storm of fire. */
+import { GUN, H, PU, SPEC, SPECIALS, W } from '../config';
+import { announce } from '../dom';
+import { crunch, tone } from '../audio/sfx';
+import { boom, popText } from '../render/fx';
+import { S } from '../settings';
+import { G, mode } from '../state';
+import type { Missile, OnScreen, SpecialKind } from '../types';
+import { coreOpen } from './boss';
+import { allT, kill, live, target } from './combat';
+
+export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
+
+/** what missiles and the laser go after: enemies, boss armour and an exposed core */
+function foes(): OnScreen[] {
+  return allT().filter(
+    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || (!!t.core && coreOpen())),
+  );
+}
+
+/** deal damage to a target, respecting the boss's shielded core and its flash limit */
+function damage(o: OnScreen, dmg: number) {
+  if (o.gone || (o.core && !coreOpen())) return;
+  o.hp -= dmg;
+  o.hit = 0.12;
+  if ((o.seg || o.core) && !((o.flc ?? 0) > 0)) {
+    o.fl = 0.16;
+    o.flc = 0.34;
+  }
+  if (o.hp <= 0) kill(o);
+}
+
+function launch(i: number, o: OnScreen | null, kind: Missile['kind']) {
+  const m = G.mz[i]?.[0] ?? [W / 2 + (i ? 110 : -110), H - 70],
+    small = kind === 'swarm',
+    a = -Math.PI / 2 + (Math.random() - 0.5) * (small ? 2.4 : 0.6) + (kind === 'nuke' ? 0 : i ? 0.35 : -0.35),
+    sp = small ? 360 : kind === 'nuke' ? 200 : 300;
+  G.ms.push({
+    kind,
+    x: kind === 'nuke' ? W / 2 : m[0],
+    y: kind === 'nuke' ? H - 40 : m[1],
+    vx: Math.cos(a) * sp,
+    vy: Math.sin(a) * sp,
+    t: 0,
+    life: kind === 'nuke' ? 0.8 : small ? 2.2 : 3,
+    o,
+    trail: [],
+  });
+}
+
+/** fire the selected special weapon */
+export function fireSpecial() {
+  if (mode !== 'play') return;
+  const k = G.ssel;
+  if (!k || G.sp[k] < 1) {
+    if (!cycleSpecial(true)) {
+      announce('No special ammunition. Pick up the cyan diamonds.');
+      tone(200, 150, 0.12, 'square', 0.05);
+    }
+    return;
+  }
+  if ((k === 'laser' && G.lz > 0) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
+  G.sp[k]--;
+  const F = foes(),
+    t = target();
+  if (k === 'seek') {
+    /* a pair of seekers: the locked target first, then whatever is nearest the reticle */
+    const near = [...F].sort((u, v) => Math.hypot(u.sx - W / 2, u.sy - H / 2) - Math.hypot(v.sx - W / 2, v.sy - H / 2));
+    const first = t && F.includes(t) ? t : near[0] || null;
+    launch(0, first, 'seek');
+    launch(1, near.find((o) => o !== first) || first, 'seek');
+    tone(300, 900, 0.25, 'sawtooth', 0.06);
+    crunch(0.2, 0.25, 2200);
+  } else if (k === 'swarm') {
+    for (let j = 0; j < 16; j++) launch(j % 2, F.length ? F[j % F.length] : null, 'swarm');
+    tone(700, 1500, 0.3, 'square', 0.04);
+    crunch(0.3, 0.2, 3000);
+  } else if (k === 'laser') {
+    G.lz = 2.5;
+    tone(140, 420, 0.4, 'sawtooth', 0.08);
+  } else {
+    launch(0, null, 'nuke');
+    tone(500, 80, 0.8, 'sawtooth', 0.07);
+    announce('Nuke away.');
+  }
+  if (!G.sp[k]) {
+    announce(`${SPEC[k].name} empty.`);
+    cycleSpecial(true);
+  }
+}
+
+/** select the next special weapon that has ammunition; quiet skips the announcement */
+export function cycleSpecial(quiet = false): boolean {
+  if (mode !== 'play') return false;
+  const start = G.ssel ? SPECIALS.indexOf(G.ssel) : -1;
+  for (let i = 1; i <= SPECIALS.length; i++) {
+    const k = SPECIALS[(start + i) % SPECIALS.length];
+    if (G.sp[k] > 0) {
+      if (k !== G.ssel || !quiet) {
+        G.ssel = k;
+        popText(W / 2, H - 120, `${SPEC[k].name} ×${G.sp[k]}`, GUN, 1);
+        if (!quiet) announce(`${SPEC[k].name} selected, ${G.sp[k]} left.`);
+      }
+      return true;
+    }
+  }
+  if (!quiet) announce('No special ammunition.');
+  return false;
+}
+
+/** pick up a special weapon pickup */
+export function grantSpecial(k: SpecialKind) {
+  G.sp[k] += SPEC[k].per;
+  if (!G.ssel || !G.sp[G.ssel]) G.ssel = k;
+  announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. Press F to fire, Q to switch.`);
+}
+
+/** the deflector shield: toggled on and off; drains while on and recharges while off */
+export function toggleDeflector() {
+  if (mode !== 'play') return;
+  if (G.df) {
+    G.df = 0;
+    announce('Deflector off.');
+    tone(700, 300, 0.15, 'sine', 0.06);
+  } else if (G.de < 0.2) {
+    announce('Deflector still recharging.');
+    tone(200, 150, 0.12, 'square', 0.05);
+  } else {
+    G.df = 1;
+    announce('Deflector on.');
+    tone(300, 900, 0.2, 'sine', 0.08);
+  }
+}
+
+/** a hit soaked up by the deflector */
+export function deflect() {
+  G.dhit = 0.3;
+  G.de = Math.max(0, G.de - 0.06);
+  tone(1400, 700, 0.1, 'triangle', 0.06);
+}
+
+function detonate() {
+  for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
+  for (const b of G.bul) b.gone = 1;
+  if (G.boss && G.boss.phase === 'fight') {
+    for (const g of G.boss.segs)
+      if (!g.gone) {
+        g.hp -= 14;
+        g.hit = 0.25;
+        if (g.hp <= 0 && g.sx != null) kill(g);
+      }
+    const c = G.boss.core;
+    if (coreOpen() && !c.gone && c.sx != null) {
+      c.hp -= 12;
+      c.hit = 0.25;
+      if (c.hp <= 0) kill(c);
+    }
+  }
+  /* one big flash, then expanding rings */
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 420, col: '#ffffff', t: 0, life: 0.55 });
+  for (let i = 0; i < 4; i++)
+    G.fx.push({
+      k: 'ring',
+      x: W / 2,
+      y: H / 2,
+      r: 30,
+      gr: 1100,
+      col: i % 2 ? '#ffffff' : '#ffd23d',
+      t: -i * 0.1,
+      life: 0.8,
+    });
+  G.shake = S.calm ? 0 : 0.6;
+  crunch(0.9, 1.4, 400);
+  tone(70, 20, 1.4, 'sine', 0.35);
+  announce('Nuke detonated.');
+}
+
+export function stepSpecial(dt: number, on: boolean) {
+  /* missiles steer toward their target and pick a new one if it is destroyed */
+  for (const m of G.ms) {
+    m.t += dt;
+    m.trail.push([m.x, m.y]);
+    if (m.trail.length > (m.kind === 'swarm' ? 8 : 14)) m.trail.shift();
+    if (m.kind === 'nuke') {
+      /* the warhead arcs toward the vanishing point and detonates */
+      const k = Math.min(1, dt * 3);
+      m.vx += (0 - m.vx) * k;
+      m.vy += (-260 - m.vy) * k;
+    } else {
+      if (m.o && !live(m.o)) m.o = null;
+      if (!m.o && m.t > 0.15) {
+        const F = foes();
+        m.o =
+          m.kind === 'swarm'
+            ? F[Math.floor(Math.random() * F.length)] || null
+            : F.sort((u, v) => Math.hypot(u.sx - m.x, u.sy - m.y) - Math.hypot(v.sx - m.x, v.sy - m.y))[0] || null;
+      }
+      if (m.o && m.t > 0.12) {
+        const dx = m.o.sx - m.x,
+          dy = m.o.sy - m.y,
+          d = Math.hypot(dx, dy) || 1,
+          sp = m.kind === 'swarm' ? 620 : 540,
+          k = Math.min(1, dt * (m.kind === 'swarm' ? 9 : 6));
+        m.vx += ((dx / d) * sp - m.vx) * k;
+        m.vy += ((dy / d) * sp - m.vy) * k;
+        if (d < Math.max(10, m.o.sr * 0.8)) {
+          if (on) damage(m.o, m.kind === 'swarm' ? 1 : 4);
+          boom(m.x, m.y, m.kind === 'swarm' ? 8 : 16, GUN, false);
+          m.gone = 1;
+        }
+      }
+    }
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    if (m.t > m.life || m.x < -60 || m.x > W + 60 || m.y < -60 || m.y > H + 60) {
+      m.gone = 1;
+      if (m.kind === 'nuke' && on) detonate();
+    }
+  }
+  G.ms = G.ms.filter((m) => !m.gone);
+
+  /* the laser burns whatever is under the reticle */
+  if (G.lz > 0) {
+    G.lz = Math.max(0, G.lz - dt);
+    const t = target();
+    if (on && t && t.type !== 'pu' && !(t.core && !coreOpen())) {
+      t.hp -= 9 * dt;
+      t.hit = 0.12;
+      if ((t.seg || t.core) && !((t.flc ?? 0) > 0)) {
+        t.fl = 0.16;
+        t.flc = 0.34;
+      }
+      if (t.hp <= 0) kill(t);
+    }
+  }
+
+  /* the deflector drains in 4.5 seconds and recharges in 14 */
+  if (G.df) {
+    G.de -= dt / 4.5;
+    if (G.de <= 0) {
+      G.de = 0;
+      G.df = 0;
+      popText(W / 2, H - 120, 'Deflector drained', GUN, 1.2);
+      announce('Deflector drained.');
+      tone(400, 120, 0.3, 'square', 0.05);
+    }
+  } else G.de = Math.min(1, G.de + dt / 14);
+  G.dhit = Math.max(0, G.dhit - dt);
+}

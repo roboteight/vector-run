@@ -1,0 +1,40 @@
+/* The rail: the track's centre line is a sum of sine waves, plus a veer onto whichever fork branch was chosen
+   (sideways for left/right forks, up or down for vertical ones). */
+import { G } from '../state';
+import type { Biome, Fork, Level, Wav } from '../types';
+
+export const sum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * Math.sin(w.f * z + w.p), 0);
+export const dsum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * w.f * Math.cos(w.f * z + w.p), 0);
+export const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** fork geometry: the chamber is LC long, each branch LB, the whole fork FL */
+export const LC = 50;
+export const LB = 180;
+export const FL = LC + LB;
+/** sideways offset of a branch u units past the fork start */
+export const FD = (u: number) =>
+  u <= 0 ? 0 : u < LC ? 12 * ease(u / LC) : 12 + 18 * ease(Math.min(1, (u - LC) / 120));
+const forkOff = (z: number, v: 0 | 1) => {
+  let o = 0;
+  for (const f of G.L.forks) if (f.s && f.v === v) o += f.s * FD(z - f.zc);
+  return o;
+};
+export const forkAt = (z: number): Fork | null => {
+  for (const f of G.L.forks) if (z >= f.zc && z < f.zc + FL) return f;
+  return null;
+};
+
+export const X = (z: number) => sum(G.L.px, z) + forkOff(z, 0);
+export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1);
+export const dX = (z: number) => X(z + 0.5) - X(z - 0.5);
+export const dY = (z: number) => Y(z + 0.5) - Y(z - 0.5);
+
+export function zoneAt(L: Level, z: number): Biome {
+  let b = L.zones[0].b;
+  for (const q of L.zones) {
+    if (q.z0 <= z) b = q.b;
+    else break;
+  }
+  return b;
+}
+export const biomeAt = (z: number) => zoneAt(G.L, z);

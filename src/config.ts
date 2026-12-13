@@ -1,0 +1,78 @@
+/* Fixed numbers and palettes. The canvas is drawn in a 768×448 virtual space and scaled up to the screen. */
+import type { Biome, EnemyType, PowerKind, SpecialKind } from './types';
+
+export const W = 768;
+export const H = 448;
+/** focal length, near and far clip, and the spacing of track rings */
+export const F = 430;
+export const NEAR = 0.8;
+export const FAR = 230;
+export const SP = 10;
+
+export const PAL = {
+  red: ['#ff2e2e', '#c4141a', '#7c0b0e', '#3c0406'],
+  bone: ['#fff3e6', '#c2b6ab', '#7a716a', '#3d3835'],
+};
+export const ECOL: Record<EnemyType | 'bul', string> = {
+  grub: '#3dff8a',
+  wisp: '#ffe14d',
+  imp: '#ff52ea',
+  orb: '#b48cff',
+  worm: '#ff7a1a',
+  pu: '#ffd23d',
+  bul: '#ff8a2a',
+};
+/** cyan is reserved for the player's mech */
+export const GUN = '#2ee8ff';
+export const PU: Record<PowerKind, string> = {
+  spread: 'Spread shot',
+  rapid: 'Rapid fire',
+  shield: 'Shield cell',
+  nova: 'Nova bomb',
+  seek: 'Seeker missiles',
+  swarm: 'Swarm missiles',
+  laser: 'Laser cannon',
+  nuke: 'Nuke',
+};
+/** special weapons: picked up as cyan diamonds, fired with F, switched with Q */
+export const SPECIALS: SpecialKind[] = ['seek', 'swarm', 'laser', 'nuke'];
+export const SPEC: Record<SpecialKind, { name: string; per: number; unit: string }> = {
+  seek: { name: 'Seekers', per: 8, unit: 'pairs' },
+  swarm: { name: 'Swarm', per: 3, unit: 'volleys' },
+  laser: { name: 'Laser', per: 3, unit: 'bursts' },
+  nuke: { name: 'Nuke', per: 1, unit: 'warheads' },
+};
+export const isSpecial = (k: PowerKind): k is SpecialKind => (SPECIALS as string[]).includes(k);
+/** a random special: seekers and swarms are common, the nuke is rare */
+export const pickSpecial = (u: number): SpecialKind =>
+  u < 0.35 ? 'seek' : u < 0.65 ? 'swarm' : u < 0.9 ? 'laser' : 'nuke';
+export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = {
+  grub: { hp: 1, pts: 100, r: 1.7 },
+  wisp: { hp: 2, pts: 150, r: 1.8 },
+  imp: { hp: 1, pts: 200, r: 1.8 },
+  orb: { hp: 4, pts: 400, r: 2.4 },
+  worm: { hp: 1, pts: 60, r: 1.6 },
+  pu: { hp: 1, pts: 0, r: 2.2 },
+};
+export const BIOME: Record<Biome, string> = {
+  tube: 'Neon bore',
+  hall: 'Grid hall',
+  field: 'Open range',
+  canyon: 'Crevasse',
+};
+/** landscape draw weights: tunnels come up twice as often */
+export const BLW: Biome[] = ['tube', 'tube', 'hall', 'field', 'canyon'];
+export const KINDS: PowerKind[] = ['spread', 'rapid', 'shield', 'nova', 'spread', 'rapid'];
+
+/** cannon Marks: cooldown, damage, chain-lightning jumps, and shots per Mark (Mk I is unlimited) */
+export const TIER = [
+  null,
+  { cd: 0.13, dmg: 1, arcs: 0, name: 'Mk I twin cannon' },
+  { cd: 0.12, dmg: 1, arcs: 0, name: 'Mk II rotary cannon' },
+  { cd: 0.14, dmg: 1.5, arcs: 1, name: 'Mk III plasma core' },
+  { cd: 0.12, dmg: 1, arcs: 2, name: 'Mk IV storm gatling' },
+] as const;
+export const AMMO = [0, 0, 20, 30, 40];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+/** crystals needed to reach the next Mark */
+export const need = (t: number) => 10 + t * 4;

@@ -1,0 +1,155 @@
+/* Keyboard, mouse and touch. Nothing needs dragging: tapping aims and fires where you tap. */
+import { H, W } from './config';
+import { $, announce, cv, scr } from './dom';
+import { muInit } from './audio/music';
+import { skipToBoss } from './game/boss';
+import { dodge, nova } from './game/combat';
+import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
+import { S, save } from './settings';
+import { G, inp, mode } from './state';
+import { pause } from './ui/menu';
+
+/** the last 8 letters typed, for the "imboring" skip-to-boss code */
+let CB = '';
+const MAP: Record<string, string> = {
+  ArrowLeft: 'ArrowLeft',
+  ArrowRight: 'ArrowRight',
+  ArrowUp: 'ArrowUp',
+  ArrowDown: 'ArrowDown',
+  a: 'a',
+  d: 'd',
+  w: 'w',
+  s: 's',
+  A: 'a',
+  D: 'd',
+  W: 'w',
+  S: 's',
+};
+const isFire = (k: string) => k === ' ' || k === 'j' || k === 'J';
+/** which Shift: left side-steps left, right side-steps right */
+const shiftSide = (e: KeyboardEvent) => (e.code === 'ShiftLeft' ? -1 : e.code === 'ShiftRight' ? 1 : 0);
+
+function aimAt(e: PointerEvent) {
+  const r = cv.getBoundingClientRect();
+  inp.rx = Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W));
+  inp.ry = Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H));
+}
+
+export function initInput() {
+  addEventListener('keydown', (e) => {
+    if (mode !== 'play' || (e.target as Element).closest?.('#opts') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.length === 1) {
+      CB = (CB + e.key.toLowerCase()).slice(-8);
+      if (CB === 'imboring') {
+        CB = '';
+        e.preventDefault();
+        skipToBoss();
+        return;
+      }
+    }
+    if (MAP[e.key]) {
+      inp.keys[MAP[e.key]] = true;
+      e.preventDefault();
+    } else if (isFire(e.key)) {
+      if ((e.target as Element).id === 'bomb') return;
+      inp.kFire = true;
+      e.preventDefault();
+    } else if ((e.key === 'm' || e.key === 'M') && !CB.endsWith('im')) {
+      e.preventDefault();
+      if (!e.repeat) {
+        S.music = !S.music;
+        $<HTMLInputElement>('#o-music').checked = S.music;
+        save();
+        if (S.music) muInit();
+        announce(S.music ? 'Music on.' : 'Music off.');
+      }
+    } else if (e.key === 'e' || e.key === 'E') {
+      e.preventDefault();
+      if (!e.repeat) toggleDeflector();
+    } else if (e.key === 'q' || e.key === 'Q') {
+      e.preventDefault();
+      if (!e.repeat) cycleSpecial();
+    } else if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      if (!e.repeat) fireSpecial();
+    } else if (e.key === 'b' || e.key === 'B') {
+      /* the b in "imboring" doesn't fire a nova */
+      e.preventDefault();
+      if (!e.repeat && !CB.endsWith('imb')) nova();
+    } else if (e.key === 'Shift' || e.key === 'k' || e.key === 'K') {
+      e.preventDefault();
+      if (!e.repeat) {
+        const sd = shiftSide(e);
+        if (sd) {
+          G.dhold = sd;
+          G.sh[sd] = 1;
+        }
+        dodge(sd);
+      }
+    } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      e.preventDefault();
+      pause();
+    }
+  });
+  addEventListener('keyup', (e) => {
+    if (G && e.key === 'Shift') {
+      /* with both Shifts down the last one pressed wins; letting go falls back to the other */
+      const sd = shiftSide(e),
+        h = G.sh;
+      if (sd) h[sd] = 0;
+      else h[-1] = h[1] = 0;
+      G.dhold = h[G.dhold] ? G.dhold : h[-1] ? -1 : h[1] ? 1 : 0;
+    }
+    if (MAP[e.key]) inp.keys[MAP[e.key]] = false;
+    if (isFire(e.key)) inp.kFire = false;
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (mode === 'play' && (e.pointerType === 'mouse' || inp.pFire)) aimAt(e);
+  });
+  cv.addEventListener('pointerdown', (e) => {
+    if (mode !== 'play') return;
+    aimAt(e);
+    inp.pFire = true;
+    inp.cool = Math.min(inp.cool, 0);
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch {
+      /* capture is optional */
+    }
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    cv.addEventListener(t, () => (inp.pFire = false));
+  /* pause when the window loses focus or the tab is hidden */
+  addEventListener('blur', () => {
+    inp.keys = {};
+    if (G) {
+      G.dhold = 0;
+      G.sh = {};
+    }
+    inp.kFire = inp.pFire = false;
+    pause();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause();
+  });
+  $('#bomb').addEventListener('click', () => {
+    nova();
+    scr.focus({ preventScroll: true });
+  });
+  $('#defl').addEventListener('click', () => {
+    toggleDeflector();
+    scr.focus({ preventScroll: true });
+  });
+  $('#spec').addEventListener('click', () => {
+    fireSpecial();
+    scr.focus({ preventScroll: true });
+  });
+  $('#spsw').addEventListener('click', () => {
+    cycleSpecial();
+    scr.focus({ preventScroll: true });
+  });
+  $('#dodge').addEventListener('click', () => {
+    dodge();
+    scr.focus({ preventScroll: true });
+  });
+}

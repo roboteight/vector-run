@@ -1,0 +1,314 @@
+/* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { BIOME, ECOL, GUN, H, pickSpecial, TYPES, W } from '../config';
+import type { Enemy } from '../types';
+import { announce } from '../dom';
+import { tone } from '../audio/sfx';
+import { biomeAt, dX, LC, X, Y } from '../level/track';
+import { popText, stepFx } from '../render/fx';
+import { P, S } from '../settings';
+import { G, inp, mode } from '../state';
+import { bossStep, startBoss } from './boss';
+import { fire, hurt, kill, landBolt, live, makePu, rate, shoot, target } from './combat';
+import { saveCp } from './run';
+import { stepSpecial } from './special';
+
+/** spawn the waves coming into range */
+function spawn() {
+  const L = G.L;
+  while (G.wi < L.waves.length && L.waves[G.wi].z < G.z + 200) {
+    const w = L.waves[G.wi++];
+    if (w.type === 'pu') {
+      G.en.push(makePu(w.z, w.offs[0][0], w.offs[0][1], w.kind!));
+      continue;
+    }
+    if (w.type === 'worm') {
+      /* one long body: every segment has to be shot down */
+      const n = Math.min(14, 8 + G.sector),
+        grp = { n, left: n },
+        t = Math.random() * 6,
+        hold = 34 + Math.random() * 8,
+        [bx, by] = w.offs[0];
+      for (let i = 0; i < n; i++)
+        G.en.push({
+          type: 'worm',
+          grp,
+          idx: i,
+          z: w.z + i * 1.4,
+          ox: bx,
+          oy: by,
+          bx,
+          by,
+          hp: i ? 1 : 3,
+          t,
+          ph: 0,
+          fire: 2 + Math.random() * 2,
+          hold,
+          life: 0,
+          hit: 0,
+        });
+      continue;
+    }
+    w.offs.forEach((o, i) =>
+      G.en.push({
+        type: w.type,
+        z: w.z + (w.type === 'imp' ? i * 7 : 0),
+        ox: o[0],
+        oy: o[1],
+        bx: o[0],
+        by: o[1],
+        hp: TYPES[w.type].hp,
+        t: Math.random() * 6,
+        ph: i * 1.3,
+        /* crystals wait a little before their first shot */
+        fire: (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
+        /* yellow mines and violet hulks hover ahead of you for a while */
+        hold: w.type === 'wisp' || w.type === 'orb' ? 42 + Math.random() * 28 : 0,
+        life: 0,
+        hit: 0,
+      }),
+    );
+  }
+}
+
+/** seconds a hovering enemy stays before it drops away */
+const stay = (e: Enemy) => (e.type === 'worm' ? 13 : 9);
+
+function moveEnemies(dt: number, on: boolean) {
+  for (const e of G.en) {
+    e.t += dt;
+    e.hit = Math.max(0, e.hit - dt);
+    if (e.type === 'pu') e.oy = e.by + Math.sin(e.t * 2.2) * 0.5;
+    else if (e.type === 'grub') {
+      e.ox = e.bx + Math.sin(e.t * 1.3 + e.ph) * 2;
+      e.oy = e.by + Math.sin(e.t * 3 + e.ph) * 0.6;
+    } else if (e.type === 'imp') {
+      /* dart ships charge straight at you */
+      e.z -= 32 * dt;
+      const k = Math.min(1, dt * 0.7);
+      e.bx -= e.bx * k;
+      e.by -= e.by * k;
+      e.ox = e.bx + Math.sin(e.t * 7) * 0.8;
+      e.oy = e.by;
+    } else if (e.type === 'worm') {
+      /* the body snakes: each segment follows the one in front a beat later */
+      const i = e.idx!,
+        s = e.t * 1.5 - i * 0.6;
+      if (e.z < G.z + e.hold + i * 1.4) {
+        e.z = G.z + e.hold + i * 1.4 + Math.sin(s * 0.8) * 1.5;
+        e.life += dt;
+      }
+      e.ox = e.bx + Math.sin(s) * 9;
+      e.oy = e.by + Math.sin(s * 1.7) * 3 + Math.cos(s * 0.6) * 1.5;
+      if (e.life > stay(e)) {
+        e.by += dt * 16;
+        if (e.by > 45) e.gone = 1;
+      }
+    } else {
+      if (e.z < G.z + e.hold) {
+        e.z = G.z + e.hold;
+        e.life += dt;
+      }
+      e.ox = e.bx + Math.sin(e.t * 1.1 + e.ph) * 5;
+      e.oy = e.by + Math.cos(e.t * 0.9 + e.ph) * 2.5;
+      /* after 9 seconds they drop away */
+      if (e.life > 9) {
+        e.by += dt * 16;
+        if (e.by > 45) e.gone = 1;
+      }
+    }
+    const d = e.z - G.z;
+    if (on && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx) {
+      e.fire -= dt;
+      if (e.fire <= 0) {
+        if (e.type === 'orb') {
+          shoot(e, -5);
+          shoot(e, 0);
+          shoot(e, 5);
+        } else shoot(e, 0);
+        e.fire = rate(e);
+      }
+    }
+    if (d < 1.2) {
+      /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
+      if (on && Math.hypot(e.ox - (G.off || 0), e.oy) < (e.type === 'pu' ? 6 : 4.5)) {
+        if (e.type === 'pu') {
+          e.sx = W / 2;
+          e.sy = H / 2;
+          kill(e);
+        } else if (G.inv <= 0) hurt();
+      }
+      e.gone = 1;
+    }
+  }
+}
+
+function forks(on: boolean) {
+  const L = G.L;
+  for (const f of L.forks) {
+    const ahead = f.zc - G.z;
+    if (!f.warned && on && ahead < 200 && ahead > 0) {
+      f.warned = 1;
+      const how = f.v ? 'up or down' : 'left or right';
+      popText(W / 2, H * 0.2, `Fork ahead: aim ${how}`, GUN, 2.4);
+      announce(`Fork ahead. Aim ${how} to choose a path. The gold glow marks the bonus path.`);
+    }
+    /* hovering enemies clear out of the way before a fork */
+    if (ahead > 0 && ahead < 150) for (const e of G.en) if (e.hold && e.life < stay(e)) e.life = stay(e);
+    if (!f.s && G.z >= f.zc - 2) {
+      f.s = f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1;
+      if (on) {
+        const nm = f.v ? (f.s > 0 ? 'Upper' : 'Lower') : f.s < 0 ? 'Left' : 'Right';
+        popText(W / 2, H * 0.2, nm + ' path', GUN, 1.4);
+        announce(`${nm} path.`);
+        tone(600, 900, 0.15, 'triangle', 0.07);
+        if (f.s === f.rich) {
+          popText(W / 2, H * 0.2 + 22, 'Bonus path!', ECOL.pu, 1.6);
+          for (let i = 0; i < 7; i++)
+            L.deco.push({
+              z: f.zc + LC + 40 + i * 14,
+              x: Math.sin(i * 1.3) * 4,
+              y: Math.cos(i * 1.7) * 3,
+              r: 0.6,
+              a: i,
+              sp: 1.5,
+              cr: 1,
+              hp: 1,
+              hit: 0,
+            });
+          /* the bonus path hides a special weapon */
+          G.en.push(makePu(f.zc + LC + 150, 0, 0, pickSpecial(Math.random())));
+        }
+      }
+    }
+  }
+}
+
+function checkpoints() {
+  const L = G.L;
+  for (const f of L.flags)
+    if (!f.hit && G.z >= f.z) {
+      f.hit = 1;
+      G.cp = {
+        seed: G.seed,
+        sector: G.sector,
+        score: G.score,
+        bombs: G.bombs,
+        sp: { ...G.sp },
+        tier: G.tier,
+        ammo: G.ammo,
+        z: f.z,
+        n: f.n,
+        of: L.nflags,
+        boss: f.boss,
+      };
+      saveCp(G.cp);
+      popText(W / 2, H * 0.2, f.boss ? 'Checkpoint: boss ahead' : `Checkpoint ${f.n} of ${L.nflags}`, ECOL.pu, 1.8);
+      announce(f.boss ? 'Checkpoint reached. Boss ahead.' : `Checkpoint ${f.n} of ${L.nflags} reached.`);
+      tone(660, 990, 0.18, 'triangle', 0.08);
+      tone(990, 1320, 0.22, 'triangle', 0.07, 0.12);
+    }
+}
+
+export function update(dt: number, rdt: number) {
+  const on = G.live && mode === 'play';
+  G.z += G.v * dt;
+  spawn();
+  moveEnemies(dt, on);
+  for (const d of G.dust) {
+    d.z -= G.v * dt;
+    if (d.z < 1.5) {
+      d.z = 110 + Math.random() * 30;
+      d.x = (Math.random() - 0.5) * 30;
+      d.y = (Math.random() - 0.5) * 18;
+    }
+  }
+  for (const y of G.L.pylons) if (y.fallT != null && y.fallT < 1) y.fallT += rdt * 1.4;
+  for (const b of G.bul) {
+    b.t += dt;
+    b.hit = Math.max(0, b.hit - dt);
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.z += b.vz * dt;
+    if (b.z <= G.z + 0.6) {
+      if (on && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z)) < 3.2) hurt();
+      b.gone = 1;
+    }
+  }
+  for (const b of G.bo) {
+    b.t += rdt;
+    if (b.o && live(b.o)) {
+      b.x1 = b.o.sx;
+      b.y1 = b.o.sy;
+    }
+    if (b.t >= b.dur) {
+      b.done = 1;
+      if (on) landBolt(b);
+    }
+  }
+  G.bo = G.bo.filter((b) => !b.done);
+  G.en = G.en.filter((e) => !e.gone);
+  G.bul = G.bul.filter((b) => !b.gone);
+  stepFx(rdt);
+  G.pw.spread = Math.max(0, G.pw.spread - dt);
+  G.pw.rapid = Math.max(0, G.pw.rapid - dt);
+  stepSpecial(dt, on);
+  /* novas recharge: one every 25 seconds, up to 3 */
+  if (on && G.bombs < 3) {
+    G.nc += dt / 25;
+    if (G.nc >= 1) {
+      G.nc = 0;
+      G.bombs++;
+      popText(W / 2, H - 120, 'Nova ready', ECOL.pu, 1.2);
+      announce(`Nova recharged. ${G.bombs} ready.`);
+    }
+  } else G.nc = 0;
+  G.dodge = Math.max(0, (G.dodge || 0) - rdt);
+  {
+    /* a tap side-steps and comes back; holding Shift keeps the mech over on that side until released */
+    const tgt = G.dhold ? G.dhold * 4.5 : G.dodge > 0 ? G.tdir * 4.5 : 0;
+    G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * 16);
+    G.dx = G.off;
+    G.droll = S.calm ? 0 : (-G.off / 4.5) * 0.45;
+  }
+  G.inv = Math.max(0, G.inv - dt);
+  G.hurt = Math.max(0, G.hurt - rdt);
+  G.shake = Math.max(0, G.shake - rdt);
+  G.rec = G.rec.map((r) => Math.max(0, r - rdt * 7)) as [number, number];
+  G.ct -= dt;
+  if (G.ct <= 0) G.combo = 0;
+  /* bank into curves */
+  const want = S.calm ? 0 : Math.max(-0.2, Math.min(0.2, (dX(G.z + 45) - dX(G.z)) * -2.5));
+  G.roll += (want - G.roll) * Math.min(1, rdt * 3);
+  const sh = G.shake * 22;
+  G.shx = (Math.random() - 0.5) * sh;
+  G.shy = (Math.random() - 0.5) * sh;
+  forks(on);
+  if (on) {
+    const k = inp.keys,
+      kx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0),
+      ky = (k.ArrowDown || k.s ? 1 : 0) - (k.ArrowUp || k.w ? 1 : 0);
+    inp.rx = Math.max(10, Math.min(W - 10, inp.rx + kx * 440 * rdt));
+    inp.ry = Math.max(10, Math.min(H - 10, inp.ry + ky * 440 * rdt));
+    inp.cool -= rdt;
+    if (inp.cool <= 0 && (inp.kFire || inp.pFire || (S.auto && target()))) fire();
+    {
+      const zb = biomeAt(G.z + 20);
+      if (zb !== G.zb) {
+        if (G.zb && !G.boss) {
+          popText(W / 2, 96, BIOME[zb], P()[0]);
+          announce(`Entering ${BIOME[zb]}.`);
+        }
+        G.zb = zb;
+      }
+    }
+    checkpoints();
+    if (!G.boss && G.z >= G.L.len) startBoss();
+    if (G.boss) bossStep(dt, rdt);
+  } else if (mode === 'title' && G.z > G.L.len) {
+    /* attract mode behind the title menu loops the sector */
+    G.z = 0;
+    G.wi = 0;
+    G.en = [];
+    G.bul = [];
+  }
+}

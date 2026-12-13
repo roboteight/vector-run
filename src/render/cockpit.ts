@@ -1,0 +1,289 @@
+/* The mech's forearm cannons (one look per Mark, from the concept art), their bolts, and the reticle. */
+import { ECOL, GUN, H, W } from '../config';
+import { ctx } from '../dom';
+import { P } from '../settings';
+import { G, inp } from '../state';
+import type { V2 } from '../types';
+import { glow } from './canvas';
+import { jag } from './fx';
+import { circ, poly } from './shapes';
+
+interface Part {
+  a: number[];
+  closed?: number;
+  fill?: number;
+  glo?: number;
+}
+interface GunDef {
+  P: Part[];
+  /** muzzle points in gun space */
+  mz: V2[];
+}
+
+const GUNS: (GunDef | null)[] = (() => {
+  /* slight taper with distance from the shoulder gives the arms perspective */
+  const T = (a: number[]) => a.map((c, i) => (i % 2 ? c * (1 - a[i - 1] * 0.0011) : c));
+  const mk = (big: number) => {
+    const P: Part[] = [],
+      add = (a: number[], closed?: number, fill?: number, glo?: number) => P.push({ a: T(a), closed, fill, glo }),
+      rect = (x0: number, x1: number, y: number, h: number, f?: number, g?: number) =>
+        add([x0, y - h, x1, y - h, x1, y + h, x0, y + h], 1, f, g);
+    const hexb = (x: number, y: number, r = 5) =>
+      add(Array.from({ length: 6 }, (_, i) => [x + Math.cos(i * 1.047) * r, y + Math.sin(i * 1.047) * r]).flat(), 1);
+    /* the forearm housing shared by every Mark */
+    add([0, -52, 62, -52, 98, -38, 98, 36, 62, 46, 0, 46], 1, 1);
+    add([14, -52, 14, -64, 52, -64, 62, -52], 1, 1);
+    add([62, -52, 62, 46]);
+    add([10, -38, 56, -38, 84, -27]);
+    rect(12, 54, 24, 7);
+    for (let x = 18; x <= 48; x += 6) add([x, 18, x, 30]);
+    if (big) {
+      hexb(24, -71);
+      hexb(44, -71);
+      hexb(82, -42, 4);
+      hexb(82, 30, 4);
+      add([4, 46, 12, 60, 40, 66, 72, 60, 94, 46]);
+      add([16, 46, 24, 56, 48, 60, 74, 54]);
+    }
+    return { P, add, rect, mz: [] as V2[] };
+  };
+  /* Mk I: two stacked ribbed barrels with a flared muzzle */
+  const g1 = mk(0);
+  {
+    const { add, rect } = g1;
+    rect(98, 212, 20, 10, 1);
+    for (let x = 110; x <= 190; x += 14) add([x, 10, x, 30]);
+    rect(212, 226, 20, 12, 1);
+    rect(98, 238, -14, 12, 1);
+    for (let x = 108; x <= 200; x += 10) add([x, -26, x, -2]);
+    add([98, -20, 238, -20]);
+    add([98, -8, 238, -8]);
+    rect(238, 252, -14, 16, 1);
+    add([252, -24, 266, -21, 266, -7, 252, -4], 1, 1);
+    g1.mz = [[266, -14]];
+  }
+  /* Mk II: three-barrel rotary cluster */
+  const g2 = mk(1);
+  {
+    const { add, rect } = g2;
+    rect(98, 112, -2, 32, 1);
+    for (const y of [-20, -2, 16]) {
+      rect(112, 256, y, 7, 1);
+      add([112, y, 256, y]);
+    }
+    rect(150, 160, -2, 30, 1);
+    rect(206, 216, -2, 30, 1);
+    rect(256, 268, -2, 30, 1);
+    for (const y of [-20, -2, 16]) add([262, y - 4, 268, y, 262, y + 4]);
+    g2.mz = [[270, -2]];
+  }
+  /* Mk III: thick barrel with a glowing core window and coil rings */
+  const g3 = mk(1);
+  {
+    const { add, rect } = g3;
+    rect(98, 250, 0, 24, 1);
+    rect(120, 236, 0, 7, 0, 1);
+    add([98, -16, 250, -16]);
+    add([98, 16, 250, 16]);
+    for (let x = 108; x <= 240; x += 22) {
+      add([x, -28, x, 28]);
+      add([x + 5, -28, x + 5, 28]);
+    }
+    add([250, -18, 278, -30, 278, 30, 250, 18], 1, 1);
+    add([60, -52, 84, -66, 124, -60, 150, -30]);
+    add([40, 64, 96, 72, 140, 60, 160, 28]);
+    g3.mz = [[280, 0]];
+  }
+  /* Mk IV: two stacked triple-barrel gatlings */
+  const g4 = mk(1);
+  {
+    const { add, rect } = g4;
+    for (const cy of [-22, 20]) {
+      for (const dy of [-9, 0, 9]) rect(104, 266, cy + dy, 4, 1);
+      rect(266, 276, cy, 16, 1);
+      add([98, cy - 15, 104, cy - 15]);
+      add([98, cy + 15, 104, cy + 15]);
+    }
+    rect(140, 152, -1, 46, 1);
+    rect(206, 218, -1, 46, 1);
+    rect(150, 206, -1, 5, 0, 1);
+    add([60, -52, 92, -70, 140, -64, 160, -48]);
+    add([40, 64, 104, 74, 150, 62, 170, 48]);
+    add([28, 64, 60, 80, 120, 82, 180, 64]);
+    g4.mz = [
+      [278, -22],
+      [278, 20],
+    ];
+  }
+  return [null, g1, g2, g3, g4];
+})();
+
+/** arms fade and dip when you aim low, so targets behind them stay visible */
+let GA = 1;
+
+export function cockpit() {
+  const { rx, ry } = inp;
+  const lo = Math.max(0, Math.min(1, (ry - H * 0.5) / (H * 0.32)));
+  GA = 1 - 0.65 * lo;
+  const dip = lo * 46;
+  ctx.globalAlpha = GA;
+  ctx.lineJoin = 'round';
+  const g = GUNS[G.tier] || GUNS[1]!,
+    pulse = 0.55 + 0.3 * Math.sin(performance.now() / 120);
+  [-1, 1].forEach((s, i) => {
+    const bx = W / 2 + s * 200,
+      by = H + 34 + dip,
+      ang = Math.atan2(ry - by, rx - bx),
+      rec = G.rec[i] * 14;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(ang);
+    if (s > 0) ctx.scale(1, -1);
+    ctx.translate(-rec, 0);
+    ctx.fillStyle = '#000a12';
+    for (const p of g.P)
+      if (p.fill) {
+        ctx.beginPath();
+        poly(p.a, 1);
+        ctx.fill();
+      }
+    ctx.beginPath();
+    for (const p of g.P) poly(p.a, p.closed);
+    ctx.strokeStyle = GUN;
+    ctx.globalAlpha = 0.3 * GA;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.globalAlpha = GA;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.45 * GA;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.globalAlpha = GA;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of g.P)
+      if (p.glo) {
+        ctx.beginPath();
+        poly(p.a, 1);
+        ctx.fillStyle = GUN;
+        ctx.globalAlpha = pulse * GA;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = GA;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    if (G.rec[i] > 0) {
+      ctx.globalAlpha = G.rec[i] * 0.6 * GA;
+      for (const m of g.mz) {
+        const my = m[1] * (1 - m[0] * 0.0011);
+        ctx.drawImage(glow(GUN), m[0] - 30, my - 28, 56, 56);
+      }
+    }
+    ctx.globalAlpha = GA;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+    /* remember where the muzzles are on screen, for the bolts */
+    const c = Math.cos(ang),
+      sn = Math.sin(ang);
+    G.mz[i] = g.mz.map((m) => {
+      let my = m[1] * (1 - m[0] * 0.0011);
+      if (s > 0) my = -my;
+      const mx = m[0] - rec;
+      return [bx + c * mx - sn * my, by + sn * mx + c * my];
+    });
+  });
+  /* corner brackets of the visor */
+  const p = P();
+  ctx.strokeStyle = p[1];
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const [x, y, a, b] of [
+    [14, 14, 1, 1],
+    [W - 14, 14, -1, 1],
+    [14, H - 14, 1, -1],
+    [W - 14, H - 14, -1, -1],
+  ])
+    poly([x, y + b * 34, x, y, x + a * 34, y]);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+/** cyan beams with a white core; Mk III and up crackle with lightning */
+export function drawBolts() {
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (const b of G.bo) {
+    const k = Math.min(1, b.t / b.dur),
+      hx = b.x0 + (b.x1 - b.x0) * k,
+      hy = b.y0 + (b.y1 - b.y0) * k,
+      dx = b.x1 - b.x0,
+      dy = b.y1 - b.y0,
+      L = Math.hypot(dx, dy) || 1,
+      tl = Math.min(170, L * k),
+      tx = hx - (dx / L) * tl,
+      ty = hy - (dy / L) * tl,
+      s = 1 - k * 0.55,
+      tw = 1 + ((b.tier || 1) - 1) * 0.18;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(hx, hy);
+    ctx.strokeStyle = GUN;
+    ctx.globalAlpha = 0.35 * GA;
+    ctx.lineWidth = 10 * s * tw;
+    ctx.stroke();
+    ctx.globalAlpha = GA;
+    ctx.lineWidth = 4 * s * tw;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6 * s * tw;
+    ctx.stroke();
+    if (b.tier > 2) {
+      ctx.beginPath();
+      jag(tx, ty, hx, hy, 7 * s);
+      ctx.strokeStyle = '#bff8ff';
+      ctx.globalAlpha = 0.85 * GA;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.globalAlpha = GA;
+    }
+    const r = 18 * s * tw;
+    ctx.drawImage(glow(GUN), hx - r, hy - r, r * 2, r * 2);
+  }
+  ctx.lineCap = 'butt';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+/** drawn after the glow pass, with a dark outline, so flashes and white beams never swallow it */
+export function reticle(lock: boolean) {
+  const { rx, ry } = inp,
+    c = lock ? '#ffffff' : GUN;
+  ctx.beginPath();
+  circ(rx, ry, lock ? 13 : 18);
+  for (const [a, b] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ])
+    poly([rx + a * 26, ry + b * 26, rx + a * (lock ? 8 : 11), ry + b * (lock ? 8 : 11)]);
+  if (lock) poly([rx, ry - 20, rx + 20, ry, rx, ry + 20, rx - 20, ry], 1);
+  ctx.strokeStyle = '#000000';
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = c;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  if (G.pw.spread) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 30, -2.4, -0.74);
+    ctx.strokeStyle = ECOL.pu;
+    ctx.stroke();
+  }
+  ctx.fillStyle = c;
+  ctx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
+}

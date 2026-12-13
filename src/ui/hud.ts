@@ -1,0 +1,104 @@
+/* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
+   touches the DOM when its value changes. */
+import { need, ROMAN, SPEC, SPECIALS } from '../config';
+import { $ } from '../dom';
+import { bossLeft, coreOpen, look } from '../game/boss';
+import { G } from '../state';
+
+let hc: Record<string, unknown> = {};
+export const resetHud = () => (hc = {});
+const hs = <T>(k: string, v: T, fn: (v: T) => void) => {
+  if (hc[k] !== v) {
+    hc[k] = v;
+    fn(v);
+  }
+};
+const el = {
+  sector: $('#h-sector'),
+  score: $('#h-score'),
+  combo: $('#h-combo'),
+  pw: $('#h-pw'),
+  gun: $('#h-gun-t'),
+  ammo: $('#h-ammo'),
+  chg: $<HTMLProgressElement>('#h-chg'),
+  shield: $('#h-shield'),
+  shieldT: $('#h-shield-t'),
+  bomb: $<HTMLButtonElement>('#bomb'),
+  defl: $<HTMLButtonElement>('#defl'),
+  spec: $<HTMLButtonElement>('#spec'),
+  spsw: $<HTMLButtonElement>('#spsw'),
+  bossW: $('#h-bossw'),
+  boss: $<HTMLProgressElement>('#h-boss'),
+  bossT: $('#h-boss-t'),
+  prog: $<HTMLProgressElement>('#h-prog'),
+};
+
+export function hud() {
+  hs('sec', G.sector, (v) => (el.sector.textContent = `Sector ${v}`));
+  hs('sc', G.score, (v) => (el.score.textContent = v.toLocaleString()));
+  hs('cb', G.combo, (v) => (el.combo.textContent = v > 1 ? `×${v}` : ''));
+  hs(
+    'pw',
+    [G.pw.spread > 0 ? `Spread ${Math.ceil(G.pw.spread)}` : '', G.pw.rapid > 0 ? `Rapid ${Math.ceil(G.pw.rapid)}` : '']
+      .filter(Boolean)
+      .join(' · '),
+    (v) => (el.pw.textContent = v),
+  );
+  hs('gun', G.tier, (v) => {
+    el.gun.textContent = `Mk ${ROMAN[v]}`;
+    el.chg.max = v >= 4 ? 1 : need(v);
+  });
+  hs('ammo', G.tier > 1 ? G.ammo : -1, (v) => (el.ammo.textContent = v < 0 ? '' : `${v} shots`));
+  hs('chg', G.tier >= 4 ? -1 : G.chg, (v) => (el.chg.value = v < 0 ? 1 : v));
+  hs('sh', G.shield, (v) => {
+    el.shield.replaceChildren(
+      ...Array.from({ length: 5 }, (_, i) => {
+        const p = document.createElement('i');
+        if (i < v) p.className = 'on';
+        return p;
+      }),
+    );
+    el.shieldT.textContent = `Shield ${v} of 5`;
+  });
+  hs('bm', G.bombs, (v) => {
+    el.bomb.textContent = `Nova ×${v}`;
+    el.bomb.disabled = !v;
+    el.bomb.setAttribute('aria-label', `Nova bomb, ${v} left${v < 3 ? ', recharging' : ''}`);
+  });
+  /* the button fills as the next nova recharges */
+  hs('nc', G.bombs < 3 ? Math.round(G.nc * 50) * 2 : 0, (v) => el.bomb.style.setProperty('--p', v + '%'));
+  hs('df', G.df, (v) => {
+    el.defl.setAttribute('aria-pressed', v ? 'true' : 'false');
+    el.defl.textContent = v ? 'Deflector on' : 'Deflector';
+  });
+  hs('de', Math.round(G.de * 50) * 2, (v) => el.defl.style.setProperty('--p', v + '%'));
+  {
+    const k = G.ssel,
+      kinds = SPECIALS.filter((s) => G.sp[s] > 0).length;
+    hs('spec', k && G.sp[k] > 0 ? `${SPEC[k].name} ×${G.sp[k]}` : '', (v) => {
+      el.spec.textContent = v || 'Special ×0';
+      el.spec.disabled = !v;
+      el.spec.setAttribute(
+        'aria-label',
+        v ? `Fire special weapon: ${v.replace('×', '')} left` : 'Special weapon, none',
+      );
+    });
+    hs('spsw', kinds, (v) => (el.spsw.disabled = v < 2));
+  }
+  hs('bs', G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
+    el.bossW.hidden = v < 0;
+    if (v >= 0) {
+      el.boss.max = G.boss!.total;
+      el.boss.value = v;
+    }
+  });
+  hs(
+    'bo',
+    G.boss ? (G.boss.phase === 'fight' ? `${look.name} · core ${coreOpen() ? 'exposed' : 'shielded'}` : look.name) : '',
+    (v) => {
+      el.bossT.textContent = v;
+      el.boss.setAttribute('aria-label', `${look.name} health`);
+    },
+  );
+  hs('pr', Math.min(100, Math.round((G.z / G.L.len) * 100)), (v) => (el.prog.value = v));
+}

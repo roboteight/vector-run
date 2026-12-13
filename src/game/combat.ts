@@ -1,0 +1,379 @@
+/* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { AMMO, ECOL, GUN, H, isSpecial, KINDS, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
+import { announce } from '../dom';
+import { crunch, tone } from '../audio/sfx';
+import { X, Y } from '../level/track';
+import { boom, popText } from '../render/fx';
+import { P, S } from '../settings';
+import { G, inp, mode } from '../state';
+import type { Enemy, OnScreen, PowerKind, Target, V3 } from '../types';
+import { over } from '../ui/menu';
+import { bossHit, coreOpen, look } from './boss';
+import { deflect, grantSpecial } from './special';
+
+/** seconds between shots for each enemy type, shorter each sector */
+export const rate = (e: Enemy) =>
+  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, pu: 99 })[e.type] *
+  Math.max(0.45, 1 - G.sector * 0.08) *
+  (0.7 + Math.random() * 0.6);
+
+export function shoot(e: Enemy, spread: number) {
+  shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread);
+}
+/** fire enemy plasma from p at where the player will be in T seconds (aimed at their current side-step) */
+export function shootAt(p: V3, spread: number, T = 1.9, jit = 1) {
+  const zt = G.z + G.v * T,
+    t: V3 = [
+      X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
+      Y(zt) + (Math.random() - 0.5) * 2 * jit,
+      zt,
+    ];
+  G.bul.push({
+    x: p[0],
+    y: p[1],
+    z: p[2],
+    vx: (t[0] - p[0]) / T,
+    vy: (t[1] - p[1]) / T,
+    vz: (t[2] - p[2]) / T,
+    t: 0,
+    hp: 1,
+    hit: 0,
+  });
+  tone(300, 520, 0.12, 'triangle', 0.05);
+}
+
+export function hurt() {
+  if (G.df) return deflect();
+  G.shield--;
+  G.inv = 1.3;
+  G.hurt = 0.7;
+  G.shake = S.calm ? 0 : 0.35;
+  G.combo = 0;
+  G.ct = 0;
+  tone(180, 50, 0.4, 'sawtooth', 0.2);
+  crunch(0.15, 0.25, 600);
+  if (G.shield <= 0) return over();
+  let lost = '';
+  if (G.tier > 1) {
+    G.tier--;
+    G.chg = 0;
+    G.ammo = AMMO[G.tier];
+    lost = ` Cannons down to ${TIER[G.tier]!.name}.`;
+  }
+  announce(`Hit. Shield ${G.shield} of 5.${lost}`);
+}
+
+/** on screen this frame and not destroyed */
+export const live = (o: Target): o is OnScreen => !o.gone && o.sx != null;
+/** everything the reticle can lock on to */
+export const allT = (): Target[] => [
+  ...G.en,
+  ...G.bul,
+  ...G.L.deco.filter((d) => d.cr && d.sx != null && !d.gone),
+  ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
+  ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
+];
+/** the nearest target under the reticle */
+export function target(): OnScreen | null {
+  let t: OnScreen | null = null,
+    bz = 1e9;
+  const pad = S.assist ? 26 : 8;
+  for (const o of allT()) {
+    if (!live(o)) continue;
+    if (Math.hypot(o.sx - inp.rx, o.sy - inp.ry) < o.sr + pad && o.cz < bz) {
+      bz = o.cz;
+      t = o;
+    }
+  }
+  return t;
+}
+/** with Spread, up to two more targets near the reticle */
+function pickTargets(): (OnScreen | null)[] {
+  const first = target();
+  if (!G.pw.spread) return [first];
+  const rest = allT()
+    .filter((o): o is OnScreen => live(o) && o !== first && o.type !== 'pu')
+    .map((o) => [Math.hypot(o.sx - inp.rx, o.sy - inp.ry), o] as const)
+    .filter((a) => a[0] < 170)
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, first ? 2 : 3)
+    .map((a) => a[1]);
+  return [first, ...rest];
+}
+
+export function fire() {
+  const T = G.tier,
+    sp = TIER[T]!;
+  inp.cool = sp.cd * (G.pw.rapid > 0 ? 0.5 : 1);
+  /* Mk I alternates cannons; upgraded guns fire both */
+  const guns = T === 1 ? [(G.side ^= 1)] : [0, 1],
+    ts = pickTargets();
+  let n = 0;
+  for (const i of guns) {
+    G.rec[i] = 1;
+    for (const m of G.mz[i]) {
+      G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
+      for (const o of ts) {
+        const x = o ? o.sx : inp.rx,
+          y = o ? o.sy : inp.ry;
+        G.bo.push({
+          x0: m[0],
+          y0: m[1],
+          x1: x,
+          y1: y,
+          t: 0,
+          dur: 0.09,
+          o,
+          dmg: sp.dmg,
+          tier: T,
+          arc: !!o && n++ < sp.arcs,
+        });
+      }
+      if (G.pw.spread && !ts[0])
+        G.bo.push({
+          x0: m[0],
+          y0: m[1],
+          x1: inp.rx + (i ? 40 : -40),
+          y1: inp.ry - 20,
+          t: 0,
+          dur: 0.08,
+          o: null,
+          tier: T,
+        });
+    }
+  }
+  tone(G.side ? 980 : 880, 200, 0.09, 'sawtooth', 0.03 + T * 0.006);
+  if (T > 2) tone(1800, 600, 0.07, 'square', 0.015);
+  if (T > 1) {
+    G.ammo--;
+    if (G.ammo === 5) {
+      popText(W / 2, H * 0.3, 'Low ammo', ECOL.bul, 1.1);
+      announce('Low ammo: 5 shots left.');
+    }
+    if (G.ammo <= 0) {
+      G.tier = 1;
+      G.chg = 0;
+      G.ammo = 0;
+      popText(W / 2, H * 0.3, 'Out of ammo: Mk I', ECOL.bul, 1.4);
+      announce('Out of ammo. Back to Mk I cannons.');
+      tone(300, 120, 0.25, 'square', 0.06);
+    }
+  }
+}
+
+/** a red crystal was shot: fill the charge, upgrading the cannons when full */
+function charge() {
+  if (G.tier >= 4) {
+    G.score += 50;
+    G.ammo = Math.min(AMMO[4], G.ammo + 2);
+    return;
+  }
+  /* crystals also top up an upgraded cannon's shots while it charges toward the next Mark */
+  if (G.tier > 1) G.ammo = Math.min(AMMO[G.tier], G.ammo + 1);
+  if (++G.chg < need(G.tier)) return;
+  G.tier++;
+  G.chg = 0;
+  G.ammo = AMMO[G.tier];
+  const nm = TIER[G.tier]!.name;
+  popText(W / 2, H * 0.3, nm, GUN);
+  for (const g of G.mz)
+    for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 10, gr: 300, col: GUN, t: 0, life: 0.45 });
+  tone(440, 880, 0.2, 'square', 0.08);
+  tone(660, 1320, 0.25, 'square', 0.07, 0.1);
+  tone(880, 1760, 0.3, 'triangle', 0.08, 0.2);
+  announce(`Cannons upgraded: ${nm}.`);
+}
+
+/** a bolt reached its target */
+export function landBolt(b: (typeof G.bo)[number]) {
+  const o = b.o;
+  if (b.arc) {
+    /* chain lightning jumps to the nearest other target */
+    const c = allT()
+      .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()))
+      .map((t) => [Math.hypot(t.sx - b.x1, t.sy - b.y1), t] as const)
+      .filter((a) => a[0] < 170)
+      .sort((a, b2) => a[0] - b2[0])[0];
+    if (c) {
+      const t = c[1];
+      G.fx.push({ k: 'arc', x: b.x1, y: b.y1, x2: t.sx, y2: t.sy, col: '#bff8ff', t: 0, life: 0.16 });
+      t.hp -= 1;
+      t.hit = 0.12;
+      if (t.hp <= 0) kill(t);
+    }
+  }
+  if (o && o.core && !o.gone && !coreOpen()) {
+    /* the shielded core deflects shots */
+    if (!(G.boss!.tip! > 0)) {
+      G.boss!.tip = 1.4;
+      popText(b.x1, b.y1 - 30, 'Shielded: hit the armour', look.col, 1.2);
+    }
+    G.fx.push({ k: 'star', x: b.x1, y: b.y1, r: 16, a: Math.random(), col: '#ffffff', t: 0, life: 0.07 });
+    tone(2200, 1600, 0.05, 'square', 0.03);
+    return;
+  }
+  if (o && !o.gone) {
+    o.hp -= b.dmg || 1;
+    o.hit = 0.12;
+    /* boss parts flash at most about 3 times a second */
+    if ((o.seg || o.core) && !((o.flc ?? 0) > 0)) {
+      o.fl = 0.16;
+      o.flc = 0.34;
+    }
+    if (o.hp <= 0) kill(o);
+    else {
+      boom(
+        o.sx!,
+        o.sy!,
+        o.seg ? 18 : o.core ? 24 : o.sr! * 0.6,
+        o.seg ? look.col : o.core ? look.core : o.type ? ECOL[o.type] : ECOL.bul,
+        false,
+      );
+      tone(520, 300, 0.06, 'square', 0.06);
+    }
+  } else G.fx.push({ k: 'flash', x: b.x1, y: b.y1, r: 12, col: GUN, t: 0, life: 0.08 });
+}
+
+export function kill(o: Target) {
+  o.gone = 1;
+  if (o.seg || o.core) return bossHit(o);
+  if (o.pole) {
+    /* telephone poles topple */
+    const y = o as typeof o & { fallT?: number };
+    y.fallT = 0;
+    G.score += 10;
+    popText(o.sx!, o.sy! - 24, '+10', '#fff3e6');
+    boom(o.sx!, o.sy! - o.sr!, 10, '#bff8ff', false);
+    tone(1500, 300, 0.3, 'sawtooth', 0.05);
+    crunch(0.12, 0.3, 1800);
+    return;
+  }
+  if (o.type === 'pu') return grant(o as Enemy);
+  const pts = o.cr ? 50 : o.type ? TYPES[o.type].pts : 25,
+    col = o.cr ? P()[0] : o.type ? ECOL[o.type] : ECOL.bul;
+  G.combo = G.ct > 0 ? Math.min(4, G.combo + 1) : 1;
+  G.ct = 1.4;
+  const got = pts * G.combo;
+  G.score += got;
+  boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, !!o.type);
+  popText(o.sx!, o.sy! - o.sr! - 8, '+' + got, '#fff3e6');
+  if (o.type) {
+    crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
+    tone(140, 40, 0.3, 'sine', 0.18);
+  } else crunch(0.08, 0.15, 2400);
+  if (o.type === 'worm') wormDown(o as Enemy);
+  if (o.cr) {
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * 6.283,
+        v = 60 + Math.random() * 200;
+      G.fx.push({
+        k: 'shard',
+        x: o.sx!,
+        y: o.sy!,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        g: 300,
+        drag: 0.97,
+        a: Math.random() * 6,
+        va: (Math.random() - 0.5) * 16,
+        l: 3 + o.sr! * 0.5,
+        col,
+        t: 0,
+        life: 0.6,
+      });
+    }
+    tone(1200, 1900, 0.08, 'triangle', 0.06);
+    charge();
+  }
+  /* violet hulks always drop a power-up; any other enemy sometimes does, more often in later sectors
+     (about 5% in sector 1, 15% by sector 8), and sometimes it's special ammunition */
+  if (o.type) {
+    const e = o as Enemy;
+    if (o.type === 'orb' || Math.random() < Math.min(0.16, 0.035 + G.sector * 0.015))
+      G.en.push(
+        makePu(
+          e.z,
+          e.ox,
+          e.oy,
+          Math.random() < 0.3 ? pickSpecial(Math.random()) : KINDS[Math.floor(Math.random() * 4)],
+        ),
+      );
+  }
+}
+
+/** every segment of a worm shot down: a big bonus and a power-up */
+function wormDown(e: Enemy) {
+  const g = e.grp!;
+  if (--g.left > 0) return;
+  const b = 150 * g.n;
+  G.score += b;
+  popText(W / 2, H * 0.28, `Worm destroyed +${b}`, ECOL.worm, 1.8);
+  announce(`Worm destroyed. ${b} bonus points.`);
+  tone(330, 990, 0.35, 'square', 0.06);
+  G.en.push(makePu(e.z, e.ox, e.oy, pickSpecial(Math.random())));
+}
+
+function grant(o: Enemy) {
+  const k = o.kind ?? 'shield',
+    sp = isSpecial(k),
+    col = sp ? GUN : ECOL.pu;
+  if (sp) grantSpecial(k);
+  else if (k === 'spread') G.pw.spread = 12;
+  else if (k === 'rapid') G.pw.rapid = 12;
+  else if (k === 'shield') G.shield = Math.min(5, G.shield + 1);
+  else G.bombs = Math.min(3, G.bombs + 1);
+  const x = o.sx ?? W / 2,
+    y = o.sy ?? H / 2;
+  G.fx.push(
+    { k: 'ring', x, y, r: 10, gr: 220, col, t: 0, life: 0.4 },
+    { k: 'flash', x, y, r: 50, col, t: 0, life: 0.18 },
+  );
+  popText(x, y - 24, sp ? `${PU[k]} ×${SPEC[k].per}` : PU[k], col);
+  tone(660, 1320, 0.18, 'triangle', 0.1);
+  tone(990, 1980, 0.18, 'triangle', 0.08, 0.09);
+  if (!sp) announce(`${PU[k]} picked up.`);
+}
+
+export function makePu(z: number, ox: number, oy: number, kind: PowerKind): Enemy {
+  return { type: 'pu', kind, z, ox, oy, bx: ox, by: oy, hp: 1, t: 0, ph: 0, fire: 99, hold: 0, life: 0, hit: 0 };
+}
+
+/** wipes out every enemy and shot on screen and hits the boss's armour hard */
+export function nova() {
+  if (mode !== 'play' || G.bombs < 1) return;
+  G.bombs--;
+  for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
+  if (G.boss && G.boss.phase !== 'die')
+    for (const g of G.boss.segs)
+      if (!g.gone && g.sx != null) {
+        g.hp -= 6;
+        g.hit = 0.2;
+        if (g.hp <= 0) kill(g);
+      }
+  for (let i = 0; i < 3; i++)
+    G.fx.push({
+      k: 'ring',
+      x: W / 2,
+      y: H / 2,
+      r: 20,
+      gr: 900,
+      col: i === 1 ? '#ffffff' : ECOL.pu,
+      t: -i * 0.08,
+      life: 0.6,
+    });
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 160, col: ECOL.pu, t: 0, life: 0.3 });
+  G.shake = S.calm ? 0 : 0.3;
+  crunch(0.4, 0.9, 700);
+  tone(90, 30, 0.8, 'sine', 0.3);
+  announce(`Nova. ${G.bombs} left.`);
+}
+
+/** no cooldown: a tap pops you to a side briefly, a held Shift keeps you there (see input) */
+export function dodge(dir = 0) {
+  if (mode !== 'play') return;
+  const k = inp.keys;
+  G.dodge = 0.3;
+  G.tdir = dir || (k.ArrowLeft || k.a ? -1 : k.ArrowRight || k.d ? 1 : inp.rx < W / 2 ? 1 : -1);
+  tone(500, 160, 0.22, 'sawtooth', 0.05);
+  crunch(0.06, 0.2, 3000);
+}

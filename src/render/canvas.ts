@@ -1,0 +1,52 @@
+/* Canvas resolution, the bloom buffers and cached glow sprites. */
+import { H, W } from '../config';
+import { cv } from '../dom';
+
+/** pixels per virtual unit: the canvas renders at the screen's real resolution, up to 2.5× */
+export let SC = 1;
+function fit() {
+  const b = cv.getBoundingClientRect(),
+    want = Math.min(2.5, Math.max(1, (b.width * (window.devicePixelRatio || 1)) / W));
+  if (Math.abs(want - SC) > 0.05 || cv.width !== Math.round(W * SC)) {
+    SC = want;
+    cv.width = Math.round(W * SC);
+    cv.height = Math.round(H * SC);
+  }
+}
+new ResizeObserver(fit).observe(cv);
+fit();
+
+const mk = (w: number, h: number) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!] as const;
+};
+/** quarter- and eighth-size copies of the frame, added back on top for the neon bloom */
+export const [sm, smx] = mk(W / 4, H / 4);
+export const [sm2, sm2x] = mk(W / 8, H / 8);
+
+const GC: Record<string, HTMLCanvasElement> = {};
+/** A soft radial glow in colour c with a white-hot centre (cached per colour). */
+export function glow(c: string) {
+  if (GC[c]) return GC[c];
+  const [s, g] = mk(64, 64),
+    r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, '#ffffff');
+  r.addColorStop(0.16, c);
+  r.addColorStop(0.42, c + '66');
+  r.addColorStop(1, c + '00');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return (GC[c] = s);
+}
+export const SMOKE = (() => {
+  const [s, g] = mk(64, 64),
+    r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(90,62,66,.9)');
+  r.addColorStop(0.5, 'rgba(52,34,38,.5)');
+  r.addColorStop(1, 'rgba(30,20,22,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return s;
+})();
