@@ -156,6 +156,8 @@ function detonate() {
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
   for (const b of G.bul) b.gone = 1;
   if (G.boss && G.boss.phase === 'fight') {
+    /* the blast staggers the boss, so the cleared sky stays clear for a moment */
+    G.boss.fireT = Math.max(G.boss.fireT, 2);
     for (const g of G.boss.segs)
       if (!g.gone) {
         g.hp -= 14;

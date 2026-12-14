@@ -227,6 +227,8 @@ export function update(dt: number, rdt: number) {
   }
   for (const y of G.L.pylons) if (y.fallT != null && y.fallT < 1) y.fallT += rdt * 1.4;
   for (const b of G.bul) {
+    /* shots destroyed last frame (by the nuke or by gunfire) must not land */
+    if (b.gone) continue;
     b.t += dt;
     b.hit = Math.max(0, b.hit - dt);
     b.x += b.vx * dt;
