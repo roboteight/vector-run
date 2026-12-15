@@ -4,13 +4,13 @@ import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
 import { skipToBoss } from './game/boss';
 import { dodge, nova } from './game/combat';
-import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
+import { cycleSpecial, fireSpecial, toggleDeflector, ammoChest } from './game/special';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
 import { callAirstrike, callSatellite } from './game/support';
 import { pause } from './ui/menu';
 
-/** the last 8 letters typed, for the "imboring" skip-to-boss code */
+/** the last 8 letters typed, for the "imboring" skip-to-boss and "armed" ammo-chest codes */
 let CB = '';
 const MAP: Record<string, string> = {
   ArrowLeft: 'ArrowLeft',
@@ -47,6 +47,12 @@ export function initInput() {
         skipToBoss();
         return;
       }
+      if (CB.endsWith('armed')) {
+        CB = '';
+        e.preventDefault();
+        ammoChest();
+        return;
+      }
     }
     if (MAP[e.key]) {
       inp.keys[MAP[e.key]] = true;
@@ -55,7 +61,8 @@ export function initInput() {
       if ((e.target as Element).id === 'bomb') return;
       inp.kFire = true;
       e.preventDefault();
-    } else if ((e.key === 'm' || e.key === 'M') && !CB.endsWith('im')) {
+    } else if ((e.key === 'm' || e.key === 'M') && !CB.endsWith('im') && !CB.endsWith('arm')) {
+      /* (the m in "imboring" and "armed" doesn't toggle the music) */
       e.preventDefault();
       if (!e.repeat) {
         S.music = !S.music;
@@ -65,8 +72,9 @@ export function initInput() {
         announce(S.music ? 'Music on.' : 'Music off.');
       }
     } else if (e.key === 'e' || e.key === 'E') {
+      /* the e in "armed" doesn't raise the deflector */
       e.preventDefault();
-      if (!e.repeat) toggleDeflector();
+      if (!e.repeat && !CB.endsWith('arme')) toggleDeflector();
     } else if (e.key === 'q' || e.key === 'Q') {
       e.preventDefault();
       if (!e.repeat) cycleSpecial();

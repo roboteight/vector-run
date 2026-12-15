@@ -189,7 +189,8 @@ export function fire() {
 function charge() {
   if (G.tier >= 4) {
     G.score += 50;
-    G.ammo = Math.min(AMMO[4], G.ammo + 2);
+    /* (never cuts a bigger stock, like the ammo chest's, down to the usual cap) */
+    G.ammo = Math.max(G.ammo, Math.min(AMMO[4], G.ammo + 2));
     return;
   }
   /* crystals also top up an upgraded cannon's shots while it charges toward the next Mark */

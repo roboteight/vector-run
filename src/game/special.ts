@@ -1,6 +1,6 @@
 /* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke) and the
    deflector shield the player toggles on to ride out a storm of fire. */
-import { GUN, H, PU, SPEC, SPECIALS, W } from '../config';
+import { GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -264,4 +264,26 @@ export function stepSpecial(dt: number, on: boolean) {
     }
   } else G.de = Math.min(1, G.de + dt / 14);
   G.dhit = Math.max(0, G.dhit - dt);
+}
+
+/** the "armed" cheat: an ammo chest (1 nuke, 5 lasers, 50 seekers, 50 swarm missiles) and Mk IV cannons with
+    plenty of shots. Marks the run as cheated, like "imboring". */
+export const CHEST_SHOTS = 999;
+export function ammoChest() {
+  if (mode !== 'play') return;
+  G.sp.nuke += 1;
+  G.sp.laser += 5;
+  G.sp.seek += 50;
+  G.sp.swarm += 50;
+  if (!G.ssel || !G.sp[G.ssel]) G.ssel = 'seek';
+  G.tier = 4;
+  G.chg = 0;
+  G.ammo = Math.max(G.ammo, CHEST_SHOTS);
+  if (G.tr) G.tr.cheat = true;
+  popText(W / 2, H * 0.3, `Armed: ${TIER[4]!.name}, ammo chest`, GUN, 1.8);
+  announce(`Armed. ${TIER[4]!.name} with ${G.ammo} shots, and an ammo chest: 1 nuke, 5 lasers, 50 seekers, 50 swarm missiles.`);
+  tone(220, 880, 0.35, 'square', 0.06);
+  crunch(0.2, 0.3, 1400);
+  for (const g of G.mz)
+    for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 10, gr: 300, col: GUN, t: 0, life: 0.45 });
 }
