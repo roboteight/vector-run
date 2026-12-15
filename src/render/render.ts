@@ -14,7 +14,7 @@ import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
-import { drawChest, drawSat, drawWing } from './support';
+import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { backdrop, drawSolid, hills, world } from './world';
 
 /** speed lines streaming past */
@@ -76,6 +76,7 @@ export function render() {
   dust();
   drawObjects();
   drawWing();
+  drawDog();
   if (G.boss) bossDraw();
   drawSat();
   drawChest();

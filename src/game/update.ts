@@ -13,7 +13,7 @@ import { saveCp } from './run';
 import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
 import { stepSpecial, stepChest } from './special';
-import { alliesDue, stepSat, stepWing } from './support';
+import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
 /** spawn the waves coming into range */
@@ -64,7 +64,9 @@ function spawn() {
     }
     /* a dart squad weaves in step, and shares a count for the Squad down trophy */
     const st = Math.random() * 6,
-      sq = w.to ? { left: w.offs.length } : undefined;
+      sq = w.to ? { left: w.offs.length } : undefined,
+      /* out in the open, raiders circle you in a dogfight instead of strafing past */
+      dog = w.type === 'raider' && openAt(w.z);
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,
@@ -92,13 +94,16 @@ function spawn() {
         ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
         /* enemy fighters come up from behind you and pull ahead into a loose line abreast */
         ...(w.type === 'raider' ? { z: G.z - 22 - i * 9, hold: 27 + i * 6 } : {}),
+        /* (strung out round the loop a second apart, so they come past one after another) */
+        ...(dog ? { dog: 1 as const, t: 0, ph: st + i * 1.1 } : {}),
         /* the Warden: a giant hulk that holds the track until it's shot down */
         ...(w.mini ? { big: WARDEN_BIG, hp: wardenHp(), hold: 50, fire: 2.2 } : {}),
         life: 0,
         hit: 0,
       }),
     );
-    if (w.type === 'raider') {
+    if (dog) startDogfight(w.offs.length);
+    else if (w.type === 'raider') {
       radio('Base to Guard Vector One, enemy fighters on your six!', 'They will pull ahead and strafe you. Shoot them down.');
       tone(880, 440, 0.35, 'square', 0.06);
     }
@@ -119,7 +124,7 @@ const wardenHp = () => 22 + G.sector * 6;
 const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 function moveEnemies(dt: number, on: boolean) {
   for (const e of G.en) {
@@ -184,6 +189,15 @@ function moveEnemies(dt: number, on: boolean) {
         /* dived out of sight */
         if (u > EEL_END) e.gone = 1;
       }
+    } else if (e.dog) {
+      /* a dogfight: come up from behind, then circle you, swinging out wide and past, until shot down */
+      const p = dogPos(e),
+        f = e.life < 2.5 ? Math.min(1, dt * 1.6) : 1;
+      e.life += dt;
+      e.ox += (p.x - e.ox) * f;
+      e.oy += (p.y - e.oy) * f;
+      e.z += (G.z + p.dz - e.z) * f;
+      e.ang = p.ang;
     } else if (e.type === 'raider') {
       /* enemy fighters overtake you, settle ahead and weave, banking into each turn, then break away upward
          after eight seconds */
@@ -260,7 +274,7 @@ function moveEnemies(dt: number, on: boolean) {
       }
     }
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
-    if (d < 1.2 && !(e.type === 'raider' && !e.life)) {
+    if (d < 1.2 && !e.dog && !(e.type === 'raider' && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       if (on && Math.hypot(e.ox - (G.off || 0), e.oy) < (e.type === 'pu' ? 6 : 4.5)) {
         if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {
@@ -413,6 +427,7 @@ function secrets(on: boolean) {
 /** smash through: you are carried to the tunnel's own stretch of track, past the end of the level */
 function enterCave(s: Secret) {
   G.cave = { s, wi: 0 };
+  G.dog = null;
   G.z = s.c0;
   G.en = [];
   G.bul = [];
@@ -460,6 +475,7 @@ function exitCave() {
   while (G.wi < G.L.waves.length && G.L.waves[G.wi].z < G.z + 30) G.wi++;
   G.en = [];
   G.bul = [];
+  G.dog = null;
   G.inv = Math.max(G.inv, 2.5);
   /* you come up out of the ground: the view rises out of a hole in the floor, with rock or rubble flying */
   const rock = s.surf === 'canyon';
@@ -594,6 +610,7 @@ export function update(dt: number, rdt: number) {
     stepChest(dt);
   }
   stepWing(dt);
+  stepDog(dt);
   if (on) {
     const k = inp.keys,
       kx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0),
@@ -622,5 +639,6 @@ export function update(dt: number, rdt: number) {
     G.wi = 0;
     G.en = [];
     G.bul = [];
+    G.dog = null;
   }
 }

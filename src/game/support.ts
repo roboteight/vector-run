@@ -6,7 +6,8 @@ import { announce } from '../dom';
 import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
-import type { Ally, Enemy, Target } from '../types';
+import type { Ally, DogShip, Enemy, Target } from '../types';
+import { biomeAt } from '../level/track';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
 import { kill, live } from './combat';
@@ -114,6 +115,132 @@ function fireAlly(s: Ally, strike: boolean) {
   t.hp -= dmg;
   t.hit = 0.12;
   if (t.hp <= 0) kill(t);
+}
+
+/* ---------- dogfights ---------- */
+
+/** open ground, where raiders circle you instead of strafing down a tunnel */
+export const openAt = (z: number) => {
+  const b = biomeAt(z);
+  return b === 'field' || b === 'lake' || b === 'canyon';
+};
+/** how fast raiders circle (radians a second) */
+const ORBIT = 0.55;
+/** where a circling raider is on its loop round you (a step `lag` behind, for the friendly chasing it):
+    a wide oval that swings out to the sides, far ahead and just behind you, rising and dipping as it turns.
+    Off open ground the loop tightens so it stays inside the walls. */
+export function dogPos(e: Enemy, lag = 0) {
+  const k = openAt(G.z) ? 1 : 0.3,
+    th = e.t * ORBIT + e.ph - lag;
+  return {
+    x: Math.sin(th) * 26 * k,
+    y: e.by + 3 * k + Math.sin(th * 2) * 3 * k,
+    dz: 6 + 34 * k + Math.cos(th) * 40 * k,
+    /* banking into the turn */
+    ang: Math.cos(th) * 0.6,
+  };
+}
+
+/** raiders have come in over open ground: a friendly squadron tangles with them */
+export function startDogfight(n: number) {
+  if (G.dog) return;
+  const ships: DogShip[] = Array.from({ length: Math.min(3, n) }, (_, i) => ({
+    x: (i - 1) * 12,
+    y: 14,
+    dz: -30 - i * 8,
+    ang: 0,
+    cool: 1.5 + i * 0.4,
+    seed: i * 2.3 + 1,
+    tgt: null,
+  }));
+  G.dog = { t: 0, ships, snap: 3 + Math.random() * 2 };
+  radio('Base to Guard Vector One, bandits circling you!', 'Guard squadron is engaging. Help them shoot the raiders down.');
+  tone(880, 440, 0.35, 'square', 0.06);
+}
+
+export function stepDog(dt: number) {
+  const d = G.dog;
+  if (!d) return;
+  d.t += dt;
+  /* (raiders swinging round behind you are off screen but still in the fight) */
+  const foes = G.en.filter((e) => e.dog && !e.gone);
+  if (!foes.length && d.over == null) {
+    d.over = d.t;
+    if (mode === 'play' && !G.cave) radio('Guard squadron: all bandits down.', 'Nice flying, Guard Vector One.');
+  }
+  for (const s of d.ships) {
+    if (s.down != null) {
+      /* hit: roll over and fall away trailing sparks */
+      s.down += dt;
+      s.dz -= dt * 6;
+      s.y -= dt * (6 + s.down * 14);
+      s.ang += dt * 5;
+      if (s.sx != null && Math.random() < dt * 30)
+        G.fx.push({ k: 'flash', x: s.sx, y: s.sy!, r: 10 + Math.random() * 8, col: Math.random() < 0.5 ? '#ff9a3d' : '#5a5a5a', t: 0, life: 0.5 });
+      continue;
+    }
+    if (d.over != null) {
+      /* climb away */
+      s.dz += dt * 50;
+      s.y += dt * 20;
+      continue;
+    }
+    /* chase the raider fewest friendlies are on */
+    if (!s.tgt || s.tgt.gone) {
+      let best: Enemy | null = null,
+        n = Infinity;
+      for (const e of foes) {
+        const c = d.ships.filter((o) => o.tgt === e && o.down == null).length;
+        if (c < n) {
+          n = c;
+          best = e;
+        }
+      }
+      s.tgt = best;
+    }
+    if (!s.tgt) continue;
+    const p = dogPos(s.tgt, 0.45 + s.seed * 0.05),
+      f = Math.min(1, dt * 2.2);
+    s.x += (p.x - s.x) * f;
+    s.y += (p.y + 1.5 - s.y) * f;
+    /* (they stay a little way ahead, so they never fill the view swinging past overhead) */
+    s.dz += (Math.max(14, p.dz) - s.dz) * f;
+    s.ang = p.ang;
+    s.cool -= dt;
+    if (s.cool <= 0) {
+      s.cool = 0.8 + Math.random() * 0.5;
+      const t = s.tgt;
+      if (s.sx != null && t.sx != null && t.z - G.z > 4) {
+        G.fx.push({ k: 'tracer', x: s.sx, y: s.sy!, x2: t.sx, y2: t.sy!, col: ALLY, t: 0, life: 0.14 });
+        tone(1700, 900, 0.05, 'square', 0.012);
+        /* they don't always hit: shoot the raiders yourself */
+        if (Math.random() < 0.3) {
+          t.hp -= 1;
+          t.hit = 0.12;
+          if (t.hp <= 0) kill(t);
+        }
+      }
+    }
+  }
+  /* now and then a raider snaps a shot at a friendly; one may go down */
+  if (d.over == null && (d.snap -= dt) <= 0) {
+    d.snap = 3 + Math.random() * 3;
+    const e = foes[Math.floor(Math.random() * foes.length)],
+      up = d.ships.filter((s) => s.down == null && s.sx != null);
+    const s = up[Math.floor(Math.random() * up.length)];
+    if (e && s && e.sx != null) {
+      G.fx.push({ k: 'tracer', x: e.sx, y: e.sy!, x2: s.sx!, y2: s.sy!, col: '#ff3d6e', t: 0, life: 0.16 });
+      if (!d.lost && d.t > 6 && Math.random() < 0.3) {
+        d.lost = 1;
+        s.down = 0;
+        crunch(0.3, 0.6, 700);
+        announce('A friendly fighter is hit and going down.');
+        popText(s.sx!, s.sy! - 20, 'Guard Two is hit!', ALLY, 1.4);
+      }
+    }
+  }
+  d.ships = d.ships.filter((s) => (s.down == null || s.down < 2.5) && s.dz < 400);
+  if (d.over != null && d.t - d.over > 3) G.dog = null;
 }
 
 /* ---------- boss airstrike ---------- */

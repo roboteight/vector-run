@@ -64,6 +64,8 @@ export interface Enemy extends Target {
   ty?: number;
   /** dart ships: the squad this ship flies in, for the Squad down trophy */
   sq?: { left: number };
+  /** raiders out in the open: they circle you in a dogfight until every one is shot down */
+  dog?: 1;
 }
 
 /** a player missile, flown in screen space */
@@ -319,6 +321,31 @@ export interface Ally {
   sx?: number | null;
   sy?: number;
 }
+/** a friendly fighter in a dogfight: chasing a circling raider, or going down in flames */
+export interface DogShip {
+  x: number;
+  y: number;
+  dz: number;
+  ang: number;
+  cool: number;
+  seed: number;
+  tgt: Enemy | null;
+  /** seconds since it was hit, while it falls */
+  down?: number;
+  sx?: number | null;
+  sy?: number;
+}
+/** a dogfight on the scene: friendlies tangling with the raiders circling you */
+export interface Dog {
+  t: number;
+  ships: DogShip[];
+  /** when the last raider went down: the friendlies climb away */
+  over?: number;
+  /** one friendly at most is lost per dogfight */
+  lost?: 1;
+  /** the next time a raider snaps a shot at a friendly */
+  snap: number;
+}
 /** a friendly squadron on the scene: helping out along the track, or an airstrike on the boss */
 export interface Wing {
   t: number;
@@ -410,6 +437,7 @@ export interface Game {
   lean?: number;
   /** friendly fighters on the scene */
   wing?: Wing | null;
+  dog?: Dog | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */
   air: number;
   airK: number;

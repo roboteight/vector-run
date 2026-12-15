@@ -179,6 +179,22 @@ export function drawFighter(
   return c;
 }
 
+/** friendlies in a dogfight, chasing the raiders round you (and any going down in flames) */
+export function drawDog() {
+  const d = G.dog;
+  if (!d) return;
+  for (const s of d.ships) {
+    const z = G.z + s.dz;
+    if (s.dz < 2) {
+      s.sx = null;
+      continue;
+    }
+    const c = drawFighter(X(z) + s.x, Y(z) + s.y, z, s.ang, d.t, s.seed, ALLY_LOOK);
+    s.sx = c ? c[0] : null;
+    s.sy = c ? c[1] : undefined;
+  }
+}
+
 export function drawWing() {
   const w = G.wing;
   if (!w) return;

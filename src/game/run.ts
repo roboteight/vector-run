@@ -139,6 +139,7 @@ export function enter() {
   G.enter = null;
   G.lean = 0;
   G.wing = null;
+  G.dog = null;
   G.sats = 1;
   radioOff();
   G.df = 0;
