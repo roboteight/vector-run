@@ -4,7 +4,7 @@ import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { biomeAt, dX, LC, X, Y } from '../level/track';
-import { boom, popText, stepFx } from '../render/fx';
+import { popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
@@ -102,6 +102,10 @@ function spawn() {
     }
   }
 }
+/** seconds to climb out of the ground after a hidden path */
+export const RISE_T = 1.4;
+/** how long the swing into a hidden path takes */
+export const ENTER_T = 0.7;
 /** how big the Warden is drawn, and how many hits it takes */
 export const WARDEN_BIG = 3.4;
 const wardenHp = () => 22 + G.sector * 6;
@@ -337,6 +341,17 @@ function magnet(dt: number) {
 
 /* ---------- secret tunnels ---------- */
 /** cracked walls in the crevasse: a spoken hint as one comes up, and aiming at it as you reach it smashes in */
+/** which way to lean: only while a hidden path is coming up, toward the side you're steering (arrow keys or
+    A and D held, or the reticle out toward that edge) */
+function leanWant() {
+  if (mode !== 'play' || G.boss || G.cave) return 0;
+  const near = G.L.secrets.some((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
+  if (!near) return 0;
+  const k = inp.keys,
+    dir = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
+  if (dir) return dir;
+  return inp.rx > W * 0.62 ? 1 : inp.rx < W * 0.38 ? -1 : 0;
+}
 function secrets(on: boolean) {
   if (!on || G.boss || G.cave) return;
   for (const s of G.L.secrets) {
@@ -374,17 +389,34 @@ function enterCave(s: Secret) {
   const rock = s.surf === 'canyon',
     col = rock ? '#ffe9c4' : '#c8f6ff',
     what = s.skip === 'warden' ? 'the Warden' : 'the ambush';
-  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col, t: 0, life: 0.6 });
-  boom(s.side < 0 ? 90 : W - 90, H * 0.62, 70, col, true);
+  /* a clean cut: a quick dip to dark, then the view swings in from the side you broke through, with a
+     spray of debris streaming past that side instead of a screen-filling flash */
+  G.enter = { t: 0, side: s.side, rock };
+  for (let i = 0; i < 18; i++)
+    G.fx.push({
+      k: 'shard',
+      x: s.side < 0 ? W * (0.05 + Math.random() * 0.25) : W * (0.7 + Math.random() * 0.25),
+      y: H * (0.35 + Math.random() * 0.45),
+      vx: -s.side * (60 + Math.random() * 160) + s.side * 420,
+      vy: (Math.random() - 0.6) * 200,
+      g: 300,
+      drag: 0.97,
+      a: Math.random() * 6,
+      va: (Math.random() - 0.5) * 12,
+      l: 4 + Math.random() * 8,
+      col,
+      t: 0,
+      life: 0.8,
+    });
   /* rock crunches; glass and metal shatter higher */
   crunch(0.6, 1.1, rock ? 500 : 2600);
   tone(90, 40, 0.6, 'sawtooth', 0.12);
   if (!rock) tone(2400, 900, 0.35, 'triangle', 0.06);
-  popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Hidden floor!', rock ? ECOL.pu : GUN, 1.8);
+  popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Going underground!', rock ? ECOL.pu : GUN, 1.8);
   announce(
     rock
       ? `You smashed through the rock into a secret tunnel. Fight your way through; it comes out past ${what}.`
-      : `You smashed through the wall into a building's hidden floor. Fight your way through; it comes out past ${what}.`,
+      : `You smashed through the wall into a building. Its floor ramps down into a tunnel underground. Fight your way through; it comes out past ${what}.`,
   );
   T.secret();
 }
@@ -398,17 +430,38 @@ function exitCave() {
   while (G.wi < G.L.waves.length && G.L.waves[G.wi].z < G.z + 30) G.wi++;
   G.en = [];
   G.bul = [];
-  G.inv = Math.max(G.inv, 1.5);
+  G.inv = Math.max(G.inv, 2.5);
+  /* you come up out of the ground: the view rises out of a hole in the floor, with rock or rubble flying */
+  const rock = s.surf === 'canyon';
+  G.rise = { t: 0, z: s.to, rock };
+  for (let i = 0; i < 26; i++)
+    G.fx.push({
+      k: 'shard',
+      x: W * (0.15 + Math.random() * 0.7),
+      y: H + 10,
+      vx: (Math.random() - 0.5) * 260,
+      vy: -260 - Math.random() * 380,
+      g: 620,
+      drag: 0.985,
+      a: Math.random() * 6,
+      va: (Math.random() - 0.5) * 14,
+      l: 4 + Math.random() * 9,
+      col: rock ? '#ffe9c4' : '#9fdcff',
+      t: 0,
+      life: 1.1,
+    });
+  crunch(0.9, 1.3, rock ? 400 : 900);
+  tone(60, 160, 1.1, 'sawtooth', 0.1);
   const bonus = 1500;
   G.score += bonus;
   /* the treasure at the end: invincibility and a magnet side by side (fly between them to get both), then a
      special weapon */
   G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random())));
-  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.5 });
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.35 });
   const skipped = s.skip === 'warden' ? 'Warden skipped' : 'Ambush skipped';
   popText(W / 2, H * 0.22, `Secret passage +${bonus}`, ECOL.pu, 2);
   popText(W / 2, H * 0.3, skipped, GUN, 2.2);
-  announce(`Out the other side, ${Math.round(s.to - s.z)} metres further on. ${skipped}. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
+  announce(`You burst up out of the ground, ${Math.round(s.to - s.z)} metres further on. ${skipped}. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
   tone(440, 1320, 0.4, 'triangle', 0.08);
 }
 
@@ -416,6 +469,8 @@ export function update(dt: number, rdt: number) {
   const on = G.live && mode === 'play';
   G.z += G.v * dt;
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
+  if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
+  if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
   spawn();
   moveEnemies(dt, on);
   for (const d of G.dust) {
@@ -484,8 +539,10 @@ export function update(dt: number, rdt: number) {
     /* a tap side-steps and comes back; holding Shift keeps the mech over on that side until released */
     const tgt = G.dhold ? G.dhold * 4.5 : G.dodge > 0 ? G.tdir * 4.5 : 0;
     G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * 16);
-    G.dx = G.off;
-    G.droll = S.calm ? 0 : (-G.off / 4.5) * 0.45;
+    /* with a hidden path coming up, the craft leans the way you steer, left or right */
+    const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 5));
+    G.dx = G.off + ln * 1.8;
+    G.droll = S.calm ? 0 : (-G.off / 4.5) * 0.45 - ln * 0.14;
   }
   G.inv = Math.max(0, G.inv - dt);
   G.hurt = Math.max(0, G.hurt - rdt);

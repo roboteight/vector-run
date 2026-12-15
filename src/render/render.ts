@@ -8,6 +8,7 @@ import { G, mode } from '../state';
 import { target } from '../game/combat';
 import { bossDraw } from './boss';
 import { setCam } from './camera';
+import { ENTER_T, RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
@@ -35,16 +36,24 @@ function dust() {
 export function render() {
   const z = G.z,
     a = Math.atan(dX(z + 8)),
-    pt = Math.atan(dY(z + 8));
+    /* climbing out of a hidden path: start below the floor, nose up, and ease up to the rail (with Reduce
+       motion, a short straight rise with no tilt) */
+    rt = G.rise ? Math.min(1, G.rise.t / (S.calm ? 0.5 : RISE_T)) : 1,
+    low = 1 - rt * rt * (3 - 2 * rt),
+    pt = Math.atan(dY(z + 8)) + (S.calm ? 0 : low * 0.5),
+    /* breaking into a hidden path: start turned toward the side you came through and swing back to centre */
+    et = G.enter ? Math.min(1, G.enter.t / ENTER_T) : 1,
+    side = S.calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
+    ya = a + side * 0.35;
   setCam({
-    x: X(z) + (G.dx || 0),
-    y: Y(z),
+    x: X(z) + (G.dx || 0) + side * 3,
+    y: Y(z) - low * 11,
     z,
-    cy: Math.cos(a),
-    sy: Math.sin(a),
+    cy: Math.cos(ya),
+    sy: Math.sin(ya),
     cp: Math.cos(pt),
     sp: Math.sin(pt),
-    yaw: a,
+    yaw: ya,
     pitch: pt,
   });
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
@@ -71,6 +80,14 @@ export function render() {
   drawSat();
   drawChest();
   ctx.restore();
+  /* the dip to dark as you break into a hidden path */
+  if (G.enter) {
+    const k = G.enter.t / ENTER_T;
+    ctx.globalAlpha = Math.max(0, 0.9 * (1 - k / 0.55));
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
   drawFx();
   if (mode !== 'title') {
     cockpit();

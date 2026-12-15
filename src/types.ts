@@ -8,7 +8,7 @@ export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'e
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg';
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
 export type BossKind = 'bastion' | 'maw' | 'widow' | 'reaper' | 'hydra' | 'kraken' | 'vesper' | 'gyre';
 
@@ -402,6 +402,12 @@ export interface Game {
   sat?: Sat | null;
   /** the ARMED supply drop on its way in: seconds since it was called */
   chest?: { t: number } | null;
+  /** coming up out of a hidden path: seconds since you broke the surface, and where */
+  rise?: { t: number; z: number; rock: boolean } | null;
+  /** breaking into a hidden path: a short swing in from the side you came through */
+  enter?: { t: number; side: number; rock: boolean } | null;
+  /** leaning toward a hidden path you're steering for: -1 left to 1 right */
+  lean?: number;
   /** friendly fighters on the scene */
   wing?: Wing | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */

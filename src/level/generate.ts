@@ -2,7 +2,7 @@
 import { BLW, KINDS, pickSpecial, SP } from '../config';
 import type { Biome, Deco, EnemyType, Level, Pylon, V2, Wave } from '../types';
 import { rng } from './rng';
-import { FL, LC, zoneAt } from './track';
+import { FL, LC, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 
 export function level(seed: number, n: number): Level {
   const r = rng(seed + n * 7919);
@@ -111,9 +111,11 @@ export function level(seed: number, n: number): Level {
         rock = f.surf === 'canyon',
         pool: EnemyType[] = ['grub', 'grub', 'wisp', 'jelly', 'imp', ...(n > 2 ? (['orb'] as EnemyType[]) : [])],
         waves: Wave[] = [];
-      /* the hidden way's own landscape, joined on after everything else: a rock cave, or a building's lit floor */
+      /* the hidden way's own landscape, joined on after everything else: a rock cave, or a building's lit floor
+         that ramps down a level into a service tunnel underground (see SECRET_DROP in track.ts) */
       L.zones.push({ z0: c0 - 80, b: rock ? 'cave' : 'bldg' });
-      for (let z = c0 + 70; z < c0 + len - 60; z += Math.max(34, 58 - n * 3) + sr() * 26) {
+      if (!rock) L.zones.push({ z0: c0 + SECRET_LOBBY + SECRET_RAMP - 20, b: 'under' });
+      for (let z = c0 + (rock ? 70 : SECRET_LOBBY + SECRET_RAMP + 20); z < c0 + len - 60; z += Math.max(34, 58 - n * 3) + sr() * 26) {
         const type = pool[Math.floor(sr() * pool.length)];
         if (type === 'imp') {
           /* dart squads come down the tunnel at you, packed tighter to fit */
@@ -246,6 +248,8 @@ export function level(seed: number, n: number): Level {
         }
     }
   }
+  /* quiet ground where each hidden path comes out: you surface with room to breathe, not into a fight */
+  for (const q of L.secrets) L.waves = L.waves.filter((w) => w.type === 'pu' || w.z < q.to - 10 || w.z > q.to + 160);
   L.waves.sort((a, b) => a.z - b.z);
 
   /* scenery: wall rocks, and red crystals you can shoot for cannon charge */

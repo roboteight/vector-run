@@ -120,9 +120,13 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
   /* a building's hidden floor: window bands along both walls, the floor's edges and the ceiling's light track */
   bldg: { lv: ONES, fv: ONES, long: [2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 14] },
+  /* underground: pipes running along both walls and the floor's edges */
+  under: { lv: ONES, fv: ONES, long: [1, 2, 3, 5, 6, 10, 11, 13, 14, 15] },
 };
 /** inside a building: the hall's box, taller, like an office floor */
 const BLDG: V2[] = H16.map(([x, y]) => [x * 1.05, y < 0 ? y : y * 1.35]);
+/** underground: a lower, narrower concrete service tunnel */
+const UNDER: V2[] = H16.map(([x, y]) => [x * 0.9, y < 0 ? y : y * 0.85]);
 /** a secret tunnel's cross-section: a rough, lumpy rock tube, a little wider than it is tall, that keeps its shape
     ring to ring as you pass */
 const caveProf = (k: number): V2[] =>
@@ -146,6 +150,7 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'lake') return lakeProf(k);
   if (b === 'cave') return caveProf(k);
   if (b === 'bldg') return BLDG;
+  if (b === 'under') return UNDER;
   const c = canyonProf(k, z);
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
@@ -205,6 +210,16 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     if (k % 2 === 0) L.push([B[7], B[9], w]);
     if (k % 4 === 0) L.push([B[1], B[7], w * 0.8], [B[15], B[9], w * 0.8]);
     if (w > 0.5 && q.dz < 110) for (const j of [3, 4, 5, 11, 12, 13]) if (hsh(k, j) > -0.1) q.nodes.push(B[j]);
+  } else if (st === 'under') {
+    /* a service tunnel: a concrete frame every other ring, pipe brackets on the walls, hazard stripes across the
+       floor and a caged lamp every fourth ring */
+    for (let j = 0; j < 16; j++) if (k % 2 === 0) seg(j);
+    if (k % 2) for (const j of [14, 15, 0, 1]) L.push([(j + k) % 2 ? A.p[j] : A.p[(j + 1) % 16], (j + k) % 2 ? B[(j + 1) % 16] : B[j], w * 0.45]);
+    if (k % 3 === 0) L.push([B[3], B[5], w * 0.7], [B[11], B[13], w * 0.7]);
+    if (k % 4 === 0) {
+      L.push([B[7], B[9], w]);
+      if (w > 0.5 && q.dz < 110) q.nodes.push(B[8], B[4], B[12]);
+    }
   } else if (st === 'lake') {
     /* swell crests brighter, troughs fainter; the near water gets a glint at each crest */
     const crest = 0.55 + 0.45 * Math.abs(Math.sin(k * 0.85));
@@ -729,11 +744,55 @@ function queueBuilding(s: Secret, t: number) {
   CQ.push(c);
 }
 
+/** daylight at the far end of a hidden path, and the jagged hole in the ground you come up out of */
+function queueExits() {
+  const c = G.cave;
+  if (c) {
+    const s = c.s,
+      z = s.c0 + s.len,
+      dz = z - C.z;
+    if (dz > 0 && dz < FAR) {
+      const k = Math.round(z / SP),
+        pr = prof16(biomeAt(z - 5), k, z),
+        ring = pr.map(([x, y]) => cs(X(z) + x * 0.96, Y(z) + y * 0.96, z)),
+        glowA = Math.min(1, (FAR - dz) / 120);
+      CQ.push({ dz: dz + 0.5, quads: [[ring, glowA]], lines: ring.map((v, j) => [v, ring[(j + 1) % 16], glowA] as Line), nodes: [], fill: s.surf === 'canyon' ? '#fff1d6' : '#e6fbff', col: '#ffffff' });
+    }
+  }
+  const r = G.rise;
+  if (r && r.t < 3.4) {
+    /* a ragged ring of broken ground around where you came up, a little ahead of where you climbed out */
+    const z = r.z + 6,
+      dz = z - C.z;
+    if (dz < -SP || dz > FAR) return;
+    const k = Math.round(z / SP),
+      fl = prof16(biomeAt(z), k, z)[0][1] + 0.05,
+      cx = X(z),
+      cy = Y(z) + fl,
+      rim: V3[] = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2,
+        rr = 4.5 + (hsh(i, 7) + 0.5) * 2.2;
+      rim.push(cs(cx + Math.cos(a) * rr, cy, z + Math.sin(a) * rr * 1.4));
+    }
+    const fade = Math.min(1, (3.4 - r.t) / 0.8);
+    CQ.push({
+      dz: dz + 9,
+      quads: [[rim, 1]],
+      lines: rim.map((v, j) => [v, rim[(j + 1) % 12], fade] as Line),
+      nodes: [],
+      fill: '#000000',
+      col: r.rock ? ECOL.pu : GUN,
+    });
+  }
+}
+
 /** build this frame's paint queue */
 export function world() {
   CQ.length = 0;
   queueTrack();
   queueSecrets();
+  queueExits();
   queueFlags();
   queueDeco();
   queuePoles();

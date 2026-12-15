@@ -25,7 +25,27 @@ export const forkAt = (z: number): Fork | null => {
 };
 
 export const X = (z: number) => sum(G.L.px, z) + forkOff(z, 0);
-export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1);
+export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1) + dropOff(z);
+/** a hidden path through a building: a short stretch of its lit floor (SECRET_LOBBY), then the floor ramps down
+    a level (SECRET_DROP over SECRET_RAMP) into a tunnel underground, where the rest of the path runs. Every hidden
+    path climbs over its last SECRET_RISE units toward the daylight where it comes out */
+export const SECRET_LOBBY = 60,
+  SECRET_RAMP = 90,
+  SECRET_DROP = 26,
+  SECRET_RISE = 110;
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+function dropOff(z: number) {
+  /* hidden paths are laid out far past the end of the level, so the main track never pays for this */
+  if (z < G.L.len + 50000) return 0;
+  for (const s of G.L.secrets)
+    if (z >= s.c0 - 100 && z < s.c0 + s.len + 200) {
+      const built = s.surf !== 'canyon',
+        down = built ? -SECRET_DROP * ease(clamp01((z - s.c0 - SECRET_LOBBY) / SECRET_RAMP)) : 0,
+        up = ease(clamp01((z - (s.c0 + s.len - SECRET_RISE)) / SECRET_RISE)) * (built ? SECRET_DROP + 8 : 14);
+      return down + up;
+    }
+  return 0;
+}
 export const dX = (z: number) => X(z + 0.5) - X(z - 0.5);
 export const dY = (z: number) => Y(z + 0.5) - Y(z - 0.5);
 

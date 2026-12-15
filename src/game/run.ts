@@ -135,6 +135,9 @@ export function enter() {
   G.cave = null;
   G.sat = null;
   G.chest = null;
+  G.rise = null;
+  G.enter = null;
+  G.lean = 0;
   G.wing = null;
   G.sats = 1;
   radioOff();
