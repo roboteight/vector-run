@@ -623,6 +623,13 @@ select {
     color: HighlightText;
   }
 }
+.band h1 a {
+  color: inherit;
+  text-decoration: none;
+}
+.band h1 a:hover {
+  text-shadow: 0 0 16px currentColor;
+}
 #install {
   font: inherit;
   font-weight: 700;

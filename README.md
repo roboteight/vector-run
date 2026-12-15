@@ -11,7 +11,7 @@ You need Node.js 20 or newer.
 ```sh
 npm install
 npm run dev        # play at http://localhost:5173 with live reload
-npm run build      # type-check, then write dist/index.html (one file, opens straight from disk)
+npm run build      # type-check, then write dist/: play.html (the game), bestiary.html, index.html (landing page)
 npm run typecheck  # strict TypeScript check only
 npm run format     # Prettier
 ```
@@ -20,7 +20,8 @@ npm run format     # Prettier
 
 | Folder | What's in it |
 |---|---|
-| `index.html` | Page markup: the game screen, HUD, menus, how-to-play and options |
+| `index.html` | The landing page (front page); its script and styles are in `src/site/` |
+| `play.html` | The game page, served at /play: the game screen, HUD, menus, how-to-play and options |
 | `src/main.ts` | Entry point and frame loop |
 | `src/config.ts`, `src/types.ts` | Constants, palettes and shared types |
 | `src/state.ts`, `src/settings.ts` | The run in progress, input state, options, best score and sector colour themes |

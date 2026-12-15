@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vector Run</title>
+<meta name="claude:search" content="A first-person rail shooter drawn in glowing wireframe vector lines on black, a modern take on a 1990s red stereoscopic headset console. You ride an auto-generated track, choosing left, right, up or down where tunnels fork, through tunnels, grid halls, open ranges and mountain crevasses, blasting faceted, spiky 3D wireframe enemies in green, yellow, magenta and violet with cyan mech cannons that upgrade from twin barrels to rotary, plasma-core and lightning gatling guns by shooting red crystals, a ring-fortress boss with a glowing core at the end of each sector, plasma beams, fiery explosions and power-ups like spread shot, rapid fire and nova bombs. Keyboard, mouse and touch play, with adjustable speed, aim assist, auto-fire and reduced motion.">
+<meta name="theme-color" content="#0b0203">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header class="band">
+<h1><a href="/">Vector Run</a></h1>
+<p>A first-person rail shooter in glowing neon vector. Ride an auto-generated track, grab power-ups and blow the neon pests apart before they reach you.</p>
+<button type="button" id="install" hidden>Install Vector Run</button>
+</header>
+<main>
+<div class="visor">
+ <div class="screen" id="screen" tabindex="0" role="group" aria-label="Game screen" aria-describedby="how-sum">
+  <canvas id="cv" role="img" aria-label="First-person view from a mech cockpit down a glowing red wireframe tunnel, with spiky neon enemies ahead and two cyan twin-barrel cannons at the bottom"></canvas>
+  <div id="hud" hidden>
+   <span id="h-sector">Sector 1</span>
+   <span><span id="h-score">0</span> <span id="h-combo"></span></span>
+   <span id="h-pw"></span>
+   <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <progress id="h-chg" max="14" value="0" aria-label="Cannon charge"></progress></span>
+   <span><span class="vh" id="h-shield-t">Shield 3 of 5</span><span class="pips" id="h-shield" aria-hidden="true"></span></span>
+   <div class="btns l"><button type="button" id="dodge">Dodge</button><button type="button" id="defl" aria-pressed="false">Deflector</button><button type="button" id="sat">Satellite ×1</button><button type="button" id="air" disabled>Airstrike ×0</button></div>
+   <div class="btns r"><button type="button" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" id="spec" disabled>Special ×0</button><button type="button" id="bomb" disabled>Nova ×0</button></div>
+   <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
+   <div id="h-rev" aria-hidden="true" hidden></div>
+   <div id="h-trophy" aria-hidden="true" hidden></div>
+   <div id="h-radio" aria-hidden="true" hidden></div>
+   <p id="h-hint" aria-hidden="true" hidden></p>
+   <progress id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
+  </div>
+  <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mt" aria-describedby="mp">
+   <div class="card"><h2 id="mt">Vector Run</h2><p id="mp">Loading the track…</p><div id="ml"></div><div id="mb"></div></div>
+  </div>
+  <noscript><p class="nojs">Vector Run is drawn live on a canvas and needs JavaScript to run. How it plays is described below.</p></noscript>
+ </div>
+ <small>Vector Run · full-colour upgrade</small>
+</div>
+</main>
+<section class="band info">
+ <div>
+  <h2>How to play</h2>
+  <p id="how-sum" class="vh">Aim with arrow keys or W A S D, fire with Space, dodge with Shift or K, deflector shield on and off with E, special weapon with F, switch special with Q, nova bomb with B, satellite strike with V, boss airstrike with C, pause with Escape.</p>
+  <dl>
+   <dt>Aim</dt><dd><kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, or move the mouse</dd>
+   <dt>Fire</dt><dd><kbd>Space</kbd> or <kbd>J</kbd>, click, or tap where you want to hit. Hold for rapid fire. Your cannons alternate.</dd>
+   <dt>Dodge</dt><dd>Left <kbd>Shift</kbd> side-steps left, right <kbd>Shift</kbd> side-steps right, and you stay over on that side for as long as you hold it. Enemies aim where you are, so switch sides to slip past their shots. <kbd>K</kbd> or the Dodge button goes the way you're steering, otherwise away from the reticle. There's no cooldown: dodge as often as you like, and press the other Shift to switch sides straight away.</dd>
+   <dt>Deflector shield</dt><dd><kbd>E</kbd> or the Deflector button turns it on, and again turns it off. While it's on, enemy shots and rams can't hurt you. It drains in about 4.5 seconds (faster when it soaks hits) and recharges in about 14 seconds while it's off; the button fills as it recharges.</dd>
+   <dt>Special weapons</dt><dd>Shoot or fly through the cyan diamonds to collect special ammunition, then press <kbd>F</kbd> (or the special button) to fire and <kbd>Q</kbd> (or Swap) to switch. <b>Seekers</b>: a pair of homing missiles. <b>Swarm</b>: sixteen tiny missiles that spread out over every enemy in view. <b>Laser</b>: a two-and-a-half-second beam that burns whatever the reticle is on. <b>Nuke</b> (rare): destroys everything on screen and tears into a boss. Worms and bonus paths always give one.</dd>
+   <dt>Nova bomb</dt><dd><kbd>B</kbd> or the Nova button: wipes out every enemy and shot on screen. Novas recharge: the button fills up and you get one back every 25 seconds, up to 3, and each sector starts with at least 2.</dd>
+   <dt>Satellite strike</dt><dd><kbd>V</kbd> or the Satellite button, once per sector. After a second of targeting, a beam from orbit sweeps down the track ahead and destroys everything in your path for a couple of seconds, including enemies not yet in view and their shots. On a boss it tears into every armour block, and the core if it's open.</dd>
+   <dt>Boss airstrike</dt><dd><kbd>C</kbd> or the Airstrike button, in boss fights only. Every 40 enemies you destroy earns one (you can hold two, and they carry through the run); the button fills as you get close. The friendly squadron flies in and pounds the boss's armour, then its core once it opens.</dd>
+   <dt>Friendly squadrons</dt><dd>Once or twice a sector, base sends three friendly fighters (white, with cyan engines) to fly just ahead of you for a few seconds and pick off enemies.</dd>
+   <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
+   <dt>Music</dt><dd><kbd>M</kbd> turns the metal soundtrack on or off. Volume is in Options.</dd>
+   <dt>Poles</dt><dd>Telephone poles line the open range. Hit one, even by accident, and it sparks and topples (10 points).</dd>
+   <dt>Forks</dt><dd>Tunnels split in two, often twice in a row, either left and right or up and down. Aim at the branch you want as you approach (mouse or arrow keys) and the cyan outline shows your pick; it locks as you enter the chamber. The gold glow marks the bonus path, with a power-up and crystals.</dd>
+   <dt>Checkpoints</dt><dd>Each sector has gold checkpoint gates (usually three), the last one just before the boss. If you die, choose <b>Retry from checkpoint</b> to restart at the last gate you passed with your score, cannons, ammo and novas as they were there, and 3 shields. Your checkpoint is remembered in this browser, so you can continue from it later.</dd>
+   <dt>Red crystals</dt><dd>Shoot the small red crystals floating through every level: 50 points each, and they fill your <b>cannon charge</b>. A full charge upgrades your cannons: Mk II rotary, Mk III plasma core, then Mk IV storm gatling with chain lightning. Upgraded guns have limited shots: Mk II 20, Mk III 30, Mk IV 40 (shown beside the Mark). Run out and you drop back to Mk I. At Mk IV each crystal adds 2 shots. Taking a hit drops you one Mark, with that Mark's full shots.</dd>
+   <dt>Boss</dt><dd>Every sector ends with a boss that flies backwards down the rail ahead of you, weaving, lunging and launching dart ships. There are eight, a new one each sector: the <b>Bastion</b> ring fortress, the <b>Maw</b> (a fanged head that sprays fire when its jaws open), the <b>Widow</b> (an eight-legged hunter that fires from its claws), the <b>Reaper</b> (a horned crown of spinning blades around one eye), the <b>Hydra</b> (three serpent heads that strike in turn, their armour on the necks and heads), the <b>Kraken</b> (a giant jellyfish that sprays fire when its bell opens), the <b>Vesper</b> (a giant moth that folds its wings over its heart and spreads them to strike) and the <b>Gyre</b> (an orrery of spinning gimbal rings around a burning sun). From sector 9 they come back bigger and angrier as Prime, then Omega from sector 17. Shoot off the armour blocks (they carry the guns), then hit the core while it is exposed. Shots on the shielded core bounce off. Each armour block drops a power-up (mostly shield cells). Once the armour is gone the core stays open.</dd>
+   <dt>Power-ups</dt><dd>Shoot or fly through the gold hexes. <b>Spread</b> hits three targets per shot, <b>Rapid</b> doubles fire rate (both 12 seconds), <b>Shield</b> adds a cell, <b>Nova</b> adds a bomb. Two rare ones wait at the end of secret tunnels: <b>Invincibility</b> (a star, 10 seconds: shots can't hurt you, anything you fly into is smashed, and a gold frame shows it's on) and <b>Magnet</b> (a horseshoe, 15 seconds: power-ups drift into your path and red crystals close ahead fly in and count as shot).</dd>
+   <dt>Enemies</dt><dd><span class="c" style="color:#3dff8a">Green horned crystals</span> tumble and drift. <span class="c" style="color:#ffe14d">Yellow spike mines</span> hover ahead and fire. <span class="c" style="color:#ff52ea">Magenta dart ships</span> charge straight at you in squads: single file, a line abreast, a V or a diamond. <span class="c" style="color:#b48cff">Violet spiked hulks</span> soak four hits, fire spreads and always drop a power-up. <span class="c" style="color:#ff7a1a">Orange neon worms</span> snake in front of you, their head spitting plasma: shoot every segment for a big bonus and a power-up. Orange plasma can be shot down. From sector 2 some worms are <span class="c" style="color:#ff4f8b">rose dragons</span>: longer, tougher, and they breathe fans of plasma. <span class="c" style="color:#ffa3e6">Pink lantern jellies</span> rise from below in lagoons and tunnels and sting. <span class="c" style="color:#c7f25a">Lime glider rays</span> sweep across the open range in pairs (sector 2 on).</dd>
+   <dt>Secret tunnels</dt><dd>Some crevasse walls hide a tunnel: a few facets low in one wall look cracked and glint. Aim at that side as you reach them and you smash through into a long cave full of enemies and red crystals. It comes out further down the level with a bonus, Invincibility and a Magnet side by side (fly between them to get both), and a special weapon.</dd>
+   <dt>Neon lagoon</dt><dd>Stretches of open water. In each one a <span class="c" style="color:#6a78ff">giant eel</span> bursts out of the water on one side, arcs over the track and settles on the far side, its body hanging over you while its head spits plasma. Shoot every segment before it sinks back for a big bonus.</dd>
+  </dl>
+ </div>
+ <form class="panel" id="opts">
+  <h2>Options</h2>
+  <fieldset>
+   <legend>Applied straight away and remembered in this browser.</legend>
+   <label for="o-speed">Game speed <select id="o-speed"><option value="1">100%</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
+   <label><input type="checkbox" id="o-assist"> Aim assist: larger hit zones</label>
+   <label><input type="checkbox" id="o-auto"> Auto-fire when the reticle is on a target</label>
+   <label><input type="checkbox" id="o-calm"> Reduce motion: no banking or screen shake</label>
+   <label><input type="checkbox" id="o-sound"> Sound effects</label>
+   <label><input type="checkbox" id="o-music"> Metal soundtrack (<kbd>M</kbd> toggles it in play)</label>
+   <label for="o-mvol">Music volume <input type="range" id="o-mvol" min="0" max="100" step="5"></label>
+   <div class="row" role="radiogroup" aria-label="Track colour">
+    <label><input type="radio" name="pal" id="p-red" value="red"> Sector colours</label>
+    <label><input type="radio" name="pal" id="p-bone" value="bone"> Bone white everywhere</label>
+   </div>
+  </fieldset>
+  <p class="note">Sector colours give every sector its own landscape colour: Crimson, Cobalt, Amber, then Silver, repeating. Bone white keeps every sector bone white, which suits anyone who finds some colours hard to see. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
+ </form>
+</section>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

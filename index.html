@@ -3,97 +3,321 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vector Run</title>
-<meta name="claude:search" content="A first-person rail shooter drawn in glowing wireframe vector lines on black, a modern take on a 1990s red stereoscopic headset console. You ride an auto-generated track, choosing left, right, up or down where tunnels fork, through tunnels, grid halls, open ranges and mountain crevasses, blasting faceted, spiky 3D wireframe enemies in green, yellow, magenta and violet with cyan mech cannons that upgrade from twin barrels to rotary, plasma-core and lightning gatling guns by shooting red crystals, a ring-fortress boss with a glowing core at the end of each sector, plasma beams, fiery explosions and power-ups like spread shot, rapid fire and nova bombs. Keyboard, mouse and touch play, with adjustable speed, aim assist, auto-fire and reduced motion.">
-<meta name="theme-color" content="#0b0203">
+<title>Vector Run: a neon vector rail shooter</title>
+<meta name="description" content="Vector Run is a free first-person rail shooter drawn in glowing neon vector. Ride an endless procedural track, upgrade your cannons from Mk I to Mk IV, and take down eight bosses. Play in your browser.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Vector Run">
+<meta property="og:description" content="A first-person rail shooter in glowing neon vector. Free in your browser.">
+<meta property="og:image" content="/promo/promo-title.webp">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 </head>
 <body>
-<header class="band">
-<h1>Vector Run</h1>
-<p>A first-person rail shooter in glowing neon vector. Ride an auto-generated track, grab power-ups and blow the neon pests apart before they reach you.</p>
-<button type="button" id="install" hidden>Install Vector Run</button>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="top">
+ <a class="brand" href="/" aria-label="Vector Run home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a>
+ <nav aria-label="Main">
+  <ul>
+   <li><a href="#ride">The run</a></li>
+   <li><a href="#arsenal">Arsenal</a></li>
+   <li><a href="#enemies">Enemies</a></li>
+   <li><a href="#bosses">Bosses</a></li>
+  </ul>
+ </nav>
+ <a class="btn btn-small" href="/play">Play now</a>
 </header>
-<main>
-<div class="visor">
- <div class="screen" id="screen" tabindex="0" role="group" aria-label="Game screen" aria-describedby="how-sum">
-  <canvas id="cv" role="img" aria-label="First-person view from a mech cockpit down a glowing red wireframe tunnel, with spiky neon enemies ahead and two cyan twin-barrel cannons at the bottom"></canvas>
-  <div id="hud" hidden>
-   <span id="h-sector">Sector 1</span>
-   <span><span id="h-score">0</span> <span id="h-combo"></span></span>
-   <span id="h-pw"></span>
-   <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <progress id="h-chg" max="14" value="0" aria-label="Cannon charge"></progress></span>
-   <span><span class="vh" id="h-shield-t">Shield 3 of 5</span><span class="pips" id="h-shield" aria-hidden="true"></span></span>
-   <div class="btns l"><button type="button" id="dodge">Dodge</button><button type="button" id="defl" aria-pressed="false">Deflector</button><button type="button" id="sat">Satellite ×1</button><button type="button" id="air" disabled>Airstrike ×0</button></div>
-   <div class="btns r"><button type="button" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" id="spec" disabled>Special ×0</button><button type="button" id="bomb" disabled>Nova ×0</button></div>
-   <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
-   <div id="h-rev" aria-hidden="true" hidden></div>
-   <div id="h-trophy" aria-hidden="true" hidden></div>
-   <div id="h-radio" aria-hidden="true" hidden></div>
-   <p id="h-hint" aria-hidden="true" hidden></p>
-   <progress id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
-  </div>
-  <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mt" aria-describedby="mp">
-   <div class="card"><h2 id="mt">Vector Run</h2><p id="mp">Loading the track…</p><div id="ml"></div><div id="mb"></div></div>
-  </div>
-  <noscript><p class="nojs">Vector Run is drawn live on a canvas and needs JavaScript to run. How it plays is described below.</p></noscript>
- </div>
- <small>Vector Run · full-colour upgrade</small>
-</div>
-</main>
-<section class="band info">
- <div>
-  <h2>How to play</h2>
-  <p id="how-sum" class="vh">Aim with arrow keys or W A S D, fire with Space, dodge with Shift or K, deflector shield on and off with E, special weapon with F, switch special with Q, nova bomb with B, satellite strike with V, boss airstrike with C, pause with Escape.</p>
-  <dl>
-   <dt>Aim</dt><dd><kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, or move the mouse</dd>
-   <dt>Fire</dt><dd><kbd>Space</kbd> or <kbd>J</kbd>, click, or tap where you want to hit. Hold for rapid fire. Your cannons alternate.</dd>
-   <dt>Dodge</dt><dd>Left <kbd>Shift</kbd> side-steps left, right <kbd>Shift</kbd> side-steps right, and you stay over on that side for as long as you hold it. Enemies aim where you are, so switch sides to slip past their shots. <kbd>K</kbd> or the Dodge button goes the way you're steering, otherwise away from the reticle. There's no cooldown: dodge as often as you like, and press the other Shift to switch sides straight away.</dd>
-   <dt>Deflector shield</dt><dd><kbd>E</kbd> or the Deflector button turns it on, and again turns it off. While it's on, enemy shots and rams can't hurt you. It drains in about 4.5 seconds (faster when it soaks hits) and recharges in about 14 seconds while it's off; the button fills as it recharges.</dd>
-   <dt>Special weapons</dt><dd>Shoot or fly through the cyan diamonds to collect special ammunition, then press <kbd>F</kbd> (or the special button) to fire and <kbd>Q</kbd> (or Swap) to switch. <b>Seekers</b>: a pair of homing missiles. <b>Swarm</b>: sixteen tiny missiles that spread out over every enemy in view. <b>Laser</b>: a two-and-a-half-second beam that burns whatever the reticle is on. <b>Nuke</b> (rare): destroys everything on screen and tears into a boss. Worms and bonus paths always give one.</dd>
-   <dt>Nova bomb</dt><dd><kbd>B</kbd> or the Nova button: wipes out every enemy and shot on screen. Novas recharge: the button fills up and you get one back every 25 seconds, up to 3, and each sector starts with at least 2.</dd>
-   <dt>Satellite strike</dt><dd><kbd>V</kbd> or the Satellite button, once per sector. After a second of targeting, a beam from orbit sweeps down the track ahead and destroys everything in your path for a couple of seconds, including enemies not yet in view and their shots. On a boss it tears into every armour block, and the core if it's open.</dd>
-   <dt>Boss airstrike</dt><dd><kbd>C</kbd> or the Airstrike button, in boss fights only. Every 40 enemies you destroy earns one (you can hold two, and they carry through the run); the button fills as you get close. The friendly squadron flies in and pounds the boss's armour, then its core once it opens.</dd>
-   <dt>Friendly squadrons</dt><dd>Once or twice a sector, base sends three friendly fighters (white, with cyan engines) to fly just ahead of you for a few seconds and pick off enemies.</dd>
-   <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
-   <dt>Music</dt><dd><kbd>M</kbd> turns the metal soundtrack on or off. Volume is in Options.</dd>
-   <dt>Poles</dt><dd>Telephone poles line the open range. Hit one, even by accident, and it sparks and topples (10 points).</dd>
-   <dt>Forks</dt><dd>Tunnels split in two, often twice in a row, either left and right or up and down. Aim at the branch you want as you approach (mouse or arrow keys) and the cyan outline shows your pick; it locks as you enter the chamber. The gold glow marks the bonus path, with a power-up and crystals.</dd>
-   <dt>Checkpoints</dt><dd>Each sector has gold checkpoint gates (usually three), the last one just before the boss. If you die, choose <b>Retry from checkpoint</b> to restart at the last gate you passed with your score, cannons, ammo and novas as they were there, and 3 shields. Your checkpoint is remembered in this browser, so you can continue from it later.</dd>
-   <dt>Red crystals</dt><dd>Shoot the small red crystals floating through every level: 50 points each, and they fill your <b>cannon charge</b>. A full charge upgrades your cannons: Mk II rotary, Mk III plasma core, then Mk IV storm gatling with chain lightning. Upgraded guns have limited shots: Mk II 20, Mk III 30, Mk IV 40 (shown beside the Mark). Run out and you drop back to Mk I. At Mk IV each crystal adds 2 shots. Taking a hit drops you one Mark, with that Mark's full shots.</dd>
-   <dt>Boss</dt><dd>Every sector ends with a boss that flies backwards down the rail ahead of you, weaving, lunging and launching dart ships. There are eight, a new one each sector: the <b>Bastion</b> ring fortress, the <b>Maw</b> (a fanged head that sprays fire when its jaws open), the <b>Widow</b> (an eight-legged hunter that fires from its claws), the <b>Reaper</b> (a horned crown of spinning blades around one eye), the <b>Hydra</b> (three serpent heads that strike in turn, their armour on the necks and heads), the <b>Kraken</b> (a giant jellyfish that sprays fire when its bell opens), the <b>Vesper</b> (a giant moth that folds its wings over its heart and spreads them to strike) and the <b>Gyre</b> (an orrery of spinning gimbal rings around a burning sun). From sector 9 they come back bigger and angrier as Prime, then Omega from sector 17. Shoot off the armour blocks (they carry the guns), then hit the core while it is exposed. Shots on the shielded core bounce off. Each armour block drops a power-up (mostly shield cells). Once the armour is gone the core stays open.</dd>
-   <dt>Power-ups</dt><dd>Shoot or fly through the gold hexes. <b>Spread</b> hits three targets per shot, <b>Rapid</b> doubles fire rate (both 12 seconds), <b>Shield</b> adds a cell, <b>Nova</b> adds a bomb. Two rare ones wait at the end of secret tunnels: <b>Invincibility</b> (a star, 10 seconds: shots can't hurt you, anything you fly into is smashed, and a gold frame shows it's on) and <b>Magnet</b> (a horseshoe, 15 seconds: power-ups drift into your path and red crystals close ahead fly in and count as shot).</dd>
-   <dt>Enemies</dt><dd><span class="c" style="color:#3dff8a">Green horned crystals</span> tumble and drift. <span class="c" style="color:#ffe14d">Yellow spike mines</span> hover ahead and fire. <span class="c" style="color:#ff52ea">Magenta dart ships</span> charge straight at you in squads: single file, a line abreast, a V or a diamond. <span class="c" style="color:#b48cff">Violet spiked hulks</span> soak four hits, fire spreads and always drop a power-up. <span class="c" style="color:#ff7a1a">Orange neon worms</span> snake in front of you, their head spitting plasma: shoot every segment for a big bonus and a power-up. Orange plasma can be shot down. From sector 2 some worms are <span class="c" style="color:#ff4f8b">rose dragons</span>: longer, tougher, and they breathe fans of plasma. <span class="c" style="color:#ffa3e6">Pink lantern jellies</span> rise from below in lagoons and tunnels and sting. <span class="c" style="color:#c7f25a">Lime glider rays</span> sweep across the open range in pairs (sector 2 on).</dd>
-   <dt>Secret tunnels</dt><dd>Some crevasse walls hide a tunnel: a few facets low in one wall look cracked and glint. Aim at that side as you reach them and you smash through into a long cave full of enemies and red crystals. It comes out further down the level with a bonus, Invincibility and a Magnet side by side (fly between them to get both), and a special weapon.</dd>
-   <dt>Neon lagoon</dt><dd>Stretches of open water. In each one a <span class="c" style="color:#6a78ff">giant eel</span> bursts out of the water on one side, arcs over the track and settles on the far side, its body hanging over you while its head spits plasma. Shoot every segment before it sinks back for a big bonus.</dd>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+ <canvas class="tunnel" aria-hidden="true"></canvas>
+ <div class="hero-in">
+  <p class="kicker" data-reveal>// Neon vector rail shooter · Free in your browser</p>
+  <h1 id="hero-title" class="title" data-text="Vector Run"><span class="t-l">Vector</span> <span class="t-l">Run</span></h1>
+  <p class="lede" data-reveal>Ride the rail through an endless neon wireframe world. Keep the reticle hot. Blow every pest apart before it reaches you.</p>
+  <p class="ctas" data-reveal>
+   <a class="btn" href="/play">Play now <span aria-hidden="true">▸</span></a>
+   <a class="btn btn-ghost" href="#enemies">Meet the enemies</a>
+  </p>
+  <dl class="stats" data-reveal>
+   <div><dt>Bosses</dt><dd>8 <small>× 3 versions</small></dd></div>
+   <div><dt>Enemy types</dt><dd>9</dd></div>
+   <div><dt>Cannon marks</dt><dd>4</dd></div>
+   <div><dt>Tracks</dt><dd>∞</dd></div>
   </dl>
  </div>
- <form class="panel" id="opts">
-  <h2>Options</h2>
-  <fieldset>
-   <legend>Applied straight away and remembered in this browser.</legend>
-   <label for="o-speed">Game speed <select id="o-speed"><option value="1">100%</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
-   <label><input type="checkbox" id="o-assist"> Aim assist: larger hit zones</label>
-   <label><input type="checkbox" id="o-auto"> Auto-fire when the reticle is on a target</label>
-   <label><input type="checkbox" id="o-calm"> Reduce motion: no banking or screen shake</label>
-   <label><input type="checkbox" id="o-sound"> Sound effects</label>
-   <label><input type="checkbox" id="o-music"> Metal soundtrack (<kbd>M</kbd> toggles it in play)</label>
-   <label for="o-mvol">Music volume <input type="range" id="o-mvol" min="0" max="100" step="5"></label>
-   <div class="row" role="radiogroup" aria-label="Track colour">
-    <label><input type="radio" name="pal" id="p-red" value="red"> Sector colours</label>
-    <label><input type="radio" name="pal" id="p-bone" value="bone"> Bone white everywhere</label>
-   </div>
-  </fieldset>
-  <p class="note">Sector colours give every sector its own landscape colour: Crimson, Cobalt, Amber, then Silver, repeating. Bone white keeps every sector bone white, which suits anyone who finds some colours hard to see. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
- </form>
+ <p class="scroll-cue" aria-hidden="true"><span>Scroll</span></p>
 </section>
 
-<script type="module" src="/src/main.ts"></script>
+<section class="sec split-sec" id="ride" aria-labelledby="ride-h">
+ <div class="sec-copy">
+  <p class="idx" data-reveal>01 / The run</p>
+  <h2 id="ride-h" class="big" data-split>Ride the rail. Keep the reticle hot.</h2>
+  <p class="blurb" data-reveal>Every sector is built fresh from a seed: twisting tunnels that fork left and right or up and down, grid halls, the open range, mountain crevasses and the neon lagoon. Pick your branch as you hit the junction. The gold one hides a bonus.</p>
+  <ul class="ticks" data-reveal>
+   <li>Procedural tracks, a new layout every sector</li>
+   <li>Forks, bonus paths and checkpoints</li>
+   <li>Secret tunnels hidden in the crevasse walls</li>
+  </ul>
+ </div>
+ <figure class="art art-tall" data-reveal="wipe">
+  <img src="/promo/promo.webp" width="1752" height="2336" loading="lazy" decoding="async" alt="Promo art: a pilot in a cyan wireframe cockpit fires twin rotary cannons down a red wireframe tunnel at a ring-fortress boss with a glowing crystal core, while dart ships explode around it.">
+ </figure>
+</section>
+
+<section class="sec arsenal" id="arsenal" aria-labelledby="arsenal-h">
+ <p class="idx" data-reveal>02 / Arsenal</p>
+ <h2 id="arsenal-h" class="big" data-split>Four marks of firepower.</h2>
+ <p class="blurb wide" data-reveal>Shoot the red crystals along the track to charge your cannons. Each full charge upgrades them one mark: from the Mk I twin cannon to the rotary, the plasma core, and finally the Mk IV storm gatling, which throws lightning. Upgraded cannons use ammo, and crystals top it up. Run dry and you drop back to Mk I.</p>
+ <ol class="marks">
+  <li data-reveal="wipe"><figure class="art"><img src="/promo/mk1.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Mk I: two slim cyan twin-barrel cannons fire down a red wireframe tunnel at spiky enemies."><figcaption><b>Mk I</b> Twin cannon</figcaption></figure></li>
+  <li data-reveal="wipe"><figure class="art"><img src="/promo/mk2.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Mk II: heavier cyan rotary cannons with ribbed barrels blast a dart ship into fragments."><figcaption><b>Mk II</b> Rotary cannon</figcaption></figure></li>
+  <li data-reveal="wipe"><figure class="art"><img src="/promo/mk3.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Mk III: cyan cannons with glowing plasma cores fire crackling bolts that arc between enemies."><figcaption><b>Mk III</b> Plasma core</figcaption></figure></li>
+  <li data-reveal="wipe"><figure class="art"><img src="/promo/mk4.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Mk IV: massive multi-barrel cyan gatlings spray lightning that forks through the enemies ahead."><figcaption><b>Mk IV</b> Storm gatling</figcaption></figure></li>
+ </ol>
+ <div class="cards">
+  <article class="card" data-reveal><h3>Special weapons</h3><p>Seekers, a swarm of sixteen micro-missiles, a burning laser and the nuke. Swap with <kbd>Q</kbd>, fire with <kbd>F</kbd>.</p></article>
+  <article class="card" data-reveal><h3>Deflector and nova</h3><p>Raise the deflector to soak shots and rams. Set off a nova to wipe the screen when it all goes wrong.</p></article>
+  <article class="card" data-reveal><h3>Call it in</h3><p>Once a sector, call a satellite strike that sweeps the track ahead. Earn airstrikes and have the squadron pound a boss.</p></article>
+ </div>
+</section>
+
+<section class="sec enemies" id="enemies" aria-labelledby="enemies-h">
+ <p class="idx" data-reveal>03 / Know your enemy</p>
+ <h2 id="enemies-h" class="big" data-split>Nine kinds of neon pest.</h2>
+ <p class="blurb wide" data-reveal>Horned crystals, spike mines, dart squads, spiked hulks, worms and rose dragons that coil across the rail, lantern jellies, glider rays, and the giant eel that bursts out of the lagoon and arcs right over you.</p>
+ <ul class="roster">
+ <li style="--c:#3dff8a" data-reveal>
+  <img src="/enemies/grub-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Green horned crystal: a rough faceted gem with two long horns.">
+  <div class="info">
+   <h3>Horned crystal</h3>
+   <dl><div><dt>Hits</dt><dd>1</dd></div><div><dt>Points</dt><dd>100</dd></div><div><dt>First seen</dt><dd>Sector 1</dd></div></dl>
+   <p>The basic enemy. Comes in lines, arcs and rings of 4 to 6, tumbles and drifts side to side, and fires a single plasma shot now and then.</p>
+  </div>
+ </li>
+ <li style="--c:#ffe14d" data-reveal>
+  <img src="/enemies/wisp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Yellow spike mine: a small faceted ball with six long spikes.">
+  <div class="info">
+   <h3>Spike mine</h3>
+   <dl><div><dt>Hits</dt><dd>2</dd></div><div><dt>Points</dt><dd>150</dd></div><div><dt>First seen</dt><dd>Sector 1</dd></div></dl>
+   <p>Groups of 2 to 4 park in front of you for about 9 seconds, weaving and firing single shots, then drop away.</p>
+  </div>
+ </li>
+ <li style="--c:#ff52ea" data-reveal>
+  <img src="/enemies/imp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Magenta dart ship: a pointed fuselage with wide swept wings and two forward prongs.">
+  <div class="info">
+   <h3>Dart ship</h3>
+   <dl><div><dt>Hits</dt><dd>1</dd></div><div><dt>Points</dt><dd>200</dd></div><div><dt>First seen</dt><dd>Sector 2</dd></div></dl>
+   <p>Never fires. Squads of 4 to 7 charge straight at you in formation: single file, line abreast, a V or a diamond. Each one that reaches you costs a shield cell.</p>
+  </div>
+ </li>
+ <li style="--c:#b48cff" data-reveal>
+  <img src="/enemies/orb-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Violet spiked hulk: a large faceted boulder with four thick spikes.">
+  <div class="info">
+   <h3>Spiked hulk</h3>
+   <dl><div><dt>Hits</dt><dd>4</dd></div><div><dt>Points</dt><dd>400</dd></div><div><dt>First seen</dt><dd>Sector 3</dd></div></dl>
+   <p>The heavy. Hovers ahead and fires a three-shot spread. Always drops a power-up.</p>
+  </div>
+ </li>
+ <li style="--c:#ffa3e6" data-reveal>
+  <img src="/enemies/jelly-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Pink lantern jelly: a scalloped bell with a glowing heart and eight long tentacles.">
+  <div class="info">
+   <h3>Lantern jelly</h3>
+   <dl><div><dt>Hits</dt><dd>2</dd></div><div><dt>Points</dt><dd>180</dd></div><div><dt>First seen</dt><dd>Sector 1</dd></div></dl>
+   <p>Groups of 2 or 3 rise slowly in lagoons and tunnels, hover ahead pulsing and drifting, and sting with single shots before sinking away.</p>
+  </div>
+ </li>
+ <li style="--c:#c7f25a" data-reveal>
+  <img src="/enemies/manta-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Lime glider ray: a broad diamond-shaped ray with horn-like head fins and a whip tail.">
+  <div class="info">
+   <h3>Glider ray</h3>
+   <dl><div><dt>Hits</dt><dd>2</dd></div><div><dt>Points</dt><dd>250</dd></div><div><dt>First seen</dt><dd>Sector 2</dd></div></dl>
+   <p>Pairs sweep across the open range in about five seconds. They never fire, but they are quick: hit them before they glide out of reach.</p>
+  </div>
+ </li>
+ <li class="w" style="--c:#ff7a1a" data-reveal>
+  <img src="/enemies/worm-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Orange neon worm: a faceted skull with mandibles, followed by a chain of finned gems on a glowing spine.">
+  <div class="info">
+   <h3>Neon worm</h3>
+   <dl><div><dt>Hits</dt><dd>1 per segment</dd></div><div><dt>Points</dt><dd>60 a segment + bonus</dd></div><div><dt>First seen</dt><dd>Sector 1</dd></div></dl>
+   <p>Snakes in front of you for about 13 seconds. Only the head spits plasma. Shoot every segment for a big bonus and a special weapon.</p>
+  </div>
+ </li>
+ <li class="w" style="--c:#ff4f8b" data-reveal>
+  <img src="/enemies/dragon-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Rose dragon: a horned skull with an open jaw and whiskers, bat wings behind the head and a coiling body with dorsal sails.">
+  <div class="info">
+   <h3>Rose dragon</h3>
+   <dl><div><dt>Hits</dt><dd>5 head, 2 a segment</dd></div><div><dt>Points</dt><dd>90 a segment + bonus</dd></div><div><dt>First seen</dt><dd>Sector 2</dd></div></dl>
+   <p>A longer, tougher cousin of the worm. Coils slowly, rising and diving, and its head breathes a fan of three shots. Shoot every segment for the bonus.</p>
+  </div>
+ </li>
+ <li class="w full" style="--c:#6a78ff" data-reveal>
+  <img src="/enemies/eel-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Giant eel: a wedge-shaped head with needle teeth and a glowing lure, its finned body arched over the track from water to water.">
+  <div class="info">
+   <h3>Giant eel</h3>
+   <dl><div><dt>Hits</dt><dd>6 head, 2 a segment</dd></div><div><dt>Points</dt><dd>80 a segment + bonus</dd></div><div><dt>First seen</dt><dd>Any neon lagoon</dd></div></dl>
+   <p>Bursts out of the lagoon on one side, arcs right over the track and settles on the far side, its head spitting plasma, then sinks back after about 7 seconds. Segments under water can&#x27;t be hit.</p>
+  </div>
+ </li>
+ </ul>
+ <p class="note" data-reveal>Every enemy shot can be shot down, dodged or soaked by the deflector.</p>
+</section>
+
+<section class="sec bosses" id="bosses" aria-labelledby="bosses-h">
+ <figure class="banner" data-reveal="wipe">
+  <img src="/promo/boss.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Promo art: the Bastion, a red wireframe ring fortress bristling with spikes and armour blocks around a blazing cyan crystal core, takes fire from twin cyan cannons.">
+ </figure>
+ <p class="idx" data-reveal>04 / Bosses</p>
+ <h2 id="bosses-h" class="big" data-split>Strip the armour. Hit the core.</h2>
+ <p class="blurb wide" data-reveal>Every sector ends with a boss flying backwards down the rail ahead of you. Eight of them, each one new. From sector 9 they return bigger and angrier as Prime, then Omega from sector 17.</p>
+ <fieldset class="vers" hidden>
+  <legend>Show the bosses as</legend>
+  <label><input type="radio" name="ver" value="base" checked> Base</label>
+  <label><input type="radio" name="ver" value="prime"> Prime</label>
+  <label><input type="radio" name="ver" value="omega"> Omega</label>
+  <label class="open-l"><input type="checkbox" name="open"> Core open</label>
+ </fieldset>
+ <ul class="bossgrid">
+ <li style="--c:#ff3d7f" data-reveal data-boss="bastion" data-name="Bastion" data-desc="a pink ring fortress of armour blocks with long diagonal spikes around a pale gold crystal core">
+  <span class="pics"><img src="/enemies/bastion-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Bastion, base version: a pink ring fortress of armour blocks with long diagonal spikes around a pale gold crystal core."></span>
+  <div class="info">
+   <h3>Bastion <small>Ring fortress</small></h3>
+   <dl><div><dt>Sectors</dt><dd>1 · 9 · 17</dd></div><div><dt>Armour</dt><dd>6 blocks</dd></div></dl>
+   <p>Plasma from the blocks, dart ship launches, and a lunge every 11 seconds.</p>
+  </div>
+ </li>
+ <li style="--c:#b6ff3d" data-reveal data-boss="maw" data-name="Maw" data-desc="a lime-green fanged head with red diamond eyes, swept horns and a red core in the throat">
+  <span class="pics"><img src="/enemies/maw-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Maw, base version: a lime-green fanged head with red diamond eyes, swept horns and a red core in the throat."></span>
+  <div class="info">
+   <h3>Maw <small>Fanged head</small></h3>
+   <dl><div><dt>Sectors</dt><dd>2 · 10 · 18</dd></div><div><dt>Armour</dt><dd>8 blocks on the jaws</dd></div></dl>
+   <p>Sprays fire from its throat when the jaws open, launches dart ships and lunges.</p>
+  </div>
+ </li>
+ <li style="--c:#c04dff" data-reveal data-boss="widow" data-name="Widow" data-desc="a purple eight-legged hunter with jointed legs, a cluster of red eyes and a red core">
+  <span class="pics"><img src="/enemies/widow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow, base version: a purple eight-legged hunter with jointed legs, a cluster of red eyes and a red core."></span>
+  <div class="info">
+   <h3>Widow <small>Eight-legged hunter</small></h3>
+   <dl><div><dt>Sectors</dt><dd>3 · 11 · 19</dd></div><div><dt>Armour</dt><dd>8 blocks</dd></div></dl>
+   <p>Fires from its claw tips, launches dart ships, and reaches for you when it lunges.</p>
+  </div>
+ </li>
+ <li style="--c:#ff1f3d" data-reveal data-boss="reaper" data-name="Reaper" data-desc="a red horned crown of spinning blades around a ring of armour, with a single eye and a white core">
+  <span class="pics"><img src="/enemies/reaper-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Reaper, base version: a red horned crown of spinning blades around a ring of armour, with a single eye and a white core."></span>
+  <div class="info">
+   <h3>Reaper <small>Crown of blades</small></h3>
+   <dl><div><dt>Sectors</dt><dd>4 · 12 · 20</dd></div><div><dt>Armour</dt><dd>10 blocks</dd></div></dl>
+   <p>Fires about 15% faster than the others, launches dart ships and lunges.</p>
+  </div>
+ </li>
+ <li style="--c:#2dff9e" data-reveal data-boss="hydra" data-name="Hydra" data-desc="a jade three-headed serpent with horned heads, ember eyes and a coiled tail">
+  <span class="pics"><img src="/enemies/hydra-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Hydra, base version: a jade three-headed serpent with horned heads, ember eyes and a coiled tail."></span>
+  <div class="info">
+   <h3>Hydra <small>Three serpent heads</small></h3>
+   <dl><div><dt>Sectors</dt><dd>5 · 13 · 21</dd></div><div><dt>Armour</dt><dd>6 blocks, on the necks and heads</dd></div></dl>
+   <p>Each armoured head spits a pair of shots and the heads strike at you in turn.</p>
+  </div>
+ </li>
+ <li style="--c:#4d8dff" data-reveal data-boss="kraken" data-name="Kraken" data-desc="a deep blue giant jellyfish with a scalloped bell, amber rim lights and long tentacles">
+  <span class="pics"><img src="/enemies/kraken-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Kraken, base version: a deep blue giant jellyfish with a scalloped bell, amber rim lights and long tentacles."></span>
+  <div class="info">
+   <h3>Kraken <small>Giant jellyfish</small></h3>
+   <dl><div><dt>Sectors</dt><dd>6 · 14 · 22</dd></div><div><dt>Armour</dt><dd>8 blocks round the bell</dd></div></dl>
+   <p>Sprays fire from the rim when its bell opens; its tentacles curl toward you when it lunges.</p>
+  </div>
+ </li>
+ <li style="--c:#ffb43d" data-reveal data-boss="vesper" data-name="Vesper" data-desc="an amber giant moth with four veined wings, magenta eyespots and feathered antennae">
+  <span class="pics"><img src="/enemies/vesper-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Vesper, base version: an amber giant moth with four veined wings, magenta eyespots and feathered antennae."></span>
+  <div class="info">
+   <h3>Vesper <small>Giant moth</small></h3>
+   <dl><div><dt>Sectors</dt><dd>7 · 15 · 23</dd></div><div><dt>Armour</dt><dd>8 blocks, one in each eyespot</dd></div></dl>
+   <p>Folds its wings over its heart, then spreads them and fires wide fans from the eyespots.</p>
+  </div>
+ </li>
+ <li style="--c:#ffd84d" data-reveal data-boss="gyre" data-name="Gyre" data-desc="a brass orrery of three turning gimbal rings around a crimson sun">
+  <span class="pics"><img src="/enemies/gyre-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Gyre, base version: a brass orrery of three turning gimbal rings around a crimson sun."></span>
+  <div class="info">
+   <h3>Gyre <small>Burning orrery</small></h3>
+   <dl><div><dt>Sectors</dt><dd>8 · 16 · 24</dd></div><div><dt>Armour</dt><dd>9 blocks, three on each ring</dd></div></dl>
+   <p>The blocks swinging closest to you fire as its gimbal rings turn.</p>
+  </div>
+ </li>
+ </ul>
+ <details class="sectors" data-reveal>
+  <summary>Sector by sector: who appears where</summary>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Sector by sector">
+   <table>
+    <thead><tr><th scope="col">Sector</th><th scope="col">Landscape</th><th scope="col">Enemies in waves</th><th scope="col">Boss</th><th scope="col">Hits per armour block</th><th scope="col">Core hits</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystal, spike mine, worm, lantern jelly</td><td>Bastion</td><td>10</td><td>40</td></tr>
+    <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray</td><td>Maw</td><td>11</td><td>50</td></tr>
+    <tr><th scope="row">3</th><td>Amber</td><td>+ spiked hulk</td><td>Widow</td><td>12</td><td>60</td></tr>
+    <tr><th scope="row">4</th><td>Silver</td><td>Hulks can come in pairs</td><td>Reaper</td><td>11</td><td>70</td></tr>
+    <tr><th scope="row">5</th><td>Crimson</td><td>All, denser</td><td>Hydra</td><td>18</td><td>80</td></tr>
+    <tr><th scope="row">6</th><td>Cobalt</td><td>All, denser</td><td>Kraken</td><td>18</td><td>90</td></tr>
+    <tr><th scope="row">7</th><td>Amber</td><td>All, denser</td><td>Vesper</td><td>19</td><td>100</td></tr>
+    <tr><th scope="row">8</th><td>Silver</td><td>All, densest</td><td>Gyre</td><td>19</td><td>110</td></tr>
+    <tr><th scope="row">9</th><td>Crimson</td><td>All, densest</td><td>Bastion Prime</td><td>26</td><td>120</td></tr>
+    <tr><th scope="row">10</th><td>Cobalt</td><td>All, densest</td><td>Maw Prime</td><td>25</td><td>130</td></tr>
+    <tr><th scope="row">11</th><td>Amber</td><td>All, densest</td><td>Widow Prime</td><td>26</td><td>140</td></tr>
+    <tr><th scope="row">12</th><td>Silver</td><td>All, densest</td><td>Reaper Prime</td><td>22</td><td>150</td></tr>
+    <tr><th scope="row">13</th><td>Crimson</td><td>All, densest</td><td>Hydra Prime</td><td>34</td><td>160</td></tr>
+    <tr><th scope="row">14</th><td>Cobalt</td><td>All, densest</td><td>Kraken Prime</td><td>32</td><td>170</td></tr>
+    <tr><th scope="row">15</th><td>Amber</td><td>All, densest</td><td>Vesper Prime</td><td>33</td><td>180</td></tr>
+    <tr><th scope="row">16</th><td>Silver</td><td>All, densest</td><td>Gyre Prime</td><td>31</td><td>190</td></tr>
+    </tbody>
+   </table>
+  </div>
+  <p class="note">From sector 17 the Omega bosses come round in the same order and keep getting tougher. Every lagoon, in any sector, has a giant eel.</p>
+ </details>
+</section>
+
+<section class="sec offmap" id="offmap" aria-labelledby="offmap-h">
+ <p class="idx" data-reveal>05 / Off the map</p>
+ <p class="radio" data-reveal>“Base to Guard Vector One, a hidden path has been found ahead.”</p>
+ <h2 id="offmap-h" class="big" data-split>Help is one radio call away.</h2>
+ <div class="cards">
+  <article class="card" data-reveal><p class="tag">Transmission</p><h3>Secret tunnels</h3><p>A few facets in a crevasse wall look cracked. Aim at them and smash into a long cave full of enemies, then burst out further down the track with invincibility and a magnet.</p></article>
+  <article class="card" data-reveal><p class="tag">Overwatch</p><h3>Satellite strike</h3><p>One per sector. A beam from orbit sweeps the track ahead and erases everything in your path, armour on a boss included.</p></article>
+  <article class="card" data-reveal><p class="tag">Guard squadron</p><h3>Friendlies inbound</h3><p>Allied fighters drop in to fly cover. Rack up kills and they'll fly an airstrike on the boss when you call it.</p></article>
+ </div>
+</section>
+
+<section class="sec access" id="access" aria-labelledby="access-h">
+ <p class="idx" data-reveal>06 / Every pilot</p>
+ <h2 id="access-h" class="big" data-split>Built for every pilot.</h2>
+ <ul class="feat">
+  <li data-reveal><b>Keyboard, mouse or touch</b> Every action has a key and an on-screen button.</li>
+  <li data-reveal><b>Aim assist and auto-fire</b> Larger hit zones, and cannons that fire when the reticle is on a target.</li>
+  <li data-reveal><b>Reduced motion</b> No banking or screen shake, and calmer effects.</li>
+  <li data-reveal><b>Screen reader cues</b> Spoken announcements for hits, pickups, forks, bosses and radio calls.</li>
+  <li data-reveal><b>Bone white</b> One high-contrast colour for the whole world if the sector colours tire your eyes.</li>
+  <li data-reveal><b>Install it</b> Add it to your home screen or desktop and play offline.</li>
+ </ul>
+</section>
+
+<section class="final" aria-labelledby="final-h">
+ <div class="floor" aria-hidden="true"></div>
+ <img class="final-art" src="/promo/storm.webp" width="1752" height="2336" loading="lazy" decoding="async" alt="">
+ <div class="final-in">
+  <h2 id="final-h" class="big" data-split>Ready, Guard Vector One?</h2>
+  <p class="blurb" data-reveal>Free, in your browser, no sign-up.</p>
+  <p data-reveal><a class="btn btn-big" href="/play">Launch Vector Run <span aria-hidden="true">▸</span></a></p>
+ </div>
+</section>
+
+</main>
+
+<footer class="foot">
+ <p><a href="/play">Play</a> · <a href="#top">Back to top</a></p>
+ <p class="small">© <span class="year">2026</span> Vector Run. Developed by <a href="https://chrissimari.com">chrissimari.com</a></p>
+</footer>
+<script type="module" src="/src/site/main.ts"></script>
 </body>
 </html>

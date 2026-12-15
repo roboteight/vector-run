@@ -3,7 +3,7 @@
   "name": "Vector Run",
   "short_name": "Vector Run",
   "description": "A first-person neon vector rail shooter: ride an auto-generated track and blow the neon pests apart.",
-  "start_url": "/",
+  "start_url": "/play",
   "scope": "/",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
