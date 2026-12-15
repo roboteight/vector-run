@@ -275,10 +275,15 @@ const crop = (scale: number, wide: boolean) => {
   return [(W * scale - cw) / 2, (H * scale - ch) / 2, cw, ch] as const;
 };
 
-/* the Three.js look, if this browser has WebGL */
+/* the Three.js look, if this browser has WebGL. pick3 is the look chosen; the live models need WebGL for it,
+   but the still pictures come in both looks either way */
 const stage = makeStage(),
   S3: Record<string, Scene3> = stage ? scenes(stage, reach) : {};
-let look3 = !!stage;
+let look3 = !!stage,
+  pick3 = look3;
+/** point a card's still picture at the right file for the chosen look */
+const showStill = (img: HTMLImageElement, file: string) =>
+  (img.src = `${import.meta.env.BASE_URL}enemies/${file}${pick3 ? '-3d' : ''}.webp`);
 
 interface Card {
   el: HTMLElement;
@@ -286,6 +291,8 @@ interface Card {
   img: HTMLImageElement;
   draw: Draw;
   draw3?: Scene3;
+  /** the still picture's file name, without the look suffix */
+  file: () => string;
   wide: boolean;
   name: string;
   visible: boolean;
@@ -297,16 +304,18 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     id = el.dataset.id,
     kind = el.dataset.boss as BossKind | undefined,
     name = el.querySelector('h3')!.textContent!.trim();
-  let draw: Draw;
+  let draw: Draw,
+    file = () => stillName(id!);
   if (kind) {
     const c: BossCard = { kind, loop: 0, open: false, reach: false, b: makeBoss(kind, 0) },
       v = el.querySelector<HTMLSelectElement>('.var')!,
       o = el.querySelector<HTMLInputElement>('.open'),
       r = el.querySelector<HTMLInputElement>('.reach');
     /* the still picture follows the version and pose controls too */
+    file = () => stillName(kind, c.loop, c.open, c.reach);
     const base = img.alt,
       still = () => {
-        img.src = `${import.meta.env.BASE_URL}enemies/${stillName(kind, c.loop, c.open, c.reach)}.webp`;
+        showStill(img, file());
         const extra = [
           v.selectedOptions[0].text,
           c.open && o?.closest('label')!.textContent!.trim().toLowerCase(),
@@ -327,6 +336,7 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     draw,
     /* the original enemies have hand-built models; the new ones and every boss are rebuilt from the 2D shapes */
     draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw, kind ? () => look.core : undefined) : undefined,
+    file,
     wide: el.classList.contains('wide'),
     name,
     visible: true,
@@ -427,18 +437,17 @@ pose.addEventListener('input', () => {
 });
 /* the look: current 2D lines or the new Three.js models */
 const setLook = (v: boolean) => {
+  pick3 = v;
   look3 = v && !!stage;
+  for (const c of cards) showStill(c.img, c.file());
   paint();
 };
 for (const r of document.querySelectorAll<HTMLInputElement>('[name=look]')) {
-  if (!stage && r.value === '3d') {
-    r.disabled = true;
-    r.closest('label')!.append(" (needs WebGL, which this browser doesn't have)");
-  }
-  r.checked = (r.value === '3d') === look3;
+  if (!stage && r.value === '3d') r.closest('label')!.append(' (still pictures only: this browser has no WebGL)');
+  r.checked = (r.value === '3d') === pick3;
   r.addEventListener('change', () => r.checked && setLook(r.value === '3d'));
 }
-setLook(look3);
+setLook(pick3);
 hit.addEventListener('change', () => {
   hitFx = hit.checked;
   paint();
@@ -446,7 +455,8 @@ hit.addEventListener('change', () => {
 
 /* still pictures instead of the live canvases: the default with reduced motion, and remembered */
 const stillsBox = document.querySelector<HTMLInputElement>('#stills')!,
-  liveOnly = [play, pose, hit, ...document.querySelectorAll<HTMLInputElement>('[name=look]')];
+  liveOnly = [play, pose, hit],
+  look3Radio = document.querySelector<HTMLInputElement>('[name=look][value="3d"]')!;
 let stills = calm;
 try {
   const v = localStorage.getItem('vector-run-bestiary-stills');
@@ -461,7 +471,10 @@ const setStills = (v: boolean) => {
     c.img.hidden = !v;
     c.canvas.hidden = v;
   }
-  for (const el of liveOnly) el.disabled = v || (el.name === 'look' && el.value === '3d' && !stage);
+  for (const el of liveOnly) el.disabled = v;
+  /* without WebGL the Three.js look is there only as still pictures */
+  look3Radio.disabled = !v && !stage;
+  if (look3Radio.disabled && look3Radio.checked) document.querySelector<HTMLInputElement>('[name=look][value="2d"]')!.click();
   setPlay(!v && !calm);
   paint();
 };
@@ -525,15 +538,35 @@ function renderStills() {
       o.getContext('2d')!.drawImage(cv, x, y, w, h, 0, 0, o.width, o.height);
       out[name] = o.toDataURL('image/webp', 0.9);
     };
+  /* the Three.js look: the same subject rendered by the stage at the same size */
+  const shot3 = (name: string, wide: boolean, scene: Scene3) => {
+    if (!stage) return;
+    const h = 720,
+      w = wide ? Math.round((h * 0.9 * W) / (0.6 * H)) : h;
+    stage.size(w, h, wide ? FOV_WIDE : FOV_SQUARE);
+    scene(STILL_T, false);
+    stage.render();
+    out[name + '-3d'] = stage.renderer.domElement.toDataURL('image/webp', 0.9);
+  };
   hitFx = false;
-  for (const id of Object.keys(ENEMY)) shot(stillName(id), WIDE.has(id), () => ENEMY[id](STILL_T));
+  for (const id of Object.keys(ENEMY)) {
+    shot(stillName(id), WIDE.has(id), () => ENEMY[id](STILL_T));
+    shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id]));
+  }
   for (const kind of BORDER)
     for (const loop of [0, 1, 2])
       for (const open of [false, true])
         for (const reach of kind === 'widow' ? [false, true] : [false]) {
           const c: BossCard = { kind, loop, open, reach, b: makeBoss(kind, loop) };
           shot(stillName(kind, loop, open, reach), false, () => drawBoss(c, STILL_T));
+          if (stage)
+            shot3(
+              stillName(kind, loop, open, reach),
+              false,
+              recordedScene(stage, (t) => drawBoss(c, t), () => look.core),
+            );
         }
+  if (!stage) out.error = 'no WebGL';
   const pre = document.createElement('pre');
   pre.id = 'stills-out';
   pre.textContent = JSON.stringify(out);

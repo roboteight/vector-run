@@ -1,6 +1,7 @@
 /* Render the enemy viewer's still pictures into public/enemies/ (run with `npm run stills`).
    Starts a Vite dev server, loads bestiary.html?stills in headless Chrome, and saves the pictures the page
-   draws with the game's own renderer. Run it again whenever an enemy or boss changes. */
+   draws with the game's own renderer, in both looks: the lines (name.webp) and Three.js (name-3d.webp, drawn
+   with Chrome's software WebGL). Run it again whenever an enemy or boss changes. */
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,9 @@ try {
       '--headless=new',
       `--user-data-dir=${profile}`,
       '--no-first-run',
+      /* software WebGL, so the Three.js pictures render without a GPU */
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
       '--virtual-time-budget=10000',
       '--dump-dom',
       'http://127.0.0.1:5181/bestiary.html?stills',
@@ -30,6 +34,7 @@ try {
   const m = dom.match(/<pre id="stills-out">([^<]*)<\/pre>/);
   if (!m) throw new Error('The page did not produce any stills.');
   const stills = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  if (stills.error) throw new Error(`The page could not draw the Three.js pictures: ${stills.error}.`);
   mkdirSync('public/enemies', { recursive: true });
   for (const [name, url] of Object.entries(stills)) {
     if (!url.startsWith('data:image/webp;base64,')) throw new Error(`${name} is not a WebP picture.`);
