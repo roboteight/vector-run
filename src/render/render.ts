@@ -9,7 +9,7 @@ import { target } from '../game/combat';
 import { bossDraw } from './boss';
 import { setCam } from './camera';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
-import { cockpit, drawBolts, reticle } from './cockpit';
+import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
@@ -114,5 +114,6 @@ export function render() {
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
+  if (mode !== 'title') artCockpit();
   if (mode === 'play') reticle(!!target());
 }

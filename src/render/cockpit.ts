@@ -7,6 +7,7 @@ import type { V2 } from '../types';
 import { glow } from './canvas';
 import { jag } from './fx';
 import { circ, poly } from './shapes';
+import { CUT, gunImg } from './gunArt';
 
 interface Part {
   a: number[];
@@ -129,8 +130,12 @@ export function cockpit() {
   ctx.globalAlpha = GA;
   ctx.lineJoin = 'round';
   const g = GUNS[G.tier] || GUNS[1]!,
-    pulse = 0.55 + 0.3 * Math.sin(performance.now() / 120);
-  [-1, 1].forEach((s, i) => {
+    pulse = 0.55 + 0.3 * Math.sin(performance.now() / 120),
+    art = gunImg(Math.min(4, Math.max(1, G.tier)));
+  if (art) {
+    /* the art cannons are drawn after the glow pass (see artCockpit), so they stay crisp */
+    ARG = [art, dip];
+  } else [-1, 1].forEach((s, i) => {
     const bx = W / 2 + s * 200,
       by = H + 34 + dip,
       ang = Math.atan2(ry - by, rx - bx),
@@ -194,6 +199,74 @@ export function cockpit() {
       return [bx + c * mx - sn * my, by + sn * mx + c * my];
     });
   });
+  if (!art) brackets();
+}
+
+let ARG: [HTMLImageElement, number] | null = null;
+/** the art cannons and the visor brackets, drawn on top of the glow; does nothing for the line-drawn cannons */
+export function artCockpit() {
+  if (!ARG) return;
+  ctx.globalAlpha = GA;
+  artGuns(...ARG);
+  brackets();
+  ctx.globalAlpha = 1;
+  ARG = null;
+}
+
+/* ---------- the cannons from the promo art ---------- */
+/** promo pixels to screen units: the art is laid out for a 1344-wide view; a touch larger than its framing,
+    since the game's buttons sit along the bottom */
+const K = (W / 1344) * 1.2;
+/** how far each cannon may swivel from its pose in the art, toward the reticle (radians): enough to follow
+    your aim, never so much that it points somewhere odd */
+const SWING_IN = 0.2,
+  SWING_OUT = 0.14;
+
+function artGuns(img: HTMLImageElement, dip: number) {
+  const c = CUT['mk' + Math.min(4, Math.max(1, G.tier))],
+    [cx, cy, cw, ch] = c.crop,
+    [bx, by] = c.base,
+    L = Math.hypot(c.muzzle[0] - bx, c.muzzle[1] - by),
+    ux = (c.muzzle[0] - bx) / L,
+    uy = (c.muzzle[1] - by) / L,
+    /* the barrel's end after the flash was trimmed, relative to the swivel point */
+    mx = (c.muzzle[0] - ux * c.back - bx) * K,
+    my = (c.muzzle[1] - uy * c.back - by) * K,
+    rest = Math.atan2(uy, ux),
+    px = bx * K,
+    py = H + 6 + dip;
+  [-1, 1].forEach((s, i) => {
+    /* work in the left cannon's frame: the right one is the same, mirrored */
+    const rx = s < 0 ? inp.rx : W - inp.rx,
+      want = Math.atan2(inp.ry - py, rx - px),
+      d = Math.max(-SWING_OUT, Math.min(SWING_IN, want - rest)),
+      kick = G.rec[i] * 12,
+      cs = Math.cos(d),
+      sn = Math.sin(d);
+    ctx.save();
+    if (s > 0) {
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.translate(px - ux * kick, py - uy * kick);
+    ctx.rotate(d);
+    ctx.drawImage(img, (cx - bx) * K, (cy - by) * K, cw * K, ch * K);
+    if (G.rec[i] > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = G.rec[i] * 0.7 * GA;
+      ctx.drawImage(glow(GUN), mx - 30, my - 30, 60, 60);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = GA;
+    }
+    ctx.restore();
+    /* where the muzzle is on screen, for the bolts */
+    const x = px - ux * kick + cs * mx - sn * my,
+      y = py - uy * kick + sn * mx + cs * my;
+    G.mz[i] = [[s < 0 ? x : W - x, y]];
+  });
+}
+
+function brackets() {
   /* corner brackets of the visor */
   const p = P();
   ctx.strokeStyle = p[1];
