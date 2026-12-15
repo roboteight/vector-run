@@ -869,6 +869,46 @@ kbd {
 .foot a {
   color: var(--cyan);
 }
+.cookie-btn {
+  font: inherit;
+  font-weight: 700;
+  color: var(--cyan);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.cookie-btn:hover {
+  color: var(--cyan-hi);
+  text-shadow: 0 0 10px #2ee8ff99;
+}
+.cookie-btn:focus-visible {
+  outline: 3px solid var(--cyan-hi);
+  outline-offset: 4px;
+}
+.cookie-wrap:has(.cookie-btn[hidden]) {
+  display: none;
+}
+.privacy {
+  max-width: 46em;
+  margin: 0 auto 2.4rem;
+  text-align: left;
+  font: 400 0.95rem/1.6 'Chakra Petch', system-ui, sans-serif;
+  color: var(--dim);
+}
+.privacy h2 {
+  margin: 0 0 0.6rem;
+  font: 0.85rem 'Share Tech Mono', ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--red);
+}
+.privacy p {
+  margin: 0 0 0.8rem;
+}
+.privacy b {
+  color: var(--ink);
+}
 .foot .small {
   font-size: 0.8rem;
 }

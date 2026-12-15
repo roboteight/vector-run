@@ -908,3 +908,35 @@ select {
     stroke: CanvasText;
   }
 }
+
+/* page footer: back to the landing page, and the cookie choice when analytics is on */
+.foot p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin: 0;
+}
+.foot a,
+.cookie-btn {
+  font: inherit;
+  font-weight: 700;
+  color: #2ee8ff;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.foot a:hover,
+.cookie-btn:hover {
+  text-shadow: 0 0 10px #2ee8ff99;
+}
+.cookie-btn[hidden] {
+  display: none;
+}
+.cookie-btn:focus-visible,
+.foot a:focus-visible {
+  outline: 3px solid var(--hi);
+  outline-offset: 4px;
+}

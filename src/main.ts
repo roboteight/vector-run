@@ -13,6 +13,7 @@ import { pause, titleMenu } from './ui/menu';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
 import { initFullscreen } from './ui/fullscreen';
+import { initAnalytics } from './analytics';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
 interface HotHost {
@@ -59,6 +60,7 @@ initOptions();
 initInput();
 initPwa();
 initFullscreen(pause);
+initAnalytics();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() =>
   G && G.live

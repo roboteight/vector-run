@@ -2,9 +2,11 @@
    word, then the stills and blurbs in their section follow one after another). Everything shows without this
    script; with reduced motion the tunnel is a still frame and the reveals are instant. */
 import './site.css';
+import { initAnalytics } from '../analytics';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.classList.add('js');
+initAnalytics();
 /* keep the footer's copyright year current (the page says 2026 without the script) */
 for (const y of document.querySelectorAll('.year')) y.textContent = String(new Date().getFullYear());
 

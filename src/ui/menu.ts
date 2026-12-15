@@ -9,6 +9,7 @@ import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
+import { track } from '../analytics';
 
 const fsBtn = (): [string, Action][] => (fsAble() ? [[isFs() ? 'Exit full screen' : 'Full screen', 'fs']] : []);
 
@@ -52,6 +53,7 @@ export function play() {
 }
 
 function newRun() {
+  track('run_start', { sector: 1 });
   clearCp();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
   play();
@@ -95,6 +97,7 @@ export function clear() {
     [[`Enter sector ${G.sector + 1}`, 'next']],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.`);
+  track('sector_clear', { sector: G.sector, score: G.score });
   tone(440, 880, 0.4, 'triangle', 0.12);
 }
 
@@ -115,6 +118,7 @@ export function over() {
       : [['Run it again', 'new']],
   );
   announce(`Run over. Score ${G.score}.`);
+  track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
 }
 
