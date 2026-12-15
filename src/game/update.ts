@@ -12,7 +12,7 @@ import { fire, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, shoot, target 
 import { saveCp } from './run';
 import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
-import { stepSpecial } from './special';
+import { stepSpecial, stepChest } from './special';
 import { alliesDue, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
@@ -470,6 +470,7 @@ export function update(dt: number, rdt: number) {
   if (on) {
     alliesDue();
     stepSat(dt);
+    stepChest(dt);
   }
   stepWing(dt);
   if (on) {

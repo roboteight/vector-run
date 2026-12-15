@@ -12,6 +12,7 @@ import { allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
+import { radio } from '../ui/radio';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
 
@@ -266,11 +267,39 @@ export function stepSpecial(dt: number, on: boolean) {
   G.dhit = Math.max(0, G.dhit - dt);
 }
 
-/** the "armed" cheat: an ammo chest (1 nuke, 5 lasers, 50 seekers, 50 swarm missiles) and Mk IV cannons with
-    plenty of shots. Marks the run as cheated, like "imboring". */
+/* ---------- the "armed" cheat: a supply drop ----------
+   Base drops an ammo chest by parachute onto the rail ahead. It lands, comes straight down the middle of the
+   track at you and opens as you fly through it, whatever you're aiming at: 1 nuke, 5 lasers, 50 seekers,
+   50 swarm missiles, and Mk IV cannons with plenty of shots. Marks the run as cheated, like "imboring". */
 export const CHEST_SHOTS = 999;
+/** seconds of falling, then how fast it closes on you, and how far ahead it lands */
+export const CHEST_FALL = 1.4,
+  CHEST_CLOSE = 30,
+  CHEST_AHEAD = 62;
+/** how far ahead the chest is, and how high above the rail, at time t */
+export function chestAt(t: number): [number, number] {
+  const d = CHEST_AHEAD - CHEST_CLOSE * Math.max(0, t - CHEST_FALL),
+    f = Math.min(1, t / CHEST_FALL),
+    /* it drops fast, then the chute slows it for a soft landing with a little bounce */
+    h = t < CHEST_FALL ? -2 + 26 * (1 - f) * (1 - f) : -2 + Math.abs(Math.sin((t - CHEST_FALL) * 7)) * 0.6 * Math.exp(-(t - CHEST_FALL) * 3);
+  return [d, h];
+}
+
 export function ammoChest() {
-  if (mode !== 'play') return;
+  if (mode !== 'play' || G.chest) return;
+  G.chest = { t: 0 };
+  if (G.tr) G.tr.cheat = true;
+  radio('Base to Guard Vector One, supply drop inbound.', 'An ammo chest, dead ahead on the rail. Fly through it.');
+  tone(520, 780, 0.25, 'triangle', 0.05);
+}
+
+export function stepChest(dt: number) {
+  const c = G.chest;
+  if (!c) return;
+  c.t += dt;
+  if (chestAt(c.t)[0] > 1.5) return;
+  /* flown through: open it */
+  G.chest = null;
   G.sp.nuke += 1;
   G.sp.laser += 5;
   G.sp.seek += 50;
@@ -279,11 +308,11 @@ export function ammoChest() {
   G.tier = 4;
   G.chg = 0;
   G.ammo = Math.max(G.ammo, CHEST_SHOTS);
-  if (G.tr) G.tr.cheat = true;
   popText(W / 2, H * 0.3, `Armed: ${TIER[4]!.name}, ammo chest`, GUN, 1.8);
-  announce(`Armed. ${TIER[4]!.name} with ${G.ammo} shots, and an ammo chest: 1 nuke, 5 lasers, 50 seekers, 50 swarm missiles.`);
+  announce(`Ammo chest picked up. ${TIER[4]!.name} with ${G.ammo} shots, 1 nuke, 5 lasers, 50 seekers and 50 swarm missiles.`);
   tone(220, 880, 0.35, 'square', 0.06);
   crunch(0.2, 0.3, 1400);
+  G.fx.push({ k: 'ring', x: W / 2, y: H / 2, r: 20, gr: 520, col: '#ffd23d', t: 0, life: 0.5 });
   for (const g of G.mz)
     for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 10, gr: 300, col: GUN, t: 0, life: 0.45 });
 }

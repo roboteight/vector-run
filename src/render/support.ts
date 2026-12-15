@@ -6,7 +6,8 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
 import { ALLY, SAT_LOCK, satFront } from '../game/support';
-import { cs } from './camera';
+import { CHEST_FALL, chestAt } from '../game/special';
+import { cs, seg2 } from './camera';
 import { glow } from './canvas';
 import { boom } from './fx';
 
@@ -146,3 +147,84 @@ export function drawSat() {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 }
+
+/* ---------- the ARMED supply drop: a gold wireframe ammo chest under a cyan parachute ---------- */
+export function drawChest() {
+  const c = G.chest;
+  if (!c) return;
+  const [d, h] = chestAt(c.t),
+    z = G.z + d,
+    ox = X(z),
+    oy = Y(z) + h,
+    spin = c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
+    cy = Math.cos(spin),
+    sy = Math.sin(spin),
+    /* a point on the chest, in its own frame (x across, y up, z along the track) */
+    P = (x: number, y: number, w: number): V3 => cs(ox + x * cy - w * sy, oy + y, z + x * sy + w * cy),
+    A = 1.7,
+    B = 1.1,
+    D = 1.2,
+    box: V3[] = [];
+  for (const y of [-B, B]) for (const [x, w] of [[-A, -D], [A, -D], [A, D], [-A, D]]) box.push(P(x, y, w));
+  const lines = (col: string, pairs: [V3, V3][], al = 1, lw = 2) => {
+    ctx.beginPath();
+    for (const [a, b] of pairs) seg2(a, b);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.3 * al;
+    ctx.lineWidth = lw * 3;
+    ctx.stroke();
+    ctx.globalAlpha = al;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.6 * al;
+    ctx.lineWidth = lw * 0.4;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  const E: [V3, V3][] = [];
+  for (let i = 0; i < 4; i++) E.push([box[i], box[(i + 1) % 4]], [box[i + 4], box[((i + 1) % 4) + 4]], [box[i], box[i + 4]]);
+  /* the lid line round the front and sides, and metal bands over the top and down the back */
+  E.push([P(-A, B * 0.55, -D), P(A, B * 0.55, -D)], [P(A, B * 0.55, -D), P(A, B * 0.55, D)], [P(-A, B * 0.55, -D), P(-A, B * 0.55, D)]);
+  for (const x of [-A * 0.55, A * 0.55]) E.push([P(x, B, -D), P(x, B, D)], [P(x, B, D), P(x, -B, D)]);
+  lines(ECOL_GOLD, E);
+  /* AMMO stencilled across the front, the face that comes at you */
+  const L: [V3, V3][] = [],
+    lw = 0.62,
+    gap = 0.16,
+    lh = 1.15,
+    x0 = -(4 * lw + 3 * gap) / 2,
+    y0 = -B + 0.25,
+    f = -D - 0.02;
+  STENCIL.forEach((g, i) => {
+    const ax = x0 + i * (lw + gap);
+    for (let k = 0; k + 3 < g.length; k += 2)
+      if (g[k] >= 0 && g[k + 2] >= 0) L.push([P(ax + g[k] * lw, y0 + g[k + 1] * lh, f), P(ax + g[k + 2] * lw, y0 + g[k + 3] * lh, f)]);
+  });
+  lines(GUN, L, 1, 2.2);
+  /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
+  const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
+  if (fold < 1) {
+    const top = 6.5 - fold * 4,
+      R = 4.2 * (1 - fold * 0.7),
+      N = 8,
+      ring: V3[] = [],
+      mid: V3[] = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      ring.push(P(Math.cos(a) * R, B + top, Math.sin(a) * R));
+      mid.push(P(Math.cos(a) * R * 0.62, B + top + 1.6, Math.sin(a) * R * 0.62));
+    }
+    const apex = P(0, B + top + 2.3, 0),
+      Q: [V3, V3][] = [];
+    for (let i = 0; i < N; i++) Q.push([ring[i], ring[(i + 1) % N]], [mid[i], mid[(i + 1) % N]], [ring[i], mid[i]], [mid[i], apex]);
+    for (const [k, i] of [[0, 1], [1, 3], [2, 5], [3, 7]]) Q.push([box[k + 4], ring[i]]);
+    lines(GUN, Q, 1 - fold);
+  }
+}
+const ECOL_GOLD = '#ffd23d';
+/** the letters A, M, M, O as polylines in a unit box (x across, y up); -1, -1 lifts the pen */
+const LA = [0, 0, 0.5, 1, 1, 0, -1, -1, 0.22, 0.42, 0.78, 0.42],
+  LM = [0, 0, 0, 1, 0.5, 0.45, 1, 1, 1, 0],
+  LO = [0.22, 0, 0.78, 0, 1, 0.22, 1, 0.78, 0.78, 1, 0.22, 1, 0, 0.78, 0, 0.22, 0.22, 0];
+const STENCIL = [LA, LM, LM, LO];

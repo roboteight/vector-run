@@ -391,6 +391,8 @@ export interface Game {
   /** satellite strikes left this sector (one per sector), and one in progress */
   sats: number;
   sat?: Sat | null;
+  /** the ARMED supply drop on its way in: seconds since it was called */
+  chest?: { t: number } | null;
   /** friendly fighters on the scene */
   wing?: Wing | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */

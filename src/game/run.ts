@@ -134,6 +134,7 @@ export function enter() {
   G.lz = 0;
   G.cave = null;
   G.sat = null;
+  G.chest = null;
   G.wing = null;
   G.sats = 1;
   radioOff();
