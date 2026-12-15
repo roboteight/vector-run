@@ -8,6 +8,7 @@ import type { Bullet, Enemy, V3 } from '../types';
 import { cs, toScr } from './camera';
 import { glow } from './canvas';
 import { chainMesh, MESH, SPIN } from './meshes';
+import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
 
 const isChain = (t: string): t is 'worm' | 'dragon' | 'eel' => t === 'worm' || t === 'dragon' || t === 'eel';
@@ -55,7 +56,8 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     sb = Math.sin(b),
     cr = Math.cos(r),
     sr = Math.sin(r),
-    Q: number[] = [];
+    Q: number[] = [],
+    CV: V3[] = [];
   /* the eel points along its leap: its nose (-z) follows the arc, its fins (+y) face out of the curve */
   const eel = type === 'eel',
     fa = o.ang ?? 0,
@@ -70,6 +72,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
         q = cs(w[0] + z * fc - y * fs, w[1] + z * fs + y * fc, w[2] + x);
       if (q[2] < NEAR) return;
       Q.push(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
+      CV.push(q);
       continue;
     }
     const x = p[0] * s,
@@ -84,6 +87,22 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     const q = cs(w[0] + x2, w[1] + y3, w[2] + z3);
     if (q[2] < NEAR) return;
     Q.push(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
+    CV.push(q);
+  }
+  if (rec.on) {
+    /* recording for the Three.js look: the posed mesh in camera space, with a glowing heart in solo enemies and
+       chain heads */
+    rec.parts.push({
+      v: CV,
+      e: m.e,
+      col,
+      lw: 1,
+      solid: true,
+      hot: o.hit > 0,
+      core: isChain(type) && o.idx ? undefined : { at: c, r: TYPES[type].r * 0.13 },
+    });
+    if (type === 'jelly') tentacles(o, w, 1, col, far);
+    return;
   }
   {
     /* neon halo */
@@ -132,7 +151,8 @@ function tentacles(o: Enemy, w: V3, lw: number, col: string, far: boolean) {
   ctx.beginPath();
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * 6.283 + o.t * 0.25 + o.ph,
-      r = i % 2 ? 1.2 : 1.9;
+      r = i % 2 ? 1.2 : 1.9,
+      strand: V3[] = [];
     let first = true;
     for (let j = 0; j <= 7; j++) {
       const sw = Math.sin(o.t * 2.2 + j * 0.7 + i) * 0.12 * j,
@@ -142,13 +162,16 @@ function tentacles(o: Enemy, w: V3, lw: number, col: string, far: boolean) {
           w[2] + Math.sin(a) * r + sw * 0.5,
         );
       if (q[2] < NEAR) break;
+      strand.push(q);
       const x = W / 2 + (q[0] / q[2]) * F,
         y = H / 2 - (q[1] / q[2]) * F;
       if (first) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
       first = false;
     }
+    if (rec.on) rec.parts.push(polyPart(strand, col, 0.7, { tube: 0.07 }));
   }
+  if (rec.on) return;
   ctx.strokeStyle = col;
   ctx.globalAlpha = far ? 0.3 : 0.6;
   ctx.lineWidth = lw * 0.8;
@@ -266,6 +289,13 @@ function wormSpines() {
   for (const l of bodies.values()) {
     ctx.strokeStyle = ECOL[l[0].type];
     l.sort((u, v) => u.idx! - v.idx!);
+    if (rec.on) {
+      /* the body as a glowing tube through the segment centres: thick for the eel, slim for worms and dragons */
+      const pts = l.map((e) => cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z)),
+        t = l[0].type;
+      rec.parts.push(polyPart(pts, ECOL[t], 1, { tube: t === 'eel' ? 0.75 : t === 'dragon' ? 0.22 : 0.16 }));
+      continue;
+    }
     for (let i = 1; i < l.length; i++) {
       const a = l[i - 1],
         b = l[i];

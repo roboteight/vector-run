@@ -13,7 +13,7 @@ import { MESH, SPIN, WHEAD, type Mesh } from '../render/meshes';
 export type Kind3 = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'whead';
 
 /** split a mesh into its connected parts (the body and each spike) */
-function parts(m: Mesh): number[][] {
+export function parts(m: Mesh): number[][] {
   const n = m.v.length,
     up = Array.from({ length: n }, (_, i) => i),
     root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i])));
@@ -28,6 +28,8 @@ function parts(m: Mesh): number[][] {
 
 /** every line material needs the drawing size to work out its pixel width */
 const LINES = new Set<LineMaterial>();
+/** register a line material made elsewhere, so it gets the drawing size too */
+export const trackLine = (m: LineMaterial) => LINES.add(m);
 export function setLineResolution(w: number, h: number) {
   for (const m of LINES) m.resolution.set(w, h);
 }

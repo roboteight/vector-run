@@ -1,0 +1,45 @@
+/* Recording mode for the 2D renderer: instead of stroking lines on the canvas, the enemy and boss drawing code
+   hands over its shapes in camera space (x right, y up, z forward), so the Three.js look can rebuild exactly the
+   same models, in exactly the same poses, as solid crystals with neon edges. */
+import type { V3 } from '../types';
+
+export interface Part {
+  /** vertices in camera space, and pairs of indices into them */
+  v: V3[];
+  e: number[];
+  col: string;
+  /** relative line weight (the 2D line width) */
+  lw: number;
+  /** a closed shape that gets a solid crystal body; otherwise lines only (rings, necks, tentacles) */
+  solid: boolean;
+  /** flashing from a hit */
+  hot?: boolean;
+  /** a glowing tube instead of lines: radius in world units (worm, dragon and eel bodies) */
+  tube?: number;
+  /** a glowing heart at this point, with this radius */
+  core?: { at: V3; r: number };
+}
+
+export const rec = {
+  on: false,
+  parts: [] as Part[],
+  /** the camera-space vertices of the last projected boss mesh, for the stroke that follows */
+  last: null as V3[] | null,
+};
+
+export function startRecording() {
+  rec.on = true;
+  rec.parts = [];
+  rec.last = null;
+}
+export function stopRecording(): Part[] {
+  rec.on = false;
+  rec.last = null;
+  return rec.parts;
+}
+/** a polyline as a part: consecutive points joined */
+export function polyPart(pts: V3[], col: string, lw: number, extra: Partial<Part> = {}): Part {
+  const e: number[] = [];
+  for (let i = 1; i < pts.length; i++) e.push(i - 1, i);
+  return { v: pts, e, col, lw, solid: false, ...extra };
+}

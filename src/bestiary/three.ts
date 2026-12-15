@@ -3,6 +3,23 @@ import * as THREE from 'three';
 import { F, H } from '../config';
 import { makeModel, makePlasma, pose, wormSpine } from '../render3d/enemies3d';
 import type { Stage } from '../render3d/stage';
+import { startRecording, stopRecording } from '../render/record';
+import { buildRecorded, disposeRecorded } from '../render3d/recorded';
+
+/** a scene rebuilt every frame from the 2D drawing code's recorded shapes: the new enemies and every boss.
+    draw2 draws the subject the 2D way; heart names the colour of a boss core, which glows */
+export function recordedScene(stage: Stage, draw2: (t: number) => void, heart?: () => string | undefined): Scene3 {
+  let last: THREE.Group | null = null;
+  return (t) => {
+    startRecording();
+    draw2(t);
+    const g = buildRecorded(stopRecording(), heart?.());
+    if (last) disposeRecorded(last);
+    last = g;
+    stage.root.clear();
+    stage.root.add(g);
+  };
+}
 
 export type Scene3 = (t: number, hit: boolean) => void;
 /** vertical field of view matching the game's lens for a crop of height h (virtual pixels) */

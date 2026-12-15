@@ -13,7 +13,7 @@ import { drawObjects } from '../render/objects';
 import { setG } from '../state';
 import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game } from '../types';
 import { makeStage } from '../render3d/stage';
-import { FOV_SQUARE, FOV_WIDE, scenes, type Scene3 } from './three';
+import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
 const G = {
@@ -323,7 +323,8 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     canvas,
     img,
     draw,
-    draw3: id ? S3[id] : undefined,
+    /* the original enemies have hand-built models; the new ones and every boss are rebuilt from the 2D shapes */
+    draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw, kind ? () => look.core : undefined) : undefined,
     wide: el.classList.contains('wide'),
     name,
     visible: true,
@@ -423,10 +424,8 @@ pose.addEventListener('input', () => {
   paint();
 });
 /* the look: current 2D lines or the new Three.js models */
-const note = document.querySelector<HTMLElement>('#boss3d')!;
 const setLook = (v: boolean) => {
   look3 = v && !!stage;
-  note.hidden = !look3;
   paint();
 };
 for (const r of document.querySelectorAll<HTMLInputElement>('[name=look]')) {
