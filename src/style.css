@@ -644,6 +644,58 @@ select {
 #install:hover {
   background: #8ff3ff;
 }
+/* the new-version bar: fixed at the bottom of the window, out of the game screen's way */
+#update {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px 10px 18px;
+  background: #020a0cf2;
+  border: 2px solid #2ee8ff;
+  border-radius: 8px;
+  box-shadow: 0 0 20px #2ee8ff55;
+  color: #e6fdff;
+}
+#update[hidden] {
+  display: none;
+}
+#update p {
+  margin: 0;
+}
+#update button {
+  font: inherit;
+  font-weight: 700;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 2px solid #2ee8ff;
+  cursor: pointer;
+}
+#update .reload {
+  background: #2ee8ff;
+  color: #001418;
+}
+#update .later {
+  background: transparent;
+  color: #2ee8ff;
+}
+#update button:focus-visible {
+  outline: 3px solid #fff3e6;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  #update,
+  #update button {
+    border-color: ButtonText;
+  }
+}
 #install[hidden] {
   display: none;
 }

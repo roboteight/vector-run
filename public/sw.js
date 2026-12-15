@@ -2,7 +2,9 @@
    Pages: network first, so every deploy shows up straight away; the saved copy is only used offline.
    Fonts and the enemy viewer's still pictures (they keep their names when redrawn): served from the cache and
    refreshed in the background. Everything else: cache first. */
-const CACHE = 'vector-run-v2';
+/* the build stamps a fresh id here (scripts/stamp-sw.mjs), so every deploy is a new service worker: the game
+   notices it and offers a reload */
+const CACHE = 'vector-run-__BUILD__';
 /* the game lives at /play; the front page is the landing page */
 const CORE = ['/play', '/', '/bestiary', '/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 
