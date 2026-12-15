@@ -8,13 +8,13 @@ import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
-import { fire, hurt, kill, landBolt, live, makePu, rate, shoot, target } from './combat';
+import { fire, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, shoot, target } from './combat';
 import { saveCp } from './run';
 import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
 import { stepSpecial } from './special';
 import { alliesDue, stepSat, stepWing } from './support';
-import { EEL_LAG, EEL_N, EEL_REST, eelAng, eelAt, WATER } from './eel';
+import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
 /** spawn the waves coming into range */
 function spawn() {
@@ -40,7 +40,7 @@ function spawn() {
         t = Math.random() * 6,
         hold = eel ? 50 : 34 + Math.random() * 8,
         [bx, by] = eel ? [0, 0] : w.offs[0],
-        head = eel ? 6 : w.type === 'dragon' ? 5 : 3;
+        head = HEAD_HP[w.type];
       for (let i = 0; i < n; i++)
         G.en.push({
           type: w.type,
@@ -121,44 +121,47 @@ function moveEnemies(dt: number, on: boolean) {
          wider, rising and diving as they go */
       const i = e.idx!,
         dr = e.type === 'dragon',
-        s = e.t * (dr ? 1.1 : 1.5) - i * (dr ? 0.5 : 0.6);
+        p = e.piece,
+        s = e.t * (p ? p.f : dr ? 1.1 : 1.5) - i * (dr ? 0.5 : 0.6),
+        /* a piece shot off a worm drifts clear over a second and a half, writhing as it goes */
+        k = p ? Math.min(1, (e.t - p.t0) / 1.5) : 0;
       if (e.z < G.z + e.hold + i * 1.4) {
         e.z = G.z + e.hold + i * 1.4 + Math.sin(s * 0.8) * 1.5;
         e.life += dt;
       }
-      e.ox = e.bx + Math.sin(s) * (dr ? 11 : 9);
-      e.oy = e.by + (dr ? Math.sin(s * 1.3) * 5 + 1.5 : Math.sin(s * 1.7) * 3 + Math.cos(s * 0.6) * 1.5);
+      e.ox = e.bx + Math.sin(s) * (dr ? 11 : 9) + (p ? p.vx * k + Math.sin(e.t * 7 - i * 1.1) * 1.6 * k : 0);
+      e.oy =
+        e.by +
+        (dr ? Math.sin(s * 1.3) * 5 + 1.5 : Math.sin(s * 1.7) * 3 + Math.cos(s * 0.6) * 1.5) +
+        (p ? p.vy * k + Math.cos(e.t * 6 - i * 0.9) * 1.1 * k : 0);
       if (e.life > stay(e)) {
         e.by += dt * 16;
         if (e.by > 45) e.gone = 1;
       }
     } else if (e.type === 'eel') {
-      /* the giant eel waits under the water until it is in range, then leaps across the track, settles on
-         the far side with its body arched overhead, and after a while sinks back */
+      /* the giant eel waits under the water until it is in range, then pours itself across the track: up on
+         one side, arched overhead, and down into the water on the far side, every segment following the
+         head along the same path, whatever has been shot off it */
       const i = e.idx!;
-      /* it starts its leap once you have caught up with it */
       if (e.u! > 0 || e.z <= G.z + e.hold) {
-        if (e.u! < EEL_REST) e.u = Math.min(EEL_REST, e.u! + dt / 2.8);
-        else e.life += dt;
-        /* it dives early if the water runs out under it */
-        if (biomeAt(e.z) !== 'lake' && biomeAt(e.z + 10) !== 'lake') e.life = Math.max(e.life, stay(e));
+        /* about 3 seconds for the head's arc; faster if the water runs out under it */
+        const lake = biomeAt(e.z) === 'lake' || biomeAt(e.z + 10) === 'lake';
+        e.u = e.u! + dt / (lake ? 3.2 : 1.2);
         const u = e.u! - i * EEL_LAG;
-        if (e.life > stay(e)) e.by -= dt * 5;
         if (u <= 0) {
           e.sub = 1;
           e.oy = WATER - 8;
           e.z = G.z + e.hold;
         } else {
-          const [x, y, zz] = eelAt(u, e.side!),
-            rest = e.life > 0 ? Math.sin(e.t * 1.6 - i * 0.5) * 0.5 * Math.min(1, e.life) : 0;
+          const [x, y, zz] = eelAt(u, e.side!);
           e.ox = x;
-          e.oy = y + rest + e.by;
+          e.oy = y + Math.sin(e.t * 3 - i * 0.6) * 0.4;
           e.z = G.z + e.hold + zz;
           e.ang = eelAng(u, e.side!);
           e.sub = e.oy < WATER - 0.4 ? 1 : undefined;
         }
-        /* sunk out of sight */
-        if (e.life > stay(e) + 3) e.gone = 1;
+        /* dived out of sight */
+        if (u > EEL_END) e.gone = 1;
       }
     } else if (e.type === 'manta') {
       /* glider rays hold their distance and sweep across in about five seconds, rising in a shallow arc */

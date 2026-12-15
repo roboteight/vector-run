@@ -15,6 +15,25 @@ import { airKill } from './support';
 import { T } from './trophies';
 
 /** seconds between shots for each enemy type, shorter each sector */
+/** head hits for each long creature (body segments use TYPES): the head is the toughest part */
+export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
+/** a dragon's head can't be hurt until every body segment is down: it always goes last */
+export const armoured = (o: Target) => {
+  const e = o as Enemy;
+  return e.type === 'dragon' && e.idx === 0 && !!e.grp && e.grp.left > 1;
+};
+/** a shot glancing off something it can't hurt yet */
+function glance(x: number, y: number, col: string, tip: string) {
+  G.fx.push({ k: 'star', x, y, r: 16, a: Math.random(), col: '#ffffff', t: 0, life: 0.07 });
+  tone(2200, 1600, 0.05, 'square', 0.03);
+  const now = performance.now();
+  if (now - tipAt > 1400) {
+    tipAt = now;
+    popText(x, y - 30, tip, col, 1.2);
+  }
+}
+let tipAt = 0;
+
 export const rate = (e: Enemy) =>
   ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
@@ -196,7 +215,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
   if (b.arc) {
     /* chain lightning jumps to the nearest other target */
     const c = allT()
-      .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()))
+      .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()) && !armoured(t))
       .map((t) => [Math.hypot(t.sx - b.x1, t.sy - b.y1), t] as const)
       .filter((a) => a[0] < 170)
       .sort((a, b2) => a[0] - b2[0])[0];
@@ -218,6 +237,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
     tone(2200, 1600, 0.05, 'square', 0.03);
     return;
   }
+  if (o && !o.gone && armoured(o)) return glance(b.x1, b.y1, ECOL.dragon, 'Armoured: shoot the body first');
   if (o && !o.gone) {
     o.hp -= b.dmg || 1;
     o.hit = 0.12;
@@ -241,6 +261,11 @@ export function landBolt(b: (typeof G.bo)[number]) {
 }
 
 export function kill(o: Target) {
+  /* other weapons wear the dragon's head down but can't finish it while its body is left */
+  if (armoured(o)) {
+    o.hp = HEAD_HP.dragon;
+    return;
+  }
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {
@@ -275,7 +300,10 @@ export function kill(o: Target) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
     tone(140, 40, 0.3, 'sine', 0.18);
   } else crunch(0.08, 0.15, 2400);
-  if ((o as Enemy).grp) wormDown(o as Enemy);
+  if ((o as Enemy).grp) {
+    wormDown(o as Enemy);
+    if (o.type === 'worm') breakWorm(o as Enemy);
+  }
   if (o.cr) {
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * 6.283,
@@ -315,10 +343,28 @@ export function kill(o: Target) {
   }
 }
 
+/** a worm shot through the middle breaks in two: the part behind the gap squirms off on its own */
+function breakWorm(e: Enemy) {
+  const tail = G.en.filter((o) => o.grp === e.grp && !o.gone && o.idx! > e.idx! && o.piece === e.piece);
+  if (!tail.length) return;
+  const p = {
+    f: 2.2 + Math.random() * 1.4,
+    vx: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 5),
+    vy: (Math.random() - 0.5) * 6,
+    t0: e.t,
+  };
+  for (const o of tail) o.piece = p;
+}
+
 /** every segment of a worm, dragon or giant eel shot down: a big bonus and a power-up */
 function wormDown(e: Enemy) {
   const g = e.grp!;
-  if (--g.left > 0) return;
+  --g.left;
+  if (e.type === 'dragon' && g.left === 1) {
+    popText(W / 2, H * 0.28, 'Dragon head exposed', ECOL.dragon, 1.6);
+    announce("The dragon's body is down. Its head is exposed.");
+  }
+  if (g.left > 0) return;
   const per = { dragon: 200, eel: 250 }[e.type as string] ?? 150,
     b = per * g.n,
     name = { dragon: 'Dragon', eel: 'Giant eel' }[e.type as string] ?? 'Worm';

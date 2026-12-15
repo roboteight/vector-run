@@ -5,7 +5,7 @@ import './style.css';
 import { F, H, TYPES, W } from '../config';
 import { ctx, cv } from '../dom';
 import { BDEF, BORDER, look } from '../game/bossShape';
-import { EEL_LAG, EEL_N, EEL_REST, eelAng, eelAt } from '../game/eel';
+import { EEL_LAG, EEL_N, EEL_POSE, eelAng, eelAt } from '../game/eel';
 import { bossDraw } from '../render/boss';
 import { setCam } from '../render/camera';
 import { sm, sm2, sm2x, smx } from '../render/canvas';
@@ -130,13 +130,13 @@ for (const [id, r] of [
   };
 }
 {
-  /* the giant eel at rest, its body arched over the track from one side to the other */
+  /* the giant eel mid-leap, its body arched over the track from one side to the other */
   const grp = { n: EEL_N, left: EEL_N },
     segs = Array.from({ length: EEL_N }, (_, i) => enemy('eel', 0, { idx: i, grp, side: 1 }));
   ENEMY.eel = (t) => {
     for (const e of segs) {
       const i = e.idx!,
-        u = EEL_REST - i * EEL_LAG,
+        u = EEL_POSE - i * EEL_LAG,
         [x, y, zz] = eelAt(u, 1);
       e.t = t;
       e.hit = hitFx ? 0.1 : 0;

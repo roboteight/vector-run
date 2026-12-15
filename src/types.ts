@@ -48,6 +48,8 @@ export interface Enemy extends Target {
   /** neon worms: the shared body and this segment's place in it (0 is the head) */
   grp?: { n: number; left: number };
   idx?: number;
+  /** neon worms: a piece shot off the body, squirming away on its own (shared by the segments in it) */
+  piece?: { f: number; vx: number; vy: number; t0: number };
   /** giant eels: which side it leaps from (-1 left, 1 right), and the head's progress along the leap */
   side?: number;
   u?: number;
