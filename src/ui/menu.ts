@@ -8,6 +8,9 @@ import { best, S, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
+import { fsAble, isFs, toggleFs } from './fullscreen';
+
+const fsBtn = (): [string, Action][] => (fsAble() ? [[isFs() ? 'Exit full screen' : 'Full screen', 'fs']] : []);
 
 const MT = $('#mt'),
   MP = $('#mp'),
@@ -15,7 +18,7 @@ const MT = $('#mt'),
   ML = $('#ml'),
   hudEl = $('#hud');
 
-type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back';
+type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs';
 
 function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
   MT.textContent = title;
@@ -62,7 +65,7 @@ export function titleMenu() {
   const c = loadCp();
   if (c && c.sector)
     b.unshift([`Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
-  b.push([trophyLabel(), 'trophies']);
+  b.push([trophyLabel(), 'trophies'], ...fsBtn());
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -77,6 +80,7 @@ export function pause() {
     ['Resume', 'resume'],
     ['Restart run', 'new'],
     [trophyLabel(), 'trophies'],
+    ...fsBtn(),
   ]);
   announce('Paused');
 }
@@ -137,6 +141,7 @@ function act(a: Action) {
   /* a click is the user gesture browsers need before audio can start */
   au();
   if (S.music) muInit();
+  if (a === 'fs') return toggleFs();
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
   if (a === 'new') newRun();

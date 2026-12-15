@@ -630,6 +630,25 @@ select {
 .band h1 a:hover {
   text-shadow: 0 0 16px currentColor;
 }
+/* full screen: the visor fills the display and the game screen keeps its 12:7 shape, as large as fits */
+.visor:fullscreen {
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+}
+.visor:fullscreen .screen {
+  width: min(100vw, 100vh * 12 / 7);
+  border-radius: 0;
+  box-shadow: none;
+}
+.visor:fullscreen small {
+  display: none;
+}
+#fs,
 #install {
   font: inherit;
   font-weight: 700;
@@ -641,6 +660,7 @@ select {
   min-height: 44px;
   cursor: pointer;
 }
+#fs:hover,
 #install:hover {
   background: #8ff3ff;
 }
@@ -696,10 +716,12 @@ select {
     border-color: ButtonText;
   }
 }
+#fs[hidden],
 #install[hidden] {
   display: none;
 }
 @media (forced-colors: active) {
+  #fs,
   #install {
     border-color: ButtonText;
   }

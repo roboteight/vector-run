@@ -9,9 +9,10 @@ import { S } from './settings';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { hud } from './ui/hud';
-import { titleMenu } from './ui/menu';
+import { pause, titleMenu } from './ui/menu';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
+import { initFullscreen } from './ui/fullscreen';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
 interface HotHost {
@@ -57,6 +58,7 @@ function start(d?: Saved) {
 initOptions();
 initInput();
 initPwa();
+initFullscreen(pause);
 const hot = window.claude?.hot;
 hot?.snapshot?.(() =>
   G && G.live
