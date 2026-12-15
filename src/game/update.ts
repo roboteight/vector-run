@@ -90,15 +90,26 @@ function spawn() {
         /* rays cross from the side they start on; jellies rise from below */
         ...(w.type === 'manta' ? { side: -o[0], ox: o[0] * 34, bx: o[0] * 34 } : {}),
         ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
+        /* the Warden: a giant hulk that holds the track until it's shot down */
+        ...(w.mini ? { big: WARDEN_BIG, hp: wardenHp(), hold: 50, fire: 2.2 } : {}),
         life: 0,
         hit: 0,
       }),
     );
+    if (w.mini) {
+      radio('Base to Guard Vector One, a Warden holds the track ahead.', 'Heavy armour and wide spreads of plasma. Take it down.');
+      tone(110, 70, 0.8, 'sawtooth', 0.1);
+    }
   }
 }
+/** how big the Warden is drawn, and how many hits it takes */
+export const WARDEN_BIG = 3.4;
+const wardenHp = () => 22 + G.sector * 6;
+/** seconds the Warden holds the track before it gives up and climbs away */
+const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.big ? WARDEN_STAY : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 function moveEnemies(dt: number, on: boolean) {
   for (const e of G.en) {
@@ -195,7 +206,7 @@ function moveEnemies(dt: number, on: boolean) {
       e.ox = e.bx + Math.sin(e.t * 1.1 + e.ph) * 5;
       e.oy = e.by + Math.cos(e.t * 0.9 + e.ph) * 2.5;
       /* after 9 seconds they drop away */
-      if (e.life > 9) {
+      if (e.life > stay(e)) {
         e.by += dt * 16;
         if (e.by > 45) e.gone = 1;
       }
@@ -204,12 +215,15 @@ function moveEnemies(dt: number, on: boolean) {
     if (on && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
-        if (e.type === 'orb' || e.type === 'dragon') {
+        if (e.big)
+          /* the Warden: a wide fan of five, more often than any hulk */
+          for (const a of [-10, -5, 0, 5, 10]) shoot(e, a);
+        else if (e.type === 'orb' || e.type === 'dragon') {
           shoot(e, -5);
           shoot(e, 0);
           shoot(e, 5);
         } else shoot(e, 0);
-        e.fire = rate(e);
+        e.fire = rate(e) * (e.big ? 0.55 : 1);
       }
     }
     if (d < 1.2) {
@@ -331,7 +345,16 @@ function secrets(on: boolean) {
       side = s.side < 0 ? 'left' : 'right';
     if (!s.told && ahead > 0 && ahead < 170) {
       s.told = 1;
-      radio('Base to Guard Vector One, a hidden path has been found ahead.', `Cracked rock, ${side} wall. Aim ${side} to break in.`);
+      const where =
+          s.surf === 'canyon'
+            ? `Cracked rock, ${side} wall.`
+            : s.surf === 'field' || s.surf === 'lake'
+              ? `Cracked windows in the building on the ${side}.`
+              : s.surf === 'tube'
+                ? `A cracked hatch, ${side} wall.`
+                : `Cracked windows, ${side} wall.`,
+        what = s.skip === 'warden' ? 'the Warden' : 'an ambush';
+      radio('Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
     }
     if (G.z >= s.z - 4) {
       const aimed = s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7;
@@ -348,12 +371,21 @@ function enterCave(s: Secret) {
   G.z = s.c0;
   G.en = [];
   G.bul = [];
-  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffe9c4', t: 0, life: 0.6 });
-  boom(s.side < 0 ? 90 : W - 90, H * 0.62, 70, '#ffe9c4', true);
-  crunch(0.6, 1.1, 500);
+  const rock = s.surf === 'canyon',
+    col = rock ? '#ffe9c4' : '#c8f6ff',
+    what = s.skip === 'warden' ? 'the Warden' : 'the ambush';
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col, t: 0, life: 0.6 });
+  boom(s.side < 0 ? 90 : W - 90, H * 0.62, 70, col, true);
+  /* rock crunches; glass and metal shatter higher */
+  crunch(0.6, 1.1, rock ? 500 : 2600);
   tone(90, 40, 0.6, 'sawtooth', 0.12);
-  popText(W / 2, H * 0.22, 'Secret tunnel!', ECOL.pu, 1.8);
-  announce('You smashed through the rock into a secret tunnel. Fight your way through.');
+  if (!rock) tone(2400, 900, 0.35, 'triangle', 0.06);
+  popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Hidden floor!', rock ? ECOL.pu : GUN, 1.8);
+  announce(
+    rock
+      ? `You smashed through the rock into a secret tunnel. Fight your way through; it comes out past ${what}.`
+      : `You smashed through the wall into a building's hidden floor. Fight your way through; it comes out past ${what}.`,
+  );
   T.secret();
 }
 /** out the other side: back on the main track further down, with a bonus and a special weapon just ahead */
@@ -373,8 +405,10 @@ function exitCave() {
      special weapon */
   G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random())));
   G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.5 });
+  const skipped = s.skip === 'warden' ? 'Warden skipped' : 'Ambush skipped';
   popText(W / 2, H * 0.22, `Secret passage +${bonus}`, ECOL.pu, 2);
-  announce(`Out the other side, ${Math.round(s.to - s.z)} metres further on. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
+  popText(W / 2, H * 0.3, skipped, GUN, 2.2);
+  announce(`Out the other side, ${Math.round(s.to - s.z)} metres further on. ${skipped}. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
   tone(440, 1320, 0.4, 'triangle', 0.08);
 }
 

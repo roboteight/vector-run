@@ -18,7 +18,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     m = isChain(type) ? chainMesh(type, o.idx || 0, o.grp?.n ?? 8) : MESH[type],
     col = ECOL[type],
     far = c[2] > 150,
-    s = o.hit > 0 ? 1.15 : 1;
+    s = (o.hit > 0 ? 1.15 : 1) * (o.big ?? 1);
   let a: number,
     b: number,
     r = 0;
@@ -99,7 +99,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
       lw: 1,
       solid: true,
       hot: o.hit > 0,
-      core: isChain(type) && o.idx ? undefined : { at: c, r: TYPES[type].r * 0.13 },
+      core: isChain(type) && o.idx ? undefined : { at: c, r: TYPES[type].r * 0.13 * (o.big ?? 1) },
     });
     if (type === 'jelly') tentacles(o, w, 1, col, far);
     return;
@@ -108,7 +108,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     /* neon halo */
     const hx = W / 2 + (c[0] / c[2]) * F,
       hy = H / 2 - (c[1] / c[2]) * F,
-      hr = Math.min(90, TYPES[type].r * k * 1.6);
+      hr = Math.min(o.big ? 160 : 90, TYPES[type].r * (o.big ?? 1) * k * 1.6);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = far ? 0.08 : type === 'eel' ? 0.06 : 0.14;
     ctx.drawImage(glow(col), hx - hr, hy - hr, hr * 2, hr * 2);
@@ -269,7 +269,7 @@ export function drawObj(o: Enemy | Bullet) {
     sy = H / 2 - (c[1] / c[2]) * F,
     k = F / c[2];
   [o.sx, o.sy] = toScr(sx, sy);
-  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r : 1) * k);
+  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r * (o.big ?? 1) : 1) * k);
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);

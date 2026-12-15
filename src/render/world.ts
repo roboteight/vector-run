@@ -8,7 +8,7 @@ import { hsh } from '../level/rng';
 import { biomeAt, ease, FD, forkAt, LC, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
-import type { Biome, Fork, V2, V3 } from '../types';
+import type { Biome, Secret, Fork, V2, V3 } from '../types';
 import { C, clipN, cs, pj, seg2, toScr } from './camera';
 import { glow } from './canvas';
 import { boom } from './fx';
@@ -118,7 +118,11 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   lake: { lv: FLOOR, fv: Array(16).fill(0), long: [] },
   /* secret tunnels: solid rock all round, ridges along every other joint */
   cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
+  /* a building's hidden floor: window bands along both walls, the floor's edges and the ceiling's light track */
+  bldg: { lv: ONES, fv: ONES, long: [2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 14] },
 };
+/** inside a building: the hall's box, taller, like an office floor */
+const BLDG: V2[] = H16.map(([x, y]) => [x * 1.05, y < 0 ? y : y * 1.35]);
 /** a secret tunnel's cross-section: a rough, lumpy rock tube, a little wider than it is tall, that keeps its shape
     ring to ring as you pass */
 const caveProf = (k: number): V2[] =>
@@ -141,6 +145,7 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'field') return F16;
   if (b === 'lake') return lakeProf(k);
   if (b === 'cave') return caveProf(k);
+  if (b === 'bldg') return BLDG;
   const c = canyonProf(k, z);
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
@@ -190,6 +195,16 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
         L.push([B[j], tip, w], [B[(j + 1) % 16], tip, w * 0.7]);
       }
     if (w > 0.5 && q.dz < 110 && hsh(k, 41) > 0.05) q.nodes.push(B[Math.floor((hsh(k, 43) + 0.5) * 16) % 16]);
+  } else if (st === 'bldg') {
+    /* an office floor: mullions between the windows every other ring, floor tiles, a light panel across the
+       ceiling and a pair of pillars every fourth ring, and lit window corners close by */
+    for (let j = 0; j < 16; j++) {
+      const wall = (j >= 2 && j <= 5) || (j >= 10 && j <= 13);
+      if (!wall || k % 2 === 0) L.push([B[j], B[(j + 1) % 16], w * (wall ? 1 : j === 7 || j === 8 ? 0.35 : 0.55)]);
+    }
+    if (k % 2 === 0) L.push([B[7], B[9], w]);
+    if (k % 4 === 0) L.push([B[1], B[7], w * 0.8], [B[15], B[9], w * 0.8]);
+    if (w > 0.5 && q.dz < 110) for (const j of [3, 4, 5, 11, 12, 13]) if (hsh(k, j) > -0.1) q.nodes.push(B[j]);
   } else if (st === 'lake') {
     /* swell crests brighter, troughs fainter; the near water gets a glint at each crest */
     const crest = 0.55 + 0.45 * Math.abs(Math.sin(k * 0.85));
@@ -577,19 +592,46 @@ function queuePoles() {
   }
 }
 
-/** the crevasse wall faces a secret tunnel breaks through: the lower wall on the right (points 3 to 5 of the
-    cross-section) or on the left (11 to 13) */
+/** the wall faces a hidden path breaks through, low on the right (points 3 to 5 of the cross-section) or the
+    left (11 to 13): the same points in a crevasse, a tube and a hall */
 const SECRET_J: Record<number, number[]> = { 1: [3, 4, 5], [-1]: [11, 12, 13] };
-/** secret tunnels: a few cracked, glinting facets low in a crevasse wall; once smashed, a dark jagged hole */
+const lerp3 = (u: V3, v: V3, w: number): V3 => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w, u[2] + (v[2] - u[2]) * w];
+/** the glinting cracks across one cracked panel (corners a, b along the track and c, d at the far ring), pulsing
+    like something behind it. Rock gets a jagged crack and a branch; glass and metal get a pane cross and a
+    shattered star */
+function crackLines(q: QItem, a: V3, b: V3, c: V3, d: V3, seed: number, rock: boolean, t: number) {
+  const pulse = 0.55 + 0.45 * Math.sin(t * 3.2 + seed),
+    mid = lerp3(lerp3(a, d, 0.35 + hsh(seed, 1) * 0.3), lerp3(b, c, 0.35), 0.5);
+  if (rock) {
+    q.lines.push([lerp3(a, b, 0.5), mid, pulse], [mid, lerp3(d, c, 0.5), pulse], [mid, lerp3(a, c, 0.5), pulse * 0.7], [a, b, 0.5], [b, c, 0.5]);
+  } else {
+    /* the pane's frame and mullion cross, then the shattered star from the impact point */
+    q.lines.push([a, b, 0.8], [b, c, 0.8], [c, d, 0.8], [d, a, 0.8], [lerp3(a, b, 0.5), lerp3(d, c, 0.5), 0.6], [lerp3(a, d, 0.5), lerp3(b, c, 0.5), 0.6]);
+    for (const [u, v] of [[a, 0.9], [b, 0.8], [c, 0.9], [d, 0.75]] as [V3, number][]) q.lines.push([mid, lerp3(mid, u, v), pulse]);
+    q.lines.push([lerp3(mid, a, 0.45), lerp3(mid, b, 0.45), pulse * 0.6], [lerp3(mid, c, 0.45), lerp3(mid, d, 0.45), pulse * 0.6]);
+  }
+  if (q.dz < 90) q.nodes.push(mid);
+}
+/** the hole you made: black inside, a jagged rim */
+function holeLines(q: QItem, a: V3, b: V3, c: V3, d: V3) {
+  q.lines.push([a, b, 0.8], [d, c, 0.8], [a, d, 0.6], [b, c, 0.6], [lerp3(a, b, 0.5), lerp3(lerp3(a, b, 0.5), lerp3(d, c, 0.5), 0.2), 0.7]);
+}
+
+/** hidden paths: a few cracked, glinting panels low in a wall; once smashed, a dark jagged hole */
 function queueSecrets() {
   const t = S.calm ? 0 : performance.now() / 1000;
   for (const s of G.L.secrets) {
     const dz0 = s.z - C.z;
-    if (dz0 < -SP * 2 || dz0 > FAR || biomeAt(s.z) !== 'canyon') continue;
-    const J = SECRET_J[s.side],
+    if (dz0 < -SP * 6 || dz0 > FAR + 60 || biomeAt(s.z) !== s.surf) continue;
+    if (s.surf === 'field' || s.surf === 'lake') {
+      queueBuilding(s, t);
+      continue;
+    }
+    const rock = s.surf === 'canyon',
+      J = SECRET_J[s.side],
       ringAt = (k: number) => {
         const z = k * SP,
-          pr = prof16('canyon', k, z);
+          pr = prof16(s.surf, k, z);
         return J.map((j) => cs(X(z) + pr[j][0], Y(z) + pr[j][1], z));
       },
       k0 = Math.round(s.z / SP);
@@ -598,32 +640,93 @@ function queueSecrets() {
         B = ringAt(k0 + n + 1),
         q: QItem = { dz: (k0 + n + 1) * SP - SP / 2 - C.z - 0.02, quads: [], lines: [], nodes: [] };
       for (let f = 0; f < 2; f++) {
-        const quad = [A[f], A[f + 1], B[f + 1], B[f]];
-        q.quads.push([quad, 1]);
-        if (s.done === 2) continue;
-        /* cracks: a jagged line across each facet and a branch off it, pulsing like something behind the rock */
-        const mid = (u: V3, v: V3, w: number): V3 => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w, u[2] + (v[2] - u[2]) * w],
-          e1 = mid(A[f], A[f + 1], 0.5),
-          e2 = mid(B[f], B[f + 1], 0.5),
-          c1 = mid(mid(A[f], B[f], 0.35 + hsh(k0 + n, f) * 0.3), mid(A[f + 1], B[f + 1], 0.35), 0.5),
-          br = mid(A[f], B[f + 1], 0.5),
-          pulse = 0.55 + 0.45 * Math.sin(t * 3.2 + n + f);
-        q.lines.push([e1, c1, pulse], [c1, e2, pulse], [c1, br, pulse * 0.7], [A[f], A[f + 1], 0.5], [A[f + 1], B[f + 1], 0.5]);
-        if (q.dz < 90) q.nodes.push(c1);
+        q.quads.push([[A[f], A[f + 1], B[f + 1], B[f]], 1]);
+        if (s.done === 2) holeLines(q, A[f], B[f], B[f + 1], A[f + 1]);
+        else crackLines(q, A[f], B[f], B[f + 1], A[f + 1], k0 + n + f, rock, t);
       }
       if (s.done === 2) {
-        /* the hole you made: black inside, a jagged gold rim */
         q.fill = '#000000';
-        q.col = ECOL.pu;
-        for (let f = 0; f < 3; f++) q.lines.push([A[f], B[f], 0.8]);
-        q.lines.push([A[0], A[2], 0.6], [B[0], B[2], 0.6]);
+        q.col = rock ? ECOL.pu : GUN;
       } else {
-        q.fill = '#2b1d0c';
-        q.col = '#ffe9c4';
+        q.fill = rock ? '#2b1d0c' : '#061822';
+        q.col = rock ? '#ffe9c4' : '#c8f6ff';
       }
       CQ.push(q);
     }
   }
+}
+
+/** a neon office block standing beside the open range (or on the lagoon's shore), lit windows up its face, a
+    mast on the roof, and a cracked panel of windows low in the wall that faces the track */
+function queueBuilding(s: Secret, t: number) {
+  const sd = s.side,
+    bx = X(s.z),
+    by = Y(s.z) - 5,
+    x0 = 30,
+    x1 = 50,
+    top = 34,
+    zA = s.z - 24,
+    zB = s.z + 46,
+    P3 = (x: number, y: number, z: number) => cs(bx + sd * x, by + y, z),
+    q: QItem = { dz: zA - C.z, quads: [], lines: [], nodes: [], fill: '#060a12', col: '#7fd8ff' };
+  /* the solid block: the face toward the track, the end toward you and the roof */
+  q.quads.push(
+    [[P3(x0, 0, zA), P3(x0, top, zA), P3(x0, top, zB), P3(x0, 0, zB)], 1],
+    [[P3(x0, 0, zA), P3(x1, 0, zA), P3(x1, top, zA), P3(x0, top, zA)], 1],
+    [[P3(x0, top, zA), P3(x1, top, zA), P3(x1, top, zB), P3(x0, top, zB)], 1],
+  );
+  const L = q.lines;
+  /* outline */
+  L.push(
+    [P3(x0, 0, zA), P3(x0, top, zA), 1],
+    [P3(x1, 0, zA), P3(x1, top, zA), 1],
+    [P3(x0, top, zA), P3(x1, top, zA), 1],
+    [P3(x0, top, zA), P3(x0, top, zB), 1],
+    [P3(x1, top, zA), P3(x1, top, zB), 0.7],
+    [P3(x0, 0, zA), P3(x0, 0, zB), 1],
+    [P3(x0, 0, zB), P3(x0, top, zB), 1],
+  );
+  /* window bands: a line at each floor, mullions every 7 units along the face and every 5 across the end */
+  for (let y = 4; y < top; y += 4) {
+    L.push([P3(x0, y, zA), P3(x0, y, zB), 0.45], [P3(x0, y, zA), P3(x1, y, zA), 0.45]);
+  }
+  for (let z = zA + 7; z < zB; z += 7) L.push([P3(x0, 0, z), P3(x0, top, z), 0.3]);
+  for (let x = x0 + 5; x < x1; x += 5) L.push([P3(x, 0, zA), P3(x, top, zA), 0.3]);
+  /* a few lit windows */
+  if (zA - C.z < 140)
+    for (let y = 6; y < top; y += 4)
+      for (let z = zA + 3.5; z < zB; z += 7) if (hsh(Math.round(z), y) > 0.15) q.nodes.push(P3(x0, y, z));
+  /* the roof mast with a blinking light */
+  const mz = (zA + zB) / 2,
+    mx = (x0 + x1) / 2;
+  L.push([P3(mx, top, mz), P3(mx, top + 9, mz), 0.9]);
+  if (S.calm || Math.sin(t * 4) > 0) q.nodes.push(P3(mx, top + 9, mz));
+  CQ.push(q);
+  /* the cracked windows, a little proud of the wall so they draw over it: two panes along, two floors up */
+  const c: QItem = {
+    dz: zA - C.z - 0.03,
+    quads: [],
+    lines: [],
+    nodes: [],
+    fill: s.done === 2 ? '#000000' : '#061822',
+    col: s.done === 2 ? GUN : '#c8f6ff',
+  };
+  const xw = x0 - 0.05;
+  for (let i = 0; i < 2; i++)
+    for (let j = 0; j < 2; j++) {
+      const z0 = s.z + i * 9,
+        z1 = z0 + 9,
+        y0 = 0.5 + j * 5,
+        y1 = y0 + 5,
+        a = P3(xw, y0, z0),
+        b = P3(xw, y0, z1),
+        cc = P3(xw, y1, z1),
+        d = P3(xw, y1, z0);
+      c.quads.push([[a, b, cc, d], 1]);
+      if (s.done === 2) holeLines(c, a, d, cc, b);
+      else crackLines(c, a, d, cc, b, i * 2 + j, false, t);
+    }
+  CQ.push(c);
 }
 
 /** build this frame's paint queue */

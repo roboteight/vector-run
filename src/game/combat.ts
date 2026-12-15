@@ -11,6 +11,7 @@ import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
 import { hint } from '../ui/hints';
+import { radioOff } from '../ui/radio';
 import { airKill } from './support';
 import { T } from './trophies';
 
@@ -301,6 +302,16 @@ export function kill(o: Target) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
     tone(140, 40, 0.3, 'sine', 0.18);
   } else crunch(0.08, 0.15, 2400);
+  if ((o as Enemy).big) {
+    /* the Warden falls: a big bonus and the way is clear */
+    const bonus = 2500;
+    G.score += bonus;
+    popText(W / 2, H * 0.26, `Warden down +${bonus}`, ECOL.orb, 2.2);
+    announce(`Warden down. ${bonus} bonus points.`);
+    radioOff();
+    G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: ECOL.orb, t: 0, life: 0.5 });
+    crunch(0.8, 1.2, 600);
+  }
   if ((o as Enemy).grp) {
     wormDown(o as Enemy);
     if (o.type === 'worm') breakWorm(o as Enemy);

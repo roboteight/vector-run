@@ -71,6 +71,7 @@ export const BIOME: Record<Biome, string> = {
   canyon: 'Crevasse',
   lake: 'Neon lagoon',
   cave: 'Secret tunnel',
+  bldg: 'Hidden floor',
 };
 /** landscape draw weights: tunnels come up twice as often */
 export const BLW: Biome[] = ['tube', 'tube', 'hall', 'field', 'canyon', 'lake'];

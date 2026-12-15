@@ -8,7 +8,7 @@ export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'e
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave';
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
 export type BossKind = 'bastion' | 'maw' | 'widow' | 'reaper' | 'hydra' | 'kraken' | 'vesper' | 'gyre';
 
@@ -44,6 +44,8 @@ export interface Enemy extends Target {
   ph: number;
   fire: number;
   hold: number;
+  /** a Warden: a mini-boss drawn this many times bigger, that holds the track until it is shot down */
+  big?: number;
   life: number;
   /** neon worms: the shared body and this segment's place in it (0 is the head) */
   grp?: { n: number; left: number };
@@ -113,6 +115,8 @@ export interface Wave {
   type: EnemyType;
   kind?: PowerKind;
   offs: V2[];
+  /** the Warden mini-boss */
+  mini?: 1;
   /** dart ship squads: how far behind the leader each ship flies, and where each one ends up relative to the
       squad's centre as the squad closes in on the middle of the track */
   dz?: number[];
@@ -164,6 +168,11 @@ export interface Level {
 export interface Secret {
   z: number;
   side: -1 | 1;
+  /** the surface it is hidden in: rock (canyon) leads into a cave; a tube or hall wall, or a building beside
+      the open range, leads into a building's hidden floor */
+  surf: Biome;
+  /** the hard part of the main track that the hidden path goes round */
+  skip: 'warden' | 'ambush';
   /** 1 once you have passed it, 2 if you smashed through */
   done?: 1 | 2;
   /** the hint has been spoken */

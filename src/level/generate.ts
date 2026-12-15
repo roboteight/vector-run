@@ -70,25 +70,49 @@ export function level(seed: number, n: number): Level {
     }
   }
   L.biome = L.zones[0].b;
-  /* a secret tunnel in the wall of each crevasse, as long as you come out well before the boss. Each tunnel is
-     a stretch of track of its own, laid out past the end of the level where nothing else is, with its own
-     enemies and a wealth of red crystals; you come out on the main track about 300 units past the wall */
+  const hard: { z: number; end: number; skip: 'warden' | 'ambush' }[] = [];
+  /* hidden paths: cracked panels in a wall you can smash through. Each one is a stretch of track of its own,
+     laid out past the end of the level where nothing else is, with its own enemies and a wealth of red crystals,
+     and it comes out on the main track just past a hard part (a Warden or an ambush) that it lets you skip */
   {
     const sr = rng(seed + n * 7919 + 404),
-      found: { z: number; side: -1 | 1 }[] = [];
+      inFork = (z: number, pad: number) => L.forks.some((fk) => z > fk.zc - pad && z < fk.zc + FL + pad),
+      cands: { z: number; side: -1 | 1; surf: Biome }[] = [];
+    /* any wall can hide one (rock, a tube or hall wall, or a building standing beside the open range or on a
+       lagoon's shore), never in a fork, with no fork between it and the hard part it skips, and with room for
+       that hard part before the boss */
+    const forkIn = (z0: number, z1: number) => L.forks.some((fk) => z1 > fk.zc - 50 && z0 < fk.zc + FL + 20);
     L.zones.forEach((q, i) => {
-      if (q.b !== 'canyon') return;
+      if (q.b === 'cave' || q.b === 'bldg') return;
       const a = Math.max(q.z0 + 50, 140),
-        b = Math.min((L.zones[i + 1]?.z0 ?? L.len) - 75, L.len - 360);
-      if (b > a) found.push({ z: Math.round((a + sr() * (b - a)) / SP) * SP, side: sr() < 0.5 ? -1 : 1 });
+        b = Math.min((L.zones[i + 1]?.z0 ?? L.len) - 75, L.len - 395);
+      for (let t = 0; t < 6 && b > a; t++) {
+        const z = Math.round((a + sr() * (b - a)) / SP) * SP;
+        if (inFork(z, 70) || forkIn(z, z + 330)) continue;
+        cands.push({ z, side: sr() < 0.5 ? -1 : 1, surf: q.b });
+        break;
+      }
     });
+    /* up to two a sector, well apart, the first one round a Warden and the second round an ambush */
+    const found: { z: number; side: -1 | 1; surf: Biome }[] = [];
+    for (const c of cands.sort(() => sr() - 0.5))
+      if (found.length < 2 && found.every((f) => Math.abs(f.z - c.z) > 460)) found.push(c);
+    found.sort((u, v) => u.z - v.z);
     found.forEach((f, i) => {
+      const skip = i === 0 || n === 1 ? 'warden' : 'ambush';
+      /* the hard part starts a little past the wall, clear of any fork chamber */
+      let hz = f.z + (skip === 'warden' ? 200 : 150);
+      for (const fk of L.forks) if (hz > fk.zc - 50 && hz < fk.zc + LC + 40) hz = fk.zc + FL + 40;
+      const hEnd = hz + (skip === 'warden' ? 60 : 150);
+      if (hEnd > L.len - 130) return;
+      hard.push({ z: hz, end: hEnd, skip });
       const c0 = L.len + 60000 + i * 3000,
         len = 650 + n * 30,
+        rock = f.surf === 'canyon',
         pool: EnemyType[] = ['grub', 'grub', 'wisp', 'jelly', 'imp', ...(n > 2 ? (['orb'] as EnemyType[]) : [])],
         waves: Wave[] = [];
-      /* the tunnel's own landscape, joined on after everything else */
-      L.zones.push({ z0: c0 - 80, b: 'cave' });
+      /* the hidden way's own landscape, joined on after everything else: a rock cave, or a building's lit floor */
+      L.zones.push({ z0: c0 - 80, b: rock ? 'cave' : 'bldg' });
       for (let z = c0 + 70; z < c0 + len - 60; z += Math.max(34, 58 - n * 3) + sr() * 26) {
         const type = pool[Math.floor(sr() * pool.length)];
         if (type === 'imp') {
@@ -105,16 +129,16 @@ export function level(seed: number, n: number): Level {
         }
         waves.push({ z, type, offs });
       }
-      /* a worm (or from sector 2, a dragon) in the middle of the tunnel */
+      /* a worm (or from sector 2, a dragon) in the middle */
       waves.push({ z: c0 + len * 0.5, type: n > 1 ? 'dragon' : 'worm', offs: [[0, 0]] });
       waves.sort((u, v) => u.z - v.z);
       /* treasure: red crystals all the way through */
       for (let z = c0 + 30; z < c0 + len; z += 9 + sr() * 14)
         L.deco.push({ z, x: (sr() - 0.5) * 12, y: (sr() - 0.5) * 8, r: 0.5 + sr() * 0.45, a: sr() * 6, sp: 0.5 + sr() * 2, cr: 1, hp: 1, hit: 0 });
-      /* where you come out: well down the main track, never inside a fork */
-      let to = Math.min(f.z + 300, L.len - 120);
+      /* where you come out: just past the hard part, never inside a fork */
+      let to = hEnd + 30;
       for (const fk of L.forks) if (to > fk.zc - 50 && to < fk.zc + FL + 20) to = fk.zc + FL + 30;
-      L.secrets.push({ ...f, c0, len, waves, to: Math.min(to, L.len - 60) });
+      L.secrets.push({ ...f, skip, c0, len, waves, to: Math.min(to, L.len - 60) });
     });
   }
 
@@ -199,6 +223,29 @@ export function level(seed: number, n: number): Level {
       kind: KINDS[Math.floor(r() * KINDS.length)],
       offs: [[(r() - 0.5) * 10, (r() - 0.5) * 4]],
     });
+  /* the hard parts the hidden paths go round. A Warden: a giant violet hulk that holds the track with wide
+     spreads of plasma until it's shot down, with mines either side of it. An ambush: a solid stretch of dart
+     squads and hulks (crystals and mines in sector 1). Whatever was there before is cleared out first. */
+  {
+    const hr = rng(seed + n * 7919 + 606);
+    for (const h of hard) {
+      /* (power-ups and the lagoon's giant eel stay) */
+      L.waves = L.waves.filter((w) => w.type === 'pu' || w.type === 'eel' || w.z < h.z - 40 || w.z > h.end + 10);
+      if (h.skip === 'warden') {
+        L.waves.push({ z: h.z, type: 'orb', mini: 1, offs: [[0, 1.5]] });
+        L.waves.push({ z: h.z - 12, type: 'wisp', offs: [[-7, 2], [7, 2]] });
+        if (n > 1) L.waves.push({ z: h.z + 30, type: 'wisp', offs: [[-6, -2], [0, 4], [6, -2]] });
+      } else
+        for (let z = h.z, k = 0; z < h.end; z += 22 + hr() * 6, k++) {
+          if (k % 2 === 0 && n > 1) L.waves.push({ z, type: 'imp', ...squad(hr, n + 1) });
+          else {
+            const type: EnemyType = n > 2 ? 'orb' : k % 2 ? 'wisp' : 'grub',
+              c = type === 'orb' ? 2 : 4;
+            L.waves.push({ z, type, offs: Array.from({ length: c }, (_, i): V2 => [(i - (c - 1) / 2) * 6, (hr() - 0.5) * 4]) });
+          }
+        }
+    }
+  }
   L.waves.sort((a, b) => a.z - b.z);
 
   /* scenery: wall rocks, and red crystals you can shoot for cannon charge */
