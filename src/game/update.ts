@@ -90,12 +90,18 @@ function spawn() {
         /* rays cross from the side they start on; jellies rise from below */
         ...(w.type === 'manta' ? { side: -o[0], ox: o[0] * 34, bx: o[0] * 34 } : {}),
         ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
+        /* enemy fighters come up from behind you and pull ahead into a loose line abreast */
+        ...(w.type === 'raider' ? { z: G.z - 22 - i * 9, hold: 27 + i * 6 } : {}),
         /* the Warden: a giant hulk that holds the track until it's shot down */
         ...(w.mini ? { big: WARDEN_BIG, hp: wardenHp(), hold: 50, fire: 2.2 } : {}),
         life: 0,
         hit: 0,
       }),
     );
+    if (w.type === 'raider') {
+      radio('Base to Guard Vector One, enemy fighters on your six!', 'They will pull ahead and strafe you. Shoot them down.');
+      tone(880, 440, 0.35, 'square', 0.06);
+    }
     if (w.mini) {
       radio('Base to Guard Vector One, a Warden holds the track ahead.', 'Heavy armour and wide spreads of plasma. Take it down.');
       tone(110, 70, 0.8, 'sawtooth', 0.1);
@@ -113,7 +119,7 @@ const wardenHp = () => 22 + G.sector * 6;
 const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.big ? WARDEN_STAY : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 function moveEnemies(dt: number, on: boolean) {
   for (const e of G.en) {
@@ -178,6 +184,25 @@ function moveEnemies(dt: number, on: boolean) {
         /* dived out of sight */
         if (u > EEL_END) e.gone = 1;
       }
+    } else if (e.type === 'raider') {
+      /* enemy fighters overtake you, settle ahead and weave, banking into each turn, then break away upward
+         after eight seconds */
+      const at = G.z + e.hold;
+      if (!e.life && e.z < at) e.z = Math.min(at, e.z + (G.v + 55) * dt);
+      else {
+        e.z = at;
+        e.life += dt;
+      }
+      const sw = Math.sin(e.t * 1.25 + e.ph);
+      e.ox = e.bx + sw * 5;
+      e.oy = e.by + Math.cos(e.t * 0.8 + e.ph) * 1.5;
+      e.ang = -Math.cos(e.t * 1.25 + e.ph) * 0.5;
+      if (e.life > stay(e)) {
+        e.by += dt * 18;
+        e.ang = (e.bx < 0 ? 1 : -1) * 0.7;
+        e.bx += (e.bx < 0 ? -1 : 1) * dt * 12;
+        if (e.by > 45) e.gone = 1;
+      }
     } else if (e.type === 'manta') {
       /* glider rays hold their distance and sweep across in about five seconds, rising in a shallow arc */
       if (e.z < G.z + e.hold) {
@@ -222,7 +247,11 @@ function moveEnemies(dt: number, on: boolean) {
         if (e.big)
           /* the Warden: a wide fan of five, more often than any hulk */
           for (const a of [-10, -5, 0, 5, 10]) shoot(e, a);
-        else if (e.type === 'orb' || e.type === 'dragon') {
+        else if (e.type === 'raider') {
+          /* twin cannons */
+          shoot(e, -2);
+          shoot(e, 2);
+        } else if (e.type === 'orb' || e.type === 'dragon') {
           shoot(e, -5);
           shoot(e, 0);
           shoot(e, 5);
@@ -230,7 +259,8 @@ function moveEnemies(dt: number, on: boolean) {
         e.fire = rate(e) * (e.big ? 0.55 : 1);
       }
     }
-    if (d < 1.2) {
+    /* (fighters still coming up from behind haven't reached you, they're overtaking) */
+    if (d < 1.2 && !(e.type === 'raider' && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       if (on && Math.hypot(e.ox - (G.off || 0), e.oy) < (e.type === 'pu' ? 6 : 4.5)) {
         if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {

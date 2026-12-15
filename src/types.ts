@@ -3,7 +3,7 @@
 export type V2 = [number, number];
 export type V3 = [number, number, number];
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'pu';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'pu';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';

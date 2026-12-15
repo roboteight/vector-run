@@ -36,7 +36,7 @@ function glance(x: number, y: number, col: string, tip: string) {
 let tipAt = 0;
 
 export const rate = (e: Enemy) =>
-  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, pu: 99 })[e.type] *
+  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
   (0.7 + Math.random() * 0.6);
 

@@ -23,6 +23,7 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   eel: '#6a78ff',
   jelly: '#ffa3e6',
   manta: '#c7f25a',
+  raider: '#ff3d6e',
   pu: '#ffd23d',
   bul: '#ff8a2a',
 };
@@ -62,6 +63,7 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   eel: { hp: 2, pts: 80, r: 3.6 },
   jelly: { hp: 2, pts: 180, r: 2.2 },
   manta: { hp: 2, pts: 250, r: 2.6 },
+  raider: { hp: 3, pts: 300, r: 3 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
 export const BIOME: Record<Biome, string> = {

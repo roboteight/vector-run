@@ -217,6 +217,16 @@ export function level(seed: number, n: number): Level {
       });
     }
   }
+  /* enemy fighters (sector 2 on): a flight of two, then three from sector 4, every 380 units or so, from their
+     own stream so every other layout stays the same */
+  if (n > 1) {
+    const rr = rng(seed + n * 7919 + 707);
+    for (let z = 330 + rr() * 120; z < L.len - 140; z += 330 + rr() * 140) {
+      const c = n > 3 ? 3 : 2,
+        y = 0.5 + rr() * 2;
+      L.waves.push({ z, type: 'raider', offs: Array.from({ length: c }, (_, i): V2 => [(i - (c - 1) / 2) * 7, y + (i % 2) * 1.2]) });
+    }
+  }
   /* power-ups come closer together each sector */
   for (let z = 190 + r() * 60; z < L.len - 60; z += Math.max(100, 190 - n * 12) + r() * 100)
     L.waves.push({

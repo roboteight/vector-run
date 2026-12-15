@@ -10,6 +10,10 @@ import { glow } from './canvas';
 import { chainMesh, MESH, SPIN } from './meshes';
 import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
+import { drawFighter, type FighterLook } from './support';
+
+const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' },
+  RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: '#ffffff', halo: '#ffffff' };
 
 const isChain = (t: string): t is 'worm' | 'dragon' | 'eel' => t === 'worm' || t === 'dragon' || t === 'eel';
 
@@ -273,6 +277,11 @@ export function drawObj(o: Enemy | Bullet) {
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
+  if (o.type === 'raider') {
+    /* enemy fighters: the allies' airframe in a black hull and hostile red, flashing white when hit */
+    drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3);
+    return;
+  }
   drawMesh(o, w, k, c);
 }
 
