@@ -1,5 +1,5 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
-import { AMMO, ECOL, GUN, H, isSpecial, KINDS, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
+import { AMMO, ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { X, Y } from '../level/track';
@@ -11,10 +11,12 @@ import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
 import { hint } from '../ui/hints';
+import { airKill } from './support';
+import { T } from './trophies';
 
 /** seconds between shots for each enemy type, shorter each sector */
 export const rate = (e: Enemy) =>
-  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, pu: 99 })[e.type] *
+  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
   (0.7 + Math.random() * 0.6);
 
@@ -44,8 +46,10 @@ export function shootAt(p: V3, spread: number, T = 1.9, jit = 1) {
 }
 
 export function hurt() {
+  if (G.pw.inv > 0) return;
   if (G.df) return deflect();
   G.shield--;
+  T.hit();
   G.inv = 1.3;
   G.hurt = 0.7;
   G.shake = S.calm ? 0 : 0.35;
@@ -173,6 +177,7 @@ function charge() {
   if (G.tier > 1) G.ammo = Math.min(AMMO[G.tier], G.ammo + 1);
   if (++G.chg < need(G.tier)) return;
   G.tier++;
+  T.tier(G.tier);
   G.chg = 0;
   G.ammo = AMMO[G.tier];
   const nm = TIER[G.tier]!.name;
@@ -247,6 +252,7 @@ export function kill(o: Target) {
     boom(o.sx!, o.sy! - o.sr!, 10, '#bff8ff', false);
     tone(1500, 300, 0.3, 'sawtooth', 0.05);
     crunch(0.12, 0.3, 1800);
+    T.pole();
     return;
   }
   if (o.type === 'pu') return grant(o as Enemy);
@@ -256,13 +262,20 @@ export function kill(o: Target) {
   G.ct = 1.4;
   const got = pts * G.combo;
   G.score += got;
+  T.combo(G.combo);
+  T.score();
+  if (o.type) {
+    T.kill(o as Enemy);
+    airKill();
+  }
+  else if (o.cr) T.crystal();
   boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, !!o.type);
   popText(o.sx!, o.sy! - o.sr! - 8, '+' + got, '#fff3e6');
   if (o.type) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
     tone(140, 40, 0.3, 'sine', 0.18);
   } else crunch(0.08, 0.15, 2400);
-  if (o.type === 'worm') wormDown(o as Enemy);
+  if ((o as Enemy).grp) wormDown(o as Enemy);
   if (o.cr) {
     for (let i = 0; i < 6; i++) {
       const a = Math.random() * 6.283,
@@ -302,14 +315,19 @@ export function kill(o: Target) {
   }
 }
 
-/** every segment of a worm shot down: a big bonus and a power-up */
+/** every segment of a worm, dragon or giant eel shot down: a big bonus and a power-up */
 function wormDown(e: Enemy) {
   const g = e.grp!;
   if (--g.left > 0) return;
-  const b = 150 * g.n;
+  const per = { dragon: 200, eel: 250 }[e.type as string] ?? 150,
+    b = per * g.n,
+    name = { dragon: 'Dragon', eel: 'Giant eel' }[e.type as string] ?? 'Worm';
   G.score += b;
-  popText(W / 2, H * 0.28, `Worm destroyed +${b}`, ECOL.worm, 1.8);
-  announce(`Worm destroyed. ${b} bonus points.`);
+  popText(W / 2, H * 0.28, `${name} destroyed +${b}`, ECOL[e.type], 1.8);
+  announce(`${name} destroyed. ${b} bonus points.`);
+  if (e.type === 'dragon') T.dragon();
+  else if (e.type === 'eel') T.eel();
+  else T.worm();
   tone(330, 990, 0.35, 'square', 0.06);
   G.en.push(makePu(e.z, e.ox, e.oy, pickSpecial(Math.random())));
 }
@@ -321,6 +339,8 @@ function grant(o: Enemy) {
   if (sp) grantSpecial(k);
   else if (k === 'spread') G.pw.spread = 12;
   else if (k === 'rapid') G.pw.rapid = 12;
+  else if (k === 'inv') G.pw.inv = INV_T;
+  else if (k === 'mag') G.pw.mag = MAG_T;
   else if (k === 'shield') G.shield = Math.min(5, G.shield + 1);
   else G.bombs = Math.min(3, G.bombs + 1);
   const x = o.sx ?? W / 2,
@@ -332,7 +352,9 @@ function grant(o: Enemy) {
   popText(x, y - 24, sp ? `${PU[k]} ×${SPEC[k].per}` : PU[k], col);
   tone(660, 1320, 0.18, 'triangle', 0.1);
   tone(990, 1980, 0.18, 'triangle', 0.08, 0.09);
-  if (!sp) announce(`${PU[k]} picked up.`);
+  if (k === 'inv') announce(`Invincibility for ${INV_T} seconds: shots can't hurt you and you smash anything you fly into.`);
+  else if (k === 'mag') announce(`Magnet for ${MAG_T} seconds: crystals and power-ups are pulled in to you.`);
+  else if (!sp) announce(`${PU[k]} picked up.`);
   if (k === 'nova') hint('nova', 'Press B to set off a Nova bomb', 'Tap Nova to set off a Nova bomb');
 }
 
@@ -344,6 +366,7 @@ export function makePu(z: number, ox: number, oy: number, kind: PowerKind): Enem
 export function nova() {
   if (mode !== 'play' || G.bombs < 1) return;
   G.bombs--;
+  T.nova();
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
   if (G.boss && G.boss.phase !== 'die')
     for (const g of G.boss.segs)

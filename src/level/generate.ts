@@ -25,6 +25,8 @@ export function level(seed: number, n: number): Level {
     deco: [],
     pylons: [],
     hills: [],
+    secrets: [],
+    allies: [],
   };
   L.cw = r() * 6;
 
@@ -40,7 +42,6 @@ export function level(seed: number, n: number): Level {
     z += 300 + r() * 250;
   }
   if (n === 2) L.zones[0].b = 'canyon';
-
   /* two forks in a row per tunnel stretch: the zone is lengthened to fit them */
   for (let i = 0; i < L.zones.length; i++) {
     const q = L.zones[i];
@@ -57,7 +58,65 @@ export function level(seed: number, n: number): Level {
       L.forks.push({ zc, v: r() < 0.5 ? 1 : 0, s: null, rich: r() < 0.5 ? -1 : 1, warned: 0 });
     }
   }
+  /* every sector has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
+     after the forks, which lengthen their tunnels and push later stretches along, and never touches a tunnel.
+     Next to another lagoon it simply makes one long lagoon */
+  {
+    const inSector = (i: number) => L.zones[i].z0 < L.len - 200;
+    if (!L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
+      const lr = rng(seed + n * 7919 + 303),
+        ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && L.zones[i].b !== 'tube');
+      if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = 'lake';
+    }
+  }
   L.biome = L.zones[0].b;
+  /* a secret tunnel in the wall of each crevasse, as long as you come out well before the boss. Each tunnel is
+     a stretch of track of its own, laid out past the end of the level where nothing else is, with its own
+     enemies and a wealth of red crystals; you come out on the main track about 300 units past the wall */
+  {
+    const sr = rng(seed + n * 7919 + 404),
+      found: { z: number; side: -1 | 1 }[] = [];
+    L.zones.forEach((q, i) => {
+      if (q.b !== 'canyon') return;
+      const a = Math.max(q.z0 + 50, 140),
+        b = Math.min((L.zones[i + 1]?.z0 ?? L.len) - 75, L.len - 360);
+      if (b > a) found.push({ z: Math.round((a + sr() * (b - a)) / SP) * SP, side: sr() < 0.5 ? -1 : 1 });
+    });
+    found.forEach((f, i) => {
+      const c0 = L.len + 60000 + i * 3000,
+        len = 650 + n * 30,
+        pool: EnemyType[] = ['grub', 'grub', 'wisp', 'jelly', 'imp', ...(n > 2 ? (['orb'] as EnemyType[]) : [])],
+        waves: Wave[] = [];
+      /* the tunnel's own landscape, joined on after everything else */
+      L.zones.push({ z0: c0 - 80, b: 'cave' });
+      for (let z = c0 + 70; z < c0 + len - 60; z += Math.max(34, 58 - n * 3) + sr() * 26) {
+        const type = pool[Math.floor(sr() * pool.length)];
+        if (type === 'imp') {
+          /* dart squads come down the tunnel at you, packed tighter to fit */
+          const q = squad(sr, n);
+          waves.push({ z, type, ...q, offs: q.offs.map(([x, y]): V2 => [x * 0.55, y * 0.55]) });
+          continue;
+        }
+        const c = type === 'orb' ? 1 : type === 'wisp' || type === 'jelly' ? 2 + Math.floor(sr() * 2) : 3 + Math.floor(sr() * 3),
+          offs: V2[] = [];
+        for (let k = 0; k < c; k++) {
+          const a = (k / c) * 6.283 + sr();
+          offs.push([Math.cos(a) * 3.5, Math.sin(a) * 2.2]);
+        }
+        waves.push({ z, type, offs });
+      }
+      /* a worm (or from sector 2, a dragon) in the middle of the tunnel */
+      waves.push({ z: c0 + len * 0.5, type: n > 1 ? 'dragon' : 'worm', offs: [[0, 0]] });
+      waves.sort((u, v) => u.z - v.z);
+      /* treasure: red crystals all the way through */
+      for (let z = c0 + 30; z < c0 + len; z += 9 + sr() * 14)
+        L.deco.push({ z, x: (sr() - 0.5) * 12, y: (sr() - 0.5) * 8, r: 0.5 + sr() * 0.45, a: sr() * 6, sp: 0.5 + sr() * 2, cr: 1, hp: 1, hit: 0 });
+      /* where you come out: well down the main track, never inside a fork */
+      let to = Math.min(f.z + 300, L.len - 120);
+      for (const fk of L.forks) if (to > fk.zc - 50 && to < fk.zc + FL + 20) to = fk.zc + FL + 30;
+      L.secrets.push({ ...f, c0, len, waves, to: Math.min(to, L.len - 60) });
+    });
+  }
 
   /* dart ship formations draw from their own stream, so adding them left every other layout unchanged */
   const sq = rng(seed + n * 7919 + 101);
@@ -95,9 +154,43 @@ export function level(seed: number, n: number): Level {
   /* special weapon pickups (cyan diamonds) */
   for (let z = 260 + r() * 80; z < L.len - 80; z += Math.max(170, 300 - n * 16) + r() * 120)
     L.waves.push({ z, type: 'pu', kind: pickSpecial(r()), offs: [[(r() - 0.5) * 8, (r() - 0.5) * 4]] });
-  /* a neon worm every few hundred units */
+  /* a neon worm every few hundred units; the newer creatures draw from their own stream (nw), so adding them
+     left every older layout unchanged. From sector 2 about half the worms are dragons instead. */
+  const nw = rng(seed + n * 7919 + 202);
   for (let z = 180 + r() * 60; z < L.len - 120; z += 300 + r() * 140)
-    L.waves.push({ z, type: 'worm', offs: [[(r() - 0.5) * 6, (r() - 0.5) * 3]] });
+    L.waves.push({ z, type: n > 1 && nw() < 0.5 ? 'dragon' : 'worm', offs: [[(r() - 0.5) * 6, (r() - 0.5) * 3]] });
+  /* every lagoon has a giant eel that leaps across the track, and a second one if the lagoon is long */
+  L.zones.forEach((q, i) => {
+    if (q.b !== 'lake') return;
+    const end = Math.min(L.len - 120, L.zones[i + 1]?.z0 ?? L.len);
+    if (q.z0 > end - 30) return;
+    /* the first one always fits, even in a short lagoon; more if it is long */
+    for (let z = Math.min(q.z0 + 20 + nw() * 30, end - 30); z < end - 20; z += 230 + nw() * 60)
+      L.waves.push({ z, type: 'eel', offs: [[nw() < 0.5 ? -1 : 1, 0]] });
+  });
+  /* lantern jellies drift up in lagoons and tunnels; glider rays sweep across the open range in pairs (sector 2 on) */
+  for (let z = 150 + nw() * 80; z < L.len - 80; z += 150 + nw() * 120) {
+    const zb = zoneAt(L, z);
+    if (zb === 'lake' || zb === 'tube') {
+      const c = 2 + Math.floor(nw() * 2),
+        cx = (nw() - 0.5) * 6;
+      L.waves.push({
+        z,
+        type: 'jelly',
+        offs: Array.from({ length: c }, (_, i): V2 => [cx + (i - (c - 1) / 2) * 6, -2 + (nw() - 0.5) * 3]),
+      });
+    } else if (n > 1 && zb === 'field') {
+      const sd = nw() < 0.5 ? -1 : 1;
+      L.waves.push({
+        z,
+        type: 'manta',
+        offs: [
+          [sd, 4 + nw() * 2],
+          [sd, 1 + nw() * 2],
+        ],
+      });
+    }
+  }
   /* power-ups come closer together each sector */
   for (let z = 190 + r() * 60; z < L.len - 60; z += Math.max(100, 190 - n * 12) + r() * 100)
     L.waves.push({
@@ -176,6 +269,17 @@ export function level(seed: number, n: number): Level {
     L.flags.push({ z: L.len - 40, boss: true, hit: 0, n: 0 });
     L.flags.forEach((f, i) => (f.n = i + 1));
     L.nflags = L.flags.length;
+  }
+  /* a friendly squadron flies in once a sector, twice from sector 3, clear of the secret tunnels and the boss */
+  {
+    const ar = rng(seed + n * 7919 + 505),
+      want = n >= 3 ? 2 : 1;
+    for (let tries = 0; L.allies.length < want && tries < 40; tries++) {
+      const z = Math.round(250 + ar() * (L.len - 600));
+      if (L.allies.some((a) => Math.abs(a - z) < 350) || L.secrets.some((q) => Math.abs(q.z - z) < 120)) continue;
+      L.allies.push(z);
+    }
+    L.allies.sort((a, b) => a - b);
   }
   return L;
 }

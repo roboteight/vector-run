@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,css}\"",
-    "build:bestiary": "vite build --mode bestiary"
+    "build:bestiary": "vite build --mode bestiary",
+    "stills": "node scripts/stills.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="g2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <radialGradient id="hot"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#2ee8ff"/><stop offset="1" stop-color="#2ee8ff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="0" fill="#0b0203"/>
+<g transform="translate(256 256) scale(1.0) translate(-256 -256)">
+ <g fill="none" stroke="#ff2e2e" stroke-linejoin="round" filter="url(#g)">
+  <polygon points="474.0,346.3 346.3,474.0 165.7,474.0 38.0,346.3 38.0,165.7 165.7,38.0 346.3,38.0 474.0,165.7" stroke-width="9"/>
+  <polygon points="453.7,337.9 337.9,453.7 174.1,453.7 58.3,337.9 58.3,174.1 174.1,58.3 337.9,58.3 453.7,174.1" stroke-width="5"/>
+  <g stroke-width="3" opacity=".8"><polyline points="474.0,346.3 439.2,352.4 442.1,378.2"/><polyline points="442.1,378.2 410.3,381.3 410.2,410.2"/><polyline points="410.2,410.2 381.3,410.3 378.2,442.1"/><polyline points="378.2,442.1 352.4,439.2 346.3,474.0"/><polyline points="346.3,474.0 317.4,453.7 301.2,474.0"/><polyline points="301.2,474.0 276.5,453.7 256.0,474.0"/><polyline points="256.0,474.0 235.5,453.7 210.8,474.0"/><polyline points="210.8,474.0 194.6,453.7 165.7,474.0"/><polyline points="165.7,474.0 159.6,439.2 133.8,442.1"/><polyline points="133.8,442.1 130.7,410.3 101.8,410.2"/><polyline points="101.8,410.2 101.7,381.3 69.9,378.2"/><polyline points="69.9,378.2 72.8,352.4 38.0,346.3"/><polyline points="38.0,346.3 58.3,317.4 38.0,301.2"/><polyline points="38.0,301.2 58.3,276.5 38.0,256.0"/><polyline points="38.0,256.0 58.3,235.5 38.0,210.8"/><polyline points="38.0,210.8 58.3,194.6 38.0,165.7"/><polyline points="38.0,165.7 72.8,159.6 69.9,133.8"/><polyline points="69.9,133.8 101.7,130.7 101.8,101.8"/><polyline points="101.8,101.8 130.7,101.7 133.8,69.9"/><polyline points="133.8,69.9 159.6,72.8 165.7,38.0"/><polyline points="165.7,38.0 194.6,58.3 210.8,38.0"/><polyline points="210.8,38.0 235.5,58.3 256.0,38.0"/><polyline points="256.0,38.0 276.5,58.3 301.2,38.0"/><polyline points="301.2,38.0 317.4,58.3 346.3,38.0"/><polyline points="346.3,38.0 352.4,72.8 378.2,69.9"/><polyline points="378.2,69.9 381.3,101.7 410.2,101.8"/><polyline points="410.2,101.8 410.3,130.7 442.1,133.8"/><polyline points="442.1,133.8 439.2,159.6 474.0,165.7"/><polyline points="474.0,165.7 453.7,194.6 474.0,210.8"/><polyline points="474.0,210.8 453.7,235.5 474.0,256.0"/><polyline points="474.0,256.0 453.7,276.5 474.0,301.2"/><polyline points="474.0,301.2 453.7,317.4 474.0,346.3"/></g>
+  <g stroke-width="4" opacity=".75"><line x1="453.7" y1="337.9" x2="346.5" y2="293.5"/><line x1="337.9" y1="453.7" x2="293.5" y2="346.5"/><line x1="174.1" y1="453.7" x2="218.5" y2="346.5"/><line x1="58.3" y1="337.9" x2="165.5" y2="293.5"/><line x1="58.3" y1="174.1" x2="165.5" y2="218.5"/><line x1="174.1" y1="58.3" x2="218.5" y2="165.5"/><line x1="337.9" y1="58.3" x2="293.5" y2="165.5"/><line x1="453.7" y1="174.1" x2="346.5" y2="218.5"/></g>
+  <polygon points="394.6,313.4 313.4,394.6 198.6,394.6 117.4,313.4 117.4,198.6 198.6,117.4 313.4,117.4 394.6,198.6" stroke-width="5" opacity=".8"/>
+  <polygon points="346.5,293.5 293.5,346.5 218.5,346.5 165.5,293.5 165.5,218.5 218.5,165.5 293.5,165.5 346.5,218.5" stroke-width="4" opacity=".6"/>
+ </g>
+ <g stroke="#2ee8ff" stroke-linecap="round" filter="url(#g)">
+  <line x1="70" y1="500" x2="216" y2="300" stroke-width="12"/>
+  <line x1="442" y1="500" x2="296" y2="300" stroke-width="12"/>
+  <line x1="70" y1="500" x2="216" y2="300" stroke="#ffffff" stroke-width="4"/>
+  <line x1="442" y1="500" x2="296" y2="300" stroke="#ffffff" stroke-width="4"/>
+ </g>
+ <circle cx="256" cy="256" r="120" fill="url(#hot)" opacity=".45"/>
+ <g filter="url(#g2)" stroke-linejoin="round">
+  <polygon points="313.3,279.7 279.7,313.3 232.3,313.3 198.7,279.7 198.7,232.3 232.3,198.7 279.7,198.7 313.3,232.3" fill="#05323c" stroke="#2ee8ff" stroke-width="8"/>
+  <g stroke="#2ee8ff" stroke-width="3.5" fill="none"><line x1="313.3" y1="279.7" x2="256" y2="256"/><line x1="279.7" y1="313.3" x2="256" y2="256"/><line x1="232.3" y1="313.3" x2="256" y2="256"/><line x1="198.7" y1="279.7" x2="256" y2="256"/><line x1="198.7" y1="232.3" x2="256" y2="256"/><line x1="232.3" y1="198.7" x2="256" y2="256"/><line x1="279.7" y1="198.7" x2="256" y2="256"/><line x1="313.3" y1="232.3" x2="256" y2="256"/><line x1="313.3" y1="279.7" x2="286.0" y2="256.0"/><line x1="279.7" y1="313.3" x2="277.2" y2="277.2"/><line x1="232.3" y1="313.3" x2="256.0" y2="286.0"/><line x1="198.7" y1="279.7" x2="234.8" y2="277.2"/><line x1="198.7" y1="232.3" x2="226.0" y2="256.0"/><line x1="232.3" y1="198.7" x2="234.8" y2="234.8"/><line x1="279.7" y1="198.7" x2="256.0" y2="226.0"/><line x1="313.3" y1="232.3" x2="277.2" y2="234.8"/><polygon points="286.0,256.0 277.2,277.2 256.0,286.0 234.8,277.2 226.0,256.0 234.8,234.8 256.0,226.0 277.2,234.8"/></g>
+  <circle cx="256" cy="256" r="13" fill="#ffffff"/>
+ </g>
+</g>
+</svg>

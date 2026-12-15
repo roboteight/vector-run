@@ -7,12 +7,14 @@ import { G } from '../state';
 import type { Bullet, Enemy, V3 } from '../types';
 import { cs, toScr } from './camera';
 import { glow } from './canvas';
-import { MESH, SPIN, WHEAD } from './meshes';
+import { chainMesh, MESH, SPIN } from './meshes';
 import { ICON, poly } from './shapes';
+
+const isChain = (t: string): t is 'worm' | 'dragon' | 'eel' => t === 'worm' || t === 'dragon' || t === 'eel';
 
 function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
   const type = o.type as keyof typeof MESH,
-    m = type === 'worm' && !o.idx ? WHEAD : MESH[type],
+    m = isChain(type) ? chainMesh(type, o.idx || 0, o.grp?.n ?? 8) : MESH[type],
     col = ECOL[type],
     far = c[2] > 150,
     s = o.hit > 0 ? 1.15 : 1;
@@ -29,9 +31,23 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     a = Math.sin(o.t * 1.5 - (o.idx || 0) * 0.6) * 0.5;
     b = 0.1;
     r = Math.cos(o.t * 1.5 - (o.idx || 0) * 0.6) * 0.3;
+  } else if (type === 'dragon') {
+    /* dragons coil more slowly and turn three-quarters on, so the wings and whiskers show */
+    const s = o.t * 1.1 - (o.idx || 0) * 0.5;
+    a = Math.sin(s) * 0.7 + (o.idx ? 0 : 0.25);
+    b = 0.25 + Math.cos(s * 1.3) * 0.25;
+    r = Math.cos(s) * 0.35;
+  } else if (type === 'manta') {
+    /* rays glide across three-quarters on, banking into the turn */
+    a = -(o.side ?? 1) * 0.9;
+    b = 1.15;
+    r = Math.sin(o.t * 1.4) * 0.35 * (o.side ?? 1);
+  } else if (type === 'eel') {
+    a = b = 0;
   } else {
-    a = o.t * SPIN[type][0] + o.ph;
-    b = o.t * SPIN[type][1];
+    const sp = SPIN[type] ?? [0.5, 0.3];
+    a = o.t * sp[0] + o.ph;
+    b = o.t * sp[1];
   }
   const ca = Math.cos(a),
     sa = Math.sin(a),
@@ -40,9 +56,24 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     cr = Math.cos(r),
     sr = Math.sin(r),
     Q: number[] = [];
+  /* the eel points along its leap: its nose (-z) follows the arc, its fins (+y) face out of the curve */
+  const eel = type === 'eel',
+    fa = o.ang ?? 0,
+    fc = Math.cos(fa),
+    fs = Math.sin(fa),
+    flap = type === 'manta' ? Math.sin(o.t * 4.5) * 0.4 : 0;
   for (const p of m.v) {
+    if (eel) {
+      const x = p[0] * s,
+        y = p[1] * s,
+        z = -p[2] * s,
+        q = cs(w[0] + z * fc - y * fs, w[1] + z * fs + y * fc, w[2] + x);
+      if (q[2] < NEAR) return;
+      Q.push(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
+      continue;
+    }
     const x = p[0] * s,
-      y = p[1] * s,
+      y = (p[1] + flap * Math.abs(p[0]) * Math.abs(p[0]) * 0.18) * s,
       z = p[2] * s,
       x1 = x * cr - y * sr,
       y1 = x * sr + y * cr,
@@ -60,7 +91,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
       hy = H / 2 - (c[1] / c[2]) * F,
       hr = Math.min(90, TYPES[type].r * k * 1.6);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = far ? 0.1 : 0.2;
+    ctx.globalAlpha = far ? 0.08 : type === 'eel' ? 0.06 : 0.14;
     ctx.drawImage(glow(col), hx - hr, hy - hr, hr * 2, hr * 2);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -80,8 +111,9 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
   ctx.globalAlpha = far ? 0.7 : 1;
   ctx.lineWidth = o.hit > 0 ? lw * 1.7 : lw;
   ctx.stroke();
-  /* white edge detail and vertex points only up close, so distant enemies don't blur to white */
-  if (o.hit > 0 || c[2] < 50) {
+  /* white edge detail and vertex points only up close, so distant enemies don't blur to white (the giant eel
+     is always close and keeps its colour) */
+  if (o.hit > 0 || (c[2] < 50 && type !== 'eel')) {
     ctx.globalAlpha = o.hit > 0 ? 0.9 : 0.4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = lw * 0.45;
@@ -91,6 +123,36 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     const d = Math.min(3, 1 + k * 0.03);
     for (let i = 0; i < Q.length; i += 2) ctx.fillRect(Q[i] - d / 2, Q[i + 1] - d / 2, d, d);
   }
+  ctx.globalAlpha = 1;
+  if (type === 'jelly') tentacles(o, w, lw, col, far);
+}
+
+/** a lantern jelly's tentacles: eight trailing strands that sway as it drifts */
+function tentacles(o: Enemy, w: V3, lw: number, col: string, far: boolean) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * 6.283 + o.t * 0.25 + o.ph,
+      r = i % 2 ? 1.2 : 1.9;
+    let first = true;
+    for (let j = 0; j <= 7; j++) {
+      const sw = Math.sin(o.t * 2.2 + j * 0.7 + i) * 0.12 * j,
+        q = cs(
+          w[0] + Math.cos(a) * r * (1 - j * 0.05) + sw,
+          w[1] - 0.3 - j * (i % 2 ? 0.55 : 0.8),
+          w[2] + Math.sin(a) * r + sw * 0.5,
+        );
+      if (q[2] < NEAR) break;
+      const x = W / 2 + (q[0] / q[2]) * F,
+        y = H / 2 - (q[1] / q[2]) * F;
+      if (first) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+      first = false;
+    }
+  }
+  ctx.strokeStyle = col;
+  ctx.globalAlpha = far ? 0.3 : 0.6;
+  ctx.lineWidth = lw * 0.8;
+  ctx.stroke();
   ctx.globalAlpha = 1;
 }
 
@@ -131,10 +193,16 @@ function drawPu(o: Enemy, c: V3, sx: number, sy: number, k: number) {
   ctx.restore();
 }
 
+/** how strongly each enemy shot glows this frame: shots are added on top of each other, so a crowd of them
+    would stack up to a white blob; the more there are, the fainter each one's glow */
+let bulA = 1;
 /** orange enemy plasma with a fading tail; capped in size so it never swells to fill the screen */
 function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
   const t = cs(o.x - o.vx * 0.18, o.y - o.vy * 0.18, o.z - o.vz * 0.18);
+  /* far-off shots all sit near the middle of the screen, so they glow less until they come close */
+  const near = Math.min(1, 0.35 + k / 12);
   ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = bulA * near;
   if (t[2] > NEAR) {
     const tx = W / 2 + (t[0] / t[2]) * F,
       ty = H / 2 - (t[1] / t[2]) * F;
@@ -148,12 +216,16 @@ function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
     ctx.lineTo(sx, sy);
     ctx.stroke();
   }
-  const r = Math.min(34, Math.max(5, 1.9 * k * (o.hit > 0 ? 1.4 : 1)));
+  const r = Math.min(26, Math.max(5, 1.6 * k * (o.hit > 0 ? 1.4 : 1)));
+  ctx.globalAlpha = bulA * near * 0.7;
   ctx.drawImage(glow(ECOL.bul), sx - r, sy - r, r * 2, r * 2);
+  /* the spinning core stays solid, so each shot is still easy to pick out however many there are */
   const a = o.t * 9,
     c1 = Math.cos(a) * r * 0.55,
     s1 = Math.sin(a) * r * 0.55;
-  ctx.strokeStyle = '#fff4d8';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#ffb36b';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(sx - c1, sy - s1);
@@ -169,7 +241,7 @@ export function drawObj(o: Enemy | Bullet) {
   const w: V3 = isEnemy ? [X(o.z) + o.ox, Y(o.z) + o.oy, o.z] : [o.x, o.y, o.z],
     c = cs(w[0], w[1], w[2]);
   o.sx = null;
-  if (c[2] < NEAR * 2 || c[2] > FAR) return;
+  if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) return;
   const sx = W / 2 + (c[0] / c[2]) * F,
     sy = H / 2 - (c[1] / c[2]) * F,
     k = F / c[2];
@@ -181,23 +253,47 @@ export function drawObj(o: Enemy | Bullet) {
   drawMesh(o, w, k, c);
 }
 
-/** the glowing spine joining each worm's surviving segments */
+/** the glowing spine joining the surviving segments of each worm, dragon and eel */
 function wormSpines() {
   const bodies = new Map<object, Enemy[]>();
   for (const e of G.en)
-    if (e.type === 'worm' && e.grp && e.sx != null) {
+    if (e.grp && e.sx != null && !e.sub) {
       const l = bodies.get(e.grp) || [];
       l.push(e);
       bodies.set(e.grp, l);
     }
-  ctx.strokeStyle = ECOL.worm;
   ctx.lineCap = 'round';
   for (const l of bodies.values()) {
+    ctx.strokeStyle = ECOL[l[0].type];
     l.sort((u, v) => u.idx! - v.idx!);
     for (let i = 1; i < l.length; i++) {
       const a = l[i - 1],
         b = l[i];
       if (b.idx! - a.idx! !== 1) continue;
+      if (a.type === 'eel') {
+        /* the giant eel's body is a hollow tube: two glowing edge rails and a faint belly between them */
+        const dx = b.sx! - a.sx!,
+          dy = b.sy! - a.sy!,
+          d = Math.hypot(dx, dy) || 1,
+          h = Math.min(16, (a.sr! + b.sr!) * 0.28),
+          nx = (-dy / d) * h,
+          ny = (dx / d) * h;
+        ctx.globalAlpha = 0.08;
+        ctx.lineWidth = h * 2;
+        ctx.beginPath();
+        ctx.moveTo(a.sx!, a.sy!);
+        ctx.lineTo(b.sx!, b.sy!);
+        ctx.stroke();
+        ctx.globalAlpha = 0.75;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(a.sx! + nx, a.sy! + ny);
+        ctx.lineTo(b.sx! + nx, b.sy! + ny);
+        ctx.moveTo(a.sx! - nx, a.sy! - ny);
+        ctx.lineTo(b.sx! - nx, b.sy! - ny);
+        ctx.stroke();
+        continue;
+      }
       const w = Math.max(1, Math.min(6, (a.sr! + b.sr!) * 0.12));
       ctx.globalAlpha = 0.25;
       ctx.lineWidth = w * 3;
@@ -216,6 +312,9 @@ function wormSpines() {
 /** enemies and plasma, far to near */
 export function drawObjects() {
   wormSpines();
-  const objs: (Enemy | Bullet)[] = [...G.en, ...G.bul].sort((u, v) => v.z - u.z);
+  const objs: (Enemy | Bullet)[] = [...G.en, ...G.bul].sort((u, v) => v.z - u.z),
+    n = G.bul.reduce((c, b) => c + (b.gone ? 0 : 1), 0);
+  bulA = Math.min(1, 1.8 / Math.sqrt(Math.max(1, n)));
   for (const o of objs) drawObj(o);
+  ctx.globalAlpha = 1;
 }

@@ -1,6 +1,6 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
-import { F, GUN, H, PAL, W } from '../config';
+import { ECOL, F, GUN, H, PAL, W } from '../config';
 import { ctx, cv } from '../dom';
 import { dX, dY, X, Y } from '../level/track';
 import { P, S } from '../settings';
@@ -13,6 +13,7 @@ import { cockpit, drawBolts, reticle } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
+import { drawSat, drawWing } from './support';
 import { backdrop, drawSolid, hills, world } from './world';
 
 /** speed lines streaming past */
@@ -65,7 +66,9 @@ export function render() {
   drawSolid();
   dust();
   drawObjects();
+  drawWing();
   if (G.boss) bossDraw();
+  drawSat();
   ctx.restore();
   drawFx();
   if (mode !== 'title') {
@@ -83,6 +86,15 @@ export function render() {
     ctx.strokeRect(5, 5, W - 10, H - 10);
     ctx.globalAlpha = 1;
   }
+  /* invincible: a gold frame round the view that flickers as it runs out */
+  if (G.pw.inv > 0) {
+    const end = G.pw.inv < 2 && !S.calm ? (Math.sin(performance.now() / 60) > 0 ? 1 : 0.35) : 1;
+    ctx.globalAlpha = (S.calm ? 0.5 : 0.45 + 0.15 * Math.sin(performance.now() / 180)) * end;
+    ctx.strokeStyle = ECOL.pu;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, W - 12, H - 12);
+    ctx.globalAlpha = 1;
+  }
   if (G.hurt > 0) {
     ctx.globalAlpha = (G.hurt / 0.7) * 0.8;
     ctx.strokeStyle = S.pal === 'bone' ? PAL.bone[0] : PAL.red[0];
@@ -96,9 +108,9 @@ export function render() {
   sm2x.clearRect(0, 0, sm2.width, sm2.height);
   sm2x.drawImage(sm, 0, 0, sm2.width, sm2.height);
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.7;
+  ctx.globalAlpha = 0.55;
   ctx.drawImage(sm, 0, 0, W, H);
-  ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = 0.65;
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';

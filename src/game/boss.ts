@@ -1,5 +1,6 @@
-/* Bosses: Bastion (from the boss-1 concept), Maw, Widow and Reaper, one per sector colour.
-   From sector 5 they return bigger and nastier as Prime, then Omega. Each flies backwards down the rail ahead of you. */
+/* Bosses: Bastion (from the boss-1 concept), Maw, Widow, Reaper, Hydra, Kraken, Vesper and Gyre, a new one for
+   each of the first eight sectors. From sector 9 they return bigger and nastier as Prime, then Omega from 17.
+   Each flies backwards down the rail ahead of you. */
 import { H, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -9,7 +10,8 @@ import { G, mode } from '../state';
 import type { Boss, BossSeg, Target } from '../types';
 import { makePu, shootAt } from './combat';
 import { clear } from '../ui/menu';
-import { BDEF, BORDER, bWorld, look, segPos } from './bossShape';
+import { BDEF, BORDER, bossLoop, bWorld, hydraNeck, look, segPos } from './bossShape';
+import { T } from './trophies';
 
 export { BDEF, bWorld, look, segOff, segPos } from './bossShape';
 
@@ -17,9 +19,9 @@ export const coreOpen = () => !!G.boss && G.boss.open > 0.6;
 
 export function startBoss() {
   const n = G.sector,
-    kind = BORDER[(n - 1) % 4],
+    kind = BORDER[(n - 1) % BORDER.length],
     def = BDEF[kind],
-    loop = Math.floor((n - 1) / 4);
+    loop = bossLoop(n);
   look.col = def.col;
   look.core = def.core;
   look.name = def.name + (loop === 1 ? ' Prime' : loop > 1 ? ' Omega' : '');
@@ -127,9 +129,30 @@ export function bossStep(dt: number, rdt: number) {
       const rot = b.rot * b.def.spin,
         from = (g: BossSeg) => {
           const p = segPos(g, b, 21.5);
-          return bWorld(p[0], p[1], -3, rot);
+          return bWorld(p[0], p[1], -3 + p[2], rot);
         };
-      if (b.kind === 'maw' && (bare || b.open > 0.6)) {
+      if (b.kind === 'hydra' && !bare) {
+        /* every head that still has its armour spits a pair */
+        for (let j = 0; j < 3; j++)
+          if (!b.segs[j * 2 + 1].gone) {
+            const h = hydraNeck(j, b).head,
+              p = bWorld(h[0], h[1], h[2] - 4, 0);
+            shootAt(p, -3, 2.7, 2.5);
+            shootAt(p, 3, 2.7, 2.5);
+          }
+      } else if (b.kind === 'kraken' && !bare && b.open > 0.6) {
+        /* with the bell wide open it sprays fire from the rim */
+        for (const sp of [-10, -5, 0, 5, 10]) shootAt(bWorld(sp * 3, -8, -6, 0), sp, 2.9, 2.5);
+      } else if (b.kind === 'vesper' && !bare) {
+        /* the eyespots fire wide fans while the wings are spread, and single shots while folded */
+        const live = alive.filter((_, i) => i % 2 === Math.floor(b.t) % 2);
+        for (const g of live.length ? live : alive)
+          shootAt(from(g), b.open > 0.6 ? (Math.random() - 0.5) * 20 : 0, 2.8, 3);
+      } else if (b.kind === 'gyre' && !bare) {
+        /* the blocks swinging closest to you fire */
+        const near = [...alive].sort((u, v) => segPos(u, b, 21.5)[2] - segPos(v, b, 21.5)[2]).slice(0, 3);
+        for (const g of near) shootAt(from(g), (Math.random() - 0.5) * 8, 2.7, 3);
+      } else if (b.kind === 'maw' && (bare || b.open > 0.6)) {
         /* fire from the throat */
         const c = bWorld(0, 0, -6, 0);
         for (const sp of bare ? [-12, -6, 0, 6, 12] : [-8, 0, 8]) shootAt(c, sp, 2.9, 2.2);
@@ -206,6 +229,7 @@ export function bossStep(dt: number, rdt: number) {
       tone(80, 25, 1.2, 'sine', 0.35);
       G.boss = null;
       G.bul = [];
+      T.cleared();
       clear();
     }
   }
@@ -218,6 +242,7 @@ export function skipToBoss() {
   G.wi = G.L.waves.length;
   G.en = G.en.filter((e) => e.type === 'pu');
   G.bul = [];
+  if (G.tr) G.tr.cheat = true;
   popText(W / 2, H * 0.3, 'Fine. Boss time.', P()[0]);
   tone(300, 900, 0.3, 'square', 0.06);
 }
@@ -254,6 +279,8 @@ export function bossHit(o: Target) {
   G.score += got;
   popText(o.sx!, o.sy! - 60, '+' + got, look.core);
   b.phase = 'die';
+  T.boss(b.kind, b.loop);
+  T.score();
   b.dieT = 2.2;
   b.nextBoom = 0;
   G.bul = [];

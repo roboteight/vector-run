@@ -7,17 +7,21 @@ import { clearCp, enter, fromCp, loadCp, makeRun } from '../game/run';
 import { best, S, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
+import { earned, trophyList, TROPHIES } from '../game/trophies';
 
 const MT = $('#mt'),
   MP = $('#mp'),
   MB = $('#mb'),
+  ML = $('#ml'),
   hudEl = $('#hud');
 
-type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next';
+type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back';
 
-function show(title: string, text: string, btns: [string, Action][]) {
+function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
   MT.textContent = title;
   MP.textContent = text;
+  ML.replaceChildren(...(list ? [list] : []));
+  ML.hidden = !list;
   MB.replaceChildren(
     ...btns.map(([l, a]) => {
       const b = document.createElement('button');
@@ -58,6 +62,7 @@ export function titleMenu() {
   const c = loadCp();
   if (c && c.sector)
     b.unshift([`Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
+  b.push([trophyLabel(), 'trophies']);
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -71,6 +76,7 @@ export function pause() {
   show('Paused', `Sector ${G.sector} · score ${G.score}. Options below apply straight away.`, [
     ['Resume', 'resume'],
     ['Restart run', 'new'],
+    [trophyLabel(), 'trophies'],
   ]);
   announce('Paused');
 }
@@ -108,10 +114,31 @@ export function over() {
   setSaved({});
 }
 
+const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
+
+/** the trophy room: every trophy, earned or not, with how to get the locked ones */
+function trophyRoom() {
+  const n = earned(),
+    box = document.createElement('div');
+  box.className = 'troom';
+  box.tabIndex = 0;
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Trophy list');
+  box.append(trophyList());
+  show(
+    'Trophies',
+    `You've earned ${n} of ${TROPHIES.length}. Locked trophies show how to earn them. They're kept in this browser.`,
+    [['Back', 'back']],
+    box,
+  );
+}
+
 function act(a: Action) {
   /* a click is the user gesture browsers need before audio can start */
   au();
   if (S.music) muInit();
+  if (a === 'trophies') return trophyRoom();
+  if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
   if (a === 'new') newRun();
   else if (a === 'cont') {
     makeRun(
@@ -147,6 +174,13 @@ MB.addEventListener('click', (e) => {
   if (b) act(b.dataset.a as Action);
 });
 menu.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && MT.textContent === 'Trophies') {
+    /* Escape leaves the trophy room first */
+    e.preventDefault();
+    e.stopPropagation();
+    act('back');
+    return;
+  }
   if (e.key === 'Escape' && mode === 'pause') {
     /* stop here, or the same keypress reaches the game's Escape handler and pauses again */
     e.preventDefault();
@@ -155,8 +189,9 @@ menu.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key !== 'Tab') return;
-  const bs = [...MB.querySelectorAll('button')],
-    i = bs.indexOf(document.activeElement as HTMLButtonElement);
+  /* the trap cycles the buttons and, in the trophy room, the scrollable list */
+  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #mb button')],
+    i = bs.indexOf(document.activeElement as HTMLElement);
   e.preventDefault();
   bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
 });

@@ -3,6 +3,7 @@
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { bossLeft, coreOpen, look } from '../game/boss';
+import { AIR_KILLS, AIR_MAX } from '../game/support';
 import { G } from '../state';
 
 let hc: Record<string, unknown> = {};
@@ -24,6 +25,8 @@ const el = {
   shield: $('#h-shield'),
   shieldT: $('#h-shield-t'),
   bomb: $<HTMLButtonElement>('#bomb'),
+  sat: $<HTMLButtonElement>('#sat'),
+  air: $<HTMLButtonElement>('#air'),
   defl: $<HTMLButtonElement>('#defl'),
   spec: $<HTMLButtonElement>('#spec'),
   spsw: $<HTMLButtonElement>('#spsw'),
@@ -39,7 +42,12 @@ export function hud() {
   hs('cb', G.combo, (v) => (el.combo.textContent = v > 1 ? `×${v}` : ''));
   hs(
     'pw',
-    [G.pw.spread > 0 ? `Spread ${Math.ceil(G.pw.spread)}` : '', G.pw.rapid > 0 ? `Rapid ${Math.ceil(G.pw.rapid)}` : '']
+    [
+      G.pw.inv > 0 ? `Invincible ${Math.ceil(G.pw.inv)}` : '',
+      G.pw.mag > 0 ? `Magnet ${Math.ceil(G.pw.mag)}` : '',
+      G.pw.spread > 0 ? `Spread ${Math.ceil(G.pw.spread)}` : '',
+      G.pw.rapid > 0 ? `Rapid ${Math.ceil(G.pw.rapid)}` : '',
+    ]
       .filter(Boolean)
       .join(' · '),
     (v) => (el.pw.textContent = v),
@@ -67,6 +75,22 @@ export function hud() {
   });
   /* the button fills as the next nova recharges */
   hs('nc', G.bombs < 3 ? Math.round(G.nc * 50) * 2 : 0, (v) => el.bomb.style.setProperty('--p', v + '%'));
+  hs('sat', G.sats * 2 + (G.sat ? 1 : 0), () => {
+    el.sat.textContent = `Satellite ×${G.sats}`;
+    el.sat.disabled = !G.sats || !!G.sat;
+    el.sat.setAttribute('aria-label', `Satellite strike, ${G.sats} left this sector`);
+  });
+  /* the airstrike button fills as you earn the next one, and only works in a boss fight */
+  const fight = !!G.boss && G.boss.phase === 'fight';
+  hs('air', G.air * 4 + (fight ? 2 : 0) + (G.wing?.mode === 'strike' ? 1 : 0), () => {
+    el.air.textContent = `Airstrike ×${G.air}`;
+    el.air.disabled = !G.air || !fight || G.wing?.mode === 'strike';
+    el.air.setAttribute(
+      'aria-label',
+      `Boss airstrike, ${G.air} earned${G.air < AIR_MAX ? `, ${AIR_KILLS - G.airK} kills to the next` : ''}${fight ? '' : ', for boss fights only'}`,
+    );
+  });
+  hs('airk', G.air < AIR_MAX ? Math.round((G.airK / AIR_KILLS) * 50) * 2 : 0, (v) => el.air.style.setProperty('--p', v + '%'));
   hs('df', G.df, (v) => {
     el.defl.setAttribute('aria-pressed', v ? 'true' : 'false');
     el.defl.textContent = v ? 'Deflector on' : 'Deflector';

@@ -7,6 +7,7 @@ import { dodge, nova } from './game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
+import { callAirstrike, callSatellite } from './game/support';
 import { pause } from './ui/menu';
 
 /** the last 8 letters typed, for the "imboring" skip-to-boss code */
@@ -72,6 +73,12 @@ export function initInput() {
     } else if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
       if (!e.repeat) fireSpecial();
+    } else if (e.key === 'v' || e.key === 'V') {
+      e.preventDefault();
+      if (!e.repeat) callSatellite();
+    } else if (e.key === 'c' || e.key === 'C') {
+      e.preventDefault();
+      if (!e.repeat) callAirstrike();
     } else if (e.key === 'b' || e.key === 'B') {
       /* the b in "imboring" doesn't fire a nova */
       e.preventDefault();
@@ -134,6 +141,14 @@ export function initInput() {
   });
   $('#bomb').addEventListener('click', () => {
     nova();
+    scr.focus({ preventScroll: true });
+  });
+  $('#sat').addEventListener('click', () => {
+    callSatellite();
+    scr.focus({ preventScroll: true });
+  });
+  $('#air').addEventListener('click', () => {
+    callAirstrike();
     scr.focus({ preventScroll: true });
   });
   $('#defl').addEventListener('click', () => {

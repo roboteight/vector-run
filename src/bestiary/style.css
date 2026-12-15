@@ -35,7 +35,10 @@ main {
   padding-block: clamp(20px, 3vw, 40px) 8px;
 }
 h1 {
-  font: 700 clamp(28px, 4.5vw, 46px) / 1.05 'Chakra Petch', system-ui, sans-serif;
+  font:
+    700 clamp(28px, 4.5vw, 46px) / 1.05 'Chakra Petch',
+    system-ui,
+    sans-serif;
   color: var(--hi);
   margin: 0 0 10px;
   text-shadow: 0 0 18px #ff2e2e88;
@@ -141,15 +144,36 @@ select:hover {
     grid-column: auto;
   }
 }
-.card canvas {
+.card canvas,
+.card img.still {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 1;
   background: #000;
   border-radius: 4px;
 }
-.card.wide canvas {
+.card.wide canvas,
+.card.wide img.still {
   aspect-ratio: 691 / 269;
+  object-fit: cover;
+}
+.card img.still[hidden],
+.card canvas[hidden] {
+  display: none;
+}
+/* paper gets the still pictures, never a blank canvas */
+@media print {
+  .card img.still[hidden] {
+    display: block;
+  }
+  .card canvas {
+    display: none;
+  }
+  .bar,
+  .save {
+    display: none;
+  }
 }
 .card p {
   margin: 8px 0 0;
@@ -247,7 +271,8 @@ main {
   .bar {
     border-color: CanvasText;
   }
-  .card canvas {
+  .card canvas,
+  .card img.still {
     border: 1px solid CanvasText;
   }
 }
@@ -268,4 +293,10 @@ input[type='radio'] {
   width: 18px;
   height: 18px;
   accent-color: var(--gun);
+}
+/* live-only controls while the still pictures are showing */
+.bar :disabled,
+.bar label:has(> :disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

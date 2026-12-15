@@ -3,12 +3,14 @@
 export type V2 = [number, number];
 export type V3 = [number, number, number];
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'pu';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'pu';
+/** enemies built from a chain of segments that all have to be shot down */
+export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
-export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon';
+export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
-export type BossKind = 'bastion' | 'maw' | 'widow' | 'reaper';
+export type BossKind = 'bastion' | 'maw' | 'widow' | 'reaper' | 'hydra' | 'kraken' | 'vesper' | 'gyre';
 
 /** Anything the reticle can lock on to and shoot. Screen position is filled in each frame by the renderer. */
 export interface Target {
@@ -46,9 +48,18 @@ export interface Enemy extends Target {
   /** neon worms: the shared body and this segment's place in it (0 is the head) */
   grp?: { n: number; left: number };
   idx?: number;
+  /** giant eels: which side it leaps from (-1 left, 1 right), and the head's progress along the leap */
+  side?: number;
+  u?: number;
+  /** giant eels: the direction this segment is travelling, as an angle in the x-y plane */
+  ang?: number;
+  /** below the water: not drawn and can't be targeted */
+  sub?: 1;
   /** dart ships: the spot this ship closes in on (its place in the squad), so a squad keeps its shape */
   tx?: number;
   ty?: number;
+  /** dart ships: the squad this ship flies in, for the Squad down trophy */
+  sq?: { left: number };
 }
 
 /** a player missile, flown in screen space */
@@ -143,9 +154,27 @@ export interface Level {
   deco: Deco[];
   pylons: Pylon[];
   hills: number[];
+  /** secret tunnels: a cracked stretch of crevasse wall on one side; aim at it to smash through */
+  secrets: Secret[];
+  /** where a friendly squadron flies in to help */
+  allies: number[];
+}
+export interface Secret {
+  z: number;
+  side: -1 | 1;
+  /** 1 once you have passed it, 2 if you smashed through */
+  done?: 1 | 2;
+  /** the hint has been spoken */
+  told?: 1;
+  /** the tunnel itself: a stretch of track of its own past the end of the level, from c0 for len units, with
+      its own enemy waves; you come out on the main track at to */
+  c0: number;
+  len: number;
+  waves: Wave[];
+  to: number;
 }
 
-export type FxKind = 'flash' | 'ball' | 'spark' | 'shard' | 'smoke' | 'ring' | 'arc' | 'star' | 'txt';
+export type FxKind = 'flash' | 'ball' | 'spark' | 'shard' | 'smoke' | 'ring' | 'arc' | 'star' | 'txt' | 'tracer';
 export interface Fx {
   k: FxKind;
   x: number;
@@ -243,6 +272,9 @@ export interface Checkpoint {
   n: number;
   of: number;
   boss: boolean;
+  /** boss airstrikes earned, and kills toward the next */
+  air?: number;
+  airK?: number;
 }
 
 export interface Dust {
@@ -252,7 +284,50 @@ export interface Dust {
 }
 
 /** One run in progress (also used, not live, as the attract-mode backdrop behind the title menu). */
+/** what trophies need to know about the current run */
+export interface RunTrack {
+  /** lost a shield this sector */
+  hit: boolean;
+  /** restarted from a checkpoint at some point */
+  cp: boolean;
+  /** used the skip-to-boss cheat */
+  cheat: boolean;
+  /** special weapons fired this run */
+  used: SpecialKind[];
+}
+
+/** a friendly fighter: its place in the formation, where it is now (relative to the track ahead of you) and when
+    it can fire next */
+export interface Ally {
+  fx: number;
+  fy: number;
+  x: number;
+  y: number;
+  dz: number;
+  cool: number;
+  sx?: number | null;
+  sy?: number;
+}
+/** a friendly squadron on the scene: helping out along the track, or an airstrike on the boss */
+export interface Wing {
+  t: number;
+  mode: 'assist' | 'strike';
+  ships: Ally[];
+}
+/** a satellite strike in progress: t counts from the call; the beam lands after a second of targeting */
+export interface Sat {
+  t: number;
+  hit?: 1;
+  /** the next impact flash along the beam's path */
+  fx: number;
+}
+/** inside a secret tunnel: which one, and the next of its waves to spawn */
+export interface Cave {
+  s: Secret;
+  wi: number;
+}
 export interface Game {
+  tr?: RunTrack;
   seed: number;
   sector: number;
   score: number;
@@ -288,7 +363,8 @@ export interface Game {
   bul: Bullet[];
   fx: Fx[];
   bo: Bolt[];
-  pw: { spread: number; rapid: number };
+  /** seconds left on each timed power-up: inv is invincibility, mag the crystal and power-up magnet */
+  pw: { spread: number; rapid: number; inv: number; mag: number };
   inv: number;
   hurt: number;
   shake: number;
@@ -308,6 +384,16 @@ export interface Game {
   dx: number;
   droll: number;
   sk?: { f: number; c: number; h: number };
+  /** set while you are inside a secret tunnel */
+  cave?: Cave | null;
+  /** satellite strikes left this sector (one per sector), and one in progress */
+  sats: number;
+  sat?: Sat | null;
+  /** friendly fighters on the scene */
+  wing?: Wing | null;
+  /** boss airstrikes earned (up to 2), and kills toward the next one */
+  air: number;
+  airK: number;
 }
 
 /** Run state carried across a reload by the artifact host. */

@@ -590,6 +590,24 @@ select {
 #defl {
   background: linear-gradient(to right, #2ee8ff30 var(--p, 100%), #000000b0 var(--p, 100%));
 }
+/* support calls: the satellite strike (once a sector) and the boss airstrike, which fills as you earn it */
+#sat,
+#air {
+  pointer-events: auto;
+  font-size: 14px;
+  padding: 0 12px;
+  color: #c9fbff;
+  border-color: #c9fbff;
+  background: #000000b0;
+}
+#air {
+  background: linear-gradient(to right, #c9fbff30 var(--p, 0%), #000000b0 var(--p, 0%));
+}
+#sat:disabled,
+#air:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 #defl[aria-pressed='true'] {
   background: #2ee8ff;
   color: #001418;
@@ -603,5 +621,209 @@ select {
   #defl[aria-pressed='true'] {
     background: Highlight;
     color: HighlightText;
+  }
+}
+#install {
+  font: inherit;
+  font-weight: 700;
+  color: #001418;
+  background: #2ee8ff;
+  border: 2px solid #2ee8ff;
+  border-radius: 6px;
+  padding: 8px 18px;
+  min-height: 44px;
+  cursor: pointer;
+}
+#install:hover {
+  background: #8ff3ff;
+}
+#install[hidden] {
+  display: none;
+}
+@media (forced-colors: active) {
+  #install {
+    border-color: ButtonText;
+  }
+}
+
+/* trophies: tier colours */
+.tier-bronze {
+  --tc: #e09a5c;
+}
+.tier-silver {
+  --tc: #d6dee8;
+}
+.tier-gold {
+  --tc: #ffd23d;
+}
+.tier-platinum {
+  --tc: #efe6ff;
+}
+/* the unlock card */
+#h-trophy {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px 8px 12px;
+  background: #0b0203ee;
+  border: 2px solid var(--tc);
+  border-radius: 8px;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--tc) 55%, transparent);
+  color: var(--hi);
+  text-align: left;
+  pointer-events: none;
+  animation: tro-in 0.35s ease-out;
+}
+#h-trophy[hidden] {
+  display: none;
+}
+#h-trophy svg,
+.trophies svg {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  fill: none;
+  stroke: var(--tc);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#h-trophy small {
+  display: block;
+  font-size: 12px;
+  color: var(--tc);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#h-trophy b {
+  font-size: clamp(15px, 2vw, 20px);
+}
+@keyframes tro-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #h-trophy {
+    animation: none;
+  }
+}
+/* radio calls from base */
+#h-radio {
+  position: absolute;
+  top: 40px;
+  left: 12px;
+  max-width: min(300px, 40%);
+  padding: 4px 10px 5px;
+  background: #020a0cb8;
+  border-left: 3px solid #2ee8ff;
+  border-radius: 3px;
+  color: #e6fdff;
+  text-align: left;
+  pointer-events: none;
+  line-height: 1.3;
+}
+#h-radio[hidden] {
+  display: none;
+}
+#h-radio.on {
+  animation: radio-in 0.3s ease-out;
+}
+#h-radio small {
+  display: block;
+  text-align: left;
+  font-size: 10px;
+  color: #2ee8ff;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#h-radio b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+#h-radio span {
+  display: block;
+  font-size: 11px;
+  color: #a9f4ff;
+}
+@keyframes radio-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #h-radio.on {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  #h-radio {
+    border: 1px solid CanvasText;
+    border-left-width: 3px;
+  }
+  #h-radio small,
+  #h-radio span {
+    color: CanvasText;
+  }
+}
+/* the trophy room */
+#ml[hidden] {
+  display: none;
+}
+.troom {
+  max-height: min(52vh, 300px);
+  overflow-y: auto;
+  margin: 0 0 1em;
+  border: 1px solid #5a2328;
+  border-radius: 6px;
+  background: #0b0203f2;
+}
+.trophies {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  text-align: left;
+}
+.trophies li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px;
+  border-bottom: 1px solid #2a0d10;
+}
+.trophies li:not(.got) svg {
+  stroke: #8a7471;
+}
+.trophies b {
+  color: var(--hi);
+}
+.trophies .goal {
+  color: var(--ink);
+}
+.trophies small {
+  display: block;
+  text-align: left;
+  margin-top: 2px;
+  letter-spacing: normal;
+  font-size: 13px;
+  color: #b5928d;
+}
+.trophies li.got small {
+  color: var(--tc);
+}
+@media (forced-colors: active) {
+  #h-trophy {
+    border-color: CanvasText;
+  }
+  #h-trophy svg,
+  .trophies svg {
+    stroke: CanvasText;
   }
 }

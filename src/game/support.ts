@@ -1,0 +1,215 @@
+/* Support from base: friendly squadrons that fly in to help now and then, the boss airstrike you earn by
+   destroying enemies, and the satellite strike you can call once a sector. */
+import { H, W } from '../config';
+import { crunch, tone } from '../audio/sfx';
+import { announce } from '../dom';
+import { popText } from '../render/fx';
+import { S } from '../settings';
+import { G, mode } from '../state';
+import type { Ally, Enemy, Target } from '../types';
+import { radio } from '../ui/radio';
+import { coreOpen } from './boss';
+import { kill, live } from './combat';
+
+/** kills that earn a boss airstrike, and how many you can hold */
+export const AIR_KILLS = 40,
+  AIR_MAX = 2;
+/** satellite strike: seconds of targeting before the beam lands, then how long it sweeps and how far */
+export const SAT_LOCK = 1.1,
+  SAT_SWEEP = 2,
+  SAT_REACH = 320;
+/** the friendly fighters' colour: white-hot with the player's cyan, so they read as on your side */
+export const ALLY = '#c9fbff';
+
+/* ---------- squadrons ---------- */
+
+/** three fighters in a shallow V above the track */
+const FORM: [number, number][] = [
+  [-10, 7],
+  [0, 10],
+  [10, 7],
+];
+function squadron(mode: 'assist' | 'strike') {
+  const ships: Ally[] = FORM.map(([fx, fy], i) => ({ fx, fy, x: fx * 1.6, y: fy + 6, dz: -12 - i * 4, cool: 1.2 + i * 0.25 }));
+  G.wing = { t: 0, mode, ships };
+}
+
+/** is a squadron due here? called every frame along the main track */
+export function alliesDue() {
+  if (G.wing || G.boss || G.cave || mode !== 'play') return;
+  const L = G.L;
+  if (!L.allies.length || L.allies[0] > G.z) return;
+  /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
+  while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();
+  squadron('assist');
+  radio('Guard squadron to Guard Vector One, moving in to assist.', 'Three friendlies above you for a few seconds.');
+  tone(520, 780, 0.25, 'triangle', 0.05);
+}
+
+/** how long each kind of visit lasts: arriving, on station, breaking off */
+const ARRIVE = 1.5,
+  STAY = { assist: 9, strike: 5.5 },
+  LEAVE = 2.5;
+
+export function stepWing(dt: number) {
+  const w = G.wing;
+  if (!w) return;
+  w.t += dt;
+  const stay = STAY[w.mode],
+    strike = w.mode === 'strike',
+    /* on an airstrike they fly in close to the boss; otherwise they hold a little way ahead of you */
+    hold = strike && G.boss ? Math.max(18, G.boss.d - 10) : 26;
+  w.ships.forEach((s, i) => {
+    if (w.t < ARRIVE) {
+      const u = w.t / ARRIVE,
+        e = 1 - (1 - u) ** 3;
+      s.dz = -12 - i * 4 + (hold + 12 + i * 4) * e;
+      s.x = s.fx * (1.6 - 0.6 * e);
+      s.y = s.fy + 6 * (1 - e);
+    } else if (w.t < ARRIVE + stay) {
+      const p = w.t * 0.9 + i * 2;
+      s.dz += (hold + Math.sin(p) * 3 - s.dz) * Math.min(1, dt * 2);
+      s.x = s.fx + Math.sin(p * 0.8) * 1.8;
+      s.y = s.fy + Math.cos(p) * 1;
+      s.cool -= dt;
+      if (s.cool <= 0) fireAlly(s, strike);
+    } else {
+      /* break off: climb and pull away */
+      const u = w.t - ARRIVE - stay;
+      s.dz += dt * (40 + u * 60);
+      s.y += dt * (8 + u * 22);
+      s.x += dt * s.fx * 1.5;
+    }
+  });
+  if (w.t >= ARRIVE + stay && w.t - dt < ARRIVE + stay) {
+    if (strike) radio('Guard squadron: strike complete, breaking off.', 'Finish it, Guard Vector One.');
+    else announce('Guard squadron breaking off. Good hunting.');
+  }
+  if (w.t > ARRIVE + stay + LEAVE) G.wing = null;
+}
+
+/** one shot from a friendly fighter: at the nearest enemy, or on an airstrike at the boss's armour and open core */
+function fireAlly(s: Ally, strike: boolean) {
+  if (s.sx == null) return;
+  let t: Target | null = null;
+  const b = G.boss;
+  if (b && b.phase === 'fight') {
+    const blocks = b.segs.filter((g) => live(g));
+    t = blocks.length ? blocks[Math.floor(Math.random() * blocks.length)] : coreOpen() && live(b.core) ? b.core : null;
+  }
+  if (!t && !strike) {
+    let best = Infinity;
+    for (const e of G.en)
+      if (live(e) && e.type !== 'pu' && !e.sub && e.z - G.z > 8 && e.z - G.z < best) {
+        best = e.z - G.z;
+        t = e;
+      }
+  }
+  s.cool = strike ? 0.32 + Math.random() * 0.15 : 0.55 + Math.random() * 0.35;
+  if (!t || t.sx == null) return;
+  G.fx.push({ k: 'tracer', x: s.sx, y: s.sy!, x2: t.sx, y2: t.sy!, col: ALLY, t: 0, life: 0.14 });
+  tone(1700, 900, 0.05, 'square', 0.015);
+  const dmg = strike ? 2 : 1;
+  if (t.core && !coreOpen()) return;
+  t.hp -= dmg;
+  t.hit = 0.12;
+  if (t.hp <= 0) kill(t);
+}
+
+/* ---------- boss airstrike ---------- */
+
+/** a kill toward the next boss airstrike */
+export function airKill() {
+  if (G.air >= AIR_MAX) return;
+  if (++G.airK < AIR_KILLS) return;
+  G.airK = 0;
+  G.air++;
+  popText(W / 2, H * 0.34, 'Airstrike earned', ALLY, 1.6);
+  announce(`Airstrike earned: call it in on the boss with C. ${G.air} ready.`);
+  tone(660, 990, 0.2, 'triangle', 0.06);
+}
+
+/** call in the squadron on the boss: only in a boss fight, and only once earned */
+export function callAirstrike() {
+  if (mode !== 'play') return;
+  if (!G.boss || G.boss.phase !== 'fight') {
+    announce(G.air ? 'Airstrikes are for the boss. Save it.' : 'No airstrike yet: destroy more enemies to earn one.');
+    return;
+  }
+  if (!G.air) {
+    announce(`No airstrike yet: ${AIR_KILLS - G.airK} more kills to earn one.`);
+    return;
+  }
+  if (G.wing) return;
+  G.air--;
+  squadron('strike');
+  radio('Guard squadron, cleared hot on the boss.', 'Airstrike inbound. Keep firing.');
+  tone(300, 900, 0.4, 'sawtooth', 0.06);
+}
+
+/* ---------- satellite strike ---------- */
+
+export function callSatellite() {
+  if (mode !== 'play') return;
+  if (G.sat) return;
+  if (!G.sats) {
+    announce('No satellite strike left this sector.');
+    return;
+  }
+  G.sats--;
+  G.sat = { t: 0, fx: 0 };
+  radio('Overwatch to Guard Vector One, satellite strike inbound.', 'Everything in your path is going down.');
+  tone(1800, 1800, 0.08, 'square', 0.04);
+  tone(1800, 1800, 0.08, 'square', 0.04, 0.25);
+  tone(1800, 1800, 0.08, 'square', 0.04, 0.5);
+  tone(2400, 2400, 0.3, 'square', 0.04, 0.75);
+}
+
+/** how far down the track the beam has swept, or null before it lands */
+export function satFront(): number | null {
+  const s = G.sat;
+  if (!s || s.t < SAT_LOCK) return null;
+  return G.z + 12 + Math.min(1, (s.t - SAT_LOCK) / SAT_SWEEP) * SAT_REACH;
+}
+
+export function stepSat(dt: number) {
+  const s = G.sat;
+  if (!s) return;
+  s.t += dt;
+  const front = satFront();
+  if (front == null) return;
+  if (!s.hit) {
+    s.hit = 1;
+    G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 520, col: '#ffffff', t: 0, life: 0.45 });
+    G.shake = S.calm ? 0 : 0.5;
+    crunch(0.5, 1.4, 500);
+    tone(70, 30, 1.4, 'sawtooth', 0.2);
+    /* the beam tears through a boss: heavy damage to every armour block, and the core if it is open */
+    const b = G.boss;
+    if (b && b.phase === 'fight') {
+      b.fireT = Math.max(b.fireT, 2.5);
+      for (const g of b.segs)
+        if (!g.gone) {
+          g.hp -= 12;
+          g.hit = 0.3;
+          if (g.hp <= 0) {
+            if (g.sx != null) kill(g);
+            else g.hp = 1;
+          }
+        }
+      if (coreOpen() && live(b.core)) {
+        b.core.hp -= 15;
+        b.core.hit = 0.3;
+        if (b.core.hp <= 0) kill(b.core);
+      }
+    }
+  }
+  /* everything between you and the beam is gone: enemies (on screen or not yet), their shots */
+  for (const o of G.en as Enemy[])
+    if (!o.gone && o.type !== 'pu' && o.z < front + 4) {
+      if (live(o)) kill(o);
+      else o.gone = 1;
+    }
+  for (const b of G.bul) if (b.z < front + 4) b.gone = 1;
+  if (s.t > SAT_LOCK + SAT_SWEEP + 0.5) G.sat = null;
+}

@@ -47,7 +47,7 @@ export function showRevolver() {
   const i = SPECIALS.indexOf(G.ssel);
   /* turn forward only, like a revolver: the chamber at index i comes to the top */
   if (at < 0) turn = -i * STEP;
-  else turn -= (((i - at) % SPECIALS.length) + SPECIALS.length) % SPECIALS.length * STEP;
+  else turn -= ((((i - at) % SPECIALS.length) + SPECIALS.length) % SPECIALS.length) * STEP;
   at = i;
   const calm = S.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
   el!.classList.toggle('calm', calm);

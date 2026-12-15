@@ -19,6 +19,10 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   imp: '#ff52ea',
   orb: '#b48cff',
   worm: '#ff7a1a',
+  dragon: '#ff4f8b',
+  eel: '#6a78ff',
+  jelly: '#ffa3e6',
+  manta: '#c7f25a',
   pu: '#ffd23d',
   bul: '#ff8a2a',
 };
@@ -29,6 +33,8 @@ export const PU: Record<PowerKind, string> = {
   rapid: 'Rapid fire',
   shield: 'Shield cell',
   nova: 'Nova bomb',
+  inv: 'Invincibility',
+  mag: 'Magnet',
   seek: 'Seeker missiles',
   swarm: 'Swarm missiles',
   laser: 'Laser cannon',
@@ -52,6 +58,10 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   imp: { hp: 1, pts: 200, r: 1.8 },
   orb: { hp: 4, pts: 400, r: 2.4 },
   worm: { hp: 1, pts: 60, r: 1.6 },
+  dragon: { hp: 2, pts: 90, r: 1.9 },
+  eel: { hp: 2, pts: 80, r: 3.6 },
+  jelly: { hp: 2, pts: 180, r: 2.2 },
+  manta: { hp: 2, pts: 250, r: 2.6 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
 export const BIOME: Record<Biome, string> = {
@@ -59,9 +69,14 @@ export const BIOME: Record<Biome, string> = {
   hall: 'Grid hall',
   field: 'Open range',
   canyon: 'Crevasse',
+  lake: 'Neon lagoon',
+  cave: 'Secret tunnel',
 };
 /** landscape draw weights: tunnels come up twice as often */
-export const BLW: Biome[] = ['tube', 'tube', 'hall', 'field', 'canyon'];
+export const BLW: Biome[] = ['tube', 'tube', 'hall', 'field', 'canyon', 'lake'];
+/** how long the secret-tunnel power-ups last, in seconds */
+export const INV_T = 10,
+  MAG_T = 15;
 export const KINDS: PowerKind[] = ['spread', 'rapid', 'shield', 'nova', 'spread', 'rapid'];
 
 /** cannon Marks: cooldown, damage, chain-lightning jumps, and shots per Mark (Mk I is unlimited) */

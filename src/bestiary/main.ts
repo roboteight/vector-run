@@ -5,6 +5,7 @@ import './style.css';
 import { F, H, TYPES, W } from '../config';
 import { ctx, cv } from '../dom';
 import { BDEF, BORDER, look } from '../game/bossShape';
+import { EEL_LAG, EEL_N, EEL_REST, eelAng, eelAt } from '../game/eel';
 import { bossDraw } from '../render/boss';
 import { setCam } from '../render/camera';
 import { sm, sm2, sm2x, smx } from '../render/canvas';
@@ -30,6 +31,13 @@ const G = {
 setG(G);
 setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
 
+/** the pose every still picture is drawn at */
+const STILL_T = 0.6;
+/** the cards that take a wide strip instead of a square */
+const WIDE = new Set(['worm', 'dragon', 'eel']);
+/** a still's file name, shared by the generator and the page */
+const stillName = (id: string, loop = 0, open = false, reach = false) =>
+  `${id}${id in BDEF ? '-' + ['base', 'prime', 'omega'][loop] : ''}${open ? '-open' : ''}${reach ? '-reach' : ''}`;
 /** half the size of the square the subject should fill, in the game's virtual pixels */
 const FILL = 150;
 
@@ -66,8 +74,15 @@ for (const [id, r] of [
   ['wisp', 2.4],
   ['imp', 2.6],
   ['orb', 3.5],
+  ['jelly', 4.6],
+  ['manta', 4.4],
 ] as const) {
-  const e = enemy(id, reach(r), id === 'imp' ? { ox: 0.001 } : {});
+  /* the jelly sits a little high so its tentacles fit; the ray glides left to right */
+  const e = enemy(
+    id,
+    reach(r),
+    id === 'imp' ? { ox: 0.001 } : id === 'jelly' ? { oy: 2.2 } : id === 'manta' ? { side: 1, oy: 0.6 } : {},
+  );
   ENEMY[id] = (t) => {
     e.t = t;
     e.hit = hitFx ? 0.1 : 0;
@@ -96,6 +111,48 @@ for (const [id, r] of [
   };
 }
 {
+  /* a dragon coiling across the card */
+  const grp = { n: 10, left: 10 },
+    segs = Array.from({ length: 10 }, (_, i) => enemy('dragon', 0, { idx: i, grp }));
+  ENEMY.dragon = (t) => {
+    for (const e of segs) {
+      const i = e.idx!,
+        s = t * 1.1 - i * 0.5;
+      e.t = t;
+      e.hit = hitFx ? 0.1 : 0;
+      e.z = 19 + i * 1.4;
+      e.ox = -10 + i * 2.3 + Math.sin(s) * 0.6;
+      e.oy = Math.sin(s * 1.3 + i * 0.4) * 1.4 - 0.4;
+    }
+    G.en = segs;
+    G.bul = [];
+    drawObjects();
+  };
+}
+{
+  /* the giant eel at rest, its body arched over the track from one side to the other */
+  const grp = { n: EEL_N, left: EEL_N },
+    segs = Array.from({ length: EEL_N }, (_, i) => enemy('eel', 0, { idx: i, grp, side: 1 }));
+  ENEMY.eel = (t) => {
+    for (const e of segs) {
+      const i = e.idx!,
+        u = EEL_REST - i * EEL_LAG,
+        [x, y, zz] = eelAt(u, 1);
+      e.t = t;
+      e.hit = hitFx ? 0.1 : 0;
+      e.z = 50 + zz;
+      e.ox = x - 1.5;
+      e.oy = y - 4 + Math.sin(t * 1.6 - i * 0.5) * 0.5;
+      /* the part still under the water isn't drawn, as in play */
+      e.sub = e.oy + 4 < -6 ? 1 : undefined;
+      e.ang = eelAng(u, 1);
+    }
+    G.en = segs;
+    G.bul = [];
+    drawObjects();
+  };
+}
+{
   const b: Bullet = { x: 0, y: 0, z: 2.2, vx: -3, vy: 1.5, vz: -16, t: 0, hp: 1, hit: 0 };
   ENEMY.bul = (t) => {
     b.t = t;
@@ -112,6 +169,10 @@ const FRAME: Record<BossKind, [number, number]> = {
   maw: [68, 24],
   widow: [66, 0],
   reaper: [82, 20],
+  hydra: [56, 14],
+  kraken: [74, -38],
+  vesper: [76, 0],
+  gyre: [66, 0],
 };
 /** a boss in the given version (0 base, 1 Prime, 2 Omega) */
 function makeBoss(kind: BossKind, loop: number): Boss {
@@ -220,6 +281,7 @@ let look3 = !!stage;
 interface Card {
   el: HTMLElement;
   canvas: HTMLCanvasElement;
+  img: HTMLImageElement;
   draw: Draw;
   draw3?: Scene3;
   wide: boolean;
@@ -229,6 +291,7 @@ interface Card {
 const cards: Card[] = [];
 for (const el of document.querySelectorAll<HTMLElement>('.card')) {
   const canvas = el.querySelector('canvas')!,
+    img = el.querySelector<HTMLImageElement>('img.still')!,
     id = el.dataset.id,
     kind = el.dataset.boss as BossKind | undefined,
     name = el.querySelector('h3')!.textContent!.trim();
@@ -238,12 +301,33 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
       v = el.querySelector<HTMLSelectElement>('.var')!,
       o = el.querySelector<HTMLInputElement>('.open'),
       r = el.querySelector<HTMLInputElement>('.reach');
-    v.addEventListener('change', () => ((c.loop = +v.value), paint()));
-    o?.addEventListener('change', () => ((c.open = o.checked), paint()));
-    r?.addEventListener('change', () => ((c.reach = r.checked), paint()));
+    /* the still picture follows the version and pose controls too */
+    const base = img.alt,
+      still = () => {
+        img.src = `${import.meta.env.BASE_URL}enemies/${stillName(kind, c.loop, c.open, c.reach)}.webp`;
+        const extra = [
+          v.selectedOptions[0].text,
+          c.open && o?.closest('label')!.textContent!.trim().toLowerCase(),
+          c.reach && r?.closest('label')!.textContent!.trim().toLowerCase(),
+        ].filter(Boolean);
+        img.alt = c.loop || c.open || c.reach ? `${base} Shown: ${extra.join(', ')}.` : base;
+        paint();
+      };
+    v.addEventListener('change', () => ((c.loop = +v.value), still()));
+    o?.addEventListener('change', () => ((c.open = !!o.checked), still()));
+    r?.addEventListener('change', () => ((c.reach = !!r.checked), still()));
     draw = (t) => drawBoss(c, t);
   } else draw = ENEMY[id!];
-  const card: Card = { el, canvas, draw, draw3: id ? S3[id] : undefined, wide: el.classList.contains('wide'), name, visible: true };
+  const card: Card = {
+    el,
+    canvas,
+    img,
+    draw,
+    draw3: id ? S3[id] : undefined,
+    wide: el.classList.contains('wide'),
+    name,
+    visible: true,
+  };
   cards.push(card);
   el.querySelector('.save')!.addEventListener('click', () => save(card));
 }
@@ -348,7 +432,7 @@ const setLook = (v: boolean) => {
 for (const r of document.querySelectorAll<HTMLInputElement>('[name=look]')) {
   if (!stage && r.value === '3d') {
     r.disabled = true;
-    r.closest('label')!.append(' (needs WebGL, which this browser doesn\'t have)');
+    r.closest('label')!.append(" (needs WebGL, which this browser doesn't have)");
   }
   r.checked = (r.value === '3d') === look3;
   r.addEventListener('change', () => r.checked && setLook(r.value === '3d'));
@@ -359,11 +443,42 @@ hit.addEventListener('change', () => {
   paint();
 });
 
+/* still pictures instead of the live canvases: the default with reduced motion, and remembered */
+const stillsBox = document.querySelector<HTMLInputElement>('#stills')!,
+  liveOnly = [play, pose, hit, ...document.querySelectorAll<HTMLInputElement>('[name=look]')];
+let stills = calm;
+try {
+  const v = localStorage.getItem('vector-run-bestiary-stills');
+  if (v != null) stills = v === '1';
+} catch {
+  /* storage blocked */
+}
+const setStills = (v: boolean) => {
+  stills = v;
+  stillsBox.checked = v;
+  for (const c of cards) {
+    c.img.hidden = !v;
+    c.canvas.hidden = v;
+  }
+  for (const el of liveOnly) el.disabled = v || (el.name === 'look' && el.value === '3d' && !stage);
+  setPlay(!v && !calm);
+  paint();
+};
+stillsBox.addEventListener('change', () => {
+  setStills(stillsBox.checked);
+  try {
+    localStorage.setItem('vector-run-bestiary-stills', stillsBox.checked ? '1' : '0');
+  } catch {
+    /* storage blocked */
+  }
+});
+setStills(stills);
+
 /* keep the sector table in step with the boss data */
 const rows = document.querySelectorAll<HTMLTableRowElement>('#sectors tr');
 rows.forEach((tr, i) => {
   const n = i + 1,
-    def = BDEF[BORDER[(n - 1) % 4]];
+    def = BDEF[BORDER[(n - 1) % BORDER.length]];
   tr.cells[4].textContent = String(Math.round((8 + n * 2) * Math.min(1, 7 / def.n)));
   tr.cells[5].textContent = String(30 + n * 10);
 });
@@ -391,3 +506,36 @@ requestAnimationFrame((t) => {
   paint();
   tick(t);
 });
+
+/* ---------- still pictures ----------
+   `npm run stills` opens this page as bestiary.html?stills in headless Chrome (dev server only) and saves
+   what this writes into #stills-out as public/enemies/*.webp: every enemy, and every boss in each version
+   and pose its card offers, drawn at the same fixed pose. */
+function renderStills() {
+  const out: Record<string, string> = {},
+    shot = (name: string, wide: boolean, draw: () => void) => {
+      /* 720 pixels tall: sharp at twice the card size */
+      const scale = 720 / (wide ? H * 0.6 : H);
+      frame(scale, draw);
+      const [x, y, w, h] = crop(scale, wide),
+        o = document.createElement('canvas');
+      o.width = Math.round(w);
+      o.height = Math.round(h);
+      o.getContext('2d')!.drawImage(cv, x, y, w, h, 0, 0, o.width, o.height);
+      out[name] = o.toDataURL('image/webp', 0.9);
+    };
+  hitFx = false;
+  for (const id of Object.keys(ENEMY)) shot(stillName(id), WIDE.has(id), () => ENEMY[id](STILL_T));
+  for (const kind of BORDER)
+    for (const loop of [0, 1, 2])
+      for (const open of [false, true])
+        for (const reach of kind === 'widow' ? [false, true] : [false]) {
+          const c: BossCard = { kind, loop, open, reach, b: makeBoss(kind, loop) };
+          shot(stillName(kind, loop, open, reach), false, () => drawBoss(c, STILL_T));
+        }
+  const pre = document.createElement('pre');
+  pre.id = 'stills-out';
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+}
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('stills')) renderStills();

@@ -10,6 +10,7 @@ import type { Missile, OnScreen, SpecialKind } from '../types';
 import { coreOpen } from './boss';
 import { allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
+import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
@@ -64,6 +65,7 @@ export function fireSpecial() {
   }
   if ((k === 'laser' && G.lz > 0) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
   G.sp[k]--;
+  T.special(k);
   const F = foes(),
     t = target();
   if (k === 'seek') {
@@ -147,6 +149,7 @@ export function toggleDeflector() {
 
 /** a hit soaked up by the deflector */
 export function deflect() {
+  T.soak();
   G.dhit = 0.3;
   G.de = Math.max(0, G.de - 0.06);
   tone(1400, 700, 0.1, 'triangle', 0.06);

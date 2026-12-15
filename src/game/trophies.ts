@@ -1,0 +1,219 @@
+/* Trophies: 24 accomplishments in bronze, silver, gold and platinum, kept in this browser.
+   Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
+   Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
+import { tone } from '../audio/sfx';
+import { $, announceTrophy } from '../dom';
+import { G, mode } from '../state';
+import type { BossKind, Enemy, RunTrack, SpecialKind } from '../types';
+
+export type Tier = 'bronze' | 'silver' | 'gold' | 'platinum';
+export const TIER_NAME: Record<Tier, string> = {
+  bronze: 'Bronze',
+  silver: 'Silver',
+  gold: 'Gold',
+  platinum: 'Platinum',
+};
+
+/** lifetime counters some trophies count toward */
+type Stat = 'kills' | 'crystals' | 'poles' | 'soaks';
+interface Def {
+  id: string;
+  name: string;
+  /** how to earn it, shown even while it's locked */
+  goal: string;
+  tier: Tier;
+  /** counting trophies: which lifetime counter, and the target */
+  stat?: Stat;
+  need?: number;
+}
+
+export const TROPHIES: Def[] = [
+  { id: 'first', name: 'First contact', goal: 'Destroy your first enemy.', tier: 'bronze' },
+  { id: 'crystals', name: 'Crystal clear', goal: 'Shoot 50 red crystals.', tier: 'bronze', stat: 'crystals', need: 50 },
+  { id: 'worm', name: 'Worm turner', goal: 'Shoot down every segment of a neon worm.', tier: 'bronze' },
+  { id: 'dragon', name: 'Dragon slayer', goal: 'Shoot down every segment of a dragon.', tier: 'silver' },
+  { id: 'eel', name: 'Big catch', goal: 'Shoot down every segment of a giant eel before it sinks.', tier: 'silver' },
+  { id: 'mk2', name: 'Spin up', goal: 'Charge your cannons to Mk II.', tier: 'bronze' },
+  { id: 'nova', name: 'Supernova', goal: 'Set off a Nova bomb.', tier: 'bronze' },
+  { id: 'special', name: 'Special delivery', goal: 'Fire a special weapon.', tier: 'bronze' },
+  { id: 'poles', name: 'Timber!', goal: 'Topple 10 telephone poles.', tier: 'bronze', stat: 'poles', need: 10 },
+  { id: 'bonus', name: 'Fortune favours', goal: 'Take the gold bonus path at a fork.', tier: 'bronze' },
+  { id: 'secret', name: 'Off the map', goal: 'Smash through a cracked crevasse wall into a secret tunnel.', tier: 'bronze' },
+  { id: 'squad', name: 'Squad down', goal: 'Destroy every dart ship in a squad.', tier: 'bronze' },
+  { id: 'combo', name: 'Chain reaction', goal: 'Chain kills up to a ×4 combo.', tier: 'bronze' },
+  { id: 'bastion', name: 'Fortress fallen', goal: 'Destroy the Bastion.', tier: 'silver' },
+  { id: 'maw', name: 'Jaws shut', goal: 'Destroy the Maw.', tier: 'silver' },
+  { id: 'widow', name: 'Web cut', goal: 'Destroy the Widow.', tier: 'silver' },
+  { id: 'reaper', name: 'Crown broken', goal: 'Destroy the Reaper.', tier: 'silver' },
+  { id: 'hydra', name: 'No more heads', goal: 'Destroy the Hydra.', tier: 'silver' },
+  { id: 'kraken', name: 'Release the Kraken', goal: 'Destroy the Kraken.', tier: 'silver' },
+  { id: 'vesper', name: 'Lights out', goal: 'Destroy the Vesper.', tier: 'silver' },
+  { id: 'gyre', name: 'Clockstopper', goal: 'Destroy the Gyre.', tier: 'silver' },
+  { id: 'mk4', name: 'Storm gatling', goal: 'Charge your cannons all the way to Mk IV.', tier: 'silver' },
+  { id: 'clean', name: 'Untouchable', goal: 'Clear a sector without losing a shield.', tier: 'silver' },
+  { id: 'kills', name: 'Pest control', goal: 'Destroy 500 enemies.', tier: 'silver', stat: 'kills', need: 500 },
+  {
+    id: 'soaks',
+    name: 'Bulletproof',
+    goal: 'Soak 25 hits with the Deflector.',
+    tier: 'silver',
+    stat: 'soaks',
+    need: 25,
+  },
+  { id: 'arsenal', name: 'Full arsenal', goal: 'Fire all four special weapons in one run.', tier: 'silver' },
+  { id: 'prime', name: 'Prime suspect', goal: 'Destroy a Prime boss (sector 9 onward).', tier: 'gold' },
+  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 17 onward).', tier: 'gold' },
+  { id: 'score', name: 'Six figures', goal: 'Score 100,000 points in one run.', tier: 'gold' },
+  {
+    id: 'iron',
+    name: 'Iron run',
+    goal: 'Clear the first four sectors without retrying from a checkpoint.',
+    tier: 'gold',
+  },
+  { id: 'all', name: 'Vector master', goal: 'Earn every other trophy.', tier: 'platinum' },
+];
+
+/* ---------- saved progress ---------- */
+const KEY = 'vector-run-trophies';
+interface Saved {
+  got: Record<string, number>;
+  stats: Record<Stat, number>;
+}
+const blank = (): Saved => ({ got: {}, stats: { kills: 0, crystals: 0, poles: 0, soaks: 0 } });
+let S: Saved = blank();
+try {
+  const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (v) S = { got: v.got || {}, stats: { ...blank().stats, ...v.stats } };
+} catch {
+  /* storage blocked or corrupt: start fresh */
+}
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch {
+    /* storage blocked */
+  }
+};
+
+export const progress = () => ({ got: { ...S.got }, stats: { ...S.stats } });
+export const earned = () => Object.keys(S.got).length;
+
+/* ---------- the per-run record (reset by makeRun) ---------- */
+export const newTrack = (): RunTrack => ({ hit: false, cp: false, cheat: false, used: [] });
+
+/** only real play counts */
+const counts = () => G && G.live && mode === 'play' && !G.tr?.cheat;
+
+function unlock(id: string) {
+  if (S.got[id] || !counts()) return;
+  S.got[id] = Date.now();
+  save();
+  const d = TROPHIES.find((t) => t.id === id)!;
+  toast(d);
+  /* the platinum: everything else */
+  if (id !== 'all' && TROPHIES.every((t) => t.id === 'all' || S.got[t.id])) unlock('all');
+}
+function bump(stat: Stat, id: string, by = 1) {
+  if (!counts()) return;
+  S.stats[stat] += by;
+  save();
+  const d = TROPHIES.find((t) => t.id === id)!;
+  if (S.stats[stat] >= d.need!) unlock(id);
+}
+
+/* ---------- game events ---------- */
+export const T = {
+  kill(e: Enemy) {
+    unlock('first');
+    bump('kills', 'kills');
+    if (e.sq && --e.sq.left <= 0) unlock('squad');
+  },
+  crystal: () => bump('crystals', 'crystals'),
+  pole: () => bump('poles', 'poles'),
+  soak: () => bump('soaks', 'soaks'),
+  worm: () => unlock('worm'),
+  dragon: () => unlock('dragon'),
+  eel: () => unlock('eel'),
+  secret: () => unlock('secret'),
+  nova: () => unlock('nova'),
+  bonus: () => unlock('bonus'),
+  combo: (n: number) => n >= 4 && unlock('combo'),
+  score: () => G.score >= 100000 && unlock('score'),
+  tier(n: number) {
+    if (n >= 2) unlock('mk2');
+    if (n >= 4) unlock('mk4');
+  },
+  special(k: SpecialKind) {
+    unlock('special');
+    const u = G.tr!.used;
+    if (!u.includes(k)) u.push(k);
+    if (u.length >= 4) unlock('arsenal');
+  },
+  /** a shield lost (not soaked by the Deflector) */
+  hit: () => G.tr && (G.tr.hit = true),
+  boss(kind: BossKind, loop: number) {
+    unlock(kind);
+    if (loop >= 1) unlock('prime');
+    if (loop >= 2) unlock('omega');
+  },
+  /** the boss is down and the sector is clear */
+  cleared() {
+    if (!G.tr) return;
+    if (!G.tr.hit) unlock('clean');
+    if (G.sector >= 4 && !G.tr.cp) unlock('iron');
+  },
+};
+
+/* ---------- the unlock card ---------- */
+const queue: Def[] = [];
+let showing = false;
+const CUP =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9 16h6l1 4H8z"/></svg>';
+export const cupSvg = () => CUP;
+
+function toast(d: Def) {
+  announceTrophy(`Trophy unlocked: ${d.name}, ${TIER_NAME[d.tier]}.`);
+  queue.push(d);
+  if (!showing) next();
+}
+function next() {
+  const d = queue.shift(),
+    el = $('#h-trophy');
+  if (!d) {
+    showing = false;
+    el.hidden = true;
+    return;
+  }
+  showing = true;
+  el.className = `tier-${d.tier}`;
+  el.innerHTML = `${CUP}<span><small>${TIER_NAME[d.tier]} trophy unlocked</small><b></b></span>`;
+  el.querySelector('b')!.textContent = d.name;
+  el.hidden = false;
+  /* a rising chime, brighter for the better tiers */
+  const top = { bronze: 880, silver: 1100, gold: 1320, platinum: 1760 }[d.tier];
+  tone(top / 2, top / 2, 0.12, 'triangle', 0.08);
+  tone(top * 0.75, top * 0.75, 0.12, 'triangle', 0.08, 0.1);
+  tone(top, top, 0.35, 'triangle', 0.09, 0.2);
+  setTimeout(next, 3400);
+}
+
+/* ---------- the trophy room (a list inside the menu card) ---------- */
+export function trophyList(): HTMLElement {
+  const ul = document.createElement('ul');
+  ul.className = 'trophies';
+  const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  for (const t of TROPHIES) {
+    const at = S.got[t.id],
+      li = document.createElement('li');
+    li.className = `tier-${t.tier}${at ? ' got' : ''}`;
+    const status = at
+      ? `${TIER_NAME[t.tier]} · earned ${fmt.format(at)}`
+      : `${TIER_NAME[t.tier]} · locked${t.stat ? ` · ${Math.min(S.stats[t.stat], t.need!).toLocaleString()} of ${t.need!.toLocaleString()}` : ''}`;
+    li.innerHTML = `${CUP}<span><b></b> <span class="goal"></span><small></small></span>`;
+    li.querySelector('b')!.textContent = t.name;
+    li.querySelector('.goal')!.textContent = t.goal;
+    li.querySelector('small')!.textContent = status;
+    ul.append(li);
+  }
+  return ul;
+}

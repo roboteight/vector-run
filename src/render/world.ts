@@ -28,6 +28,8 @@ interface QItem {
   lines: Line[];
   nodes: V3[];
   col?: string;
+  /** a fill of its own instead of the landscape's */
+  fill?: string;
   bulk?: { outer: V3[]; holes: V3[][]; f: Fork };
 }
 /** the paint queue for this frame */
@@ -51,7 +53,9 @@ const CAN: V2[] = [
   [40, 50],
 ];
 function canyonProf(k: number, z: number): V2[] {
-  const w = 1 + 0.3 * Math.sin(z * 0.012 + G.L.cw);
+  /* the gap breathes wider and narrower along the crevasse; even at its tightest it leaves room to weave
+     (it used to pinch to 0.7 of the base width, which felt cramped between the mountains) */
+  const w = 1.3 + 0.2 * Math.sin(z * 0.012 + G.L.cw);
   return CAN.map(([u, v], i) => {
     const e = Math.abs(u) > 3 ? 1 : 0,
       top = i === 0 || i === 13 ? 1 : 0;
@@ -110,11 +114,33 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   hall: { lv: ONES, fv: ONES, long: [2, 6, 10, 14, 15, 0, 1] },
   field: { lv: FLOOR, fv: Array(16).fill(0), long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
   canyon: { lv: CANV, fv: CANV, long: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] },
+  /* water: ripple lines across the surface and nothing running lengthwise, so it reads as liquid, not ground */
+  lake: { lv: FLOOR, fv: Array(16).fill(0), long: [] },
+  /* secret tunnels: solid rock all round, ridges along every other joint */
+  cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
 };
+/** a secret tunnel's cross-section: a rough, lumpy rock tube, a little wider than it is tall, that keeps its shape
+    ring to ring as you pass */
+const caveProf = (k: number): V2[] =>
+  T16.map(([x, y], j) => {
+    const r = 1.05 + hsh(k * 7 + 3, j) * 0.4;
+    return [x * r * 1.1, y * r * 0.92 + 0.6];
+  });
+/** the lagoon surface: the open-range floor, rising and falling in slow swells (still with Reduce motion) */
+function lakeProf(k: number): V2[] {
+  const t = S.calm ? 0 : performance.now() / 1000;
+  return F16.map(([u, v], j) =>
+    FLOOR[j]
+      ? [u, v - 0.6 + Math.sin(t * 1.4 + k * 0.85 + j * 0.9) * 0.45 + Math.sin(t * 0.7 - k * 0.3) * 0.25]
+      : [u, v],
+  );
+}
 function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'tube') return T16;
   if (b === 'hall') return H16;
   if (b === 'field') return F16;
+  if (b === 'lake') return lakeProf(k);
+  if (b === 'cave') return caveProf(k);
   const c = canyonProf(k, z);
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
@@ -150,6 +176,25 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     for (let j = 0; j < 16; j++) if (k % 2 === 0 || j < 2 || j > 13) seg(j);
   } else if (st === 'field') {
     for (let j = 0; j < 16; j++) seg(j);
+  } else if (st === 'cave') {
+    /* rough rock: every ring, jagged facets between them, stalactites from the roof and the odd glinting crystal */
+    for (let j = 0; j < 16; j++) {
+      seg(j);
+      if ((j + k) % 3 === 0) L.push([A.p[j], B[(j + 1) % 16], w * 0.6]);
+    }
+    if (k % 3 === 0)
+      for (const j of [7, 8, 9]) {
+        const o = B[(j + 8) % 16],
+          f = 0.16 + (hsh(k, j) + 0.5) * 0.14,
+          tip: V3 = [B[j][0] + (o[0] - B[j][0]) * f, B[j][1] + (o[1] - B[j][1]) * f, B[j][2] + (o[2] - B[j][2]) * f];
+        L.push([B[j], tip, w], [B[(j + 1) % 16], tip, w * 0.7]);
+      }
+    if (w > 0.5 && q.dz < 110 && hsh(k, 41) > 0.05) q.nodes.push(B[Math.floor((hsh(k, 43) + 0.5) * 16) % 16]);
+  } else if (st === 'lake') {
+    /* swell crests brighter, troughs fainter; the near water gets a glint at each crest */
+    const crest = 0.55 + 0.45 * Math.abs(Math.sin(k * 0.85));
+    for (let j = 0; j < 16; j++) if (lv[j] > 0.01) L.push([B[j], B[(j + 1) % 16], w * lv[j] * crest]);
+    if (w > 0.5 && q.dz < 70 && crest > 0.9) for (const j of [1, 2, 14, 15]) q.nodes.push(B[j]);
   } else {
     for (let j = 0; j < 16; j++) {
       seg(j);
@@ -252,7 +297,7 @@ export function drawSolid() {
     const k = q.dz < 35 ? 0 : q.dz < 85 ? 1 : q.dz < 150 ? 2 : 3;
     if (q.bulk) drawBulkhead(q.bulk, fills[k]);
     if (q.quads.length) {
-      ctx.fillStyle = fills[k];
+      ctx.fillStyle = q.fill || fills[k];
       for (let lvl = 4; lvl > 0; lvl--) {
         ctx.beginPath();
         let any = 0;
@@ -532,10 +577,60 @@ function queuePoles() {
   }
 }
 
+/** the crevasse wall faces a secret tunnel breaks through: the lower wall on the right (points 3 to 5 of the
+    cross-section) or on the left (11 to 13) */
+const SECRET_J: Record<number, number[]> = { 1: [3, 4, 5], [-1]: [11, 12, 13] };
+/** secret tunnels: a few cracked, glinting facets low in a crevasse wall; once smashed, a dark jagged hole */
+function queueSecrets() {
+  const t = S.calm ? 0 : performance.now() / 1000;
+  for (const s of G.L.secrets) {
+    const dz0 = s.z - C.z;
+    if (dz0 < -SP * 2 || dz0 > FAR || biomeAt(s.z) !== 'canyon') continue;
+    const J = SECRET_J[s.side],
+      ringAt = (k: number) => {
+        const z = k * SP,
+          pr = prof16('canyon', k, z);
+        return J.map((j) => cs(X(z) + pr[j][0], Y(z) + pr[j][1], z));
+      },
+      k0 = Math.round(s.z / SP);
+    for (let n = 0; n < 2; n++) {
+      const A = ringAt(k0 + n),
+        B = ringAt(k0 + n + 1),
+        q: QItem = { dz: (k0 + n + 1) * SP - SP / 2 - C.z - 0.02, quads: [], lines: [], nodes: [] };
+      for (let f = 0; f < 2; f++) {
+        const quad = [A[f], A[f + 1], B[f + 1], B[f]];
+        q.quads.push([quad, 1]);
+        if (s.done === 2) continue;
+        /* cracks: a jagged line across each facet and a branch off it, pulsing like something behind the rock */
+        const mid = (u: V3, v: V3, w: number): V3 => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w, u[2] + (v[2] - u[2]) * w],
+          e1 = mid(A[f], A[f + 1], 0.5),
+          e2 = mid(B[f], B[f + 1], 0.5),
+          c1 = mid(mid(A[f], B[f], 0.35 + hsh(k0 + n, f) * 0.3), mid(A[f + 1], B[f + 1], 0.35), 0.5),
+          br = mid(A[f], B[f + 1], 0.5),
+          pulse = 0.55 + 0.45 * Math.sin(t * 3.2 + n + f);
+        q.lines.push([e1, c1, pulse], [c1, e2, pulse], [c1, br, pulse * 0.7], [A[f], A[f + 1], 0.5], [A[f + 1], B[f + 1], 0.5]);
+        if (q.dz < 90) q.nodes.push(c1);
+      }
+      if (s.done === 2) {
+        /* the hole you made: black inside, a jagged gold rim */
+        q.fill = '#000000';
+        q.col = ECOL.pu;
+        for (let f = 0; f < 3; f++) q.lines.push([A[f], B[f], 0.8]);
+        q.lines.push([A[0], A[2], 0.6], [B[0], B[2], 0.6]);
+      } else {
+        q.fill = '#2b1d0c';
+        q.col = '#ffe9c4';
+      }
+      CQ.push(q);
+    }
+  }
+}
+
 /** build this frame's paint queue */
 export function world() {
   CQ.length = 0;
   queueTrack();
+  queueSecrets();
   queueFlags();
   queueDeco();
   queuePoles();
@@ -580,13 +675,13 @@ export function backdrop() {
   for (let z = C.z - 10; z < C.z + FAR; z += 10) {
     const m = mixAt(z);
     for (const b of [m.b0, m.b1]) {
-      if (b === 'field' && !tc) tf = 1;
+      if ((b === 'field' || b === 'lake') && !tc) tf = 1;
       if (b === 'canyon' && !tf) tc = 1;
     }
     if (tf || tc) break;
   }
   const mh = mixAt(C.z + 30),
-    open = (b: Biome) => b === 'field' || b === 'canyon',
+    open = (b: Biome) => b === 'field' || b === 'canyon' || b === 'lake',
     th = 1 - ((open(mh.b0) ? 1 - mh.t : 0) + (open(mh.b1) ? mh.t : 0));
   const k = G.sk || (G.sk = { f: tf, c: tc, h: th });
   k.f += (tf - k.f) * 0.05;

@@ -10,6 +10,8 @@ import { cs, toScr } from './camera';
 import { glow } from './canvas';
 import { ico, merge, spike, type Mesh } from './meshes';
 import { circ } from './shapes';
+import { arcP, bLines, diam, projV, strokeQ } from './bossKit';
+import { newBossExtras } from './bossNew';
 
 /** boss meshes: an armour block, the Bastion's spikes and wing pods, a core-ring block, and the crystal core */
 const BM = (() => {
@@ -65,41 +67,6 @@ const BM = (() => {
   return { seg, deco, blk, core };
 })();
 
-/** project vertices to screen; null if any is behind the camera */
-function projV(vs: V3[], f: (v: V3) => V3) {
-  const Q: number[] = [];
-  for (const v of vs) {
-    const q = f(v);
-    if (q[2] < NEAR) return null;
-    Q.push(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
-  }
-  return Q;
-}
-/** stroke mesh edges with a soft glow pass, a solid pass and an optional white core */
-function strokeQ(Q: number[] | null | undefined, e: number[], col: string, lw: number, bright: number, a = 1) {
-  if (!Q) return;
-  ctx.beginPath();
-  for (let i = 0; i < e.length; i += 2) {
-    const p = e[i] * 2,
-      q = e[i + 1] * 2;
-    ctx.moveTo(Q[p], Q[p + 1]);
-    ctx.lineTo(Q[q], Q[q + 1]);
-  }
-  ctx.strokeStyle = col;
-  ctx.globalAlpha = 0.3 * a;
-  ctx.lineWidth = lw * 3.5;
-  ctx.stroke();
-  ctx.globalAlpha = a;
-  ctx.lineWidth = lw;
-  ctx.stroke();
-  if (bright) {
-    ctx.globalAlpha = bright * a;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = lw * 0.45;
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-}
 /** convex hull of screen points (for filling the core) */
 function hull(P: [number, number][]) {
   P = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -116,42 +83,14 @@ function hull(P: [number, number][]) {
   }
   return L.slice(0, -1).concat(U.slice(0, -1));
 }
-/** stroke boss-local polylines */
-function bLines(pls: V3[][], rot: number, col: string, lw: number, bright: number, fade: number) {
-  const Q: number[] = [],
-    e: number[] = [];
-  let idx = 0;
-  for (const pl of pls) {
-    for (let i = 0; i < pl.length; i++) {
-      const w = bWorld(pl[i][0], pl[i][1], pl[i][2], rot),
-        c = cs(w[0], w[1], w[2]);
-      if (c[2] < NEAR) return;
-      Q.push(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
-      if (i) e.push(idx + i - 1, idx + i);
-    }
-    idx += pl.length;
-  }
-  strokeQ(Q, e, col, lw, bright, fade);
-}
-const arcP = (r: number, a0: number, a1: number, n: number, dy = 0, z = 0): V3[] =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
-    return [Math.cos(a) * r, Math.sin(a) * r + dy, z];
-  });
-const diam = (x: number, y: number, z: number, s: number): V3[] => [
-  [x, y + s, z],
-  [x + s * 0.7, y, z],
-  [x, y - s, z],
-  [x - s * 0.7, y, z],
-  [x, y + s, z],
-];
-
 /** each boss's own silhouette: spikes and wings, jaws and fangs, legs and eyes, or blades and horns */
 function bossExtras(b: Boss, fade: number) {
   const t = b.t,
     C1 = look.col,
     C2 = look.core;
-  if (b.kind === 'bastion') {
+  if (newBossExtras(b, fade)) {
+    /* the Hydra, Kraken, Vesper and Gyre draw themselves (bossNew.ts) */
+  } else if (b.kind === 'bastion') {
     strokeQ(
       projV(BM.deco.v, (v) => {
         const w = bWorld(v[0], v[1], v[2], b.rot);
@@ -327,7 +266,7 @@ export function bossDraw() {
       sa = Math.sin(g.a),
       o = segOff(g, b),
       Q = projV(BM.seg.v, (v) => {
-        const w = bWorld((v[0] * ca - v[1] * sa) * rs + o[0], (v[0] * sa + v[1] * ca) * rs + o[1], v[2], rot);
+        const w = bWorld((v[0] * ca - v[1] * sa) * rs + o[0], (v[0] * sa + v[1] * ca) * rs + o[1], v[2] + o[2], rot);
         return cs(w[0], w[1], w[2]);
       });
     if (Q) {
@@ -365,7 +304,7 @@ export function bossDraw() {
     }
     strokeQ(Q, BM.seg.e, BCOL, g.hit > 0 ? 3.2 : 2, g.hit > 0 ? 0.9 : 0.3, fade);
     const sp = segPos(g, b, 21.5),
-      m = cs(...bWorld(sp[0], sp[1], -3, rot));
+      m = cs(...bWorld(sp[0], sp[1], -3 + sp[2], rot));
     if ((g.fl ?? 0) > 0 && Q && m[2] > NEAR) {
       /* hit flash on the struck block */
       const f = g.fl! / 0.16;

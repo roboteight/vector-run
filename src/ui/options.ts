@@ -12,7 +12,13 @@ export function initOptions() {
     S.speed = os.value;
     save();
   });
-  for (const k of ['assist', 'auto', 'calm', 'sound', 'music'] as const satisfies readonly (keyof Settings)[]) {
+  for (const k of [
+    'assist',
+    'auto',
+    'calm',
+    'sound',
+    'music',
+  ] as const satisfies readonly (keyof Settings)[]) {
     const el = $<HTMLInputElement>('#o-' + k);
     el.checked = !!S[k];
     el.addEventListener('change', () => {

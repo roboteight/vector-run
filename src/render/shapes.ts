@@ -53,6 +53,27 @@ export const ICON: Record<PowerKind, () => void> = {
     poly([-0.55, -0.35, 0.55, -0.35]);
     poly([-0.55, 0.35, 0.55, 0.35]);
   },
+  /* invincibility: a five-pointed star */
+  inv() {
+    const p: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5 - Math.PI / 2,
+        r = i % 2 ? 0.36 : 0.88;
+      p.push(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    poly(p, 1);
+  },
+  /* magnet: a horseshoe with its pole tips marked */
+  mag() {
+    const p: number[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI;
+      p.push(Math.cos(a) * 0.6, Math.sin(a) * 0.5 + 0.05);
+    }
+    poly([-0.6, -0.7, ...p.reverse(), 0.6, -0.7]);
+    poly([-0.6, -0.42, -0.25, -0.42]);
+    poly([0.6, -0.42, 0.25, -0.42]);
+  },
   nuke() {
     circ(0, 0, 0.16);
     for (let i = 0; i < 3; i++) {

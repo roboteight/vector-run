@@ -1,11 +1,13 @@
 /* Starting runs and sectors, and checkpoints (three gold gates per sector; the latest survives a reload). */
 import { clearHint } from '../ui/hints';
+import { newTrack } from './trophies';
 import { hideRevolver } from '../ui/revolver';
 import { AMMO, ECOL, H, W, SPECIALS } from '../config';
 import { level } from '../level/generate';
 import { popText } from '../render/fx';
 import { G, setG } from '../state';
 import type { Checkpoint } from '../types';
+import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
 
 const CP_KEY = 'vector-run-checkpoint';
@@ -87,7 +89,7 @@ export function makeRun(
     bul: [],
     fx: [],
     bo: [],
-    pw: { spread: 0, rapid: 0 },
+    pw: { spread: 0, rapid: 0, inv: 0, mag: 0 },
     inv: 0,
     hurt: 0,
     shake: 0,
@@ -96,7 +98,11 @@ export function makeRun(
     boss: null,
     arena: 0,
     zb: null,
+    sats: 1,
+    air: 0,
+    airK: 0,
     v: 0,
+    tr: newTrack(),
   });
   enter();
 }
@@ -111,7 +117,7 @@ export function enter() {
     bul: [],
     fx: [],
     bo: [],
-    pw: { spread: 0, rapid: 0 },
+    pw: { spread: 0, rapid: 0, inv: 0, mag: 0 },
     inv: 0,
     hurt: 0,
     shake: 0,
@@ -123,8 +129,14 @@ export function enter() {
     v: 30 * Math.min(2.2, 1 + (G.sector - 1) * 0.1),
   });
   G.bombs = Math.max(G.bombs, 2);
+  if (G.tr) G.tr.hit = false;
   G.ms = [];
   G.lz = 0;
+  G.cave = null;
+  G.sat = null;
+  G.wing = null;
+  G.sats = 1;
+  radioOff();
   G.df = 0;
   G.de = 1;
 }
@@ -133,13 +145,18 @@ export function enter() {
 export function fromCp(c: Checkpoint) {
   makeRun(c.seed, c.sector, c.score, 3, true, c.bombs ?? 1, c.tier || 1);
   G.ammo = c.ammo ?? G.ammo;
+  G.air = c.air ?? 0;
+  G.airK = c.airK ?? 0;
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;
   }
   G.cp = c;
+  /* a retry doesn't count toward Iron run, and the sector so far doesn't count toward Untouchable */
+  G.tr = { ...G.tr!, cp: true, hit: true };
   G.z = c.z;
   for (const f of G.L.flags) if (f.z <= c.z) f.hit = 1;
+  for (const s of G.L.secrets) if (s.z <= c.z + 10) s.done = 1;
   const wi = G.L.waves.findIndex((w) => w.z > c.z + 50);
   G.wi = wi < 0 ? G.L.waves.length : wi;
   popText(W / 2, H * 0.2, c.boss ? 'Back at the boss' : `Checkpoint ${c.n} of ${c.of || 3}`, ECOL.pu, 1.6);

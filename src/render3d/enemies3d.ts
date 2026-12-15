@@ -78,10 +78,7 @@ export function makeModel(kind: Kind3): Model {
   LINES.add(edge);
   group.add(new LineSegments2(lg, edge));
   /* white-hot points at every vertex */
-  const pts = new THREE.BufferGeometry().setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(m.v.flat(), 3),
-  );
+  const pts = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(m.v.flat(), 3));
   group.add(
     new THREE.Points(
       pts,
@@ -117,15 +114,19 @@ export function pose(md: Model, o: { t: number; ph: number; ox: number; idx?: nu
     b = 0.1;
     r = Math.cos(o.t * 1.5 - (o.idx || 0) * 0.6) * 0.3;
   } else {
-    a = o.t * SPIN[k][0] + o.ph;
-    b = o.t * SPIN[k][1];
+    const sp = SPIN[k] ?? [0.5, 0.3];
+    a = o.t * sp[0] + o.ph;
+    b = o.t * sp[1];
   }
   md.group.rotation.set(b, a, r, 'XYZ');
   /* hit: swell, and the body and edges flash white */
   const h = o.hit > 0 ? 1 : 0;
   md.group.scale.setScalar(h ? 1.15 : 1);
   md.body.emissive.copy(md.col).multiplyScalar(h ? 1.4 : 0.12);
-  md.edge.color.copy(md.col).lerp(new THREE.Color(0xffffff), h * 0.7).multiplyScalar(1.6);
+  md.edge.color
+    .copy(md.col)
+    .lerp(new THREE.Color(0xffffff), h * 0.7)
+    .multiplyScalar(1.6);
   /* the core breathes */
   const s = 1 + Math.sin(o.t * 5 + o.ph) * 0.12;
   md.core.scale.setScalar((k === 'imp' ? 0.2 : k === 'orb' ? 0.36 : 0.24) * s);

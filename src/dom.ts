@@ -21,3 +21,20 @@ export function announce(t: string) {
   say.textContent = '';
   sayT = window.setTimeout(() => (say.textContent = t), 40);
 }
+
+/* trophies get their own live region, so a game message straight after can't wipe one out */
+const sayTro = document.createElement('div');
+sayTro.className = 'vh';
+sayTro.setAttribute('aria-live', 'polite');
+document.body.append(sayTro);
+/** Speak a trophy unlock. Several in a row are joined, so none is lost. */
+let troQ: string[] = [],
+  troT: number | undefined;
+export function announceTrophy(t: string) {
+  troQ.push(t);
+  clearTimeout(troT);
+  troT = window.setTimeout(() => {
+    sayTro.textContent = troQ.join(' ');
+    troQ = [];
+  }, 300);
+}

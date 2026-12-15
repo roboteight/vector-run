@@ -167,6 +167,15 @@ export function drawFx() {
         ctx.closePath();
         ctx.stroke();
         break;
+      case 'tracer':
+        /* a friendly fighter's shot: a bright streak that fades */
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x2!, f.y2!);
+        ctx.stroke();
+        break;
       case 'arc':
         ctx.strokeStyle = col;
         ctx.lineWidth = 2;

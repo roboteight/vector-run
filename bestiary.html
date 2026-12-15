@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vector Run: enemy viewer</title>
+<meta name="theme-color" content="#0b0203">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
@@ -12,8 +17,10 @@
 <a class="skip" href="#enemies">Skip to the enemies</a>
 <header class="top">
  <h1>Vector Run: enemy viewer</h1>
- <p>Every enemy and boss currently in the game, drawn live by the game's own renderer, so what you see here is what you see in play. Use it to plan the redesign and as reference for the app art. <b>Save PNG</b> exports a square picture on pure black, ready to add on top of other art.</p>
+ <p>Every enemy and boss currently in the game, drawn by the game's own renderer, so what you see here is what you see in play. Use it to plan the redesign and as reference for the app art. <b>Save PNG</b> exports a square picture on pure black, ready to add on top of other art.</p>
  <div class="bar" role="group" aria-label="Viewer controls">
+  <label><input type="checkbox" id="stills" aria-describedby="stills-help"> Still pictures</label>
+  <span id="stills-help" class="help">Shows fixed pictures instead of the live, turning models. On by default if your system asks for reduced motion. Stills use the current lines look.</span>
   <button type="button" id="play" aria-pressed="true">Pause turning</button>
   <label for="pose">Pose <input type="range" id="pose" min="0" max="628" step="8" value="0" aria-describedby="pose-help"></label>
   <span id="pose-help" class="help">Turns every model by hand and pauses the automatic turning. Arrow keys step through it.</span>
@@ -23,7 +30,7 @@
    <label><input type="radio" name="look" value="3d"> Three.js (new)</label>
   </fieldset>
  </div>
- <noscript><p class="nojs">The models are drawn live and need JavaScript. Everything else on this page, including the descriptions, colours and stats, works without it.</p></noscript>
+ <noscript><style>.bar { display: none; }</style><p class="nojs">Without JavaScript you see still pictures of every enemy and boss (bosses in their base version). Turning the models, the other versions and poses, and <b>Save PNG</b> need JavaScript.</p></noscript>
 </header>
 
 <main>
@@ -32,7 +39,8 @@
  <div class="grid">
 
   <article class="card" data-id="grub" aria-labelledby="n-grub">
-   <canvas role="img" aria-label="Green horned crystal: a rough faceted gem with two long horns, one up and one down, tumbling slowly."></canvas>
+   <img class="still" src="/enemies/grub.webp" width="720" height="720" loading="lazy" decoding="async" alt="Green horned crystal: a rough faceted gem with two long horns, one up and one down, tumbling slowly.">
+   <canvas role="img" aria-label="Green horned crystal: a rough faceted gem with two long horns, one up and one down, tumbling slowly." hidden></canvas>
    <h3 id="n-grub">Horned crystal</h3>
    <p class="id">Code name <code>grub</code></p>
    <p class="sw"><span class="chip" style="--c:#3dff8a"></span> Neon green <code>#3dff8a</code></p>
@@ -46,7 +54,8 @@
   </article>
 
   <article class="card" data-id="wisp" aria-labelledby="n-wisp">
-   <canvas role="img" aria-label="Yellow spike mine: a small faceted ball with six long spikes pointing in every direction, spinning quickly."></canvas>
+   <img class="still" src="/enemies/wisp.webp" width="720" height="720" loading="lazy" decoding="async" alt="Yellow spike mine: a small faceted ball with six long spikes pointing in every direction, spinning quickly.">
+   <canvas role="img" aria-label="Yellow spike mine: a small faceted ball with six long spikes pointing in every direction, spinning quickly." hidden></canvas>
    <h3 id="n-wisp">Spike mine</h3>
    <p class="id">Code name <code>wisp</code></p>
    <p class="sw"><span class="chip" style="--c:#ffe14d"></span> Neon yellow <code>#ffe14d</code></p>
@@ -60,7 +69,8 @@
   </article>
 
   <article class="card" data-id="imp" aria-labelledby="n-imp">
-   <canvas role="img" aria-label="Magenta dart ship: a hexagonal fuselage with a pointed nose, wide swept wings, a tail fin and two forward prongs, banking and rolling."></canvas>
+   <img class="still" src="/enemies/imp.webp" width="720" height="720" loading="lazy" decoding="async" alt="Magenta dart ship: a hexagonal fuselage with a pointed nose, wide swept wings, a tail fin and two forward prongs, banking and rolling.">
+   <canvas role="img" aria-label="Magenta dart ship: a hexagonal fuselage with a pointed nose, wide swept wings, a tail fin and two forward prongs, banking and rolling." hidden></canvas>
    <h3 id="n-imp">Dart ship</h3>
    <p class="id">Code name <code>imp</code></p>
    <p class="sw"><span class="chip" style="--c:#ff52ea"></span> Neon magenta <code>#ff52ea</code></p>
@@ -74,7 +84,8 @@
   </article>
 
   <article class="card" data-id="orb" aria-labelledby="n-orb">
-   <canvas role="img" aria-label="Violet spiked hulk: a large faceted boulder with four thick spikes, turning slowly."></canvas>
+   <img class="still" src="/enemies/orb.webp" width="720" height="720" loading="lazy" decoding="async" alt="Violet spiked hulk: a large faceted boulder with four thick spikes, turning slowly.">
+   <canvas role="img" aria-label="Violet spiked hulk: a large faceted boulder with four thick spikes, turning slowly." hidden></canvas>
    <h3 id="n-orb">Spiked hulk</h3>
    <p class="id">Code name <code>orb</code></p>
    <p class="sw"><span class="chip" style="--c:#b48cff"></span> Neon violet <code>#b48cff</code></p>
@@ -88,7 +99,8 @@
   </article>
 
   <article class="card wide" data-id="worm" aria-labelledby="n-worm">
-   <canvas role="img" aria-label="Orange neon worm: a faceted skull with two mandibles and a crest at the front, followed by a chain of small finned gems joined by a glowing spine, snaking side to side."></canvas>
+   <img class="still" src="/enemies/worm.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Orange neon worm: a faceted skull with two mandibles and a crest at the front, followed by a chain of small finned gems joined by a glowing spine, snaking side to side.">
+   <canvas role="img" aria-label="Orange neon worm: a faceted skull with two mandibles and a crest at the front, followed by a chain of small finned gems joined by a glowing spine, snaking side to side." hidden></canvas>
    <h3 id="n-worm">Neon worm</h3>
    <p class="id">Code name <code>worm</code> (head and body segments)</p>
    <p class="sw"><span class="chip" style="--c:#ff7a1a"></span> Neon orange <code>#ff7a1a</code></p>
@@ -101,8 +113,69 @@
    <button type="button" class="save">Save PNG<span class="vh"> of the neon worm</span></button>
   </article>
 
+  <article class="card wide" data-id="dragon" aria-labelledby="n-dragon">
+   <img class="still" src="/enemies/dragon.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Rose dragon: a long horned skull with an open jaw, trailing whiskers and a crest, followed by a coiling chain of gems with dorsal sails, two pairs of bat wings behind the head and a fanned tail.">
+   <canvas role="img" aria-label="Rose dragon: a long horned skull with an open jaw, trailing whiskers and a crest, followed by a coiling chain of gems with dorsal sails, two pairs of bat wings behind the head and a fanned tail." hidden></canvas>
+   <h3 id="n-dragon">Dragon</h3>
+   <p class="id">Code name <code>dragon</code></p>
+   <p class="sw"><span class="chip" style="--c:#ff4f8b"></span> Neon rose <code>#ff4f8b</code></p>
+   <dl>
+    <dt>Hits</dt><dd>5 for the head, 2 per body segment</dd>
+    <dt>Points</dt><dd>90 per segment, plus a bigger bonus for the whole dragon</dd>
+    <dt>First seen</dt><dd>Sector 2, in place of about half the worms</dd>
+   </dl>
+   <p>A longer, tougher cousin of the neon worm. Coils slowly in front of you, rising and diving, and its head breathes a fan of three plasma shots. Shoot every segment for a big bonus and a special weapon.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the dragon</span></button>
+  </article>
+
+  <article class="card wide" data-id="eel" aria-labelledby="n-eel">
+   <img class="still" src="/enemies/eel.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Giant eel: a long wedge-shaped head with gaping jaws full of needle teeth, gill frills and a glowing lure, its body of finned rings arched high over the track from the water on one side to the water on the other.">
+   <canvas role="img" aria-label="Giant eel: a long wedge-shaped head with gaping jaws full of needle teeth, gill frills and a glowing lure, its body of finned rings arched high over the track from the water on one side to the water on the other." hidden></canvas>
+   <h3 id="n-eel">Giant eel</h3>
+   <p class="id">Code name <code>eel</code></p>
+   <p class="sw"><span class="chip" style="--c:#6a78ff"></span> Electric blue <code>#6a78ff</code></p>
+   <dl>
+    <dt>Hits</dt><dd>6 for the head, 2 per body segment</dd>
+    <dt>Points</dt><dd>80 per segment, plus a big bonus for the whole eel</dd>
+    <dt>First seen</dt><dd>Any Neon lagoon</dd>
+   </dl>
+   <p>Lives in the water of the Neon lagoon. When you get close it bursts out on one side, arcs right over the track and settles in the water on the far side, leaving its body hanging overhead while the head spits plasma. After about 7 seconds it sinks back. Segments under the water cannot be hit.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the giant eel</span></button>
+  </article>
+
+  <article class="card" data-id="jelly" aria-labelledby="n-jelly">
+   <img class="still" src="/enemies/jelly.webp" width="720" height="720" loading="lazy" decoding="async" alt="Pink lantern jelly: a scalloped, ribbed bell with a faceted glowing heart, trailing eight long swaying tentacles.">
+   <canvas role="img" aria-label="Pink lantern jelly: a scalloped, ribbed bell with a faceted glowing heart, trailing eight long swaying tentacles." hidden></canvas>
+   <h3 id="n-jelly">Lantern jelly</h3>
+   <p class="id">Code name <code>jelly</code></p>
+   <p class="sw"><span class="chip" style="--c:#ffa3e6"></span> Neon pink <code>#ffa3e6</code></p>
+   <dl>
+    <dt>Hits</dt><dd>2</dd>
+    <dt>Points</dt><dd>180</dd>
+    <dt>First seen</dt><dd>Sector 1, in lagoons and tunnels</dd>
+   </dl>
+   <p>Groups of 2 or 3 rise slowly from below, then hover ahead of you, pulsing and drifting, and sting with single plasma shots before sinking away.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the lantern jelly</span></button>
+  </article>
+
+  <article class="card" data-id="manta" aria-labelledby="n-manta">
+   <img class="still" src="/enemies/manta.webp" width="720" height="720" loading="lazy" decoding="async" alt="Lime glider ray: a broad diamond of a ray with horn-like head fins, a ridged back and a long whip tail, its wings flapping as it banks.">
+   <canvas role="img" aria-label="Lime glider ray: a broad diamond of a ray with horn-like head fins, a ridged back and a long whip tail, its wings flapping as it banks." hidden></canvas>
+   <h3 id="n-manta">Glider ray</h3>
+   <p class="id">Code name <code>manta</code></p>
+   <p class="sw"><span class="chip" style="--c:#c7f25a"></span> Neon lime <code>#c7f25a</code></p>
+   <dl>
+    <dt>Hits</dt><dd>2</dd>
+    <dt>Points</dt><dd>250</dd>
+    <dt>First seen</dt><dd>Sector 2, on the open range</dd>
+   </dl>
+   <p>Pairs sweep across the open range from one side to the other in about five seconds, rising in a shallow arc. They never fire, but they are quick: hit them before they glide out of reach.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the glider ray</span></button>
+  </article>
+
   <article class="card" data-id="bul" aria-labelledby="n-bul">
-   <canvas role="img" aria-label="Enemy plasma: a hot white-centred orange ball with a spinning cross inside and a fading tail."></canvas>
+   <img class="still" src="/enemies/bul.webp" width="720" height="720" loading="lazy" decoding="async" alt="Enemy plasma: a hot white-centred orange ball with a spinning cross inside and a fading tail.">
+   <canvas role="img" aria-label="Enemy plasma: a hot white-centred orange ball with a spinning cross inside and a fading tail." hidden></canvas>
    <h3 id="n-bul">Enemy plasma</h3>
    <p class="id">Code name <code>bul</code></p>
    <p class="sw"><span class="chip" style="--c:#ff8a2a"></span> Plasma orange <code>#ff8a2a</code></p>
@@ -120,16 +193,17 @@
 
 <section aria-labelledby="h-bosses">
  <h2 id="h-bosses">Bosses</h2>
- <p class="lead">One boss ends each sector. The parts you can shoot are solid: the armour blocks, then the core once it opens. Choose <b>Prime</b> or <b>Omega</b> to see the bigger return versions with the spiked outer ring.</p>
+ <p class="lead">One boss ends each sector. The parts you can shoot are solid: the armour blocks, then the core once it opens. Choose <b>Prime</b> or <b>Omega</b> to see the bigger return versions with the spiked outer ring, from sector 9 and 17.</p>
  <p class="lead" id="boss3d" hidden>Bosses are still shown in the current look. Their Three.js versions come next.</p>
  <div class="grid bosses">
 
   <article class="card boss" data-boss="bastion" aria-labelledby="n-bastion">
-   <canvas role="img" aria-label="Bastion: a pink ring fortress of six armour blocks around a pale gold crystal core, with four long diagonal spikes and a wing pod on each side."></canvas>
+   <img class="still" src="/enemies/bastion-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Bastion: a pink ring fortress of six armour blocks around a pale gold crystal core, with four long diagonal spikes and a wing pod on each side.">
+   <canvas role="img" aria-label="Bastion: a pink ring fortress of six armour blocks around a pale gold crystal core, with four long diagonal spikes and a wing pod on each side." hidden></canvas>
    <h3 id="n-bastion">Bastion</h3>
    <p class="sw"><span class="chip" style="--c:#ff3d7f"></span> Hot pink <code>#ff3d7f</code>, <span class="chip" style="--c:#ffe9a8"></span> core pale gold <code>#ffe9a8</code></p>
    <dl>
-    <dt>Sectors</dt><dd>1, then Prime in 5, Omega in 9</dd>
+    <dt>Sectors</dt><dd>1, then Prime in 9, Omega in 17</dd>
     <dt>Armour</dt><dd>6 blocks</dd>
     <dt>Attacks</dt><dd>Plasma from the blocks, dart ship launches, a lunge every 11 seconds</dd>
    </dl>
@@ -141,11 +215,12 @@
   </article>
 
   <article class="card boss" data-boss="maw" aria-labelledby="n-maw">
-   <canvas role="img" aria-label="Maw: a lime-green fanged head, upper and lower jaws lined with fangs, two red diamond eyes and swept horns, with a red core in the throat."></canvas>
+   <img class="still" src="/enemies/maw-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Maw: a lime-green fanged head, upper and lower jaws lined with fangs, two red diamond eyes and swept horns, with a red core in the throat.">
+   <canvas role="img" aria-label="Maw: a lime-green fanged head, upper and lower jaws lined with fangs, two red diamond eyes and swept horns, with a red core in the throat." hidden></canvas>
    <h3 id="n-maw">Maw</h3>
    <p class="sw"><span class="chip" style="--c:#b6ff3d"></span> Acid lime <code>#b6ff3d</code>, <span class="chip" style="--c:#ff3030"></span> core red <code>#ff3030</code></p>
    <dl>
-    <dt>Sectors</dt><dd>2, then Prime in 6, Omega in 10</dd>
+    <dt>Sectors</dt><dd>2, then Prime in 10, Omega in 18</dd>
     <dt>Armour</dt><dd>8 blocks on the jaws</dd>
     <dt>Attacks</dt><dd>Sprays fire from the throat when the jaws open, dart ships, lunges</dd>
    </dl>
@@ -157,11 +232,12 @@
   </article>
 
   <article class="card boss" data-boss="widow" aria-labelledby="n-widow">
-   <canvas role="img" aria-label="Widow: a purple eight-legged hunter with jointed legs reaching toward you, a ring body, a cluster of six red eyes and a red core."></canvas>
+   <img class="still" src="/enemies/widow-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a purple eight-legged hunter with jointed legs reaching toward you, a ring body, a cluster of six red eyes and a red core.">
+   <canvas role="img" aria-label="Widow: a purple eight-legged hunter with jointed legs reaching toward you, a ring body, a cluster of six red eyes and a red core." hidden></canvas>
    <h3 id="n-widow">Widow</h3>
    <p class="sw"><span class="chip" style="--c:#c04dff"></span> Purple <code>#c04dff</code>, <span class="chip" style="--c:#ff2a4a"></span> core red <code>#ff2a4a</code></p>
    <dl>
-    <dt>Sectors</dt><dd>3, then Prime in 7, Omega in 11</dd>
+    <dt>Sectors</dt><dd>3, then Prime in 11, Omega in 19</dd>
     <dt>Armour</dt><dd>8 blocks</dd>
     <dt>Attacks</dt><dd>Fires from its claw tips, dart ships, reaches for you when it lunges</dd>
    </dl>
@@ -174,11 +250,12 @@
   </article>
 
   <article class="card boss" data-boss="reaper" aria-labelledby="n-reaper">
-   <canvas role="img" aria-label="Reaper: a red horned crown of ten spinning blades around a ring of ten armour blocks, with a single eye and a white core."></canvas>
+   <img class="still" src="/enemies/reaper-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Reaper: a red horned crown of ten spinning blades around a ring of ten armour blocks, with a single eye and a white core.">
+   <canvas role="img" aria-label="Reaper: a red horned crown of ten spinning blades around a ring of ten armour blocks, with a single eye and a white core." hidden></canvas>
    <h3 id="n-reaper">Reaper</h3>
    <p class="sw"><span class="chip" style="--c:#ff1f3d"></span> Blood red <code>#ff1f3d</code>, <span class="chip" style="--c:#ffffff"></span> core white <code>#ffffff</code></p>
    <dl>
-    <dt>Sectors</dt><dd>4, then Prime in 8, Omega in 12</dd>
+    <dt>Sectors</dt><dd>4, then Prime in 12, Omega in 20</dd>
     <dt>Armour</dt><dd>10 blocks</dd>
     <dt>Attacks</dt><dd>Fires about 15% faster than the others, dart ships, lunges</dd>
    </dl>
@@ -189,32 +266,104 @@
    <button type="button" class="save">Save PNG<span class="vh"> of the Reaper</span></button>
   </article>
 
+  <article class="card boss" data-boss="hydra" aria-labelledby="n-hydra">
+   <img class="still" src="/enemies/hydra-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Hydra: a jade three-headed serpent. Three long scaled necks rise from a broad body with a coiled tail; each horned head has burning ember eyes and gaping fanged jaws.">
+   <canvas role="img" aria-label="Hydra: a jade three-headed serpent. Three long scaled necks rise from a broad body with a coiled tail; each horned head has burning ember eyes and gaping fanged jaws." hidden></canvas>
+   <h3 id="n-hydra">Hydra</h3>
+   <p class="sw"><span class="chip" style="--c:#2dff9e"></span> Jade <code>#2dff9e</code>, <span class="chip" style="--c:#ff8a3d"></span> core ember <code>#ff8a3d</code></p>
+   <dl>
+    <dt>Sectors</dt><dd>5, then Prime in 13, Omega in 21</dd>
+    <dt>Armour</dt><dd>6 blocks: one on each neck, one on each head</dd>
+    <dt>Attacks</dt><dd>Each armoured head spits a pair of shots, and the heads strike toward you in turn; dart ships, lunges</dd>
+   </dl>
+   <div class="opts" role="group" aria-label="Hydra version">
+    <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
+    <label><input type="checkbox" class="open"> Core open</label>
+   </div>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Hydra</span></button>
+  </article>
+
+  <article class="card boss" data-boss="kraken" aria-labelledby="n-kraken">
+   <img class="still" src="/enemies/kraken-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Kraken: a deep blue giant jellyfish. A ribbed, scalloped bell with glowing amber spots on its rim, four frilled arms and ten long tentacles hanging down beneath it.">
+   <canvas role="img" aria-label="Kraken: a deep blue giant jellyfish. A ribbed, scalloped bell with glowing amber spots on its rim, four frilled arms and ten long tentacles hanging down beneath it." hidden></canvas>
+   <h3 id="n-kraken">Kraken</h3>
+   <p class="sw"><span class="chip" style="--c:#4d8dff"></span> Deep blue <code>#4d8dff</code>, <span class="chip" style="--c:#ffb03d"></span> core amber <code>#ffb03d</code></p>
+   <dl>
+    <dt>Sectors</dt><dd>6, then Prime in 14, Omega in 22</dd>
+    <dt>Armour</dt><dd>8 blocks around the rim of its bell</dd>
+    <dt>Attacks</dt><dd>Sprays fire from the rim when its bell is open, tentacles curl toward you in a lunge, dart ships</dd>
+   </dl>
+   <div class="opts" role="group" aria-label="Kraken version">
+    <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
+    <label><input type="checkbox" class="open"> Bell open</label>
+   </div>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Kraken</span></button>
+  </article>
+
+  <article class="card boss" data-boss="vesper" aria-labelledby="n-vesper">
+   <img class="still" src="/enemies/vesper-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Vesper: an amber giant moth. Four veined wings with hooked tips and trailing tails, a magenta eyespot ring on each armour block, a ringed abdomen and two feathered antennae.">
+   <canvas role="img" aria-label="Vesper: an amber giant moth. Four veined wings with hooked tips and trailing tails, a magenta eyespot ring on each armour block, a ringed abdomen and two feathered antennae." hidden></canvas>
+   <h3 id="n-vesper">Vesper</h3>
+   <p class="sw"><span class="chip" style="--c:#ffb43d"></span> Amber <code>#ffb43d</code>, <span class="chip" style="--c:#ff3dd0"></span> core magenta <code>#ff3dd0</code></p>
+   <dl>
+    <dt>Sectors</dt><dd>7, then Prime in 15, Omega in 23</dd>
+    <dt>Armour</dt><dd>8 blocks, one in each eyespot on its wings</dd>
+    <dt>Attacks</dt><dd>Folds its wings over its heart, then spreads them and fires wide fans from the eyespots; dart ships, lunges</dd>
+   </dl>
+   <div class="opts" role="group" aria-label="Vesper version">
+    <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
+    <label><input type="checkbox" class="open"> Wings spread</label>
+   </div>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Vesper</span></button>
+  </article>
+
+  <article class="card boss" data-boss="gyre" aria-labelledby="n-gyre">
+   <img class="still" src="/enemies/gyre-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Gyre: a brass gold orrery. Three engraved gimbal rings turn on different axes around a crimson sun with turning rays, each ring carrying a small planet, inside a notched dial with four long pointers.">
+   <canvas role="img" aria-label="Gyre: a brass gold orrery. Three engraved gimbal rings turn on different axes around a crimson sun with turning rays, each ring carrying a small planet, inside a notched dial with four long pointers." hidden></canvas>
+   <h3 id="n-gyre">Gyre</h3>
+   <p class="sw"><span class="chip" style="--c:#ffd84d"></span> Brass gold <code>#ffd84d</code>, <span class="chip" style="--c:#ff3355"></span> core crimson <code>#ff3355</code></p>
+   <dl>
+    <dt>Sectors</dt><dd>8, then Prime in 16, Omega in 24</dd>
+    <dt>Armour</dt><dd>9 blocks, three on each gimbal ring</dd>
+    <dt>Attacks</dt><dd>The blocks swinging closest to you fire; dart ships, lunges</dd>
+   </dl>
+   <div class="opts" role="group" aria-label="Gyre version">
+    <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
+    <label><input type="checkbox" class="open"> Core open</label>
+   </div>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Gyre</span></button>
+  </article>
+
  </div>
 </section>
 
 <section aria-labelledby="h-sectors">
  <h2 id="h-sectors">Who appears where</h2>
- <p class="lead">Bosses come in a fixed order, not at random. The same four repeat every four sectors, so sectors 5 to 12 have no new boss designs yet. Those are the slots new bosses could fill.</p>
+ <p class="lead">Bosses come in a fixed order, not at random: a new one in each of the first eight sectors. They return as Prime in sectors 9 to 16, then Omega. Every lagoon, in any sector, has a giant eel.</p>
  <div class="tablewrap" tabindex="0" role="region" aria-labelledby="h-sectors">
  <table>
   <thead><tr><th scope="col">Sector</th><th scope="col">Landscape colour</th><th scope="col">Enemies in waves</th><th scope="col">Boss</th><th scope="col">Boss armour hits per block</th><th scope="col">Core hits</th></tr></thead>
   <tbody id="sectors">
-   <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystal, spike mine, worm</td><td>Bastion</td><td>10</td><td>40</td></tr>
-   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship</td><td>Maw</td><td>11</td><td>50</td></tr>
+   <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystal, spike mine, worm, lantern jelly</td><td>Bastion</td><td>10</td><td>40</td></tr>
+   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray</td><td>Maw</td><td>11</td><td>50</td></tr>
    <tr><th scope="row">3</th><td>Amber</td><td>+ spiked hulk</td><td>Widow</td><td>12</td><td>60</td></tr>
    <tr><th scope="row">4</th><td>Silver</td><td>Hulks can come in pairs</td><td>Reaper</td><td>11</td><td>70</td></tr>
-   <tr><th scope="row">5</th><td>Crimson</td><td>All, denser</td><td>Bastion Prime <span class="rep">(repeat)</span></td><td>18</td><td>80</td></tr>
-   <tr><th scope="row">6</th><td>Cobalt</td><td>All, denser</td><td>Maw Prime <span class="rep">(repeat)</span></td><td>18</td><td>90</td></tr>
-   <tr><th scope="row">7</th><td>Amber</td><td>All, denser</td><td>Widow Prime <span class="rep">(repeat)</span></td><td>19</td><td>100</td></tr>
-   <tr><th scope="row">8</th><td>Silver</td><td>All, denser</td><td>Reaper Prime <span class="rep">(repeat)</span></td><td>17</td><td>110</td></tr>
-   <tr><th scope="row">9</th><td>Crimson</td><td>All, densest</td><td>Bastion Omega <span class="rep">(repeat)</span></td><td>26</td><td>120</td></tr>
-   <tr><th scope="row">10</th><td>Cobalt</td><td>All, densest</td><td>Maw Omega <span class="rep">(repeat)</span></td><td>25</td><td>130</td></tr>
-   <tr><th scope="row">11</th><td>Amber</td><td>All, densest</td><td>Widow Omega <span class="rep">(repeat)</span></td><td>26</td><td>140</td></tr>
-   <tr><th scope="row">12</th><td>Silver</td><td>All, densest</td><td>Reaper Omega <span class="rep">(repeat)</span></td><td>22</td><td>150</td></tr>
+   <tr><th scope="row">5</th><td>Crimson</td><td>All, denser</td><td>Hydra</td><td>18</td><td>80</td></tr>
+   <tr><th scope="row">6</th><td>Cobalt</td><td>All, denser</td><td>Kraken</td><td>18</td><td>90</td></tr>
+   <tr><th scope="row">7</th><td>Amber</td><td>All, denser</td><td>Vesper</td><td>19</td><td>100</td></tr>
+   <tr><th scope="row">8</th><td>Silver</td><td>All, densest</td><td>Gyre</td><td>19</td><td>110</td></tr>
+   <tr><th scope="row">9</th><td>Crimson</td><td>All, densest</td><td>Bastion Prime <span class="rep">(return)</span></td><td>26</td><td>120</td></tr>
+   <tr><th scope="row">10</th><td>Cobalt</td><td>All, densest</td><td>Maw Prime <span class="rep">(return)</span></td><td>25</td><td>130</td></tr>
+   <tr><th scope="row">11</th><td>Amber</td><td>All, densest</td><td>Widow Prime <span class="rep">(return)</span></td><td>26</td><td>140</td></tr>
+   <tr><th scope="row">12</th><td>Silver</td><td>All, densest</td><td>Reaper Prime <span class="rep">(return)</span></td><td>22</td><td>150</td></tr>
+   <tr><th scope="row">13</th><td>Crimson</td><td>All, densest</td><td>Hydra Prime <span class="rep">(return)</span></td><td>34</td><td>160</td></tr>
+   <tr><th scope="row">14</th><td>Cobalt</td><td>All, densest</td><td>Kraken Prime <span class="rep">(return)</span></td><td>32</td><td>170</td></tr>
+   <tr><th scope="row">15</th><td>Amber</td><td>All, densest</td><td>Vesper Prime <span class="rep">(return)</span></td><td>33</td><td>180</td></tr>
+   <tr><th scope="row">16</th><td>Silver</td><td>All, densest</td><td>Gyre Prime <span class="rep">(return)</span></td><td>31</td><td>190</td></tr>
   </tbody>
  </table>
  </div>
- <p class="note">After sector 12 the Omega bosses keep repeating and keep getting tougher.</p>
+ <p class="note">From sector 17 the Omega bosses come round in the same order and keep getting tougher.</p>
 </section>
 </main>
 

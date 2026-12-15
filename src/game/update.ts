@@ -1,60 +1,75 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
-import { BIOME, ECOL, GUN, H, pickSpecial, TYPES, W } from '../config';
-import type { Enemy } from '../types';
+import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W } from '../config';
+import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
-import { tone } from '../audio/sfx';
+import { crunch, tone } from '../audio/sfx';
 import { biomeAt, dX, LC, X, Y } from '../level/track';
-import { popText, stepFx } from '../render/fx';
+import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
 import { fire, hurt, kill, landBolt, live, makePu, rate, shoot, target } from './combat';
 import { saveCp } from './run';
+import { radio, radioOff } from '../ui/radio';
+import { T } from './trophies';
 import { stepSpecial } from './special';
+import { alliesDue, stepSat, stepWing } from './support';
+import { EEL_LAG, EEL_N, EEL_REST, eelAng, eelAt, WATER } from './eel';
 
 /** spawn the waves coming into range */
 function spawn() {
-  const L = G.L;
-  while (G.wi < L.waves.length && L.waves[G.wi].z < G.z + 200) {
-    const w = L.waves[G.wi++];
+  /* inside a secret tunnel its own waves come instead of the level's */
+  const c = G.cave,
+    list = c ? c.s.waves : G.L.waves;
+  for (;;) {
+    const i = c ? c.wi : G.wi;
+    if (i >= list.length || list[i].z >= G.z + 200) break;
+    if (c) c.wi++;
+    else G.wi++;
+    const w = list[i];
     if (w.type === 'pu') {
       G.en.push(makePu(w.z, w.offs[0][0], w.offs[0][1], w.kind!));
       continue;
     }
-    if (w.type === 'worm') {
-      /* one long body: every segment has to be shot down */
-      const n = Math.min(14, 8 + G.sector),
+    if (w.type === 'worm' || w.type === 'dragon' || w.type === 'eel') {
+      /* one long body: every segment has to be shot down. Dragons are longer and tougher; the giant eel
+         is longest and waits under the water until you are close */
+      const eel = w.type === 'eel',
+        n = eel ? EEL_N : Math.min(14, (w.type === 'dragon' ? 9 : 8) + G.sector),
         grp = { n, left: n },
         t = Math.random() * 6,
-        hold = 34 + Math.random() * 8,
-        [bx, by] = w.offs[0];
+        hold = eel ? 50 : 34 + Math.random() * 8,
+        [bx, by] = eel ? [0, 0] : w.offs[0],
+        head = eel ? 6 : w.type === 'dragon' ? 5 : 3;
       for (let i = 0; i < n; i++)
         G.en.push({
-          type: 'worm',
+          type: w.type,
           grp,
           idx: i,
-          z: w.z + i * 1.4,
+          z: w.z + (eel ? 0 : i * 1.4),
           ox: bx,
-          oy: by,
+          oy: eel ? WATER - 8 : by,
           bx,
           by,
-          hp: i ? 1 : 3,
+          hp: i ? TYPES[w.type].hp : head,
           t,
           ph: 0,
-          fire: 2 + Math.random() * 2,
+          fire: eel ? 1.2 : 2 + Math.random() * 2,
           hold,
           life: 0,
           hit: 0,
+          ...(eel ? { side: w.offs[0][0], u: 0, sub: 1 as const } : {}),
         });
       continue;
     }
-    /* a dart squad weaves in step */
-    const st = Math.random() * 6;
+    /* a dart squad weaves in step, and shares a count for the Squad down trophy */
+    const st = Math.random() * 6,
+      sq = w.to ? { left: w.offs.length } : undefined;
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,
         z: w.z + (w.dz ? w.dz[i] : w.type === 'imp' ? i * 7 : 0),
-        ...(w.to ? { tx: w.to[i][0], ty: w.to[i][1] } : {}),
+        ...(w.to ? { tx: w.to[i][0], ty: w.to[i][1], sq } : {}),
         ox: o[0],
         oy: o[1],
         bx: o[0],
@@ -64,8 +79,17 @@ function spawn() {
         ph: i * 1.3,
         /* crystals wait a little before their first shot */
         fire: (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
-        /* yellow mines and violet hulks hover ahead of you for a while */
-        hold: w.type === 'wisp' || w.type === 'orb' ? 42 + Math.random() * 28 : 0,
+        /* yellow mines, violet hulks and lantern jellies hover ahead of you for a while; glider rays sweep
+           across at a steady distance */
+        hold:
+          w.type === 'wisp' || w.type === 'orb' || w.type === 'jelly'
+            ? 42 + Math.random() * 28
+            : w.type === 'manta'
+              ? 34 + i * 7
+              : 0,
+        /* rays cross from the side they start on; jellies rise from below */
+        ...(w.type === 'manta' ? { side: -o[0], ox: o[0] * 34, bx: o[0] * 34 } : {}),
+        ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
         life: 0,
         hit: 0,
       }),
@@ -74,7 +98,7 @@ function spawn() {
 }
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.type === 'worm' ? 13 : 9);
+const stay = (e: Enemy) => (e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 function moveEnemies(dt: number, on: boolean) {
   for (const e of G.en) {
@@ -92,18 +116,72 @@ function moveEnemies(dt: number, on: boolean) {
       e.by -= (e.by - (e.ty ?? 0)) * k;
       e.ox = e.bx + Math.sin(e.t * 7) * 0.8;
       e.oy = e.by;
-    } else if (e.type === 'worm') {
-      /* the body snakes: each segment follows the one in front a beat later */
+    } else if (e.type === 'worm' || e.type === 'dragon') {
+      /* the body snakes: each segment follows the one in front a beat later. Dragons coil slower and
+         wider, rising and diving as they go */
       const i = e.idx!,
-        s = e.t * 1.5 - i * 0.6;
+        dr = e.type === 'dragon',
+        s = e.t * (dr ? 1.1 : 1.5) - i * (dr ? 0.5 : 0.6);
       if (e.z < G.z + e.hold + i * 1.4) {
         e.z = G.z + e.hold + i * 1.4 + Math.sin(s * 0.8) * 1.5;
         e.life += dt;
       }
-      e.ox = e.bx + Math.sin(s) * 9;
-      e.oy = e.by + Math.sin(s * 1.7) * 3 + Math.cos(s * 0.6) * 1.5;
+      e.ox = e.bx + Math.sin(s) * (dr ? 11 : 9);
+      e.oy = e.by + (dr ? Math.sin(s * 1.3) * 5 + 1.5 : Math.sin(s * 1.7) * 3 + Math.cos(s * 0.6) * 1.5);
       if (e.life > stay(e)) {
         e.by += dt * 16;
+        if (e.by > 45) e.gone = 1;
+      }
+    } else if (e.type === 'eel') {
+      /* the giant eel waits under the water until it is in range, then leaps across the track, settles on
+         the far side with its body arched overhead, and after a while sinks back */
+      const i = e.idx!;
+      /* it starts its leap once you have caught up with it */
+      if (e.u! > 0 || e.z <= G.z + e.hold) {
+        if (e.u! < EEL_REST) e.u = Math.min(EEL_REST, e.u! + dt / 2.8);
+        else e.life += dt;
+        /* it dives early if the water runs out under it */
+        if (biomeAt(e.z) !== 'lake' && biomeAt(e.z + 10) !== 'lake') e.life = Math.max(e.life, stay(e));
+        const u = e.u! - i * EEL_LAG;
+        if (e.life > stay(e)) e.by -= dt * 5;
+        if (u <= 0) {
+          e.sub = 1;
+          e.oy = WATER - 8;
+          e.z = G.z + e.hold;
+        } else {
+          const [x, y, zz] = eelAt(u, e.side!),
+            rest = e.life > 0 ? Math.sin(e.t * 1.6 - i * 0.5) * 0.5 * Math.min(1, e.life) : 0;
+          e.ox = x;
+          e.oy = y + rest + e.by;
+          e.z = G.z + e.hold + zz;
+          e.ang = eelAng(u, e.side!);
+          e.sub = e.oy < WATER - 0.4 ? 1 : undefined;
+        }
+        /* sunk out of sight */
+        if (e.life > stay(e) + 3) e.gone = 1;
+      }
+    } else if (e.type === 'manta') {
+      /* glider rays hold their distance and sweep across in about five seconds, rising in a shallow arc */
+      if (e.z < G.z + e.hold) {
+        e.z = G.z + e.hold;
+        e.life += dt;
+      }
+      const p = Math.min(1.2, e.life / 5);
+      e.ox = e.bx + e.side! * 68 * p;
+      e.oy = e.by + Math.sin(Math.PI * Math.min(1, p)) * 4 + Math.sin(e.t * 4.5) * 0.3;
+      if (p >= 1.2) e.gone = 1;
+    } else if (e.type === 'jelly') {
+      /* lantern jellies rise from below, then pulse and drift */
+      if (e.z < G.z + e.hold) {
+        e.z = G.z + e.hold;
+        e.life += dt;
+      }
+      const rise = Math.min(1, e.t / 3),
+        pulse = Math.sin(e.t * 2.4 + e.ph);
+      e.ox = e.bx + Math.sin(e.t * 0.6 + e.ph) * 3;
+      e.oy = e.by - 12 * (1 - rise * rise * (3 - 2 * rise)) + pulse * 0.6;
+      if (e.life > 9) {
+        e.by += dt * 10;
         if (e.by > 45) e.gone = 1;
       }
     } else {
@@ -120,10 +198,10 @@ function moveEnemies(dt: number, on: boolean) {
       }
     }
     const d = e.z - G.z;
-    if (on && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx) {
+    if (on && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
-        if (e.type === 'orb') {
+        if (e.type === 'orb' || e.type === 'dragon') {
           shoot(e, -5);
           shoot(e, 0);
           shoot(e, 5);
@@ -134,9 +212,11 @@ function moveEnemies(dt: number, on: boolean) {
     if (d < 1.2) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       if (on && Math.hypot(e.ox - (G.off || 0), e.oy) < (e.type === 'pu' ? 6 : 4.5)) {
-        if (e.type === 'pu') {
-          e.sx = W / 2;
-          e.sy = H / 2;
+        if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {
+          /* a power-up is collected; while invincible, anything else you fly into is smashed */
+          e.sx ??= W / 2;
+          e.sy ??= H / 2;
+          e.sr ??= 20;
           kill(e);
         } else if (G.inv <= 0) hurt();
       }
@@ -165,6 +245,7 @@ function forks(on: boolean) {
         announce(`${nm} path.`);
         tone(600, 900, 0.15, 'triangle', 0.07);
         if (f.s === f.rich) {
+          T.bonus();
           popText(W / 2, H * 0.2 + 22, 'Bonus path!', ECOL.pu, 1.6);
           for (let i = 0; i < 7; i++)
             L.deco.push({
@@ -203,6 +284,8 @@ function checkpoints() {
         n: f.n,
         of: L.nflags,
         boss: f.boss,
+        air: G.air,
+        airK: G.airK,
       };
       saveCp(G.cp);
       popText(W / 2, H * 0.2, f.boss ? 'Checkpoint: boss ahead' : `Checkpoint ${f.n} of ${L.nflags}`, ECOL.pu, 1.8);
@@ -212,9 +295,90 @@ function checkpoints() {
     }
 }
 
+/** the magnet: power-ups ahead drift into your path, and red crystals close ahead fly in and count as shot */
+function magnet(dt: number) {
+  const ox = G.off || 0,
+    pull = Math.min(1, dt * 3);
+  for (const e of G.en) {
+    if (e.type !== 'pu' || e.gone) continue;
+    const d = e.z - G.z;
+    if (d > 0 && d < 90) {
+      e.bx += (ox - e.bx) * pull;
+      e.by += (0 - e.by) * pull;
+      e.ox += (ox - e.ox) * pull;
+    }
+  }
+  for (const c of G.L.deco) {
+    if (!c.cr || c.gone) continue;
+    const d = c.z - G.z;
+    if (d < 0 || d > 45) continue;
+    c.x += (ox - c.x) * pull;
+    c.y += (0 - c.y) * pull;
+    if (d < 6 && c.sx != null) kill(c);
+  }
+}
+
+/* ---------- secret tunnels ---------- */
+/** cracked walls in the crevasse: a spoken hint as one comes up, and aiming at it as you reach it smashes in */
+function secrets(on: boolean) {
+  if (!on || G.boss || G.cave) return;
+  for (const s of G.L.secrets) {
+    if (s.done) continue;
+    const ahead = s.z - G.z,
+      side = s.side < 0 ? 'left' : 'right';
+    if (!s.told && ahead > 0 && ahead < 170) {
+      s.told = 1;
+      radio('Base to Guard Vector One, a hidden path has been found ahead.', `Cracked rock, ${side} wall. Aim ${side} to break in.`);
+    }
+    if (G.z >= s.z - 4) {
+      const aimed = s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7;
+      s.done = aimed ? 2 : 1;
+      /* the call from base is over whether you took the path or flew past it */
+      radioOff();
+      if (aimed) enterCave(s);
+    }
+  }
+}
+/** smash through: you are carried to the tunnel's own stretch of track, past the end of the level */
+function enterCave(s: Secret) {
+  G.cave = { s, wi: 0 };
+  G.z = s.c0;
+  G.en = [];
+  G.bul = [];
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffe9c4', t: 0, life: 0.6 });
+  boom(s.side < 0 ? 90 : W - 90, H * 0.62, 70, '#ffe9c4', true);
+  crunch(0.6, 1.1, 500);
+  tone(90, 40, 0.6, 'sawtooth', 0.12);
+  popText(W / 2, H * 0.22, 'Secret tunnel!', ECOL.pu, 1.8);
+  announce('You smashed through the rock into a secret tunnel. Fight your way through.');
+  T.secret();
+}
+/** out the other side: back on the main track further down, with a bonus and a special weapon just ahead */
+function exitCave() {
+  const s = G.cave!.s;
+  G.cave = null;
+  G.z = s.to;
+  /* forks you went round are settled, so the track ahead doesn't shift under you */
+  for (const f of G.L.forks) if (f.zc < G.z && !f.s) f.s = f.rich;
+  while (G.wi < G.L.waves.length && G.L.waves[G.wi].z < G.z + 30) G.wi++;
+  G.en = [];
+  G.bul = [];
+  G.inv = Math.max(G.inv, 1.5);
+  const bonus = 1500;
+  G.score += bonus;
+  /* the treasure at the end: invincibility and a magnet side by side (fly between them to get both), then a
+     special weapon */
+  G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random())));
+  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.5 });
+  popText(W / 2, H * 0.22, `Secret passage +${bonus}`, ECOL.pu, 2);
+  announce(`Out the other side, ${Math.round(s.to - s.z)} metres further on. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
+  tone(440, 1320, 0.4, 'triangle', 0.08);
+}
+
 export function update(dt: number, rdt: number) {
   const on = G.live && mode === 'play';
   G.z += G.v * dt;
+  if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   spawn();
   moveEnemies(dt, on);
   for (const d of G.dust) {
@@ -256,6 +420,17 @@ export function update(dt: number, rdt: number) {
   stepFx(rdt);
   G.pw.spread = Math.max(0, G.pw.spread - dt);
   G.pw.rapid = Math.max(0, G.pw.rapid - dt);
+  for (const k of ['inv', 'mag'] as const) {
+    if (!G.pw[k]) continue;
+    const was = G.pw[k];
+    G.pw[k] = Math.max(0, was - dt);
+    if (was > 2 && G.pw[k] <= 2) announce(`${PU[k]} running out.`);
+    if (!G.pw[k]) {
+      announce(`${PU[k]} over.`);
+      tone(660, 330, 0.25, 'triangle', 0.05);
+    }
+  }
+  if (G.pw.mag > 0 && on) magnet(dt);
   stepSpecial(dt, on);
   /* novas recharge: one every 25 seconds, up to 3 */
   if (on && G.bombs < 3) {
@@ -287,7 +462,13 @@ export function update(dt: number, rdt: number) {
   const sh = G.shake * 22;
   G.shx = (Math.random() - 0.5) * sh;
   G.shy = (Math.random() - 0.5) * sh;
-  forks(on);
+  if (!G.cave) forks(on);
+  secrets(on);
+  if (on) {
+    alliesDue();
+    stepSat(dt);
+  }
+  stepWing(dt);
   if (on) {
     const k = inp.keys,
       kx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0),
@@ -306,8 +487,9 @@ export function update(dt: number, rdt: number) {
         G.zb = zb;
       }
     }
-    checkpoints();
-    if (!G.boss && G.z >= G.L.len) startBoss();
+    /* checkpoints and the boss wait while you are off the main track in a secret tunnel */
+    if (!G.cave) checkpoints();
+    if (!G.boss && !G.cave && G.z >= G.L.len) startBoss();
     if (G.boss) bossStep(dt, rdt);
   } else if (mode === 'title' && G.z > G.L.len) {
     /* attract mode behind the title menu loops the sector */
