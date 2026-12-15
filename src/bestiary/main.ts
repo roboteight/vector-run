@@ -140,8 +140,10 @@ for (const [id, r] of [
         [x, y, zz] = eelAt(u, 1);
       e.t = t;
       e.hit = hitFx ? 0.1 : 0;
-      e.z = 50 + zz;
-      e.ox = x - 1.5;
+      /* set left and back so the head is well inside the frame; the tail end, mostly under water, may run off
+         the left edge */
+      e.z = 56 + zz;
+      e.ox = x - 7.5;
       e.oy = y - 4 + Math.sin(t * 1.6 - i * 0.5) * 0.5;
       /* the part still under the water isn't drawn, as in play */
       e.sub = e.oy + 4 < -6 ? 1 : undefined;
