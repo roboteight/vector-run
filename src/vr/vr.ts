@@ -8,7 +8,10 @@
    Comfort: the view never rolls, shakes or swerves (render.ts treats VR like Reduce motion), there are no speed
    lines, and the hit flash is a faint tint rather than a flash of the whole frame.
 
-   Controls: point a controller to aim and pull its trigger to fire. Grip fires the special weapon. A is the
+   Controls: point a controller to aim and pull its trigger to fire. With a controller in each hand, each fires
+   its own cannon (left hand the left cannon) at what it points at, from the gun in that hand; the pause menu can
+   link both cannons to one hand, as they are with one controller. Grip fires the special weapon where that hand
+   points. A is the
    nova, B pauses. X calls the satellite strike, Y the airstrike. Thumbstick left or right leans toward a hidden
    path, click it to side-step, flick it up to change special weapon and down for the deflector. Menus and the
    HUD float in front of you; point at a menu button and pull the trigger, or flick a thumbstick to move between
@@ -27,7 +30,7 @@ import { C, cs, toScr } from '../render/camera';
 import { aimSide, FILLB, paintQueue } from '../render/world';
 import { P, S, THM } from '../settings';
 import { G, inp, mode } from '../state';
-import type { V3 } from '../types';
+import type { V2, V3 } from '../types';
 import { act, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 
@@ -306,7 +309,7 @@ function drawMenu() {
     hover = 0;
   }
   const btns = vrBtns(),
-    key = `${menuNow.v}|${hover}`;
+    key = `${menuNow.v}|${hover}|${btns.map((b) => b[0]).join()}`;
   if (key === drawnMenu) return;
   drawnMenu = key;
   const { x, cv } = menuP,
@@ -633,8 +636,9 @@ function buildObjects(gun: V3) {
   for (const b of G.bo) {
     const k = Math.min(1, b.t / b.dur),
       end = scr(b.x1, b.y1, b.o?.cz ?? 40),
-      head = lerp(gun, end, k),
-      tail = lerp(gun, end, Math.max(0, k - 0.35)),
+      from = (b.g !== undefined && hands.find((h) => h.c === b.g)?.tip) || gun,
+      head = lerp(from, end, k),
+      tail = lerp(from, end, Math.max(0, k - 0.35)),
       tw = 1 + ((b.tier || 1) - 1) * 0.18;
     halo.add(tail, head, gc, 0.6 * tw);
     core.add(tail, head, WHITE, 1.2);
@@ -652,6 +656,11 @@ interface Hand {
   /** thumbstick flicked up or down last frame, waiting to come back to the middle */
   flick: number;
   trig: boolean;
+  /** the cannon this hand fires when each hand has its own: 0 left, 1 right */
+  c: number;
+  /** where this hand points, on the flat view's screen, and the tip of its gun, this frame */
+  aim: V2 | null;
+  tip: V3 | null;
 }
 let hands: Hand[] = [],
   /** the hand that aims: the last one to pull its trigger */
@@ -675,24 +684,27 @@ const gunModel = (() => {
 function setupHands(r: THREE.WebGLRenderer) {
   hands = [0, 1].map((i) => {
     const grp = r.xr.getController(i),
-      h: Hand = { grp, src: null, was: [], flick: 0, trig: false };
+      h: Hand = { grp, src: null, was: [], flick: 0, trig: false, c: i, aim: null, tip: null };
     const gun = new LineSegments2(gunModel, lineMat(3, false));
     gun.frustumCulled = false;
     grp.add(gun);
     grp.addEventListener('connected', (e) => {
       h.src = (e as unknown as { data: XRInputSource }).data;
       if (h.src.handedness === 'right') aimH = i;
+      h.c = h.src.handedness === 'left' ? 0 : 1;
     });
     grp.addEventListener('disconnected', () => {
       h.src = null;
       h.trig = false;
+      inp.gFire[h.c] = false;
     });
     grp.addEventListener('selectstart', () => {
       h.trig = true;
       if (mode === 'play') {
         aimH = i;
-        inp.pFire = true;
+        inp.pFire = inp.gFire[h.c] = true;
         inp.cool = Math.min(inp.cool, 0);
+        inp.gCool[h.c] = Math.min(inp.gCool[h.c], 0);
       } else {
         aimH = i;
         pickHover();
@@ -702,6 +714,7 @@ function setupHands(r: THREE.WebGLRenderer) {
     });
     grp.addEventListener('selectend', () => {
       h.trig = false;
+      inp.gFire[h.c] = false;
       inp.pFire = hands.some((x) => x.trig);
     });
     scene.add(grp);
@@ -748,11 +761,42 @@ function buzz(strength: number, ms: number) {
 
 let lastHurt = 0,
   lastBombs = 0;
-/** buttons and thumbsticks, and where the aiming hand points */
+/** where a hand points, 50 m out, on the flat view's screen (with its roll, as the lock-on expects), and the tip
+    of its gun */
+function aimOf(h: Hand) {
+  h.aim = h.tip = null;
+  const r = ray(h);
+  if (!r) return;
+  const D = 50,
+    px = r.o[0] + r.d[0] * D,
+    py = r.o[1] + r.d[1] * D,
+    pz = r.o[2] + r.d[2] * D;
+  h.tip = [r.o[0] + r.d[0] * 0.26, r.o[1] + r.d[1] * 0.26, r.o[2] + r.d[2] * 0.26];
+  if (pz <= 1) return;
+  const s = toScr(W / 2 + (px / pz) * F, H / 2 - (py / pz) * F);
+  h.aim = [Math.max(-W, Math.min(2 * W, s[0])), Math.max(-H, Math.min(2 * H, s[1]))];
+}
+/** point the reticle (and so the lock-on, the laser and the specials) where a hand points */
+function aimWith(h: Hand) {
+  if (!h.aim) return;
+  inp.rx = h.aim[0];
+  inp.ry = h.aim[1];
+}
+
+/** buttons and thumbsticks, and where each hand points; gives the aiming hand's gun tip */
 function pollInput(): V3 {
   const play = mode === 'play';
   let lean = 0;
-  hands.forEach((h) => {
+  hands.forEach(aimOf);
+  /* a controller in each hand, not linked: each fires its own cannon where it points */
+  inp.dual = play && !vr.linked && hands.length === 2 && hands.every((h) => h.src && h.aim) && hands[0].c !== hands[1].c;
+  for (const h of hands)
+    if (h.aim) {
+      inp.ax[h.c] = h.aim[0];
+      inp.ay[h.c] = h.aim[1];
+    }
+  if (play) aimWith(hands[aimH].aim ? hands[aimH] : hands[1 - aimH]);
+  hands.forEach((h, i) => {
     const gp = h.src?.gamepad;
     if (!gp) return;
     const right = h.src!.handedness !== 'left',
@@ -761,6 +805,9 @@ function pollInput(): V3 {
     if (play) {
       if (press(1)) {
         used.fire = true;
+        /* the special goes where the hand you squeezed points */
+        aimH = i;
+        aimWith(h);
         fireSpecial();
       }
       if (press(3)) dodge();
@@ -785,34 +832,26 @@ function pollInput(): V3 {
       } else if (play) {
         toggleDeflector();
         pulse(h, G.df ? 0.5 : 0.2, G.df ? 60 : 30);
-      }
-      else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
+      } else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
     }
     h.was = down;
   });
   inp.keys.ArrowLeft = play && lean < 0;
   inp.keys.ArrowRight = play && lean > 0;
-  /* aim: where the aiming ray is 50 m out, on the flat view's screen (with its roll, as the lock-on expects) */
-  const r = ray(hands[aimH]) ?? ray(hands[1 - aimH]);
-  if (!r) return [0.15, -0.25, 0.3];
-  const D = 50,
-    px = r.o[0] + r.d[0] * D,
-    py = r.o[1] + r.d[1] * D,
-    pz = r.o[2] + r.d[2] * D;
-  if (play && pz > 1) {
-    const s = toScr(W / 2 + (px / pz) * F, H / 2 - (py / pz) * F);
-    inp.rx = Math.max(-W, Math.min(2 * W, s[0]));
-    inp.ry = Math.max(-H, Math.min(2 * H, s[1]));
-  }
-  return [r.o[0] + r.d[0] * 0.26, r.o[1] + r.d[1] * 0.26, r.o[2] + r.d[2] * 0.26];
+  return (hands[aimH]?.tip ?? hands[1 - aimH]?.tip) || [0.15, -0.25, 0.3];
 }
 
-/** the aiming ray and the reticle where it points */
-function buildAim(gun: V3) {
-  const r = ray(hands[aimH]);
+/** the aiming rays and the reticles where they point: one for each hand when each fires its own cannon */
+function buildAims(gun: V3) {
+  if (!inp.dual) return buildAim(hands[aimH], gun, target());
+  for (const h of hands) if (h.tip) buildAim(h, h.tip, target(inp.ax[h.c], inp.ay[h.c]));
+}
+
+/** a hand's aiming ray and the reticle where it points */
+function buildAim(h: Hand | undefined, gun: V3, t: ReturnType<typeof target>) {
+  const r = h && ray(h);
   if (!r) return;
-  const t = target(),
-    d = t ? t.cz : 30,
+  const d = t ? t.cz : 30,
     end: V3 = [r.o[0] + r.d[0] * d, r.o[1] + r.d[1] * d, r.o[2] + r.d[2] * d],
     c = rgb(t ? '#ffffff' : GUN),
     rr = d * 0.02,
@@ -859,7 +898,7 @@ function frame(t: number) {
   buildSky();
   buildParts();
   buildObjects(gun);
-  if (play) buildAim(gun);
+  if (play) buildAims(gun);
   for (const h of hands) h.grp.visible = play && !!h.src;
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play;
@@ -911,7 +950,8 @@ function ended() {
   vr.on = false;
   session = null;
   renderer?.setAnimationLoop(null);
-  inp.pFire = false;
+  inp.pFire = inp.dual = false;
+  inp.gFire = [false, false];
   inp.keys = {};
   if (mode === 'play') pause();
   vrRelabel();

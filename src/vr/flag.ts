@@ -9,7 +9,25 @@ export const vr = {
   on: false,
   /** this frame's enemies, bosses and fighters, recorded in camera space by the renderer for the VR scene */
   parts: [] as Part[],
+  /** both cannons follow one hand, as on a flat screen, instead of each hand firing its own (saved) */
+  linked: (() => {
+    try {
+      return localStorage.getItem('vector-run-linked') === '1';
+    } catch {
+      return false;
+    }
+  })(),
 };
+
+/** link or unlink the cannons, and remember the choice */
+export function setLinked(on: boolean) {
+  vr.linked = on;
+  try {
+    localStorage.setItem('vector-run-linked', on ? '1' : '0');
+  } catch {
+    /* storage blocked: it lasts this visit */
+  }
+}
 
 /** ask the browser whether it can run immersive VR; found runs once if it can */
 export function detectVR(found: () => void) {

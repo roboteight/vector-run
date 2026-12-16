@@ -223,6 +223,8 @@ export interface Bolt {
   tier: number;
   arc?: boolean;
   done?: number;
+  /** fired by one cannon on its own (0 left, 1 right), when each hand has its own */
+  g?: number;
 }
 
 export interface BossDef {

@@ -10,7 +10,7 @@ import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
-import { vr } from '../vr/flag';
+import { setLinked, vr } from '../vr/flag';
 
 /* the VR renderer, loaded as soon as the browser says it can do VR, so that pressing Enter VR can start the
    session straight away (browsers only allow that in direct response to the press) */
@@ -25,6 +25,9 @@ const fsBtn = (): [string, Action][] =>
 const vrText = () => (vr.on ? 'Leave VR' : vr.ok && __VR__ ? 'Enter VR' : 'VR headset');
 /* always offered: without a headset it explains how to play in one */
 const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
+/* in the headset: each hand fires its own cannon, or both follow one hand */
+const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
+const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
 
 const MT = $('#mt'),
   MP = $('#mp'),
@@ -32,7 +35,7 @@ const MT = $('#mt'),
   ML = $('#ml'),
   hudEl = $('#hud');
 
-export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr';
+export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -102,13 +105,14 @@ export function titleMenu() {
 
 /** the headset controls, on the VR pause menu */
 const VR_KEYS =
-  ' Trigger fires, grip fires the special. Thumbstick up switches special, down raises the deflector, sideways leans, click side-steps. A nova, B pause, X satellite, Y airstrike.';
+  ' Each trigger fires its cannon, grip fires the special. Thumbstick up switches special, down raises the deflector, sideways leans, click side-steps. A nova, B pause, X satellite, Y airstrike.';
 export function pause() {
   if (mode !== 'play') return;
   setMode('pause');
   show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Options below apply straight away.'}`, [
     ['Resume', 'resume'],
     ['Restart run', 'new'],
+    ...linkBtn(),
     ...vrBtn(),
     [trophyLabel(), 'trophies'],
     ...fsBtn(),
@@ -202,6 +206,14 @@ export function act(a: Action) {
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
   if (a === 'vr') return vrPress();
+  if (a === 'link') {
+    setLinked(!vr.linked);
+    const l = linkText(),
+      b = MB.querySelector<HTMLButtonElement>('[data-a="link"]');
+    if (b) b.textContent = l;
+    for (const x of menuNow.btns) if (x[1] === 'link') x[0] = l;
+    return announce(l);
+  }
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
   if (a === 'new') newRun();

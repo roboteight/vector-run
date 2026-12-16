@@ -17,6 +17,13 @@ export const inp = {
   kFire: false,
   pFire: false,
   cool: 0,
+  /** in VR with a controller in each hand: each cannon has its own aim point, trigger and cooldown,
+      index 0 the left cannon and 1 the right */
+  dual: false,
+  ax: [W / 2, W / 2],
+  ay: [H / 2, H / 2],
+  gFire: [false, false],
+  gCool: [0, 0],
 };
 
 /** a run handed over by the artifact host after a reload */

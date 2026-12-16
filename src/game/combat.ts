@@ -98,14 +98,14 @@ export const allT = (): Target[] => [
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
 ];
-/** the nearest target under the reticle */
-export function target(): OnScreen | null {
+/** the nearest target under the reticle, or under another aim point */
+export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   let t: OnScreen | null = null,
     bz = 1e9;
   const pad = S.assist ? 26 : 8;
   for (const o of allT()) {
     if (!live(o)) continue;
-    if (Math.hypot(o.sx - inp.rx, o.sy - inp.ry) < o.sr + pad && o.cz < bz) {
+    if (Math.hypot(o.sx - ax, o.sy - ay) < o.sr + pad && o.cz < bz) {
       bz = o.cz;
       t = o;
     }
@@ -113,12 +113,12 @@ export function target(): OnScreen | null {
   return t;
 }
 /** with Spread, up to two more targets near the reticle */
-function pickTargets(): (OnScreen | null)[] {
-  const first = target();
+function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
+  const first = target(ax, ay);
   if (!G.pw.spread) return [first];
   const rest = allT()
     .filter((o): o is OnScreen => live(o) && o !== first && o.type !== 'pu')
-    .map((o) => [Math.hypot(o.sx - inp.rx, o.sy - inp.ry), o] as const)
+    .map((o) => [Math.hypot(o.sx - ax, o.sy - ay), o] as const)
     .filter((a) => a[0] < 170)
     .sort((a, b) => a[0] - b[0])
     .slice(0, first ? 2 : 3)
@@ -126,21 +126,32 @@ function pickTargets(): (OnScreen | null)[] {
   return [first, ...rest];
 }
 
-export function fire() {
+/** an upgraded gun's shot from one cannon on its own costs half a shot: this is the half already spent */
+let half = false;
+/** fire the cannons at the reticle; with only, fire that one cannon (0 left, 1 right) at its own aim point */
+export function fire(only?: number) {
   const T = G.tier,
-    sp = TIER[T]!;
-  inp.cool = sp.cd * (G.pw.rapid > 0 ? 0.5 : 1);
+    sp = TIER[T]!,
+    cd = sp.cd * (G.pw.rapid > 0 ? 0.5 : 1),
+    one = only !== undefined;
+  /* each cannon on its own fires at the rate it has when both fire together: half the gun's rate for the Mk I,
+     whose cannons take turns, so two hands together match one trigger */
+  if (one) inp.gCool[only] = T === 1 ? cd * 2 : cd;
+  else inp.cool = cd;
+  if (one) G.side = only;
   /* Mk I alternates cannons; upgraded guns fire both */
-  const guns = T === 1 ? [(G.side ^= 1)] : [0, 1],
-    ts = pickTargets();
+  const guns = one ? [only] : T === 1 ? [(G.side ^= 1)] : [0, 1],
+    ax = one ? inp.ax[only] : inp.rx,
+    ay = one ? inp.ay[only] : inp.ry,
+    ts = pickTargets(ax, ay);
   let n = 0;
   for (const i of guns) {
     G.rec[i] = 1;
     for (const m of G.mz[i]) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
       for (const o of ts) {
-        const x = o ? o.sx : inp.rx,
-          y = o ? o.sy : inp.ry;
+        const x = o ? o.sx : ax,
+          y = o ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -152,24 +163,26 @@ export function fire() {
           dmg: sp.dmg,
           tier: T,
           arc: !!o && n++ < sp.arcs,
+          g: one ? only : undefined,
         });
       }
       if (G.pw.spread && !ts[0])
         G.bo.push({
           x0: m[0],
           y0: m[1],
-          x1: inp.rx + (i ? 40 : -40),
-          y1: inp.ry - 20,
+          x1: ax + (i ? 40 : -40),
+          y1: ay - 20,
           t: 0,
           dur: 0.08,
           o: null,
           tier: T,
+          g: one ? only : undefined,
         });
     }
   }
   tone(G.side ? 980 : 880, 200, 0.09, 'sawtooth', 0.03 + T * 0.006);
   if (T > 2) tone(1800, 600, 0.07, 'square', 0.015);
-  if (T > 1) {
+  if (T > 1 && !(one && (half = !half))) {
     G.ammo--;
     if (G.ammo === 5) {
       popText(W / 2, H * 0.3, 'Low ammo', ECOL.bul, 1.1);
