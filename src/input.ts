@@ -2,16 +2,16 @@
 import { H, W } from './config';
 import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
-import { skipToBoss } from './game/boss';
+import { CODE_MAX, CODES } from './game/cheats';
 import { dodge, nova } from './game/combat';
-import { cycleSpecial, fireSpecial, toggleDeflector, ammoChest } from './game/special';
+import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
 import { callAirstrike, callSatellite } from './game/support';
 import { pause } from './ui/menu';
 import { vr } from './vr/flag';
 
-/** the last 8 letters typed, for the "imboring" skip-to-boss and "armed" ammo-chest codes */
+/** the last few letters typed, for the cheat codes (game/cheats.ts) */
 let CB = '';
 const MAP: Record<string, string> = {
   ArrowLeft: 'ArrowLeft',
@@ -41,17 +41,12 @@ export function initInput() {
   addEventListener('keydown', (e) => {
     if (mode !== 'play' || (e.target as Element).closest?.('#opts') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key.length === 1) {
-      CB = (CB + e.key.toLowerCase()).slice(-8);
-      if (CB === 'imboring') {
+      CB = (CB + e.key.toLowerCase()).slice(-CODE_MAX);
+      const code = Object.keys(CODES).find((c) => CB.endsWith(c));
+      if (code) {
         CB = '';
         e.preventDefault();
-        skipToBoss();
-        return;
-      }
-      if (CB.endsWith('armed')) {
-        CB = '';
-        e.preventDefault();
-        ammoChest();
+        CODES[code]();
         return;
       }
     }

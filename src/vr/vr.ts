@@ -34,6 +34,7 @@ import type { V2, V3 } from '../types';
 import { act, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
+import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
 
 /* ---------- colours ---------- */
 
@@ -293,7 +294,7 @@ const MENU_Z = -2.4,
 let menuP: Panel,
   hudP: Panel,
   /** the buttons as drawn on the menu canvas, for pointing at */
-  menuRects: { a: Action; x: number; y: number; w: number; h: number }[] = [],
+  menuRects: { a: string; x: number; y: number; w: number; h: number }[] = [],
   /** the button pointed at or picked with a thumbstick */
   hover = -1,
   drawnMenu = '',
@@ -308,9 +309,14 @@ function drawMenu() {
   if (menuNow.v !== menuV) {
     menuV = menuNow.v;
     hover = 0;
+    kb.open = false;
   }
+  /* the keyboard only belongs to the pause menu */
+  if (kb.open && mode !== 'pause') kb.open = false;
   const btns = vrBtns(),
-    key = `${menuNow.v}|${hover}|${btns.map((b) => b[0]).join()}`;
+    key = kb.open
+      ? `kb|${hover}|${kb.text}|${kb.note}`
+      : `${menuNow.v}|${hover}|${btns.map((b) => b[0]).join()}`;
   if (key === drawnMenu) return;
   drawnMenu = key;
   const { x, cv } = menuP,
@@ -324,6 +330,12 @@ function drawMenu() {
   x.roundRect(3, 3, cv.width - 6, cv.height - 6, 28);
   x.fill();
   x.stroke();
+  if (kb.open) {
+    drawKeyboard(x, cv, hover, FONT);
+    menuRects = KEYS.map((k) => ({ a: k.k, x: k.x, y: k.y, w: k.w, h: k.h }));
+    menuP.tex.needsUpdate = true;
+    return;
+  }
   x.textBaseline = 'alphabetic';
   x.fillStyle = '#ffffff';
   x.font = `700 68px ${FONT}`;
@@ -656,6 +668,8 @@ interface Hand {
   was: boolean[];
   /** thumbstick flicked up or down last frame, waiting to come back to the middle */
   flick: number;
+  /** the same, left or right */
+  fx: number;
   trig: boolean;
   /** the cannon this hand fires when each hand has its own: 0 left, 1 right */
   c: number;
@@ -671,7 +685,7 @@ let hands: Hand[] = [],
 function setupHands(r: THREE.WebGLRenderer) {
   hands = [0, 1].map((i) => {
     const grp = r.xr.getController(i),
-      h: Hand = { grp, src: null, was: [], flick: 0, trig: false, c: i, aim: null, tip: null, gun: new Gun(lineMat) };
+      h: Hand = { grp, src: null, was: [], flick: 0, fx: 0, trig: false, c: i, aim: null, tip: null, gun: new Gun(lineMat) };
     grp.add(h.gun.root);
     grp.addEventListener('connected', (e) => {
       h.src = (e as unknown as { data: XRInputSource }).data;
@@ -693,8 +707,7 @@ function setupHands(r: THREE.WebGLRenderer) {
       } else {
         aimH = i;
         pickHover();
-        const b = menuRects[hover];
-        if (b) act(b.a);
+        choose(hover);
       }
     });
     grp.addEventListener('selectend', () => {
@@ -717,6 +730,36 @@ function ray(h: Hand): { o: V3; d: V3 } | null {
   tmpP.setFromMatrixPosition(h.grp.matrixWorld);
   tmpD.set(0, 0, -1).transformDirection(h.grp.matrixWorld);
   return { o: [tmpP.x, tmpP.y, -tmpP.z], d: [tmpD.x, tmpD.y, -tmpD.z] };
+}
+
+/** pick a menu button, or a key on the keyboard */
+function choose(i: number) {
+  const b = menuRects[i];
+  if (!b) return;
+  if (kb.open) {
+    const r = pressKey(b.a);
+    buzz(0.15, 15);
+    if (r === 'close') closeKeyboard();
+    else if (r) {
+      /* a good code: back to the game, where it takes effect */
+      closeKeyboard();
+      act('resume');
+      r();
+      buzz(0.6, 120);
+    }
+    drawnMenu = '';
+    return;
+  }
+  if (b.a === 'code') {
+    openKeyboard();
+    hover = 0;
+  } else act(b.a as Action);
+}
+function closeKeyboard() {
+  kb.open = false;
+  /* back on the menu, with the Cheat code button picked */
+  hover = Math.max(0, vrBtns().findIndex((b) => b[1] === 'code'));
+  drawnMenu = '';
 }
 
 /** which menu button the aiming hand points at, and where on the panel */
@@ -802,8 +845,9 @@ function pollInput(): V3 {
       if (press(5)) right ? pause() : callAirstrike();
     } else {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
-      if (press(4) && menuRects[hover]) act(menuRects[hover].a);
-      if (press(5) && mode === 'pause') act('resume');
+      if (press(4)) choose(hover);
+      if (press(5) && kb.open) closeKeyboard();
+      else if (press(5) && mode === 'pause') act('resume');
     }
     const sx = gp.axes[2] ?? 0,
       sy = gp.axes[3] ?? 0;
@@ -819,7 +863,14 @@ function pollInput(): V3 {
       } else if (play) {
         toggleDeflector();
         pulse(h, G.df ? 0.5 : 0.2, G.df ? 60 : 30);
-      } else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
+      } else if (kb.open) hover = moveKey(hover, 0, h.flick);
+      else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
+    }
+    /* on the keyboard, a flick left or right moves along the row */
+    if (h.fx && Math.abs(sx) < 0.3) h.fx = 0;
+    else if (!h.fx && Math.abs(sx) > 0.7) {
+      h.fx = Math.sign(sx);
+      if (!play && kb.open) hover = moveKey(hover, h.fx, 0);
     }
     h.was = down;
   });

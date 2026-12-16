@@ -28,6 +28,8 @@ const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
 /* in the headset: each hand fires its own cannon, or both follow one hand */
 const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
 const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
+/* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
+const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
 
 const MT = $('#mt'),
   MP = $('#mp'),
@@ -35,7 +37,7 @@ const MT = $('#mt'),
   ML = $('#ml'),
   hudEl = $('#hud');
 
-export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link';
+export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -113,6 +115,7 @@ export function pause() {
     ['Resume', 'resume'],
     ['Restart run', 'new'],
     ...linkBtn(),
+    ...codeBtn(),
     ...vrBtn(),
     [trophyLabel(), 'trophies'],
     ...fsBtn(),
@@ -206,6 +209,8 @@ export function act(a: Action) {
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
   if (a === 'vr') return vrPress();
+  /* (the VR view opens its own keyboard for this) */
+  if (a === 'code') return;
   if (a === 'link') {
     setLinked(!vr.linked);
     const l = linkText(),
