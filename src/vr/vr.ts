@@ -33,6 +33,7 @@ import { G, inp, mode } from '../state';
 import type { V2, V3 } from '../types';
 import { act, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
+import { Gun } from './guns';
 
 /* ---------- colours ---------- */
 
@@ -658,36 +659,20 @@ interface Hand {
   trig: boolean;
   /** the cannon this hand fires when each hand has its own: 0 left, 1 right */
   c: number;
-  /** where this hand points, on the flat view's screen, and the tip of its gun, this frame */
+  /** where this hand points, on the flat view's screen, and the muzzle of its gun, this frame */
   aim: V2 | null;
   tip: V3 | null;
+  gun: Gun;
 }
 let hands: Hand[] = [],
   /** the hand that aims: the last one to pull its trigger */
   aimH = 1;
-const gunModel = (() => {
-  /* a small cyan wireframe cannon along the controller's pointing ray */
-  const w = 0.022,
-    L = 0.26,
-    v: number[][] = [];
-  for (const z of [0.02, -L]) v.push([-w, -w, z], [w, -w, z], [w, w, z], [-w, w, z]);
-  const pos: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    pos.push(...v[i], ...v[j], ...v[i + 4], ...v[j + 4], ...v[i], ...v[i + 4]);
-  }
-  const g = new LineSegmentsGeometry().setPositions(pos);
-  g.setColors(pos.map((_, i) => [0.18, 0.9, 1][i % 3]));
-  return g;
-})();
 
 function setupHands(r: THREE.WebGLRenderer) {
   hands = [0, 1].map((i) => {
     const grp = r.xr.getController(i),
-      h: Hand = { grp, src: null, was: [], flick: 0, trig: false, c: i, aim: null, tip: null };
-    const gun = new LineSegments2(gunModel, lineMat(3, false));
-    gun.frustumCulled = false;
-    grp.add(gun);
+      h: Hand = { grp, src: null, was: [], flick: 0, trig: false, c: i, aim: null, tip: null, gun: new Gun(lineMat) };
+    grp.add(h.gun.root);
     grp.addEventListener('connected', (e) => {
       h.src = (e as unknown as { data: XRInputSource }).data;
       if (h.src.handedness === 'right') aimH = i;
@@ -723,7 +708,8 @@ function setupHands(r: THREE.WebGLRenderer) {
 }
 
 const tmpP = new THREE.Vector3(),
-  tmpD = new THREE.Vector3();
+  tmpD = new THREE.Vector3(),
+  tmpM = new THREE.Vector3();
 /** a hand's pointing ray, in camera space */
 function ray(h: Hand): { o: V3; d: V3 } | null {
   if (!h.src) return null;
@@ -771,7 +757,8 @@ function aimOf(h: Hand) {
     px = r.o[0] + r.d[0] * D,
     py = r.o[1] + r.d[1] * D,
     pz = r.o[2] + r.d[2] * D;
-  h.tip = [r.o[0] + r.d[0] * 0.26, r.o[1] + r.d[1] * 0.26, r.o[2] + r.d[2] * 0.26];
+  h.gun.muzzle(tmpM);
+  h.tip = [tmpM.x, tmpM.y, -tmpM.z];
   if (pz <= 1) return;
   const s = toScr(W / 2 + (px / pz) * F, H / 2 - (py / pz) * F);
   h.aim = [Math.max(-W, Math.min(2 * W, s[0])), Math.max(-H, Math.min(2 * H, s[1]))];
@@ -889,9 +876,27 @@ function fitResolution() {
   glows.mat.uniforms.scale.value = (h * xc.projectionMatrix.elements[5]) / 2;
 }
 
+let lastT = 0;
+/** each hand's cannon follows the game: its Mark, recoil, heat, ammunition and lock; a flash at a muzzle that fired */
+function updateGuns(dt: number) {
+  hands.forEach((h, i) => {
+    /* with a cannon in each hand each recoils on its own; linked, the aiming hand's gun does all the firing */
+    const rec = inp.dual ? G.rec[h.c] : i === aimH ? Math.max(G.rec[0], G.rec[1]) : 0,
+      locked = mode === 'play' && (inp.dual ? !!target(inp.ax[h.c], inp.ay[h.c]) : i === aimH && !!target());
+    h.gun.update(G.tier, rec, dt, G.ammo, locked);
+    if (rec > 0.45 && h.tip && h.grp.visible) {
+      glows.add(h.tip, 0.12 * rec, rgb(GUN), rec);
+      glows.add(h.tip, 0.05 * rec, WHITE, rec);
+    }
+  });
+}
+
 function frame(t: number) {
+  const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0;
+  lastT = t;
   const gun = pollInput();
   step(t);
+  updateGuns(dt);
   fitResolution();
   const play = mode === 'play';
   buildWorld();
@@ -900,6 +905,7 @@ function frame(t: number) {
   buildObjects(gun);
   if (play) buildAims(gun);
   for (const h of hands) h.grp.visible = play && !!h.src;
+  if (import.meta.env.DEV && showGuns) previewHands();
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play;
   hudP.mesh.visible = play;
@@ -983,8 +989,22 @@ export function exitVR() {
   return session?.end();
 }
 
+/* (development: hold both guns out in front of the preview's camera, to look at them without a headset) */
+let showGuns = false;
+function previewHands() {
+  hands.forEach((h, i) => {
+    const s = i ? 1 : -1;
+    /* turned across the view, so you see them side on */
+    h.grp.position.set(s * 0.13, 0.06 - i * 0.17, -0.34);
+    h.grp.rotation.set(0, -s * 1.35, 0);
+    h.grp.visible = true;
+    /* (a controller's pose normally comes from the headset, which sets its matrix directly) */
+    h.grp.matrixAutoUpdate = true;
+  });
+}
 /** dev server only: draw the VR scene on the page from a fixed head, to check it without a headset */
-export function preview() {
+export function preview(guns = false) {
+  showGuns = guns;
   if (!import.meta.env.DEV) return;
   const r = renderer ?? setup(),
     cv = r.domElement;
