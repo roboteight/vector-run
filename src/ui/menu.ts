@@ -100,10 +100,13 @@ export function titleMenu() {
   );
 }
 
+/** the headset controls, on the VR pause menu */
+const VR_KEYS =
+  ' Trigger fires, grip fires the special. Thumbstick up switches special, down raises the deflector, sideways leans, click side-steps. A nova, B pause, X satellite, Y airstrike.';
 export function pause() {
   if (mode !== 'play') return;
   setMode('pause');
-  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? '' : ' Options below apply straight away.'}`, [
+  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Options below apply straight away.'}`, [
     ['Resume', 'resume'],
     ['Restart run', 'new'],
     ...vrBtn(),

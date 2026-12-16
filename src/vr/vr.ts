@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import { ECOL, F, GUN, H, isSpecial, PAL, W } from '../config';
+import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
 import { dodge, nova, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
 import { callAirstrike, callSatellite } from '../game/support';
@@ -366,6 +366,15 @@ function drawMenu() {
 }
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+/** whether you've used the special controls in this session, so their tips stop showing */
+const used = { fire: false, swap: false };
+/** a controls tip for the HUD's bottom line, until you've used what it describes */
+function tip() {
+  if (!G.ssel || !G.sp[G.ssel]) return '';
+  if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
+  if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push a thumbstick up to switch special';
+  return '';
+}
 /** the radio call on the flat screen, if one is showing */
 function radioText() {
   const el = document.getElementById('h-radio');
@@ -375,9 +384,12 @@ function radioText() {
 function drawHud() {
   const sh = G.shield,
     l1 = `Sector ${G.sector}   ${G.score.toLocaleString()}${G.combo > 1 ? `   ×${G.combo}` : ''}`,
-    l2 = `Nova ${G.bombs}   Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? `  ${G.ammo} shots` : ''}`,
-    l3 = radioText(),
-    key = `${l1}|${sh}|${l2}|${l3}`;
+    l2 = `Nova ${G.bombs}   Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? `  ${G.ammo} shots` : ''}${
+      G.ssel && G.sp[G.ssel] ? `   ${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : ''
+    }`,
+    df = `Deflector ${G.df ? 'on' : G.de < 0.2 ? 'charging' : 'off'} ${Math.round(G.de * 10) * 10}%`,
+    l3 = radioText() || tip(),
+    key = `${l1}|${sh}|${l2}|${l3}|${df}`;
   if (key === drawnHud) return;
   drawnHud = key;
   const { x, cv } = hudP;
@@ -405,11 +417,20 @@ function drawHud() {
     }
   }
   x.fillStyle = '#ffffff';
-  x.fillText(`${sh}/5   ${l2}`, 400, 132);
+  /* a long gun name and a special can outgrow the line: shrink it to fit */
+  const t2 = `${sh}/5   ${l2}`,
+    room = cv.width - 432;
+  for (let px = 36; px > 24 && x.measureText(t2).width > room; px -= 2) x.font = `600 ${px - 2}px ${FONT}`;
+  x.fillText(t2, 400, 132);
+  /* the deflector, at the right of the bottom line: cyan while it's up */
+  x.font = `600 30px ${FONT}`;
+  x.textAlign = 'right';
+  x.fillStyle = G.df ? GUN : '#b4c8d2';
+  x.fillText(df, cv.width - 32, 192);
+  x.textAlign = 'left';
   if (l3) {
     x.fillStyle = '#ffd23d';
-    x.font = `600 30px ${FONT}`;
-    x.fillText(wrap(x, l3, cv.width - 64)[0], 32, 192);
+    x.fillText(wrap(x, l3, cv.width - 96 - x.measureText(df).width)[0], 32, 192);
   }
   hudP.tex.needsUpdate = true;
 }
@@ -715,12 +736,14 @@ function pickHover(): V3 | null {
   return [hx, hy, -MENU_Z];
 }
 
+/** a short buzz in one controller */
+function pulse(h: Hand, strength: number, ms: number) {
+  const a = h.src?.gamepad?.hapticActuators?.[0] as { pulse?: (v: number, ms: number) => void } | undefined;
+  a?.pulse?.(strength, ms);
+}
 /** a short buzz in every controller */
 function buzz(strength: number, ms: number) {
-  for (const h of hands) {
-    const a = h.src?.gamepad?.hapticActuators?.[0] as { pulse?: (v: number, ms: number) => void } | undefined;
-    a?.pulse?.(strength, ms);
-  }
+  for (const h of hands) pulse(h, strength, ms);
 }
 
 let lastHurt = 0,
@@ -736,7 +759,10 @@ function pollInput(): V3 {
       down = gp.buttons.map((b) => b.pressed),
       press = (i: number) => !!down[i] && !h.was[i];
     if (play) {
-      if (press(1)) fireSpecial();
+      if (press(1)) {
+        used.fire = true;
+        fireSpecial();
+      }
       if (press(3)) dodge();
       if (press(4)) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
@@ -752,7 +778,14 @@ function pollInput(): V3 {
     else if (!h.flick && Math.abs(sy) > 0.7) {
       h.flick = Math.sign(sy);
       /* the stick reads negative when pushed up */
-      if (play) h.flick < 0 ? cycleSpecial() : toggleDeflector();
+      if (play && h.flick < 0) {
+        used.swap = true;
+        /* a click in the hand you flicked, as the chamber turns */
+        if (cycleSpecial()) pulse(h, 0.4, 30);
+      } else if (play) {
+        toggleDeflector();
+        pulse(h, G.df ? 0.5 : 0.2, G.df ? 60 : 30);
+      }
       else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
     }
     h.was = down;
