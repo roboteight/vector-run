@@ -11,6 +11,7 @@ import { cs, seg2 } from './camera';
 import { glow } from './canvas';
 import { boom } from './fx';
 import { drawFighter, type FighterLook } from './fighter';
+import { polyPart, rec } from './record';
 
 const proj = (p: V3): [number, number] | null => {
   const c = cs(p[0], p[1], p[2]);
@@ -53,6 +54,7 @@ export function drawSat() {
   const s = G.sat;
   if (!s) return;
   const front = satFront();
+  if (rec.on) recSat(front);
   ctx.globalCompositeOperation = 'lighter';
   if (front == null) {
     /* targeting: a flickering thin line from the sky onto the track ahead, with a closing ring where it lands */
@@ -119,6 +121,29 @@ export function drawSat() {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+/** the satellite strike in camera space, for the VR view: the targeting line and its closing ring, then the
+    column of light and the scorched trail */
+function recSat(front: number | null) {
+  const s = G.sat!,
+    z = front ?? G.z + 40,
+    at = (dy: number, zz = z) => cs(X(zz), Y(zz) + dy, zz);
+  if (front == null) {
+    const r = 6 * (1 - s.t / SAT_LOCK) + 1,
+      ring = Array.from({ length: 17 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2;
+        return cs(X(z) + Math.cos(a) * r, Y(z) - 6, z + Math.sin(a) * r);
+      });
+    rec.parts.push(polyPart([at(400), at(-6)], '#ff5a5a', 0.6), polyPart(ring, '#ff5a5a', 0.6));
+    return;
+  }
+  const fade = Math.min(1, (SAT_LOCK + 2.5 - s.t) / 0.5);
+  if (fade <= 0) return;
+  rec.parts.push(
+    polyPart([at(400), at(-6)], '#bff8ff', fade, { tube: 3 }),
+    polyPart([at(-6, G.z + 12), at(-6)], '#ff9a3d', fade * 0.5),
+  );
+}
+
 /* ---------- the ARMED supply drop: a gold wireframe ammo chest under a cyan parachute ---------- */
 export function drawChest() {
   const c = G.chest;
@@ -138,6 +163,12 @@ export function drawChest() {
     box: V3[] = [];
   for (const y of [-B, B]) for (const [x, w] of [[-A, -D], [A, -D], [A, D], [-A, D]]) box.push(P(x, y, w));
   const lines = (col: string, pairs: [V3, V3][], al = 1, lw = 2) => {
+    if (rec.on) {
+      /* for the VR view: the same edges in camera space */
+      if (al > 0.02)
+        rec.parts.push({ v: pairs.flat(), e: pairs.flatMap((_, i) => [i * 2, i * 2 + 1]), col, lw: (lw / 2) * al, solid: false });
+      return;
+    }
     ctx.beginPath();
     for (const [a, b] of pairs) seg2(a, b);
     ctx.strokeStyle = col;

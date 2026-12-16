@@ -537,6 +537,15 @@ select {
   flex-wrap: wrap;
   gap: 4px 24px;
 }
+.disp {
+  margin-top: 18px;
+}
+.disp .row {
+  gap: 10px;
+}
+.disp .note {
+  margin-top: 4px;
+}
 .note {
   color: #b88e8a;
   font-size: 14px;
@@ -649,7 +658,9 @@ select {
   display: none;
 }
 #fs,
-#install {
+#vrb,
+#install,
+.disp button {
   font: inherit;
   font-weight: 700;
   color: #001418;
@@ -661,7 +672,9 @@ select {
   cursor: pointer;
 }
 #fs:hover,
-#install:hover {
+#vrb:hover,
+#install:hover,
+.disp button:hover {
   background: #8ff3ff;
 }
 /* the new-version bar: fixed at the bottom of the window, out of the game screen's way */
@@ -717,12 +730,15 @@ select {
   }
 }
 #fs[hidden],
+#vrb[hidden],
 #install[hidden] {
   display: none;
 }
 @media (forced-colors: active) {
   #fs,
-  #install {
+  #vrb,
+  #install,
+  .disp button {
     border-color: ButtonText;
   }
 }

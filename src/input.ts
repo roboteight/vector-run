@@ -9,6 +9,7 @@ import { S, save } from './settings';
 import { G, inp, mode } from './state';
 import { callAirstrike, callSatellite } from './game/support';
 import { pause } from './ui/menu';
+import { vr } from './vr/flag';
 
 /** the last 8 letters typed, for the "imboring" skip-to-boss and "armed" ammo-chest codes */
 let CB = '';
@@ -136,6 +137,8 @@ export function initInput() {
     cv.addEventListener(t, () => (inp.pFire = false));
   /* pause when the window loses focus or the tab is hidden */
   addEventListener('blur', () => {
+    /* in VR the page loses focus to the headset; the VR session pauses the game itself when it's interrupted */
+    if (vr.on) return;
     inp.keys = {};
     if (G) {
       G.dhold = 0;
@@ -145,7 +148,7 @@ export function initInput() {
     pause();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause();
+    if (document.hidden && !vr.on) pause();
   });
   $('#bomb').addEventListener('click', () => {
     nova();

@@ -21,8 +21,8 @@ interface Ring {
   /** the inner frame of a double tunnel ring */
   in2?: V3[];
 }
-type Line = [V3, V3, number];
-interface QItem {
+export type Line = [V3, V3, number];
+export interface QItem {
   dz: number;
   quads: [V3[], number][];
   lines: Line[];
@@ -62,7 +62,7 @@ function canyonProf(k: number, z: number): V2[] {
     return [u * w + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
   });
 }
-const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
+export const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
 
 const T16: V2[] = Array.from({ length: 16 }, (_, j) => {
   const a = ((-90 + 22.5 * j) * Math.PI) / 180,
@@ -253,7 +253,7 @@ const tracePoly = (pl: V3[]) => {
 };
 
 /** which branch the reticle points at: left/right, or up/down for vertical forks */
-const aimSide = (f: Fork): -1 | 1 => (f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1);
+export const aimSide = (f: Fork): -1 | 1 => (f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1);
 
 /** the fork bulkhead: a wall with two tunnel mouths, the chosen one outlined and the bonus one glowing gold */
 function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {
@@ -786,6 +786,9 @@ function queueExits() {
     });
   }
 }
+
+/** this frame's paint queue, in camera space, for the VR view */
+export const paintQueue = (): readonly QItem[] => CQ;
 
 /** build this frame's paint queue */
 export function world() {

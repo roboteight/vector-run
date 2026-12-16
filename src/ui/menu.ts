@@ -10,8 +10,21 @@ import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
+import { vr } from '../vr/flag';
 
-const fsBtn = (): [string, Action][] => (fsAble() ? [[isFs() ? 'Exit full screen' : 'Full screen', 'fs']] : []);
+/* the VR renderer, loaded as soon as the browser says it can do VR, so that pressing Enter VR can start the
+   session straight away (browsers only allow that in direct response to the press) */
+let vrMod: Promise<typeof import('../vr/vr')> | null = null;
+export function preloadVR() {
+  if (__VR__ && !vrMod) vrMod = import('../vr/vr');
+}
+
+const fsBtn = (): [string, Action][] =>
+  fsAble() && !vr.on ? [[isFs() ? 'Exit full screen' : 'Full screen', 'fs']] : [];
+/* in the VR edition the button starts or ends VR; in the ordinary game it opens the VR edition */
+const vrText = () => (vr.on ? 'Leave VR' : vr.ok && __VR__ ? 'Enter VR' : 'VR headset');
+/* always offered: without a headset it explains how to play in one */
+const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
 
 const MT = $('#mt'),
   MP = $('#mp'),
@@ -19,11 +32,23 @@ const MT = $('#mt'),
   ML = $('#ml'),
   hudEl = $('#hud');
 
-type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs';
+export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr';
+
+/** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
+export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
+/** after VR starts or stops: relabel the VR button */
+export function vrRelabel() {
+  const l = vrText(),
+    b = MB.querySelector<HTMLButtonElement>('[data-a="vr"]');
+  if (b) b.textContent = l;
+  for (const x of menuNow.btns) if (x[1] === 'vr') x[0] = l;
+  menuNow.v++;
+}
 
 function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
   MT.textContent = title;
   MP.textContent = text;
+  Object.assign(menuNow, { title, text, btns, v: menuNow.v + 1 });
   ML.replaceChildren(...(list ? [list] : []));
   ML.hidden = !list;
   MB.replaceChildren(
@@ -67,7 +92,7 @@ export function titleMenu() {
   const c = loadCp();
   if (c && c.sector)
     b.unshift([`Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
-  b.push([trophyLabel(), 'trophies'], ...fsBtn());
+  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...fsBtn());
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -78,9 +103,10 @@ export function titleMenu() {
 export function pause() {
   if (mode !== 'play') return;
   setMode('pause');
-  show('Paused', `Sector ${G.sector} · score ${G.score}. Options below apply straight away.`, [
+  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? '' : ' Options below apply straight away.'}`, [
     ['Resume', 'resume'],
     ['Restart run', 'new'],
+    ...vrBtn(),
     [trophyLabel(), 'trophies'],
     ...fsBtn(),
   ]);
@@ -94,7 +120,7 @@ export function clear() {
   show(
     `Sector ${G.sector} clear`,
     `Score ${G.score}. Shield restored to ${G.shield}. The next sector is faster, longer and meaner.`,
-    [[`Enter sector ${G.sector + 1}`, 'next']],
+    [[`Enter sector ${G.sector + 1}`, 'next'], ...vrBtn()],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.`);
   track('sector_clear', { sector: G.sector, score: G.score });
@@ -110,16 +136,42 @@ export function over() {
   show(
     'Run over',
     `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cp.boss ? 'the checkpoint before the boss' : `checkpoint ${cp.n}`} with your score and cannons as they were there, and 3 shields.` : ''}`,
-    cp
-      ? [
-          ['Retry from checkpoint', 'cp'],
-          ['Run it again', 'new'],
-        ]
-      : [['Run it again', 'new']],
+    cp ? [['Retry from checkpoint', 'cp'], ['Run it again', 'new'], ...vrBtn()] : [['Run it again', 'new'], ...vrBtn()],
   );
   announce(`Run over. Score ${G.score}.`);
   track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
+}
+
+/** the VR headset buttons (Options, and the header's when there's a headset): start or end VR, or explain how
+    to play in a headset when this browser has none */
+const NO_VR = "No VR headset found here. Open vectorrun.net/vr in your headset's browser, such as the Meta Quest Browser, and choose Enter VR.";
+export function vrPress() {
+  if (vr.ok) return toggleVR();
+  /* say it where the button was pressed: in the open menu, or under the Options buttons (a live region) */
+  if (!menu.hidden && menu.contains(document.activeElement)) {
+    MP.textContent = NO_VR;
+    menuNow.text = NO_VR;
+    menuNow.v++;
+    announce(NO_VR);
+    return;
+  }
+  $('#o-disp').innerHTML =
+    'No VR headset found here. Open <a href="vr">vectorrun.net/vr</a> in your headset\'s browser, such as the Meta Quest Browser, and choose Enter VR.';
+  /* from the header button the note is further down the page: bring it into view */
+  $('#o-disp').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+/** start or end VR; in the ordinary game, go to the VR edition, which has the VR renderer */
+function toggleVR() {
+  if (!__VR__) {
+    location.href = 'vr';
+    return;
+  }
+  preloadVR();
+  vrMod!
+    .then((m) => (vr.on ? m.exitVR() : m.enterVR()))
+    .catch(() => announce("Couldn't start VR. Check the headset is on and try again."));
 }
 
 const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
@@ -141,11 +193,12 @@ function trophyRoom() {
   );
 }
 
-function act(a: Action) {
+export function act(a: Action) {
   /* a click is the user gesture browsers need before audio can start */
   au();
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
+  if (a === 'vr') return vrPress();
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
   if (a === 'new') newRun();

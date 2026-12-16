@@ -1,4 +1,5 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { vr } from '../vr/flag';
 import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../config';
 import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
@@ -614,8 +615,11 @@ export function update(dt: number, rdt: number) {
     const k = inp.keys,
       kx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0),
       ky = (k.ArrowDown || k.s ? 1 : 0) - (k.ArrowUp || k.w ? 1 : 0);
-    inp.rx = Math.max(10, Math.min(W - 10, inp.rx + kx * 440 * rdt));
-    inp.ry = Math.max(10, Math.min(H - 10, inp.ry + ky * 440 * rdt));
+    /* in VR the controller aims, and can point past the edges of the flat view */
+    if (!vr.on) {
+      inp.rx = Math.max(10, Math.min(W - 10, inp.rx + kx * 440 * rdt));
+      inp.ry = Math.max(10, Math.min(H - 10, inp.ry + ky * 440 * rdt));
+    }
     inp.cool -= rdt;
     if (inp.cool <= 0 && (inp.kFire || inp.pFire || (S.auto && target()))) fire();
     {

@@ -16,6 +16,8 @@ import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { backdrop, drawSolid, hills, world } from './world';
+import { startRecording, stopRecording } from './record';
+import { vr } from '../vr/flag';
 
 /** speed lines streaming past */
 function dust() {
@@ -34,16 +36,18 @@ function dust() {
 }
 
 export function render() {
-  const z = G.z,
+  /* in VR the camera never swings or tilts on its own (the player's head does that), as with Reduce motion */
+  const calm = S.calm || vr.on,
+    z = G.z,
     a = Math.atan(dX(z + 8)),
     /* climbing out of a hidden path: start below the floor, nose up, and ease up to the rail (with Reduce
        motion, a short straight rise with no tilt) */
-    rt = G.rise ? Math.min(1, G.rise.t / (S.calm ? 0.5 : RISE_T)) : 1,
+    rt = G.rise ? Math.min(1, G.rise.t / (calm ? 0.5 : RISE_T)) : 1,
     low = 1 - rt * rt * (3 - 2 * rt),
-    pt = Math.atan(dY(z + 8)) + (S.calm ? 0 : low * 0.5),
+    pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5),
     /* breaking into a hidden path: start turned toward the side you came through and swing back to centre */
     et = G.enter ? Math.min(1, G.enter.t / ENTER_T) : 1,
-    side = S.calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
+    side = calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
     ya = a + side * 0.35;
   setCam({
     x: X(z) + (G.dx || 0) + side * 3,
@@ -56,6 +60,7 @@ export function render() {
     yaw: ya,
     pitch: pt,
   });
+  if (vr.on) return renderVR();
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
@@ -135,4 +140,21 @@ export function render() {
   ctx.globalCompositeOperation = 'source-over';
   if (mode !== 'title') artCockpit();
   if (mode === 'play') reticle(!!target());
+}
+
+/** in VR: build this frame's landscape queue and record the enemies, bosses and fighters in camera space for the
+    headset's scene (vr/vr.ts), without painting the flat view. Drawing them still places them on the flat view's
+    screen, which aiming and the lock-on use. */
+function renderVR() {
+  ctx.setTransform(SC, 0, 0, SC, 0, 0);
+  backdrop();
+  world();
+  startRecording();
+  drawObjects();
+  drawWing();
+  drawDog();
+  if (G.boss) bossDraw();
+  drawSat();
+  drawChest();
+  vr.parts = stopRecording();
 }

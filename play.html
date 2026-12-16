@@ -18,7 +18,7 @@
 <header class="band">
 <h1><a href="/">Vector Run</a></h1>
 <p>A first-person rail shooter in glowing neon vector. Ride an auto-generated track, grab power-ups and blow the neon pests apart before they reach you.</p>
-<button type="button" id="fs" aria-pressed="false" hidden>Full screen</button> <button type="button" id="install" hidden>Install Vector Run</button>
+<button type="button" id="fs" aria-pressed="false" hidden>Full screen</button> <button type="button" id="vrb">VR headset</button> <button type="button" id="install" hidden>Install Vector Run</button>
 </header>
 <div id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="reload">Reload now</button><button type="button" class="later">Later</button></div>
 <main>
@@ -94,6 +94,14 @@
    </div>
   </fieldset>
   <p class="note">Sector colours give every sector its own landscape colour: Crimson, Cobalt, Amber, then Silver, repeating. Bone white keeps every sector bone white, which suits anyone who finds some colours hard to see. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
+  <fieldset class="disp">
+   <legend>How to play</legend>
+   <div class="row">
+    <button type="button" id="o-fs" aria-pressed="false">Full screen</button>
+    <button type="button" id="o-vr">VR headset</button>
+   </div>
+   <p class="note" id="o-disp" aria-live="polite">Full screen fills your display with the normal game (<kbd>G</kbd> toggles it). VR headset plays in a headset such as Meta Quest, from the headset's own browser.</p>
+  </fieldset>
  </form>
 </section>
 

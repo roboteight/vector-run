@@ -1,0 +1,25 @@
+/* One step of the game: move everything on, draw it and refresh the HUD. The page's frame loop runs it, or the
+   headset's while the game is in VR. */
+import { update } from './game/update';
+import { render } from './render/render';
+import { stepFx } from './render/fx';
+import { S } from './settings';
+import { G, mode } from './state';
+import { hud } from './ui/hud';
+
+let last = 0;
+export function step(now: number) {
+  const rdt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0,
+    dt = rdt * (+S.speed || 1);
+  last = now;
+  if (mode === 'play' || mode === 'title') update(dt, rdt);
+  else {
+    G.bo = [];
+    stepFx(rdt);
+    G.hurt = Math.max(0, G.hurt - rdt);
+    G.shake = 0;
+    G.shx = G.shy = 0;
+  }
+  render();
+  if (G.live) hud();
+}

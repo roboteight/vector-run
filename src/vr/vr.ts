@@ -1,0 +1,926 @@
+/* The game in a VR headset (Meta Quest and other WebXR headsets), in the VR edition only (vr.html).
+
+   The game runs exactly as on the flat screen: the same update, the same camera on the rail, the same paint queue
+   for the landscape and the same recorded models for enemies, bosses and fighters (render.ts, renderVR). This
+   module turns those, which are all in camera space (x right, y up, z forward), into a Three.js scene around the
+   player's head, which sits at the camera. Three.js looks down -z, so z flips on the way in.
+
+   Comfort: the view never rolls, shakes or swerves (render.ts treats VR like Reduce motion), there are no speed
+   lines, and the hit flash is a faint tint rather than a flash of the whole frame.
+
+   Controls: point a controller to aim and pull its trigger to fire. Grip fires the special weapon. A is the
+   nova, B pauses. X calls the satellite strike, Y the airstrike. Thumbstick left or right leans toward a hidden
+   path, click it to side-step, flick it up to change special weapon and down for the deflector. Menus and the
+   HUD float in front of you; point at a menu button and pull the trigger, or flick a thumbstick to move between
+   buttons and press A. */
+import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { ECOL, F, GUN, H, isSpecial, PAL, W } from '../config';
+import { dodge, nova, target } from '../game/combat';
+import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
+import { callAirstrike, callSatellite } from '../game/support';
+import { X, Y } from '../level/track';
+import { step } from '../loop';
+import { C, cs, toScr } from '../render/camera';
+import { aimSide, FILLB, paintQueue } from '../render/world';
+import { P, S, THM } from '../settings';
+import { G, inp, mode } from '../state';
+import type { V3 } from '../types';
+import { act, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
+import { vr } from './flag';
+
+/* ---------- colours ---------- */
+
+const CC = new Map<string, THREE.Color>();
+/** a CSS colour as a Three.js colour (linear), cached; an alpha suffix is dropped */
+function rgb(css: string): THREE.Color {
+  let c = CC.get(css);
+  if (!c) {
+    c = new THREE.Color();
+    c.setStyle(css[0] === '#' && css.length === 9 ? css.slice(0, 7) : css);
+    CC.set(css, c);
+  }
+  return c;
+}
+const WHITE = new THREE.Color(1, 1, 1);
+
+/* ---------- batches rebuilt every frame ---------- */
+
+/** every line material, so they all follow the headset's resolution */
+const LINE_MATS: { m: LineMaterial; w: number }[] = [];
+function lineMat(w: number, additive = true) {
+  const m = new LineMaterial({
+    vertexColors: true,
+    linewidth: w,
+    transparent: additive,
+    depthWrite: !additive,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    toneMapped: false,
+  });
+  LINE_MATS.push({ m, w });
+  return m;
+}
+
+/** glowing line segments, one draw call; colour times brightness, added on top of what's behind */
+class Lines {
+  n = 0;
+  readonly pos: Float32Array;
+  readonly col: Float32Array;
+  readonly geo = new LineSegmentsGeometry();
+  readonly mesh: LineSegments2;
+  constructor(
+    readonly cap: number,
+    width: number,
+  ) {
+    this.pos = new Float32Array(cap * 6);
+    this.col = new Float32Array(cap * 6);
+    this.geo.setPositions(this.pos);
+    this.geo.setColors(this.col);
+    this.mesh = new LineSegments2(this.geo, lineMat(width));
+    this.mesh.frustumCulled = false;
+  }
+  /** a segment between two camera-space points */
+  add(a: V3, b: V3, c: THREE.Color, k: number) {
+    if (this.n >= this.cap || k < 0.01) return;
+    const i = this.n++ * 6,
+      p = this.pos,
+      q = this.col;
+    p[i] = a[0];
+    p[i + 1] = a[1];
+    p[i + 2] = -a[2];
+    p[i + 3] = b[0];
+    p[i + 4] = b[1];
+    p[i + 5] = -b[2];
+    q[i] = q[i + 3] = c.r * k;
+    q[i + 1] = q[i + 4] = c.g * k;
+    q[i + 2] = q[i + 5] = c.b * k;
+  }
+  /** a closed or open polyline */
+  poly(pts: V3[], c: THREE.Color, k: number, closed = false) {
+    for (let i = 1; i < pts.length; i++) this.add(pts[i - 1], pts[i], c, k);
+    if (closed && pts.length > 2) this.add(pts[pts.length - 1], pts[0], c, k);
+  }
+  flush() {
+    for (const name of ['instanceStart', 'instanceColorStart']) {
+      const buf = (this.geo.attributes[name] as THREE.InterleavedBufferAttribute).data;
+      buf.clearUpdateRanges();
+      buf.addUpdateRange(0, this.n * 6);
+      buf.needsUpdate = true;
+    }
+    this.geo.instanceCount = this.n;
+    this.mesh.visible = this.n > 0;
+    this.n = 0;
+  }
+}
+
+/** dark solid faces (tunnel walls, the fork wall), which hide what's behind them */
+class Fills {
+  n = 0;
+  readonly pos: Float32Array;
+  readonly col: Float32Array;
+  readonly geo = new THREE.BufferGeometry();
+  readonly mesh: THREE.Mesh;
+  constructor(readonly cap: number) {
+    this.pos = new Float32Array(cap * 9);
+    this.col = new Float32Array(cap * 9);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Mesh(
+      this.geo,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        /* pushed back a touch, so the glowing edges along them stay in front */
+        polygonOffset: true,
+        polygonOffsetFactor: 2,
+        polygonOffsetUnits: 2,
+        toneMapped: false,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+  }
+  tri(a: V3, b: V3, c: V3, col: THREE.Color, k: number) {
+    if (this.n >= this.cap) return;
+    const i = this.n++ * 9,
+      p = this.pos,
+      q = this.col;
+    for (const [j, v] of [
+      [0, a],
+      [3, b],
+      [6, c],
+    ] as const) {
+      p[i + j] = v[0];
+      p[i + j + 1] = v[1];
+      p[i + j + 2] = -v[2];
+      q[i + j] = col.r * k;
+      q[i + j + 1] = col.g * k;
+      q[i + j + 2] = col.b * k;
+    }
+  }
+  /** a convex polygon, as a fan */
+  poly(pts: V3[], col: THREE.Color, k: number) {
+    for (let i = 2; i < pts.length; i++) this.tri(pts[0], pts[i - 1], pts[i], col, k);
+  }
+  flush() {
+    for (const name of ['position', 'color']) {
+      const a = this.geo.attributes[name] as THREE.BufferAttribute;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * 9);
+      a.needsUpdate = true;
+    }
+    this.geo.setDrawRange(0, this.n * 3);
+    this.mesh.visible = this.n > 0;
+    this.n = 0;
+  }
+}
+
+/** soft round glows (joints, plasma, explosions, hearts), sized in metres so they shrink with distance */
+class Glows {
+  n = 0;
+  readonly pos: Float32Array;
+  readonly tint: Float32Array;
+  readonly size: Float32Array;
+  readonly geo = new THREE.BufferGeometry();
+  readonly mat = new THREE.ShaderMaterial({
+    uniforms: { scale: { value: 800 } },
+    vertexShader: `attribute float size; attribute vec3 tint; varying vec3 vT; uniform float scale;
+      void main() {
+        vT = tint;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(size * scale / max(0.05, -mv.z), 1.0, 256.0);
+      }`,
+    fragmentShader: `varying vec3 vT;
+      void main() {
+        float a = clamp(1.0 - length(gl_PointCoord - 0.5) * 2.0, 0.0, 1.0);
+        gl_FragColor = vec4(vT * a * a, 1.0);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  readonly mesh: THREE.Points;
+  constructor(readonly cap: number) {
+    this.pos = new Float32Array(cap * 3);
+    this.tint = new Float32Array(cap * 3);
+    this.size = new Float32Array(cap);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute('tint', new THREE.BufferAttribute(this.tint, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Points(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+  }
+  add(v: V3, size: number, c: THREE.Color, k: number) {
+    if (this.n >= this.cap || k < 0.01) return;
+    const i = this.n++,
+      j = i * 3;
+    this.pos[j] = v[0];
+    this.pos[j + 1] = v[1];
+    this.pos[j + 2] = -v[2];
+    this.tint[j] = c.r * k;
+    this.tint[j + 1] = c.g * k;
+    this.tint[j + 2] = c.b * k;
+    this.size[i] = size;
+  }
+  flush() {
+    for (const name of ['position', 'tint', 'size']) {
+      const a = this.geo.attributes[name] as THREE.BufferAttribute;
+      a.needsUpdate = true;
+    }
+    this.geo.setDrawRange(0, this.n);
+    this.mesh.visible = this.n > 0;
+    this.n = 0;
+  }
+}
+
+/* ---------- floating panels: the menu and the HUD ---------- */
+
+interface Panel {
+  cv: HTMLCanvasElement;
+  x: CanvasRenderingContext2D;
+  tex: THREE.CanvasTexture;
+  mesh: THREE.Mesh;
+  w: number;
+  h: number;
+}
+function panel(w: number, h: number, cw: number, ch: number): Panel {
+  const cv = document.createElement('canvas');
+  cv.width = cw;
+  cv.height = ch;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    /* always on top of the scene, so nothing in the tunnel can hide a menu or the HUD */
+    new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  mesh.renderOrder = 10;
+  return { cv, x: cv.getContext('2d')!, tex, mesh, w, h };
+}
+const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** wrap text to a width, as lines */
+function wrap(x: CanvasRenderingContext2D, text: string, width: number) {
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const t = line ? `${line} ${word}` : word;
+    if (x.measureText(t).width > width && line) {
+      out.push(line);
+      line = word;
+    } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/* the menu: 1.6 m square, 2.4 m in front of where you started, at eye height */
+const MENU_Z = -2.4,
+  MENU_Y = 0;
+let menuP: Panel,
+  hudP: Panel,
+  /** the buttons as drawn on the menu canvas, for pointing at */
+  menuRects: { a: Action; x: number; y: number; w: number; h: number }[] = [],
+  /** the button pointed at or picked with a thumbstick */
+  hover = -1,
+  drawnMenu = '',
+  drawnHud = '';
+
+/** the actions the VR menu offers: full screen and the trophy list make no sense in the headset */
+const vrBtns = () => menuNow.btns.filter((b) => b[1] !== 'fs' && b[1] !== 'trophies');
+
+let menuV = -1;
+function drawMenu() {
+  /* a new menu starts with its first button picked, for the thumbstick */
+  if (menuNow.v !== menuV) {
+    menuV = menuNow.v;
+    hover = 0;
+  }
+  const btns = vrBtns(),
+    key = `${menuNow.v}|${hover}`;
+  if (key === drawnMenu) return;
+  drawnMenu = key;
+  const { x, cv } = menuP,
+    pad = 64,
+    inner = cv.width - pad * 2;
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.fillStyle = 'rgba(3, 6, 14, 0.94)';
+  x.strokeStyle = GUN;
+  x.lineWidth = 6;
+  x.beginPath();
+  x.roundRect(3, 3, cv.width - 6, cv.height - 6, 28);
+  x.fill();
+  x.stroke();
+  x.textBaseline = 'alphabetic';
+  x.fillStyle = '#ffffff';
+  x.font = `700 68px ${FONT}`;
+  x.fillText(menuNow.title, pad, 120);
+  x.font = `400 36px ${FONT}`;
+  x.fillStyle = '#d8f6ff';
+  let y = 190;
+  for (const l of wrap(x, menuNow.text, inner).slice(0, 6)) {
+    x.fillText(l, pad, y);
+    y += 48;
+  }
+  y += 16;
+  menuRects = [];
+  x.font = `600 40px ${FONT}`;
+  btns.forEach(([label, a], i) => {
+    const r = { a, x: pad, y, w: inner, h: 84 };
+    menuRects.push(r);
+    x.beginPath();
+    x.roundRect(r.x, r.y, r.w, r.h, 14);
+    if (i === hover) {
+      x.fillStyle = GUN;
+      x.fill();
+      x.fillStyle = '#00141c';
+    } else {
+      x.lineWidth = 4;
+      x.strokeStyle = GUN;
+      x.stroke();
+      x.fillStyle = '#ffffff';
+    }
+    x.fillText(label, r.x + 32, r.y + 56);
+    y += r.h + 18;
+  });
+  x.font = `400 30px ${FONT}`;
+  x.fillStyle = '#b4c8d2';
+  for (const l of wrap(
+    x,
+    'Point at a button and pull the trigger, or flick a thumbstick up or down and press A.',
+    inner,
+  )) {
+    y += 40;
+    if (y < cv.height - 24) x.fillText(l, pad, y);
+  }
+  menuP.tex.needsUpdate = true;
+}
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+/** the radio call on the flat screen, if one is showing */
+function radioText() {
+  const el = document.getElementById('h-radio');
+  if (!el || el.hidden) return '';
+  return `${el.querySelector('b')?.textContent ?? ''} ${el.querySelector('span')?.textContent ?? ''}`.trim();
+}
+function drawHud() {
+  const sh = G.shield,
+    l1 = `Sector ${G.sector}   ${G.score.toLocaleString()}${G.combo > 1 ? `   ×${G.combo}` : ''}`,
+    l2 = `Nova ${G.bombs}   Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? `  ${G.ammo} shots` : ''}`,
+    l3 = radioText(),
+    key = `${l1}|${sh}|${l2}|${l3}`;
+  if (key === drawnHud) return;
+  drawnHud = key;
+  const { x, cv } = hudP;
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.fillStyle = 'rgba(3, 6, 14, 0.8)';
+  x.beginPath();
+  x.roundRect(0, 0, cv.width, cv.height, 20);
+  x.fill();
+  x.fillStyle = '#ffffff';
+  x.font = `700 52px ${FONT}`;
+  x.fillText(l1, 32, 68);
+  /* the shield as five pips, with the number beside them for anyone who can't tell the pips apart */
+  x.font = `600 36px ${FONT}`;
+  x.fillText('Shield', 32, 132);
+  for (let i = 0; i < 5; i++) {
+    x.beginPath();
+    x.rect(168 + i * 44, 104, 32, 32);
+    if (i < sh) {
+      x.fillStyle = GUN;
+      x.fill();
+    } else {
+      x.strokeStyle = '#7f98a3';
+      x.lineWidth = 3;
+      x.stroke();
+    }
+  }
+  x.fillStyle = '#ffffff';
+  x.fillText(`${sh}/5   ${l2}`, 400, 132);
+  if (l3) {
+    x.fillStyle = '#ffd23d';
+    x.font = `600 30px ${FONT}`;
+    x.fillText(wrap(x, l3, cv.width - 64)[0], 32, 192);
+  }
+  hudP.tex.needsUpdate = true;
+}
+
+/* ---------- the scene ---------- */
+
+let renderer: THREE.WebGLRenderer | null = null,
+  session: XRSession | null = null;
+const scene = new THREE.Scene(),
+  cam = new THREE.PerspectiveCamera(70, 1, 0.05, 3000),
+  core = new Lines(24000, 2),
+  halo = new Lines(12000, 7),
+  fills = new Fills(12000),
+  glows = new Glows(6000),
+  /* a faint tint round your head when you're hit */
+  hurtMat = new THREE.MeshBasicMaterial({
+    color: 0xff2e2e,
+    transparent: true,
+    opacity: 0,
+    side: THREE.BackSide,
+    depthTest: false,
+    depthWrite: false,
+  }),
+  hurtMesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), hurtMat),
+  /* the menu cursor: a ring where the ray meets the panel */
+  cursor = new THREE.Mesh(
+    new THREE.RingGeometry(0.014, 0.024, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, toneMapped: false }),
+  );
+scene.background = new THREE.Color(0x000000);
+halo.mesh.renderOrder = 1;
+core.mesh.renderOrder = 2;
+glows.mesh.renderOrder = 3;
+hurtMesh.renderOrder = 9;
+cursor.renderOrder = 11;
+scene.add(fills.mesh, halo.mesh, core.mesh, glows.mesh, hurtMesh, cursor);
+
+/** camera space → screen point at depth d (for effects, which live on the flat screen) */
+const scr = (x: number, y: number, d: number): V3 => [((x - W / 2) / F) * d, (-(y - H / 2) / F) * d, d];
+const lerp = (a: V3, b: V3, t: number): V3 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
+
+/** the landscape: the flat view's paint queue, as dark faces and glowing edges */
+function buildWorld() {
+  const p = P(),
+    bone = S.pal === 'bone',
+    al = 1 - (G.arena || 0) * 0.85,
+    fl = bone ? FILLB : THM().fill;
+  for (const q of paintQueue()) {
+    const k = q.dz < 35 ? 0 : q.dz < 85 ? 1 : q.dz < 150 ? 2 : 3,
+      lc = rgb(q.col || p[k]);
+    if (q.bulk) {
+      /* the fork wall: a solid face with two tunnel mouths, the way you're heading outlined in cyan and the
+         bonus mouth glowing gold */
+      const B = q.bulk,
+        flat = (pl: V3[]) => pl.map((v) => new THREE.Vector2(v[0], v[1])),
+        all = [B.outer, ...B.holes].flat(),
+        tris = THREE.ShapeUtils.triangulateShape(flat(B.outer), B.holes.map(flat)),
+        fc = rgb(fl[k]);
+      for (const [a, b, c] of tris) fills.tri(all[a], all[b], all[c], fc, 1);
+      core.poly(B.outer, lc, al, true);
+      const sel = B.f.s || aimSide(B.f);
+      B.holes.forEach((h, i) => {
+        const sd = i ? 1 : -1,
+          mid = h.reduce<V3>(
+            (m, v) => [m[0] + v[0] / h.length, m[1] + v[1] / h.length, m[2] + v[2] / h.length],
+            [0, 0, 0],
+          );
+        if (sd === B.f.rich && !B.f.s) glows.add(mid, 7, rgb(ECOL.pu), 0.5);
+        if (sd === sel) {
+          core.poly(h, rgb(GUN), 1.4, true);
+          halo.poly(h, rgb(GUN), 0.5, true);
+        } else core.poly(h, lc, al, true);
+      });
+    }
+    if (q.quads.length) {
+      const fc = rgb(q.fill || fl[k]);
+      for (const [poly, a] of q.quads) fills.poly(poly, fc, Math.max(1, Math.round(a * 4)) / 4);
+    }
+    const near = q.dz < 60;
+    for (const l of q.lines) {
+      const w = l[2] ?? 1;
+      if (w < 0.02) continue;
+      const b = (al * Math.max(1, Math.min(4, Math.round(w * 4)))) / 4;
+      core.add(l[0], l[1], lc, b * 1.3);
+      if (near || q.col) halo.add(l[0], l[1], lc, b * 0.22);
+    }
+    if (q.nodes.length && q.dz < 90) for (const v of q.nodes) glows.add(v, 0.45, rgb(p[0]), 1);
+  }
+}
+/** distant hills and the horizon all the way round, over the open range */
+function buildSky() {
+  const sk = G.sk;
+  if (!sk || sk.f < 0.01) return;
+  const p = P(),
+    h = G.L.hills,
+    R = 900,
+    at = (bearing: number, lift: number): V3 => {
+      const rel = bearing - C.yaw,
+        e = lift - C.pitch,
+        ce = Math.cos(e);
+      return [Math.sin(rel) * ce * R, Math.sin(e) * R, Math.cos(rel) * ce * R];
+    };
+  const hc = rgb(p[2]),
+    zc = rgb(p[3]);
+  let prev: V3 | null = null,
+    prevZ: V3 | null = null;
+  for (let i = 0; i <= 72; i++) {
+    const b = ((i * 5 - 180) * Math.PI) / 180,
+      v = at(b, Math.atan((h[i % 72] * 2.2) / F)),
+      z = at(b, 0);
+    if (prev && prevZ) {
+      core.add(prev, v, hc, sk.f);
+      core.add(prevZ, z, zc, sk.f);
+    }
+    prev = v;
+    prevZ = z;
+  }
+}
+
+/** enemies, bosses, fighters, the supply drop and the satellite beam, from the renderer's recording */
+function buildParts() {
+  for (const p of vr.parts) {
+    const c = p.hot ? WHITE : rgb(p.col),
+      k = Math.min(1.6, 0.6 + p.lw * 0.6);
+    for (let i = 0; i < p.e.length; i += 2) {
+      const a = p.v[p.e[i]],
+        b = p.v[p.e[i + 1]];
+      if (!a || !b) continue;
+      core.add(a, b, c, k);
+      halo.add(a, b, c, p.tube ? 0.55 : 0.3);
+    }
+    if (p.core) glows.add(p.core.at, p.core.r * 4, rgb(p.col), 1);
+  }
+}
+
+/** power-ups, enemy plasma, explosions and your cannon fire */
+function buildObjects(gun: V3) {
+  const pu = rgb(ECOL.pu),
+    gc = rgb(GUN);
+  for (const o of G.en) {
+    if (o.type !== 'pu' || o.gone || o.sx == null) continue;
+    /* the gold hex (or cyan diamond for a special weapon), spinning, always facing you */
+    const c = cs(X(o.z) + o.ox, Y(o.z) + o.oy, o.z),
+      sp = isSpecial(o.kind ?? 'shield'),
+      nv = sp ? 4 : 6,
+      sq = 0.55 + 0.45 * Math.abs(Math.cos(o.t * 2)),
+      s = o.hit > 0 ? 1.25 : 1,
+      ring: V3[] = [];
+    for (let i = 0; i < nv; i++) {
+      const a = sp ? (i * Math.PI) / 2 : (i * Math.PI) / 3 + Math.PI / 6;
+      ring.push([c[0] + Math.cos(a) * (sp ? 2 : 1.7) * sq * s, c[1] + Math.sin(a) * (sp ? 2 : 1.7) * s, c[2]]);
+    }
+    core.poly(ring, WHITE, 1, true);
+    halo.poly(ring, sp ? gc : pu, 0.8, true);
+    glows.add(c, 3, sp ? gc : pu, 0.35);
+  }
+  const bul = rgb(ECOL.bul),
+    hot = rgb('#ffb36b');
+  for (const b of G.bul) {
+    if (b.gone) continue;
+    const c = cs(b.x, b.y, b.z);
+    if (c[2] < 0.3) continue;
+    glows.add(c, 1.6, bul, 1);
+    glows.add(c, 0.55, hot, 1);
+    core.add(cs(b.x - b.vx * 0.18, b.y - b.vy * 0.18, b.z - b.vz * 0.18), c, bul, 0.7);
+  }
+  /* effects live on the flat screen; they're placed at 30 m along the same line of sight */
+  const D = 30,
+    u = D / F;
+  for (const e of G.fx) {
+    if (e.t < 0) continue;
+    const k = e.t / e.life,
+      a = 1 - k,
+      col = rgb(e.col ?? '#ffffff'),
+      at = scr(e.x, e.y, D);
+    if (e.k === 'flash') glows.add(at, (e.r ?? 20) * u * 2, col, a);
+    else if (e.k === 'ball') glows.add(at, (e.r ?? 20) * u * (1 + k), col, a * 0.6);
+    else if (e.k === 'spark' && e.vx != null && e.vy != null)
+      core.add(at, scr(e.x - e.vx * 0.03, e.y - e.vy * 0.03, D), col, a * 1.4);
+    else if (e.k === 'shard') {
+      const l = (e.l ?? 6) / 2,
+        ca = Math.cos(e.a ?? 0) * l,
+        sa = Math.sin(e.a ?? 0) * l;
+      core.add(scr(e.x - ca, e.y - sa, D), scr(e.x + ca, e.y + sa, D), col, a);
+    } else if (e.k === 'ring') {
+      const r = ((e.r ?? 10) + (e.gr ?? 0) * k) * u,
+        pts: V3[] = [];
+      for (let i = 0; i < 24; i++) {
+        const t = (i / 24) * Math.PI * 2;
+        pts.push([at[0] + Math.cos(t) * r, at[1] + Math.sin(t) * r, D]);
+      }
+      core.poly(pts, col, a, true);
+    }
+  }
+  /* each bolt flies from the gun in your hand to what it was fired at */
+  for (const b of G.bo) {
+    const k = Math.min(1, b.t / b.dur),
+      end = scr(b.x1, b.y1, b.o?.cz ?? 40),
+      head = lerp(gun, end, k),
+      tail = lerp(gun, end, Math.max(0, k - 0.35)),
+      tw = 1 + ((b.tier || 1) - 1) * 0.18;
+    halo.add(tail, head, gc, 0.6 * tw);
+    core.add(tail, head, WHITE, 1.2);
+    glows.add(head, 0.9 * tw, gc, 1);
+  }
+}
+
+/* ---------- controllers ---------- */
+
+interface Hand {
+  grp: THREE.Group;
+  src: XRInputSource | null;
+  /** buttons held last frame */
+  was: boolean[];
+  /** thumbstick flicked up or down last frame, waiting to come back to the middle */
+  flick: number;
+  trig: boolean;
+}
+let hands: Hand[] = [],
+  /** the hand that aims: the last one to pull its trigger */
+  aimH = 1;
+const gunModel = (() => {
+  /* a small cyan wireframe cannon along the controller's pointing ray */
+  const w = 0.022,
+    L = 0.26,
+    v: number[][] = [];
+  for (const z of [0.02, -L]) v.push([-w, -w, z], [w, -w, z], [w, w, z], [-w, w, z]);
+  const pos: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    pos.push(...v[i], ...v[j], ...v[i + 4], ...v[j + 4], ...v[i], ...v[i + 4]);
+  }
+  const g = new LineSegmentsGeometry().setPositions(pos);
+  g.setColors(pos.map((_, i) => [0.18, 0.9, 1][i % 3]));
+  return g;
+})();
+
+function setupHands(r: THREE.WebGLRenderer) {
+  hands = [0, 1].map((i) => {
+    const grp = r.xr.getController(i),
+      h: Hand = { grp, src: null, was: [], flick: 0, trig: false };
+    const gun = new LineSegments2(gunModel, lineMat(3, false));
+    gun.frustumCulled = false;
+    grp.add(gun);
+    grp.addEventListener('connected', (e) => {
+      h.src = (e as unknown as { data: XRInputSource }).data;
+      if (h.src.handedness === 'right') aimH = i;
+    });
+    grp.addEventListener('disconnected', () => {
+      h.src = null;
+      h.trig = false;
+    });
+    grp.addEventListener('selectstart', () => {
+      h.trig = true;
+      if (mode === 'play') {
+        aimH = i;
+        inp.pFire = true;
+        inp.cool = Math.min(inp.cool, 0);
+      } else {
+        aimH = i;
+        pickHover();
+        const b = menuRects[hover];
+        if (b) act(b.a);
+      }
+    });
+    grp.addEventListener('selectend', () => {
+      h.trig = false;
+      inp.pFire = hands.some((x) => x.trig);
+    });
+    scene.add(grp);
+    return h;
+  });
+}
+
+const tmpP = new THREE.Vector3(),
+  tmpD = new THREE.Vector3();
+/** a hand's pointing ray, in camera space */
+function ray(h: Hand): { o: V3; d: V3 } | null {
+  if (!h.src) return null;
+  h.grp.updateMatrixWorld();
+  tmpP.setFromMatrixPosition(h.grp.matrixWorld);
+  tmpD.set(0, 0, -1).transformDirection(h.grp.matrixWorld);
+  return { o: [tmpP.x, tmpP.y, -tmpP.z], d: [tmpD.x, tmpD.y, -tmpD.z] };
+}
+
+/** which menu button the aiming hand points at, and where on the panel */
+function pickHover(): V3 | null {
+  const r = ray(hands[aimH]) ?? ray(hands[1 - aimH]);
+  if (!r || r.d[2] <= 0.05) return null;
+  /* the panel faces you at -MENU_Z metres in camera space */
+  const t = (-MENU_Z - r.o[2]) / r.d[2],
+    hx = r.o[0] + r.d[0] * t,
+    hy = r.o[1] + r.d[1] * t,
+    u = ((hx + menuP.w / 2) / menuP.w) * menuP.cv.width,
+    v = ((menuP.h / 2 - (hy - MENU_Y)) / menuP.h) * menuP.cv.height;
+  if (u < 0 || v < 0 || u > menuP.cv.width || v > menuP.cv.height) return null;
+  const i = menuRects.findIndex((b) => u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h);
+  if (i >= 0) hover = i;
+  return [hx, hy, -MENU_Z];
+}
+
+/** a short buzz in every controller */
+function buzz(strength: number, ms: number) {
+  for (const h of hands) {
+    const a = h.src?.gamepad?.hapticActuators?.[0] as { pulse?: (v: number, ms: number) => void } | undefined;
+    a?.pulse?.(strength, ms);
+  }
+}
+
+let lastHurt = 0,
+  lastBombs = 0;
+/** buttons and thumbsticks, and where the aiming hand points */
+function pollInput(): V3 {
+  const play = mode === 'play';
+  let lean = 0;
+  hands.forEach((h) => {
+    const gp = h.src?.gamepad;
+    if (!gp) return;
+    const right = h.src!.handedness !== 'left',
+      down = gp.buttons.map((b) => b.pressed),
+      press = (i: number) => !!down[i] && !h.was[i];
+    if (play) {
+      if (press(1)) fireSpecial();
+      if (press(3)) dodge();
+      if (press(4)) right ? nova() : callSatellite();
+      if (press(5)) right ? pause() : callAirstrike();
+    } else {
+      /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
+      if (press(4) && menuRects[hover]) act(menuRects[hover].a);
+      if (press(5) && mode === 'pause') act('resume');
+    }
+    const sx = gp.axes[2] ?? 0,
+      sy = gp.axes[3] ?? 0;
+    if (Math.abs(sx) > 0.6) lean = Math.sign(sx);
+    if (h.flick && Math.abs(sy) < 0.3) h.flick = 0;
+    else if (!h.flick && Math.abs(sy) > 0.7) {
+      h.flick = Math.sign(sy);
+      /* the stick reads negative when pushed up */
+      if (play) h.flick < 0 ? cycleSpecial() : toggleDeflector();
+      else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
+    }
+    h.was = down;
+  });
+  inp.keys.ArrowLeft = play && lean < 0;
+  inp.keys.ArrowRight = play && lean > 0;
+  /* aim: where the aiming ray is 50 m out, on the flat view's screen (with its roll, as the lock-on expects) */
+  const r = ray(hands[aimH]) ?? ray(hands[1 - aimH]);
+  if (!r) return [0.15, -0.25, 0.3];
+  const D = 50,
+    px = r.o[0] + r.d[0] * D,
+    py = r.o[1] + r.d[1] * D,
+    pz = r.o[2] + r.d[2] * D;
+  if (play && pz > 1) {
+    const s = toScr(W / 2 + (px / pz) * F, H / 2 - (py / pz) * F);
+    inp.rx = Math.max(-W, Math.min(2 * W, s[0]));
+    inp.ry = Math.max(-H, Math.min(2 * H, s[1]));
+  }
+  return [r.o[0] + r.d[0] * 0.26, r.o[1] + r.d[1] * 0.26, r.o[2] + r.d[2] * 0.26];
+}
+
+/** the aiming ray and the reticle where it points */
+function buildAim(gun: V3) {
+  const r = ray(hands[aimH]);
+  if (!r) return;
+  const t = target(),
+    d = t ? t.cz : 30,
+    end: V3 = [r.o[0] + r.d[0] * d, r.o[1] + r.d[1] * d, r.o[2] + r.d[2] * d],
+    c = rgb(t ? '#ffffff' : GUN),
+    rr = d * 0.02,
+    ring: V3[] = [];
+  halo.add(gun, end, rgb(GUN), 0.12);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    ring.push([end[0] + Math.cos(a) * rr, end[1] + Math.sin(a) * rr, end[2]]);
+  }
+  core.poly(ring, c, 1.2, true);
+  halo.poly(ring, rgb(GUN), 0.4, true);
+}
+
+/* ---------- the frame ---------- */
+
+/** keep line widths and glow sizes steady in pixels-per-degree, whatever the headset's resolution */
+function fitResolution() {
+  const layer = session?.renderState.baseLayer,
+    xc = session ? renderer!.xr.getCamera().cameras[0] : cam;
+  let w: number, h: number;
+  if (layer) {
+    w = layer.framebufferWidth / 2;
+    h = layer.framebufferHeight;
+  } else {
+    const v = renderer!.getDrawingBufferSize(new THREE.Vector2());
+    w = v.x;
+    h = v.y;
+  }
+  if (!xc) return;
+  const s = h / 760;
+  for (const { m, w: lw } of LINE_MATS) {
+    m.resolution.set(w, h);
+    m.linewidth = lw * s;
+  }
+  glows.mat.uniforms.scale.value = (h * xc.projectionMatrix.elements[5]) / 2;
+}
+
+function frame(t: number) {
+  const gun = pollInput();
+  step(t);
+  fitResolution();
+  const play = mode === 'play';
+  buildWorld();
+  buildSky();
+  buildParts();
+  buildObjects(gun);
+  if (play) buildAim(gun);
+  for (const h of hands) h.grp.visible = play && !!h.src;
+  /* the menu, or the HUD under your view while you play */
+  menuP.mesh.visible = !play;
+  hudP.mesh.visible = play;
+  cursor.visible = false;
+  if (!play) {
+    const at = pickHover();
+    drawMenu();
+    if (at) {
+      cursor.visible = true;
+      cursor.position.set(at[0], at[1], MENU_Z + 0.01);
+      const r = ray(hands[aimH]);
+      if (r) core.add(r.o, at, WHITE, 0.6);
+    }
+  } else drawHud();
+  /* hits: a faint red tint round your head and a buzz in the controllers */
+  hurtMesh.position.copy(renderer!.xr.getCamera().position);
+  hurtMat.color.set(S.pal === 'bone' ? PAL.bone[0] : PAL.red[0]);
+  hurtMat.opacity = Math.max(0, G.hurt / 0.7) * (S.calm ? 0.12 : 0.25);
+  if (G.hurt > lastHurt + 0.1) buzz(0.8, 160);
+  if (G.bombs < lastBombs) buzz(1, 300);
+  lastHurt = G.hurt;
+  lastBombs = G.bombs;
+  core.flush();
+  halo.flush();
+  fills.flush();
+  glows.flush();
+  renderer!.render(scene, cam);
+}
+
+function setup() {
+  const cv = document.createElement('canvas'),
+    r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false });
+  r.xr.enabled = true;
+  r.xr.setReferenceSpaceType('local');
+  menuP = panel(1.6, 1.6, 1024, 1024);
+  menuP.mesh.position.set(0, MENU_Y, MENU_Z);
+  hudP = panel(1.2, 0.25, 1024, 214);
+  /* below your view, tilted up to face you */
+  hudP.mesh.position.set(0, -0.62, -1.5);
+  hudP.mesh.rotation.x = -0.39;
+  scene.add(menuP.mesh, hudP.mesh);
+  setupHands(r);
+  renderer = r;
+  return r;
+}
+
+function ended() {
+  vr.on = false;
+  session = null;
+  renderer?.setAnimationLoop(null);
+  inp.pFire = false;
+  inp.keys = {};
+  if (mode === 'play') pause();
+  vrRelabel();
+}
+
+/** start VR; call straight from a button press */
+export async function enterVR() {
+  if (vr.on || !navigator.xr) return;
+  const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }),
+    r = renderer ?? setup();
+  await r.xr.setSession(s);
+  r.xr.setFoveation(1);
+  session = s;
+  vr.on = true;
+  drawnMenu = drawnHud = '';
+  hover = 0;
+  lastHurt = G.hurt;
+  lastBombs = G.bombs;
+  s.addEventListener('end', ended);
+  /* the headset's own menu, or taking it off, pauses the run */
+  s.addEventListener('visibilitychange', () => {
+    if (s.visibilityState !== 'visible') pause();
+  });
+  r.setAnimationLoop(frame);
+  vrRelabel();
+}
+
+export function exitVR() {
+  return session?.end();
+}
+
+/** dev server only: draw the VR scene on the page from a fixed head, to check it without a headset */
+export function preview() {
+  if (!import.meta.env.DEV) return;
+  const r = renderer ?? setup(),
+    cv = r.domElement;
+  cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:50';
+  document.body.append(cv);
+  r.setSize(innerWidth, innerHeight, false);
+  cam.aspect = innerWidth / innerHeight;
+  cam.fov = 90;
+  cam.updateProjectionMatrix();
+  vr.on = true;
+  r.setAnimationLoop(frame);
+}
