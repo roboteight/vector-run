@@ -524,6 +524,10 @@ kbd {
 .roster > li.w {
   grid-column: span 3;
 }
+/* a wide card beside a square one: the Warden, next to the raider */
+.roster > li.w4 {
+  grid-column: span 4;
+}
 .roster > li.full {
   grid-column: 1 / -1;
   flex-direction: row;
@@ -596,6 +600,7 @@ kbd {
     grid-column: span 1;
   }
   .roster > li.w,
+  .roster > li.w4,
   .roster > li.full {
     grid-column: 1 / -1;
   }

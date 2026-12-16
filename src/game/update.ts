@@ -1,5 +1,5 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
-import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W } from '../config';
+import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../config';
 import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -117,8 +117,7 @@ function spawn() {
 export const RISE_T = 1.4;
 /** how long the swing into a hidden path takes */
 export const ENTER_T = 0.7;
-/** how big the Warden is drawn, and how many hits it takes */
-export const WARDEN_BIG = 3.4;
+/** how many hits the Warden takes */
 const wardenHp = () => 22 + G.sector * 6;
 /** seconds the Warden holds the track before it gives up and climbs away */
 const WARDEN_STAY = 30;

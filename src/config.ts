@@ -66,6 +66,8 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   raider: { hp: 3, pts: 300, r: 3 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
+/** how many times bigger the Warden, a giant violet hulk, is drawn than an ordinary one */
+export const WARDEN_BIG = 3.4;
 export const BIOME: Record<Biome, string> = {
   tube: 'Neon bore',
   hall: 'Grid hall',

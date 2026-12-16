@@ -10,7 +10,7 @@ import { glow } from './canvas';
 import { chainMesh, MESH, SPIN } from './meshes';
 import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
-import { drawFighter, type FighterLook } from './support';
+import { drawFighter, type FighterLook } from './fighter';
 
 const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' },
   RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: '#ffffff', halo: '#ffffff' };

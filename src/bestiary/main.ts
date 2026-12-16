@@ -2,7 +2,7 @@
    A minimal straight-track run is set up so the renderer has a world to draw in; each subject is drawn into
    the shared hidden game canvas, bloomed like the game does it, and the middle square copied into its card. */
 import './style.css';
-import { F, H, TYPES, W } from '../config';
+import { F, H, TYPES, W, WARDEN_BIG } from '../config';
 import { ctx, cv } from '../dom';
 import { BDEF, BORDER, look } from '../game/bossShape';
 import { EEL_LAG, EEL_N, EEL_POSE, eelAng, eelAt } from '../game/eel';
@@ -17,7 +17,7 @@ import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './thre
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
 const G = {
-  L: { px: [], py: [], forks: [] },
+  L: { px: [], py: [], forks: [], secrets: [], zones: [], len: 1e9 },
   en: [],
   bul: [],
   boss: null,
@@ -34,7 +34,7 @@ setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
 /** the pose every still picture is drawn at */
 const STILL_T = 0.6;
 /** the cards that take a wide strip instead of a square */
-const WIDE = new Set(['worm', 'dragon', 'eel']);
+const WIDE = new Set(['worm', 'dragon', 'eel', 'warden']);
 /** a still's file name, shared by the generator and the page */
 const stillName = (id: string, loop = 0, open = false, reach = false) =>
   `${id}${id in BDEF ? '-' + ['base', 'prime', 'omega'][loop] : ''}${open ? '-open' : ''}${reach ? '-reach' : ''}`;
@@ -150,6 +150,33 @@ for (const [id, r] of [
       e.ang = eelAng(u, 1);
     }
     G.en = segs;
+    G.bul = [];
+    drawObjects();
+  };
+}
+{
+  /* a raider: the friendly fighters' airframe in hostile red, seen from behind and banking as it weaves */
+  const e = enemy('raider', reach(7.5), { oy: -1.6 });
+  ENEMY.raider = (t) => {
+    e.t = t;
+    e.ang = Math.sin(t * 1.1) * 0.35;
+    e.hit = hitFx ? 0.1 : 0;
+    G.en = [e];
+    G.bul = [];
+    drawObjects();
+  };
+}
+{
+  /* the Warden: the violet hulk at its full mini-boss size, with the yellow mines that flank it for scale */
+  const d = reach(3.5 * WARDEN_BIG * 1.15),
+    e = enemy('orb', d, { big: WARDEN_BIG }),
+    mines = [-1, 1].map((s) => enemy('wisp', d, { ox: s * 3.5 * WARDEN_BIG * 1.55, oy: 2, ph: s }));
+  ENEMY.warden = (t) => {
+    for (const o of [e, ...mines]) {
+      o.t = t;
+      o.hit = hitFx ? 0.1 : 0;
+    }
+    G.en = [...mines, e];
     G.bul = [];
     drawObjects();
   };
