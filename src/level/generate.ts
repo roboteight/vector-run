@@ -48,7 +48,8 @@ export function level(seed: number, n: number): Level {
     if (q.b !== 'tube') continue;
     let zc = Math.max(110, Math.ceil((q.z0 + 70) / SP) * SP);
     for (let f = 0; f < 2; f++, zc += FL + 70) {
-      if (zc + FL + 60 >= L.len) break;
+      /* (none in the last stretch, which is open ground for the boss: see below) */
+      if (zc + FL + 230 >= L.len) break;
       const needZ = zc + FL + 30,
         nx = L.zones[i + 1];
       if (nx && nx.z0 < needZ) {
@@ -56,6 +57,23 @@ export function level(seed: number, n: number): Level {
         for (let j = i + 1; j < L.zones.length; j++) L.zones[j].z0 += d;
       }
       L.forks.push({ zc, v: r() < 0.5 ? 1 : 0, s: null, rich: r() < 0.5 ? -1 : 1, warned: 0 });
+    }
+  }
+  /* the boss always comes in the open: from a little before the end of the sector (and past its last fork) the
+     landscape is open ground, field, canyon or lagoon, never a tunnel or a hall, all through the boss fight */
+  {
+    const OPEN: Biome[] = ['field', 'canyon', 'lake'],
+      shut = (b: Biome) => !OPEN.includes(b),
+      or = rng(seed + n * 7919 + 808),
+      start = L.len - 200;
+    let at = L.zones.findIndex((q) => q.z0 >= start);
+    if (at < 0) at = L.zones.length;
+    if (shut(L.zones[at - 1].b) && L.zones[at]?.z0 !== start) L.zones.splice(at, 0, { z0: start, b: L.zones[at - 1].b });
+    for (let j = at; j < L.zones.length; j++) {
+      const q = L.zones[j];
+      if (!shut(q.b)) continue;
+      const ok = OPEN.filter((b) => b !== L.zones[j - 1].b && b !== L.zones[j + 1]?.b);
+      q.b = ok[Math.floor(or() * ok.length)];
     }
   }
   /* every sector has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
@@ -331,14 +349,24 @@ export function level(seed: number, n: number): Level {
     L.flags.forEach((f, i) => (f.n = i + 1));
     L.nflags = L.flags.length;
   }
-  /* a friendly squadron flies in once a sector, twice from sector 3, clear of the secret tunnels and the boss */
+  /* a friendly squadron flies in once a sector, twice from sector 3, clear of the secret tunnels and the boss,
+     and only over open ground: fighters can't fly in a tunnel or a hall, so where they come in the track stays
+     open for a good while (if a tunnel follows sooner, they break off before it: see stepWing) */
   {
     const ar = rng(seed + n * 7919 + 505),
-      want = n >= 3 ? 2 : 1;
-    for (let tries = 0; L.allies.length < want && tries < 40; tries++) {
-      const z = Math.round(250 + ar() * (L.len - 600));
-      if (L.allies.some((a) => Math.abs(a - z) < 350) || L.secrets.some((q) => Math.abs(q.z - z) < 120)) continue;
-      L.allies.push(z);
+      want = n >= 3 ? 2 : 1,
+      open = (z: number) => ['field', 'canyon', 'lake'].includes(zoneAt(L, z)),
+      roomy = (z: number) => {
+        for (let d = -30; d <= 260; d += 10) if (!open(z + d)) return false;
+        return true;
+      },
+      spots: number[] = [];
+    for (let z = 250; z <= L.len - 350; z += 10)
+      if (roomy(z) && !L.secrets.some((q) => Math.abs(q.z - z) < 120)) spots.push(z);
+    while (L.allies.length < want) {
+      const ok = spots.filter((z) => L.allies.every((a) => Math.abs(a - z) >= 350));
+      if (!ok.length) break;
+      L.allies.push(ok[Math.floor(ar() * ok.length)]);
     }
     L.allies.sort((a, b) => a - b);
   }

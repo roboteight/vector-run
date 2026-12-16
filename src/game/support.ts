@@ -38,6 +38,8 @@ function squadron(mode: 'assist' | 'strike') {
 /** is a squadron due here? called every frame along the main track */
 export function alliesDue() {
   if (G.wing || G.boss || G.cave || mode !== 'play') return;
+  /* fighters can't fly in a tunnel or a hall: they wait until you're out in the open, with open ground ahead */
+  if (!openAt(G.z) || !openAt(G.z + CLEAR)) return;
   const L = G.L;
   if (!L.allies.length || L.allies[0] > G.z) return;
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
@@ -47,6 +49,9 @@ export function alliesDue() {
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
+/** how far ahead the track must be open for fighters to fly with you: further than they hold, so they've
+    climbed away before the walls close in */
+const CLEAR = 120;
 /** how long each kind of visit lasts: arriving, on station, breaking off */
 const ARRIVE = 1.5,
   STAY = { assist: 9, strike: 5.5 },
@@ -56,6 +61,11 @@ export function stepWing(dt: number) {
   const w = G.wing;
   if (!w) return;
   w.t += dt;
+  /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
+  if (w.mode === 'assist' && w.t < ARRIVE + STAY.assist && !openAt(G.z + CLEAR)) {
+    w.t = ARRIVE + STAY.assist + dt;
+    if (mode === 'play') radio("Guard squadron: we can't follow you in there.", 'Breaking off. See you in the open.');
+  }
   const stay = STAY[w.mode],
     strike = w.mode === 'strike',
     /* on an airstrike they fly in close to the boss; otherwise they hold a little way ahead of you */
@@ -167,6 +177,10 @@ export function stepDog(dt: number) {
   if (!foes.length && d.over == null) {
     d.over = d.t;
     if (mode === 'play' && !G.cave) radio('Guard squadron: all bandits down.', 'Nice flying, Guard Vector One.');
+  } else if (d.over == null && !openAt(G.z + CLEAR)) {
+    /* a tunnel or a hall ahead: the friendlies climb away and leave any raiders still up to you */
+    d.over = d.t;
+    if (mode === 'play' && !G.cave) radio("Guard squadron: we can't follow you in there.", 'The raiders are yours.');
   }
   for (const s of d.ships) {
     if (s.down != null) {
