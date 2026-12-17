@@ -1,5 +1,6 @@
 /* Starting runs and sectors, and checkpoints (three gold gates per sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { FLARES } from './flares';
 import { clearHint } from '../ui/hints';
 import { newTrack } from './trophies';
 import { hideRevolver } from '../ui/revolver';
@@ -138,6 +139,10 @@ export function enter() {
     v: 30 * Math.min(2.2, 1 + (G.sector - 1) * 0.1),
   });
   G.bombs = Math.max(G.bombs, 2);
+  /* a fresh load of decoy flares each sector */
+  G.flares = FLARES;
+  G.fl = [];
+  G.flCool = 0;
   if (G.tr) G.tr.hit = false;
   G.ms = [];
   G.lz = 0;

@@ -21,6 +21,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
+import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
 import { barrelRoll, dodge, nova, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
 import { callAirstrike, callSatellite } from '../game/support';
@@ -700,6 +701,17 @@ function buildObjects(gun: V3) {
     glows.add(c, 1.6, bul, 1);
     glows.add(c, 0.55, hot, 1);
     core.add(cs(b.x - b.vx * 0.18, b.y - b.vy * 0.18, b.z - b.vz * 0.18), c, bul, 0.7);
+  }
+  /* decoy flares, with a short trail */
+  const flc = rgb(FLARE_COL);
+  for (const f of G.fl ?? []) {
+    const p = flarePos(f),
+      c = cs(...p),
+      fade = Math.min(1, (FLARE_T - f.t) / 0.5);
+    if (c[2] < 0.3) continue;
+    glows.add(c, 2.2, flc, fade);
+    glows.add(c, 0.6, WHITE, fade);
+    core.add(cs(p[0] - f.vx * 0.12, p[1] - f.vy * 0.12 + 0.6, p[2] + 0.8), c, flc, 0.5 * fade);
   }
   /* effects live on the flat screen; they're placed at 30 m along the same line of sight */
   const D = 30,

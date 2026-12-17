@@ -99,7 +99,19 @@ export interface Missile {
   gone?: 1;
 }
 
+/** a decoy flare: across and up from the rail, how far ahead of you, its drift, and how long it's burned */
+export interface Flare {
+  x: number;
+  y: number;
+  rz: number;
+  vx: number;
+  vy: number;
+  t: number;
+}
+
 export interface Bullet extends Target {
+  /** lured away by a flare: it can no longer hit you */
+  dec?: 1;
   x: number;
   y: number;
   z: number;
@@ -559,6 +571,10 @@ export interface Game {
   /** a barrel roll: seconds into it, which way (-1 left, 1 right), and seconds until another is ready */
   brl?: { t: number; dir: number } | null;
   brlCool?: number;
+  /** decoy flares burning, salvos left this sector, and seconds before another can go */
+  fl?: Flare[];
+  flares?: number;
+  flCool?: number;
   /** a low building ahead needs climbing over and you're not up yet: the flashing arrow shows */
   cue?: boolean;
   /** friendly fighters on the scene */

@@ -3,6 +3,8 @@
 import { ECOL, F, FAR, GUN, H, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
+import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
+import { S } from '../settings';
 import { G } from '../state';
 import type { Bullet, Enemy, V3 } from '../types';
 import { cs, toScr } from './camera';
@@ -356,5 +358,37 @@ export function drawObjects() {
     n = G.bul.reduce((c, b) => c + (b.gone ? 0 : 1), 0);
   bulA = Math.min(1, 1.8 / Math.sqrt(Math.max(1, n)));
   for (const o of objs) drawObj(o);
+  ctx.globalAlpha = 1;
+  drawFlares();
+}
+
+/** decoy flares: white-hot sparks with a smoky trail, fading as they burn out (steady with Reduce motion) */
+function drawFlares() {
+  if (!G.fl?.length || rec.on) return;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const f of G.fl) {
+    const p = flarePos(f),
+      c = cs(...p),
+      t = cs(p[0] - f.vx * 0.12, p[1] - f.vy * 0.12 + 0.6, p[2] + 0.8);
+    if (c[2] < NEAR || t[2] < NEAR) continue;
+    const sx = W / 2 + (c[0] / c[2]) * F,
+      sy = H / 2 - (c[1] / c[2]) * F,
+      tx = W / 2 + (t[0] / t[2]) * F,
+      ty = H / 2 - (t[1] / t[2]) * F,
+      fade = Math.min(1, (FLARE_T - f.t) / 0.5),
+      flick = S.calm ? 1 : 0.85 + 0.15 * Math.sin(f.t * 40 + f.rz),
+      r = Math.min(30, Math.max(6, (2.2 * F) / c[2])) * flick;
+    ctx.globalAlpha = 0.5 * fade;
+    ctx.strokeStyle = FLARE_COL;
+    ctx.lineWidth = Math.max(1.5, r * 0.25);
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    ctx.globalAlpha = fade;
+    ctx.drawImage(glow(FLARE_COL), sx - r, sy - r, r * 2, r * 2);
+    ctx.drawImage(glow('#ffffff'), sx - r * 0.35, sy - r * 0.35, r * 0.7, r * 0.7);
+  }
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
 }
