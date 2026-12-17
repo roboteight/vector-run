@@ -409,6 +409,29 @@ canvas.play {
   margin: 0 0 0.3em;
   text-shadow: 0 0 16px #ff1f1f;
 }
+/* the game's name on its title screen, lettered as on the front page: chrome-cyan, with a bevel and a glow */
+#mt.logo {
+  font-size: clamp(30px, 7vw, 72px);
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  background: linear-gradient(180deg, #f4ffff 0%, #a6f7ff 34%, #29c6e4 48%, #0b5f78 53%, #41dcf7 70%, #d6fdff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1px #d8fdffaa;
+  text-shadow: none;
+  filter: drop-shadow(0 0.04em 0 #06303d) drop-shadow(0 0.08em 0 #041d26) drop-shadow(0 0 0.18em #2ee8ffa0);
+  margin-bottom: 0.35em;
+}
+@media (forced-colors: active) {
+  #mt.logo {
+    background: none;
+    color: CanvasText;
+    -webkit-text-stroke: 0;
+    filter: none;
+  }
+}
 #mp {
   margin: 0 0 1em;
   font-size: clamp(14px, 1.9vw, 17px);

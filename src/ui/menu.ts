@@ -52,6 +52,8 @@ export function vrRelabel() {
 
 function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
   MT.textContent = title;
+  /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
+  MT.classList.toggle('logo', title === 'Vector Run');
   MP.textContent = text;
   Object.assign(menuNow, { title, text, btns, v: menuNow.v + 1 });
   ML.replaceChildren(...(list ? [list] : []));
