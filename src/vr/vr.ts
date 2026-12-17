@@ -293,6 +293,7 @@ const MENU_Z = -2.4,
   MENU_Y = 0;
 let menuP: Panel,
   hudP: Panel,
+  hudR: Panel,
   /** the buttons as drawn on the menu canvas, for pointing at */
   menuRects: { a: string; x: number; y: number; w: number; h: number }[] = [],
   /** the button pointed at or picked with a thumbstick */
@@ -397,58 +398,131 @@ function radioText() {
   if (!el || el.hidden) return '';
   return `${el.querySelector('b')?.textContent ?? ''} ${el.querySelector('span')?.textContent ?? ''}`.trim();
 }
-function drawHud() {
-  const sh = G.shield,
-    l1 = `Sector ${G.sector}   ${G.score.toLocaleString()}${G.combo > 1 ? `   ×${G.combo}` : ''}`,
-    l2 = `Nova ${G.bombs}   Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? `  ${G.ammo} shots` : ''}${
-      G.ssel && G.sp[G.ssel] ? `   ${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : ''
-    }`,
-    df = `Deflector ${G.df ? 'on' : G.de < 0.2 ? 'charging' : 'off'} ${Math.round(G.de * 10) * 10}%`,
-    l3 = radioText() || tip(),
-    key = `${l1}|${sh}|${l2}|${l3}|${df}`;
-  if (key === drawnHud) return;
-  drawnHud = key;
-  const { x, cv } = hudP;
-  x.clearRect(0, 0, cv.width, cv.height);
-  x.fillStyle = 'rgba(3, 6, 14, 0.8)';
-  x.beginPath();
-  x.roundRect(0, 0, cv.width, cv.height, 20);
-  x.fill();
-  x.fillStyle = '#ffffff';
-  x.font = `700 52px ${FONT}`;
-  x.fillText(l1, 32, 68);
-  /* the shield as five pips, with the number beside them for anyone who can't tell the pips apart */
-  x.font = `600 36px ${FONT}`;
-  x.fillText('Shield', 32, 132);
-  for (let i = 0; i < 5; i++) {
+/* The HUD: two displays like a fighter jet's, low at your left and right, angled toward you and clear of where
+   you aim, so nothing ever covers the fight. Left: flight data (sector, score, shield, nova, cannon). Right:
+   weapons (special, deflector) and messages from base. Thin cyan strokes and corner brackets on dark glass, white
+   values, amber for warnings and messages; every reading is spelled out in words or numbers as well as drawn. */
+const AMBER = '#ffd23d',
+  DIM = '#8fb3c0',
+  RED = '#ff5a5a';
+/** the display's frame: dark glass, corner brackets and a title tab */
+function mfd(x: CanvasRenderingContext2D, w: number, h: number, title: string) {
+  x.clearRect(0, 0, w, h);
+  x.fillStyle = 'rgba(2, 8, 14, 0.62)';
+  x.fillRect(8, 8, w - 16, h - 16);
+  x.strokeStyle = GUN;
+  x.lineWidth = 2;
+  x.globalAlpha = 0.45;
+  x.strokeRect(8, 8, w - 16, h - 16);
+  x.globalAlpha = 1;
+  x.lineWidth = 5;
+  const c = 34;
+  for (const [px, py, dx, dy] of [
+    [6, 6, 1, 1],
+    [w - 6, 6, -1, 1],
+    [6, h - 6, 1, -1],
+    [w - 6, h - 6, -1, -1],
+  ]) {
     x.beginPath();
-    x.rect(168 + i * 44, 104, 32, 32);
-    if (i < sh) {
-      x.fillStyle = GUN;
-      x.fill();
-    } else {
-      x.strokeStyle = '#7f98a3';
-      x.lineWidth = 3;
-      x.stroke();
+    x.moveTo(px, py + dy * c);
+    x.lineTo(px, py);
+    x.lineTo(px + dx * c, py);
+    x.stroke();
+  }
+  x.font = `700 26px ${FONT}`;
+  x.fillStyle = GUN;
+  x.textAlign = 'center';
+  x.fillText(title, w / 2, 40);
+  x.textAlign = 'left';
+  x.lineWidth = 2;
+  x.beginPath();
+  x.moveTo(w / 2 - 120, 52);
+  x.lineTo(w / 2 + 120, 52);
+  x.stroke();
+}
+/** a label at the left and its value at the right of one row */
+function row(x: CanvasRenderingContext2D, w: number, y: number, label: string, value: string, col = '#ffffff') {
+  x.font = `600 26px ${FONT}`;
+  x.fillStyle = DIM;
+  x.fillText(label, 30, y);
+  const lw = x.measureText(label).width;
+  x.font = `700 38px ${FONT}`;
+  x.fillStyle = col;
+  x.textAlign = 'right';
+  for (let px = 38; px > 22 && x.measureText(value).width > w - 210; px -= 2) x.font = `700 ${px - 2}px ${FONT}`;
+  x.fillText(value, w - 30, y);
+  /* a faint dotted leader from the label to its value, to read across */
+  const vx = w - 30 - x.measureText(value).width - 14;
+  if (vx > 30 + lw + 14) {
+    x.fillStyle = DIM;
+    x.globalAlpha = 0.5;
+    for (let px = 30 + lw + 14; px < vx; px += 12) x.fillRect(px, y - 8, 4, 3);
+    x.globalAlpha = 1;
+  }
+  x.textAlign = 'left';
+}
+/** a bar with tick marks, filled to k (0 to 1), in n segments if given */
+function bar(x: CanvasRenderingContext2D, bx: number, y: number, bw: number, k: number, col: string, n = 10) {
+  const g = 4,
+    sw = (bw - g * (n - 1)) / n;
+  for (let i = 0; i < n; i++) {
+    const on = k * n > i + 0.01;
+    x.fillStyle = col;
+    x.strokeStyle = col;
+    x.lineWidth = 2;
+    if (on) x.fillRect(bx + i * (sw + g), y, sw, 18);
+    else {
+      x.globalAlpha = 0.45;
+      x.strokeRect(bx + i * (sw + g) + 1, y + 1, sw - 2, 16);
+      x.globalAlpha = 1;
     }
   }
-  x.fillStyle = '#ffffff';
-  /* a long gun name and a special can outgrow the line: shrink it to fit */
-  const t2 = `${sh}/5   ${l2}`,
-    room = cv.width - 432;
-  for (let px = 36; px > 24 && x.measureText(t2).width > room; px -= 2) x.font = `600 ${px - 2}px ${FONT}`;
-  x.fillText(t2, 400, 132);
-  /* the deflector, at the right of the bottom line: cyan while it's up */
-  x.font = `600 30px ${FONT}`;
-  x.textAlign = 'right';
-  x.fillStyle = G.df ? GUN : '#b4c8d2';
-  x.fillText(df, cv.width - 32, 192);
-  x.textAlign = 'left';
-  if (l3) {
-    x.fillStyle = '#ffd23d';
-    x.fillText(wrap(x, l3, cv.width - 96 - x.measureText(df).width)[0], 32, 192);
+}
+function drawHud() {
+  const sh = G.shield,
+    spec = G.ssel && G.sp[G.ssel] ? `${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : 'None',
+    df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
+    msg = radioText() || tip(),
+    key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.ammo}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
+  if (key === drawnHud) return;
+  drawnHud = key;
+  /* left: flight data */
+  {
+    const { x, cv } = hudP,
+      w = cv.width;
+    mfd(x, w, cv.height, 'FLIGHT');
+    row(x, w, 100, 'Sector', String(G.sector));
+    row(x, w, 150, 'Score', G.score.toLocaleString());
+    row(x, w, 200, 'Combo', G.combo > 1 ? `×${G.combo}` : '—', G.combo > 1 ? AMBER : '#ffffff');
+    row(x, w, 260, 'Shield', `${sh}/5`, sh <= 1 ? RED : '#ffffff');
+    bar(x, 30, 276, w - 60, sh / 5, sh <= 1 ? RED : GUN, 5);
+    row(x, w, 346, 'Nova', String(G.bombs));
+    row(x, w, 396, 'Cannon', `Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? ` · ${G.ammo}` : ''}`);
+    hudP.tex.needsUpdate = true;
   }
-  hudP.tex.needsUpdate = true;
+  /* right: weapons, and messages from base */
+  {
+    const { x, cv } = hudR,
+      w = cv.width;
+    mfd(x, w, cv.height, 'WEAPONS');
+    row(x, w, 100, 'Special', spec, G.ssel && G.sp[G.ssel] ? GUN : DIM);
+    row(x, w, 160, 'Deflector', `${df} ${Math.round(G.de * 10) * 10}%`, G.df ? GUN : '#ffffff');
+    bar(x, 30, 176, w - 60, G.de, G.df ? GUN : DIM);
+    if (msg) {
+      x.strokeStyle = AMBER;
+      x.lineWidth = 2;
+      x.strokeRect(22, 222, w - 44, cv.height - 244);
+      x.font = `700 22px ${FONT}`;
+      x.fillStyle = AMBER;
+      x.fillText(radioText() ? '◆ BASE' : '◆ TIP', 36, 252);
+      x.font = `600 28px ${FONT}`;
+      x.fillStyle = '#fff3c4';
+      wrap(x, msg, w - 80)
+        .slice(0, 5)
+        .forEach((l, i) => x.fillText(l, 36, 290 + i * 34));
+    }
+    hudR.tex.needsUpdate = true;
+  }
 }
 
 /* ---------- the scene ---------- */
@@ -1000,7 +1074,7 @@ function frame(t: number) {
   if (import.meta.env.DEV && showGuns) previewHands();
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play;
-  hudP.mesh.visible = play;
+  hudP.mesh.visible = hudR.mesh.visible = play;
   cursor.visible = false;
   if (!play) {
     const at = pickHover();
@@ -1034,11 +1108,17 @@ function setup() {
   r.xr.setReferenceSpaceType('local');
   menuP = panel(1.6, 1.6, 1024, 1024);
   menuP.mesh.position.set(0, MENU_Y, MENU_Z);
-  hudP = panel(1.2, 0.25, 1024, 214);
-  /* below your view, tilted up to face you */
-  hudP.mesh.position.set(0, -0.62, -1.5);
-  hudP.mesh.rotation.x = -0.39;
-  scene.add(menuP.mesh, hudP.mesh);
+  /* the two HUD displays: low at your left and right, turned and tilted to face you, clear of the middle */
+  hudP = panel(0.5, 0.36, 640, 460);
+  hudR = panel(0.5, 0.36, 640, 460);
+  for (const [p, side] of [
+    [hudP, -1],
+    [hudR, 1],
+  ] as const) {
+    p.mesh.position.set(side * 0.72, -0.42, -1.25);
+    p.mesh.rotation.set(-0.3, -side * 0.5, 0, 'YXZ');
+  }
+  scene.add(menuP.mesh, hudP.mesh, hudR.mesh);
   setupHands(r);
   renderer = r;
   return r;
