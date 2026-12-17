@@ -567,10 +567,10 @@ export interface Game {
   enter?: { t: number; side: number; rock: boolean } | null;
   /** leaning toward a hidden path you're steering for: -1 left to 1 right */
   lean?: number;
-  /** climbing: how high above the rail the mech is now (world units), and seconds left before it settles back
-      down */
+  /** climbing: how high above the rail the mech is now (world units), and the low building it's climbing for
+      (it stays up until it's past that one) */
   lift?: number;
-  clT?: number;
+  clFor?: Tower | null;
   /** a barrel roll: seconds into it, which way (-1 left, 1 right), and seconds until another is ready */
   brl?: { t: number; dir: number } | null;
   brlCool?: number;

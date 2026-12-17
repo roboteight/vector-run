@@ -145,6 +145,8 @@ export function enter() {
   G.flCool = 0;
   G.fk = 0;
   G.fkHeld = 0;
+  G.clFor = null;
+  G.lift = 0;
   G.dy = 0;
   if (G.tr) G.tr.hit = false;
   G.ms = [];

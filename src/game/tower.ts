@@ -54,17 +54,21 @@ function lowAhead(s: number) {
 
 /** every frame: climbing, the cue, warnings, collapses and crashes */
 export function stepTowers(dt: number, rdt: number, on: boolean) {
-  /* aiming up with a low building coming climbs; while one you climbed for is still ahead or under you, the climb
-     holds even once you aim back down */
-  if (on && aimUp() && lowAhead(2.5)) G.clT = Math.max(G.clT || 0, 0.8);
-  if ((G.clT || 0) > 0 && lowAhead(0.6)) G.clT = Math.max(G.clT!, 0.4);
-  G.clT = Math.max(0, (G.clT || 0) - dt);
-  const want = G.clT > 0 && room() ? CLIMB : 0;
+  /* aiming up with a low building coming climbs for it, and the climb holds until you're past it, however you
+     aim in the meantime (so you can aim up early, then back down to shoot); one close behind it is climbed too */
+  const next = lowAhead(2.5);
+  if (on && aimUp() && next) G.clFor = next;
+  const f = G.clFor;
+  if (f && f.z - G.z < -f.d - 1) {
+    const then = lowAhead(1);
+    G.clFor = then && then !== f ? then : null;
+  }
+  const want = G.clFor && room() ? CLIMB : 0;
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (want > (G.lift || 0) ? 6 : 3));
   /* the cue: a low building coming within 2.5 seconds and you're not high enough yet */
   const cueT = on ? lowAhead(2.5) : null;
-  G.cue = !!cueT && (G.lift || 0) < need(cueT) && G.clT <= 0;
+  G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;
   for (const t of G.L.towers) {
     t.hit = Math.max(0, t.hit - dt);
     if (t.fall != null) t.fall += dt;
