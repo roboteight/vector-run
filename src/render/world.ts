@@ -304,7 +304,12 @@ const tracePoly = (pl: V3[]) => {
 };
 
 /** which branch the reticle points at: left/right, or up/down for vertical forks */
-export const aimSide = (f: Fork): -1 | 1 => (f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1);
+/** the branch you'll take: the one you've drifted toward, or with no drift, the side the reticle is on */
+export const aimSide = (f: Fork): -1 | 1 => {
+  const fk = G.fkV === f.v ? (G.fk ?? 0) : 0;
+  if (Math.abs(fk) > 0.4) return fk > 0 ? 1 : -1;
+  return f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1;
+};
 
 /** the fork bulkhead: a wall with two tunnel mouths, the chosen one outlined and the bonus one glowing gold */
 function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {

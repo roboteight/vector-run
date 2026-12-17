@@ -53,7 +53,7 @@ export function render() {
     ya = a + side * 0.35;
   setCam({
     x: X(z) + (G.dx || 0) + side * 3,
-    y: Y(z) - low * 11 + (G.lift || 0),
+    y: Y(z) - low * 11 + (G.lift || 0) + (G.dy || 0),
     z,
     cy: Math.cos(ya),
     sy: Math.sin(ya),

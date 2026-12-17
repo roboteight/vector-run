@@ -49,7 +49,7 @@ npm run format     # Prettier
 | Music on/off | M | Options menu |
 | Pause | Esc or P | |
 
-Where a tunnel forks, aim left or right (or up or down, for forks that split vertically) as you approach to choose a path. The gold glow marks the bonus path.
+Where a tunnel forks, steer or aim left or right (or up or down, for forks that split vertically) as you approach: the mech drifts toward that branch and glides into it. Hidden tunnels work the same way. The gold glow marks the bonus path.
 
 ## Features
 

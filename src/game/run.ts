@@ -143,6 +143,9 @@ export function enter() {
   G.flares = FLARES;
   G.fl = [];
   G.flCool = 0;
+  G.fk = 0;
+  G.fkHeld = 0;
+  G.dy = 0;
   if (G.tr) G.tr.hit = false;
   G.ms = [];
   G.lz = 0;

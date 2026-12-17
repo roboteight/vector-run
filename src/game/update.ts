@@ -4,7 +4,7 @@ import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../c
 import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { biomeAt, dX, ease, LC, X, Y } from '../level/track';
+import { biomeAt, dX, ease, FD, LC, X, Y } from '../level/track';
 import { popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
@@ -16,6 +16,7 @@ import { T } from './trophies';
 import { stepSpecial, stepChest } from './special';
 import { stepGates } from './gate';
 import { stepTowers } from './tower';
+import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
 import { stepPacks } from './drops';
 import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
@@ -351,13 +352,14 @@ function forks(on: boolean) {
     if (!f.warned && on && ahead < 200 && ahead > 0) {
       f.warned = 1;
       const how = f.v ? 'up or down' : 'left or right';
-      popText(W / 2, H * 0.2, `Fork ahead: aim ${how}`, GUN, 2.4);
-      announce(`Fork ahead. Aim ${how} to choose a path. The gold glow marks the bonus path.`);
+      popText(W / 2, H * 0.2, `Fork ahead: steer ${how}`, GUN, 2.4);
+      announce(`Fork ahead. Steer or aim ${how} to drift onto a path. The gold glow marks the bonus path.`);
     }
     /* hovering enemies clear out of the way before a fork */
     if (ahead > 0 && ahead < 150) for (const e of G.en) if (e.hold && e.life < stay(e)) e.life = stay(e);
     if (!f.s && G.z >= f.zc - 2) {
-      f.s = f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1;
+      f.s = aimSide(f);
+      G.fkHeld = f.s * Math.abs(G.fkV === f.v ? (G.fk ?? 0) : 0);
       if (on) {
         const nm = f.v ? (f.s > 0 ? 'Upper' : 'Lower') : f.s < 0 ? 'Left' : 'Right';
         popText(W / 2, H * 0.2, nm + ' path', GUN, 1.4);
@@ -443,12 +445,54 @@ function magnet(dt: number) {
     A and D held, or the reticle out toward that edge) */
 function leanWant() {
   if (mode !== 'play' || G.boss || G.cave) return 0;
-  const near = G.L.secrets.some((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
-  if (!near) return 0;
+  const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
+  if (!s) return 0;
+  /* gently at first, then fully as the wall comes up */
+  const ramp = 0.35 + 0.65 * Math.min(1, Math.max(0, 1 - (s.z - G.z) / 140));
+  return steerSide() * ramp;
+}
+/** which way you're steering, left (-1) or right (1): arrow keys or A and D held, or the reticle out toward that
+    edge (or, with vertical, up (1) or down (-1): arrow keys or W and S, or the reticle toward the top or bottom) */
+function steerSide(vertical = false) {
   const k = inp.keys,
-    dir = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
+    dir = vertical
+      ? (k.ArrowUp || k.w ? 1 : 0) - (k.ArrowDown || k.s ? 1 : 0)
+      : (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
   if (dir) return dir;
+  if (vertical) return inp.ry < H * 0.38 ? 1 : inp.ry > H * 0.62 ? -1 : 0;
   return inp.rx > W * 0.62 ? 1 : inp.rx < W * 0.38 ? -1 : 0;
+}
+
+/** how far the mech drifts toward a fork's branch before the split (at most this far) */
+const FORK_PULL = 4.5;
+/** the drift toward a fork's branch, as [across, up]: steering eases you toward a branch as the fork comes up (the
+    closer, the further); the drift picks the branch at the split, then hands over to the rail as it veers that way */
+function forkDrift(dt: number): [number, number] {
+  if (mode !== 'play' || G.boss || G.cave) {
+    G.fk = 0;
+    return [0, 0];
+  }
+  let want = 0,
+    v: 0 | 1 = 0,
+    after = 0;
+  for (const f of G.L.forks) {
+    const ahead = f.zc - G.z;
+    if (!f.s && ahead > -2 && ahead < 160) {
+      v = f.v;
+      want = steerSide(!!f.v) * FORK_PULL * (0.3 + 0.7 * Math.min(1, Math.max(0, 1 - ahead / 160)));
+      break;
+    }
+    if (f.s && ahead <= 2 && -ahead < LC) {
+      /* past the split: keep whatever lead the rail's own veer hasn't caught up with yet */
+      v = f.v;
+      after = 1;
+      want = f.s * Math.max(0, Math.abs(G.fkHeld ?? 0) - FD(Math.max(0, -ahead)));
+      break;
+    }
+  }
+  G.fk = after ? want : (G.fk ?? 0) + (want - (G.fk ?? 0)) * Math.min(1, dt * 3);
+  G.fkV = v;
+  return v ? [0, G.fk] : [G.fk, 0];
 }
 function secrets(on: boolean) {
   if (!on || G.boss || G.cave) return;
@@ -470,7 +514,8 @@ function secrets(on: boolean) {
       radio('Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
     }
     if (G.z >= s.z - 4) {
-      const aimed = s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7;
+      /* aimed at the wall, or drifted over toward it */
+      const aimed = (s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7) || (G.lean ?? 0) * s.side > 0.5;
       s.done = aimed ? 2 : 1;
       /* the call from base is over whether you took the path or flew past it */
       radioOff();
@@ -637,9 +682,6 @@ export function update(dt: number, rdt: number) {
   G.dodge = Math.max(0, (G.dodge || 0) - rdt);
   {
     /* a tap side-steps and comes back; holding Shift keeps the mech over on that side until released */
-    /* with a hidden path coming up, the craft leans the way you steer, left or right */
-    const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 5));
-    G.dx = G.off + ln * 1.8;
     /* (a barrel roll swoops out to that side and arcs back onto the rail as the spin finishes) */
     const tgt = G.brl
       ? G.brl.dir * ROLL_OUT * Math.sin(Math.PI * Math.min(1, G.brl.t / ROLL_T))
@@ -649,6 +691,12 @@ export function update(dt: number, rdt: number) {
           ? G.tdir * 4.5
           : 0;
     G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * (G.brl ? 10 : 16));
+    /* with a hidden path coming up, the craft drifts the way you steer, further the closer the wall gets */
+    const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 4));
+    /* and with a fork coming up, toward the branch you're steering for */
+    const fd = forkDrift(rdt);
+    G.dx = G.off + ln * 4 + fd[0];
+    G.dy = fd[1];
     /* a barrel roll spins the view once round (not with Reduce motion, nor in VR, where the world never turns
        on its own) */
     if (G.brl) {

@@ -571,6 +571,12 @@ export interface Game {
   /** a barrel roll: seconds into it, which way (-1 left, 1 right), and seconds until another is ready */
   brl?: { t: number; dir: number } | null;
   brlCool?: number;
+  /** the view's lift for a vertical fork's drift; the drift toward a fork's branch, whether that fork is vertical,
+      and the drift held at the split */
+  dy?: number;
+  fk?: number;
+  fkV?: 0 | 1;
+  fkHeld?: number;
   /** decoy flares burning, salvos left this sector, and seconds before another can go */
   fl?: Flare[];
   flares?: number;
