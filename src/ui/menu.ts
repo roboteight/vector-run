@@ -3,7 +3,7 @@ import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
 import { BIOME } from '../config';
-import { clearCp, enter, fromCp, loadCp, makeRun } from '../game/run';
+import { clearCp, cpName, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
 import { best, S, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
@@ -98,7 +98,7 @@ export function titleMenu() {
   if (saved.sector) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
   const c = loadCp();
   if (c && c.sector)
-    b.unshift([`Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
+    b.unshift([c.start ? `Continue from the start of sector ${c.sector}` : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
   b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...fsBtn());
   show(
     'Vector Run',
@@ -129,6 +129,7 @@ export function pause() {
 export function clear() {
   setMode('clear');
   G.shield = Math.min(5, G.shield + 1);
+  sectorCp();
   show(
     `Sector ${G.sector} clear`,
     `Score ${G.score}. Shield restored to ${G.shield}. The next sector is faster, longer and meaner.`,
@@ -147,7 +148,7 @@ export function over() {
   const cp = G.cp;
   show(
     'Run over',
-    `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cp.boss ? 'the checkpoint before the boss' : `checkpoint ${cp.n}`} with your score and cannons as they were there, and 3 shields.` : ''}`,
+    `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
     cp ? [['Retry from checkpoint', 'cp'], ['Run it again', 'new'], ...vrBtn()] : [['Run it again', 'new'], ...vrBtn()],
   );
   announce(`Run over. Score ${G.score}.`);

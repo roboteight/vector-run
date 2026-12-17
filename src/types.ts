@@ -348,6 +348,8 @@ export interface Checkpoint {
   n: number;
   of: number;
   boss: boolean;
+  /** the start of a sector, banked when the boss before it fell */
+  start?: boolean;
   /** boss airstrikes earned, and kills toward the next */
   air?: number;
   airK?: number;
