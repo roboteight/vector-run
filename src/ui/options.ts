@@ -15,6 +15,7 @@ export function initOptions() {
   for (const k of [
     'assist',
     'auto',
+    'autoPu',
     'calm',
     'sound',
     'music',

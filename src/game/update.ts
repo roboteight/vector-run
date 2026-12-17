@@ -630,11 +630,11 @@ export function update(dt: number, rdt: number) {
     if (inp.dual)
       for (const g of [0, 1]) {
         inp.gCool[g] -= rdt;
-        if (inp.gCool[g] <= 0 && (inp.gFire[g] || (S.auto && foeAt(inp.ax[g], inp.ay[g])))) fire(g);
+        if (inp.gCool[g] <= 0 && (inp.gFire[g] || foeAt(inp.ax[g], inp.ay[g]))) fire(g);
       }
     else {
       inp.cool -= rdt;
-      if (inp.cool <= 0 && (inp.kFire || inp.pFire || (S.auto && foeAt()))) fire();
+      if (inp.cool <= 0 && (inp.kFire || inp.pFire || foeAt())) fire();
     }
     {
       const zb = biomeAt(G.z + 20);

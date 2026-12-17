@@ -7,6 +7,8 @@ export interface Settings {
   speed: string;
   assist: boolean;
   auto: boolean;
+  /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
+  autoPu: boolean;
   calm: boolean;
   pal: 'red' | 'bone';
   sound: boolean;
@@ -37,6 +39,7 @@ export const S: Settings = {
   speed: '1',
   assist: false,
   auto: false,
+  autoPu: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
   pal: 'red',
   sound: true,

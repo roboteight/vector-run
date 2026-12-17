@@ -124,14 +124,18 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   }
   return t;
 }
-/** an enemy under the reticle (or another aim point), for auto-fire: it never shoots at power-ups, crystals or
-    scenery, which are yours to choose */
+/** what auto-fire shoots at under the reticle (or another aim point): enemies, and a tower blocking the track,
+    with Auto-fire on; power-ups and care packages with Auto-fire at power-ups on. It never shoots crystals or scenery, which are
+    yours to choose */
 export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
+  if (!S.auto && !S.autoPu) return null;
   const pad = S.assist ? 26 : 8;
   return (
     allT().find(
       (o): o is OnScreen =>
-        live(o) && ((!!o.type && o.type !== 'pu') || !!o.seg || !!o.core || !!o.tw) && reach(o, ax, ay, pad),
+        live(o) &&
+        (o.type === 'pu' ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw)) &&
+        reach(o, ax, ay, pad),
     ) ?? null
   );
 }

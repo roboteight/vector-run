@@ -66,7 +66,7 @@ Where a tunnel forks, aim left or right (or up or down, for forks that split ver
 
 - Fully playable by keyboard, with visible focus and real button names.
 - Separate on/off switches for sound effects and music, with a music volume slider.
-- Options for game speed (down to 55%), aim assist, auto-fire, reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
+- Options for game speed (down to 55%), aim assist, auto-fire (at enemies, power-ups or both), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
 - Support for Windows high-contrast (forced colours) mode.
 - Screen-reader announcements for sector changes, hits, ammo and game over.
 - A page that still explains the game when JavaScript is off.
