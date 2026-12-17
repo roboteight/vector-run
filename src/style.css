@@ -632,12 +632,38 @@ select {
     color: HighlightText;
   }
 }
-.band h1 a {
-  color: inherit;
-  text-decoration: none;
+/* the logo, as on the front page: the cyan double-triangle mark and the name in spaced capitals */
+.band h1 {
+  margin: 0 0 0.6em;
+  text-shadow: none;
 }
-.band h1 a:hover {
-  text-shadow: 0 0 16px currentColor;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #ece6e2;
+  text-decoration: none;
+  font: 700 1rem 'Chakra Petch', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+.brand svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: #2ee8ff;
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 4px #2ee8ff);
+}
+.brand:focus-visible {
+  outline: 3px solid #2ee8ff;
+  outline-offset: 4px;
+}
+@media (forced-colors: active) {
+  .brand svg {
+    stroke: LinkText;
+    filter: none;
+  }
 }
 /* full screen: the visor fills the display and the game screen keeps its 12:7 shape, as large as fits */
 .visor:fullscreen {
@@ -657,9 +683,6 @@ select {
 .visor:fullscreen small {
   display: none;
 }
-#fs,
-#vrb,
-#install,
 .disp button {
   font: inherit;
   font-weight: 700;
@@ -671,9 +694,6 @@ select {
   min-height: 44px;
   cursor: pointer;
 }
-#fs:hover,
-#vrb:hover,
-#install:hover,
 .disp button:hover {
   background: #8ff3ff;
 }
@@ -729,15 +749,7 @@ select {
     border-color: ButtonText;
   }
 }
-#fs[hidden],
-#vrb[hidden],
-#install[hidden] {
-  display: none;
-}
 @media (forced-colors: active) {
-  #fs,
-  #vrb,
-  #install,
   .disp button {
     border-color: ButtonText;
   }

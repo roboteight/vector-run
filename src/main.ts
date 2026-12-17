@@ -46,7 +46,6 @@ initFullscreen(pause);
 initAnalytics();
 /* offer VR when there's a headset: once the answer comes, refresh the title menu if it's showing */
 $('#o-vr').addEventListener('click', vrPress);
-$('#vrb').addEventListener('click', vrPress);
 detectVR(() => {
   preloadVR();
   if (mode === 'title' && menuNow.title === 'Vector Run') titleMenu();

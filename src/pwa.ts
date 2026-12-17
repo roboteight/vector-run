@@ -1,12 +1,8 @@
-/* Installable app: register the service worker (production only, so development never serves stale files),
-   offer an Install button when the browser says the game can be installed, and tell the player when a new version
-   has arrived, never in the middle of a run. */
+/* Installable app: register the service worker (production only, so development never serves stale files), so
+   the browser can offer to install the game, and tell the player when a new version has arrived, never in the
+   middle of a run. */
 import { announce } from './dom';
 import { mode } from './state';
-interface InstallPrompt extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 
 export function initPwa() {
   if (import.meta.env.PROD && 'serviceWorker' in navigator && isSecureContext)
@@ -16,22 +12,6 @@ export function initPwa() {
         .then(watchUpdates)
         .catch(() => {}),
     );
-  const btn = document.querySelector<HTMLButtonElement>('#install');
-  if (!btn) return;
-  let ask: InstallPrompt | null = null;
-  addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    ask = e as InstallPrompt;
-    btn.hidden = false;
-  });
-  btn.addEventListener('click', async () => {
-    if (!ask) return;
-    await ask.prompt();
-    await ask.userChoice;
-    ask = null;
-    btn.hidden = true;
-  });
-  addEventListener('appinstalled', () => (btn.hidden = true));
 }
 
 /** check for a new version now and then, and when the player comes back to the tab; each deploy ships a new
