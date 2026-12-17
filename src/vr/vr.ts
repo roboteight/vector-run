@@ -654,6 +654,38 @@ function buildObjects(gun: V3) {
       core.poly(pts, col, a, true);
     }
   }
+  /* seekers, the swarm and the nuke: they fly on the flat view's screen, so each is placed along that line of
+     sight, at a depth that runs from your hand out to its target as it flies */
+  const nk = rgb('#ffd23d');
+  for (const m of G.ms) {
+    if (m.gone) continue;
+    const small = m.kind === 'swarm',
+      nuke = m.kind === 'nuke',
+      c = nuke ? nk : gc,
+      d = 4 + ((m.o?.cz ?? (nuke ? 70 : 45)) - 4) * Math.min(1, m.t / (nuke ? 1.4 : 0.7)),
+      head = scr(m.x, m.y, d),
+      tr = m.trail;
+    for (let i = 1; i < tr.length; i++) {
+      const a = i / tr.length;
+      halo.add(scr(tr[i - 1][0], tr[i - 1][1], d), scr(tr[i][0], tr[i][1], d), c, a * (small ? 0.5 : 0.9));
+    }
+    const tail = tr.length ? scr(tr[tr.length - 1][0], tr[tr.length - 1][1], d) : head;
+    core.add(tail, head, WHITE, 1);
+    glows.add(head, (small ? 0.5 : nuke ? 2.4 : 1) * (d / 20), c, 1);
+    glows.add(head, (small ? 0.2 : nuke ? 0.8 : 0.35) * (d / 20), WHITE, 1);
+  }
+  /* the laser: a beam from each gun to where you aim */
+  if (G.lz > 0) {
+    const fade = Math.min(1, G.lz / 0.3, (2.5 - G.lz) / 0.15 + 0.2),
+      t = target(),
+      end = scr(inp.rx, inp.ry, t?.cz ?? 60);
+    for (const h of hands.length ? hands : [null]) {
+      const from = (h && h.src && h.tip) || gun;
+      halo.add(from, end, gc, 1.6 * fade);
+      core.add(from, end, WHITE, 1.4 * fade);
+    }
+    glows.add(end, 2.5, gc, 0.8 * fade);
+  }
   /* each bolt flies from the gun in your hand to what it was fired at */
   for (const b of G.bo) {
     const k = Math.min(1, b.t / b.dur),
