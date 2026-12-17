@@ -16,6 +16,11 @@ export interface Part {
   hot?: boolean;
   /** a glowing tube instead of lines: radius in world units (worm, dragon and eel bodies) */
   tube?: number;
+  /** solid coloured faces, as lists of vertex indices (a boss's armour blocks and open core, the parts you
+      shoot); their colour (already shaded), and how far it flashes to white from a hit, 0 to 1 */
+  faces?: number[][];
+  fill?: string;
+  flash?: number;
   /** a glowing heart at this point, with this radius */
   core?: { at: V3; r: number };
 }

@@ -12,6 +12,7 @@ import { ico, merge, spike, type Mesh } from './meshes';
 import { circ } from './shapes';
 import { arcP, bLines, diam, projV, strokeQ } from './bossKit';
 import { newBossExtras } from './bossNew';
+import { rec } from './record';
 
 /** boss meshes: an armour block, the Bastion's spikes and wing pods, a core-ring block, and the crystal core */
 const BM = (() => {
@@ -247,6 +248,21 @@ function bossExtras(b: Boss, fade: number) {
   }
 }
 
+/** an armour block's faces, as convex quads: its front and back (each an arc in two pieces), its outer and inner
+    curves and its two ends */
+const SEG_FACES = [
+  [0, 1, 3, 2],
+  [2, 3, 5, 4],
+  [6, 7, 9, 8],
+  [8, 9, 11, 10],
+  [1, 3, 9, 7],
+  [3, 5, 11, 9],
+  [0, 2, 8, 6],
+  [2, 4, 10, 8],
+  [0, 1, 7, 6],
+  [4, 5, 11, 10],
+];
+
 export function bossDraw() {
   const b = G.boss!,
     dying = b.phase === 'die',
@@ -303,6 +319,11 @@ export function bossDraw() {
       ctx.globalAlpha = 1;
     }
     strokeQ(Q, BM.seg.e, BCOL, g.hit > 0 ? 3.2 : 2, g.hit > 0 ? 0.9 : 0.3, fade);
+    /* (in VR the block is solid too, and flashes white when struck) */
+    if (rec.on && Q) {
+      const p = rec.parts[rec.parts.length - 1];
+      if (p) Object.assign(p, { faces: SEG_FACES, fill: shade(BCOL, 0.55 * fade), flash: Math.max(0, (g.fl ?? 0) / 0.16) * 0.7 });
+    }
     const sp = segPos(g, b, 21.5),
       m = cs(...bWorld(sp[0], sp[1], -3 + sp[2], rot));
     if ((g.fl ?? 0) > 0 && Q && m[2] > NEAR) {
@@ -381,6 +402,21 @@ export function bossDraw() {
     ctx.globalAlpha = 1;
   }
   strokeQ(Qc, BM.core.e, BCORE, hot ? 3 : 2, 0.3 + open * 0.5, (0.45 + open * 0.55) * fade);
+  /* (in VR the open core is solid: a fan from its centre over every edge, so it reads solid from any side) */
+  if (rec.on && Qc && open > 0.05) {
+    const p = rec.parts[rec.parts.length - 1];
+    if (p) {
+      const c = p.v.length;
+      p.v = [...p.v, p.v.reduce((s, v) => [s[0] + v[0] / c, s[1] + v[1] / c, s[2] + v[2] / c] as V3, [0, 0, 0] as V3)];
+      const faces: number[][] = [];
+      for (let i = 0; i < BM.core.e.length; i += 2) faces.push([c, BM.core.e[i], BM.core.e[i + 1]]);
+      Object.assign(p, {
+        faces,
+        fill: shade(BCORE, 0.7 * Math.min(1, open * 1.2) * fade),
+        flash: Math.max(0, (b.core.fl ?? 0) / 0.16) * 0.8,
+      });
+    }
+  }
   if ((b.core.fl ?? 0) > 0) {
     const f = b.core.fl! / 0.16,
       fr = Math.min(150, 13 * k);

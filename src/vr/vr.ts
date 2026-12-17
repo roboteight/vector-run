@@ -583,8 +583,17 @@ function buildParts() {
       halo.add(a, b, c, p.tube ? 0.55 : 0.3);
     }
     if (p.core) glows.add(p.core.at, p.core.r * 4, rgb(p.col), 1);
+    /* the boss parts you shoot are solid, and flash white when struck */
+    if (p.faces && p.fill) {
+      const fc = p.flash ? FC.copy(rgb(p.fill)).lerp(WHITE, Math.min(1, p.flash)) : rgb(p.fill);
+      for (const f of p.faces) {
+        const pts = f.map((j) => p.v[j]);
+        if (pts.every(Boolean)) fills.poly(pts, fc, 1);
+      }
+    }
   }
 }
+const FC = new THREE.Color();
 
 /** power-ups, enemy plasma, explosions and your cannon fire */
 function buildObjects(gun: V3) {
