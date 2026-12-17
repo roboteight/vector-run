@@ -63,5 +63,8 @@ export const floorAt = (z: number) => {
   const b = biomeAt(z);
   return b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6;
 };
+/** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the
+    rail, lower than floorAt's -3.6, which is where things hover over it): where a roadside crate stands */
+export const groundAt = (z: number) => (['field', 'lake'].includes(biomeAt(z)) ? -5 : floorAt(z));
 /** whether the sky is open over the track here (no tunnel, hall or underground roof) */
 export const openSky = (z: number) => ['field', 'lake', 'canyon'].includes(biomeAt(z));

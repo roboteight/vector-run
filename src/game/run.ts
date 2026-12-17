@@ -123,6 +123,8 @@ export function enter() {
     wi: 0,
     packs: [],
     pi: 0,
+    sideZ: 260 + Math.random() * 200,
+    sideT: 5,
     en: [],
     bul: [],
     fx: [],

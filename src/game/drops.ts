@@ -7,6 +7,9 @@
    Which one comes is picked as it drops, more likely first-aid when your shield is low. Miss it and it slides
    past you. Where there's a roof overhead (a tunnel, a hall, underground) it can't come by parachute: a hatch
    opens in the floor ahead and the crate rises out of it on a scissor lift, and waits there for you to pass.
+   Roadside crates are the same two kinds standing on the ground off to the left or right of the rail, wherever
+   the sky is open, at random through every level; and all through a boss fight one comes along every few
+   seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
    (Drawing: render/support.ts.) */
 import { AMMO, H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -15,10 +18,25 @@ import { boom, popText } from '../render/fx';
 import { G, mode } from '../state';
 import type { Pack } from '../types';
 import { radio } from '../ui/radio';
+import { biomeAt, groundAt, openSky } from '../level/track';
 import { crateAt, riseAt } from './special';
 
-/** where a crate is: how far ahead of you, and its height from the rail */
-export const packAt = (p: Pack) => crateAt(p.t, p.zw);
+/** where a crate is: how far ahead of you, and its height from the rail (a roadside crate sits on the ground) */
+export const packAt = (p: Pack): [number, number] =>
+  p.gz != null ? [p.gz - G.z, groundAt(p.gz) + 1.1] : crateAt(p.t, p.zw);
+/** how far ahead a roadside crate appears, and how far ahead one comes in a boss fight */
+const SIDE_AHEAD = 170,
+  BOSS_AHEAD = 115;
+
+/** a roadside crate at z: first aid more likely when your shield is low; in a boss fight mostly ammo */
+function sideCrate(z: number, boss: boolean) {
+  const aidP = boss ? (G.shield <= 2 ? 0.5 : 0.1) : G.shield <= 2 ? 0.7 : G.shield >= 5 ? 0.2 : 0.45,
+    kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
+    side = Math.random() < 0.5 ? -1 : 1,
+    /* off the rail, on the ground: further out on the open range and the lagoon, closer in a crevasse */
+    x = side * (biomeAt(z) === 'canyon' ? 4.5 + Math.random() * 1.5 : 7 + Math.random() * 4);
+  G.packs.push({ pk: 1, kind, t: 0, x, gz: z, hp: PACK_HP, hit: 0 });
+}
 
 /** hits to break a crate open */
 const PACK_HP = 3;
@@ -48,12 +66,29 @@ export function stepPacks(dt: number, on: boolean) {
     G.pi = (G.pi ?? 0) + 1;
     dropPack();
   }
+  /* roadside crates along the way, wherever the sky is open (not in a hidden path) */
+  if (on && !G.boss && !G.cave) {
+    G.sideZ = G.sideZ ?? 300;
+    if (G.z + SIDE_AHEAD >= G.sideZ) {
+      if (G.sideZ < L.len - 60 && openSky(G.sideZ)) sideCrate(G.sideZ, false);
+      G.sideZ += 230 + Math.random() * 300;
+    }
+  }
+  /* in a boss fight, one every 8 to 11 seconds, and after 4 if your upgraded cannon is running out of ammo */
+  if (on && G.boss && G.boss.phase !== 'die') {
+    const low = G.tier > 1 && G.ammo < AMMO[G.tier] * 0.25;
+    G.sideT = Math.min((G.sideT ?? 5) - dt, low ? 4 : 99);
+    if (G.sideT <= 0) {
+      G.sideT = 8 + Math.random() * 3;
+      sideCrate(G.z + BOSS_AHEAD, true);
+    }
+  }
   for (const p of G.packs) {
     p.t += dt;
     p.hit = Math.max(0, p.hit - dt);
     if (!p.gone && packAt(p)[0] < 1.5) {
       p.gone = 1;
-      if (mode === 'play') announce(`The ${p.kind === 'aid' ? 'first-aid kit' : 'ammo crate'} ${p.zw == null ? 'slid' : 'went'} past.`);
+      if (mode === 'play' && p.gz == null) announce(`The ${p.kind === 'aid' ? 'first-aid kit' : 'ammo crate'} ${p.zw == null ? 'slid' : 'went'} past.`);
     }
     if (p.open != null) p.open += dt;
   }

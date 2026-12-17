@@ -218,6 +218,8 @@ export interface Pack extends Target {
   open?: number;
   /** under a roof it isn't parachuted in: it rises out of a floor hatch at this point along the track */
   zw?: number;
+  /** a roadside crate: standing on the ground beside the rail at this point along the track (x across) */
+  gz?: number;
 }
 
 /** A building across the track on the open range. A low one you climb over; a tall one is too high to clear,
@@ -563,6 +565,9 @@ export interface Game {
   /** care packages falling or sliding in, and how many of the level's drops have come */
   packs: Pack[];
   pi?: number;
+  /** where along the track the next roadside crate stands, and seconds to the next one in a boss fight */
+  sideZ?: number;
+  sideT?: number;
   /** coming up out of a hidden path: seconds since you broke the surface, and where */
   rise?: { t: number; z: number; rock: boolean } | null;
   /** breaking into a hidden path: a short swing in from the side you came through */

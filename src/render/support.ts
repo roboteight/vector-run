@@ -231,10 +231,12 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     [d, h] = dh,
     /* a crate rising from a floor hatch, rather than coming down by parachute */
     lift = zw != null,
+    /* a roadside crate: standing still on the ground, no parachute */
+    still = tgt?.gz != null,
     z = G.z + d,
     ox = X(z) + across,
     oy = Y(z) + h,
-    spin = !lift && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
+    spin = !lift && !still && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
     cy = Math.cos(spin),
     sy = Math.sin(spin),
     /* a point on the chest, in its own frame (x across, y up, z along the track) */
@@ -381,6 +383,32 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     SL.push([P(-A - 0.2, top, -D - 0.2), P(A + 0.2, top, -D - 0.2)], [P(A + 0.2, top, -D - 0.2), P(A + 0.2, top, D + 0.2)]);
     SL.push([P(A + 0.2, top, D + 0.2), P(-A - 0.2, top, D + 0.2)], [P(-A - 0.2, top, D + 0.2), P(-A - 0.2, top, -D - 0.2)]);
     lineSet(LIFT_COL, SL, 1, 1.6);
+    return;
+  }
+  if (still) {
+    /* a beacon on a short mast, blinking (steady with Reduce motion), so you spot it in time to shoot it */
+    const on = S.calm || Math.sin(c.t * 7) > -0.2,
+      col = kind === 'aid' ? AID_COL : ECOL_GOLD,
+      m = B + 1.6,
+      BL: [V3, V3][] = [[P(0, B, 0), P(0, m, 0)]];
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2,
+        a2 = ((i + 1) * Math.PI) / 2,
+        r = 0.45;
+      BL.push([P(Math.cos(a) * r, m + Math.sin(a) * r, 0), P(Math.cos(a2) * r, m + Math.sin(a2) * r, 0)]);
+    }
+    lineSet(on ? col : '#5a5a5a', BL, 1, on ? 2.2 : 1.4);
+    if (on && !rec.on) {
+      const g = P(0, m, 0);
+      if (g[2] > NEAR) {
+        const r = Math.min(40, (2.4 * F) / g[2]);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.7;
+        ctx.drawImage(glow(col), W / 2 + (g[0] / g[2]) * F - r, H / 2 - (g[1] / g[2]) * F - r, r * 2, r * 2);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
     return;
   }
   /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
