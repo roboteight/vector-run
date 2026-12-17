@@ -112,6 +112,17 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   }
   return t;
 }
+/** an enemy under the reticle (or another aim point), for auto-fire: it never shoots at power-ups, crystals or
+    scenery, which are yours to choose */
+export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
+  const pad = S.assist ? 26 : 8;
+  return (
+    allT().find(
+      (o): o is OnScreen =>
+        live(o) && ((!!o.type && o.type !== 'pu') || !!o.seg || !!o.core) && Math.hypot(o.sx - ax, o.sy - ay) < o.sr + pad,
+    ) ?? null
+  );
+}
 /** with Spread, up to two more targets near the reticle */
 function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
   const first = target(ax, ay);
