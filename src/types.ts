@@ -222,8 +222,9 @@ export interface Pack extends Target {
   gz?: number;
 }
 
-/** A building across the track on the open range. A low one you climb over; a tall one is too high to clear,
-    so you shoot it down (it collapses into rubble low enough to fly over) or crash into it, losing shield.
+/** A building across the track on the open range. You climb over either kind by aiming up (higher for a tall
+    one), or shoot a tall one down (it collapses into rubble low enough to fly over); crash into it and you lose
+    shield.
     Coordinates are world units: x across from the track's centre line, heights up from the ground (5 below the
     rail), z along the track from its front face. */
 export interface Tower extends Target {
@@ -574,7 +575,7 @@ export interface Game {
   enter?: { t: number; side: number; rock: boolean } | null;
   /** leaning toward a hidden path you're steering for: -1 left to 1 right */
   lean?: number;
-  /** climbing: how high above the rail the mech is now (world units), and the low building it's climbing for
+  /** climbing: how high above the rail the mech is now (world units), and the building it's climbing for
       (it stays up until it's past that one) */
   lift?: number;
   clFor?: Tower | null;
@@ -591,7 +592,7 @@ export interface Game {
   fl?: Flare[];
   flares?: number;
   flCool?: number;
-  /** a low building ahead needs climbing over and you're not up yet: the flashing arrow shows */
+  /** a building ahead needs climbing over and you're not up yet: the flashing arrow shows */
   cue?: boolean;
   /** friendly fighters on the scene */
   wing?: Wing | null;

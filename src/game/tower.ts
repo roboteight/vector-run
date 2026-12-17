@@ -1,10 +1,10 @@
 /* Buildings in the way on the open range (placed in level/generate.ts, drawn in render/tower.ts), and climbing.
 
-   A low building is climbed over by aiming up: with one coming, put the reticle (mouse, arrow keys, a tap, or
-   a VR controller) in the top third of the view and the mech rises above the rail, staying up until it is past.
-   Until you're up, a flashing arrow shows. Aiming high at other times doesn't climb, so the mech never bobs about
-   while you shoot. A tall tower is too high to clear: shoot it down (it collapses into rubble low enough to fly
-   over) or crash into it. Crashing into either costs shield and smashes the building. */
+   A building is climbed over by aiming up: with one coming, put the reticle (mouse, arrow keys, a tap, or a VR
+   controller) in the top third of the view and the mech rises above the rail, as high as that building needs,
+   staying up until it is past. Until you're up, a flashing arrow shows. Aiming high at other times doesn't climb,
+   so the mech never bobs about while you shoot. A tall tower can also be shot down (it collapses into rubble low
+   enough to fly over, for points). Crashing into either costs shield and smashes the building. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -17,7 +17,8 @@ import { radio } from '../ui/radio';
 import { hint } from '../ui/hints';
 import { hurt } from './combat';
 
-/** how high a climb takes you above the rail, and how high rubble stands */
+/** how high a climb over a low building takes you above the rail (a tall one takes you higher), and how high
+    rubble stands */
 export const CLIMB = 9,
   RUBBLE = 3.5;
 /** colours: a tall tower is a target (hazard amber), a low building is just in the way (steel) */
@@ -42,10 +43,9 @@ const room = () => OPEN.has(biomeAt(G.z)) && OPEN.has(biomeAt(G.z + 25));
 /** aiming into the top third of the view (either hand's aim when each fires its own cannon in VR) */
 const aimUp = () => inp.ry < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[1] < H / 3));
 
-/** the next low building you'll need to climb over, within s seconds' flight */
+/** the next building you'll need to climb over, within s seconds' flight */
 function lowAhead(s: number) {
   for (const t of G.L.towers) {
-    if (t.tall && t.fall == null) continue;
     const dz = t.z - G.z;
     if (dz > -t.d && dz < G.v * s && need(t) > 0) return t;
   }
@@ -54,19 +54,27 @@ function lowAhead(s: number) {
 
 /** every frame: climbing, the cue, warnings, collapses and crashes */
 export function stepTowers(dt: number, rdt: number, on: boolean) {
-  /* aiming up with a low building coming climbs for it, and the climb holds until you're past it, however you
+  /* aiming up with a building coming climbs for it, and the climb holds until you're past it, however you
      aim in the meantime (so you can aim up early, then back down to shoot); one close behind it is climbed too */
   const next = lowAhead(2.5);
   if (on && aimUp() && next) G.clFor = next;
   const f = G.clFor;
   if (f && f.z - G.z < -f.d - 1) {
-    const then = lowAhead(1);
+    const then = lowAhead(2.5);
     G.clFor = then && then !== f ? then : null;
   }
-  const want = G.clFor && room() ? CLIMB : 0;
+  /* high enough for the building you're climbing for, and for any close behind it (a low wall with a tall tower
+     after it takes you up over both, rising for the tower as you go) */
+  let tall = G.clFor ? need(G.clFor) : 0;
+  if (G.clFor)
+    for (const t of G.L.towers) {
+      const dz = t.z - G.z;
+      if (!t.gone && dz > -t.d && dz < G.clFor.z - G.z + G.v * 2.5) tall = Math.max(tall, need(t));
+    }
+  const want = G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0;
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (want > (G.lift || 0) ? 6 : 3));
-  /* the cue: a low building coming within 2.5 seconds and you're not high enough yet */
+  /* the cue: a building coming within 2.5 seconds and you're not high enough yet */
   const cueT = on ? lowAhead(2.5) : null;
   G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;
   for (const t of G.L.towers) {
@@ -79,15 +87,15 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       if (t.tall && t.fall == null) {
         radio(
           'Base: tower blocking the track ahead!',
-          "It's too tall to climb over. Shoot it down before you reach it.",
+          'Shoot it down, or aim up to climb right over it.',
         );
         tone(300, 200, 0.3, 'square', 0.05);
       } else if (!t.tall) {
-        announce('Low building ahead. Aim up to climb over it.');
+        announce('Building ahead. Aim up to climb over it.');
         hint(
           'climb',
-          'Aim up (mouse, arrow keys or W) to climb over low buildings',
-          'Tap high on the screen to climb over low buildings',
+          'Aim up (mouse, arrow keys or W) to climb over buildings',
+          'Tap high on the screen to climb over buildings',
         );
         tone(520, 880, 0.12, 'triangle', 0.04);
       }

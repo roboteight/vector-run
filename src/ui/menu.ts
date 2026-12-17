@@ -228,7 +228,7 @@ function trophyRoom() {
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over low buildings.";
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings.";
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -297,7 +297,7 @@ function guide() {
       ['Fire', 'Click, or Space or J; hold for rapid fire'],
       ['Dodge', 'Left or right Shift (hold to stay over), or K the way you steer'],
       ['Barrel roll', 'Z left, X right, R the way you steer'],
-      ['Climb', 'Aim into the top third of the view as a low building comes up'],
+      ['Climb', 'Aim into the top third of the view as a building comes up'],
       ['Steer into a fork or hidden path', 'Steer or aim toward it as it comes up'],
       ['Deflector', 'E, on and off'],
       ['Special weapon', 'F fires it, Q switches'],
@@ -332,7 +332,7 @@ function guide() {
     ],
     ['A and B (right hand)', 'A nova bomb, B pause'],
     ['X and Y (left hand)', 'X satellite strike, Y airstrike'],
-    ['Climb', 'Point a controller up as a low building comes up'],
+    ['Climb', 'Point a controller up as a building comes up'],
     ['Menus', 'Point at a button and pull the trigger, or flick a thumbstick and press A; B or Y goes back'],
   ]);
   box.append(vdl);
