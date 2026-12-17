@@ -13,11 +13,9 @@ Military-style bosses alongside the eight we have, one each for **sectors 9 to 1
 
 Ground bosses fight on open ground (the boss stretch must be field, lake or canyon, never a tunnel); the ship and the jet fight in open sky. Each needs its desktop and VR look (keep them matching), a trophy, a card in the bestiary (`bestiary.html`, alongside the current eight bosses) and How to play text.
 
-## Waiting on a decision
+## Decided
 
-- **Clean-up.** `~/Projects/Simari/rail-shooter` is an empty folder WebStorm left behind. It's safe to delete once WebStorm has `vector-run` open.
-
-Decided 2026-12-17: everything is committed and pushed; the code is MIT licensed for now (the plan is to sell the game for $0.99 on the Meta store once it's ready); the concept art stays out of the repo.
+2026-12-17: the code is MIT licensed for now (the plan is to sell the game for $0.99 on the Meta store once it's ready); the concept art stays out of the repo; the empty `~/Projects/Simari/rail-shooter` folder WebStorm left behind went to the Trash.
 
 ## Gameplay ideas offered
 
