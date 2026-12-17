@@ -81,3 +81,7 @@ Tested by keyboard in Chrome. Screen readers, zoom and reflow, touch devices and
 ## Art
 
 `art/mech-art-brief.md` holds the prompts used to generate concept art for the mech, its weapons and power-ups.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

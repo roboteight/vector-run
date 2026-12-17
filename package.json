@@ -1,6 +1,7 @@
 {
   "name": "vector-run",
   "private": true,
+  "license": "MIT",
   "version": "0.2.0",
   "description": "Vector Run: a first-person neon vector rail shooter",
   "type": "module",
