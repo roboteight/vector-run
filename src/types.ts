@@ -61,6 +61,12 @@ export interface Enemy extends Target {
   idx?: number;
   /** neon worms: a piece shot off the body, squirming away on its own (shared by the segments in it) */
   piece?: { f: number; vx: number; vy: number; t0: number };
+  /** a dragon's body ball broken loose when its head was shot: bouncing down the track toward you (its upward
+      speed) */
+  drop?: { vy: number };
+  /** dragons and giant eels: this segment's place along the body counting only the segments left (so the body
+      closes up over a gap), eased toward that place as the parts behind slide forward */
+  rank?: number;
   /** giant eels: which side it leaps from (-1 left, 1 right), and the head's progress along the leap */
   side?: number;
   u?: number;

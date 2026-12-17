@@ -289,7 +289,7 @@ export function drawObj(o: Enemy | Bullet) {
 function wormSpines() {
   const bodies = new Map<object, Enemy[]>();
   for (const e of G.en)
-    if (e.grp && e.sx != null && !e.sub) {
+    if (e.grp && e.sx != null && !e.sub && !e.drop) {
       const l = bodies.get(e.grp) || [];
       l.push(e);
       bodies.set(e.grp, l);
@@ -308,7 +308,8 @@ function wormSpines() {
     for (let i = 1; i < l.length; i++) {
       const a = l[i - 1],
         b = l[i];
-      if (b.idx! - a.idx! !== 1) continue;
+      /* (a worm split in two leaves a gap; dragons and eels close up over theirs) */
+      if (a.type === 'worm' && b.idx! - a.idx! !== 1) continue;
       if (a.type === 'eel') {
         /* the giant eel's body is a hollow tube: two glowing edge rails and a faint belly between them */
         const dx = b.sx! - a.sx!,

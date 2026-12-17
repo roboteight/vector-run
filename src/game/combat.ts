@@ -21,22 +21,6 @@ import { fromScr } from '../render/camera';
 /** seconds between shots for each enemy type, shorter each sector */
 /** head hits for each long creature (body segments use TYPES): the head is the toughest part */
 export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
-/** a dragon's head can't be hurt until every body segment is down: it always goes last */
-export const armoured = (o: Target) => {
-  const e = o as Enemy;
-  return e.type === 'dragon' && e.idx === 0 && !!e.grp && e.grp.left > 1;
-};
-/** a shot glancing off something it can't hurt yet */
-function glance(x: number, y: number, col: string, tip: string) {
-  G.fx.push({ k: 'star', x, y, r: 16, a: Math.random(), col: '#ffffff', t: 0, life: 0.07 });
-  tone(2200, 1600, 0.05, 'square', 0.03);
-  const now = performance.now();
-  if (now - tipAt > 1400) {
-    tipAt = now;
-    popText(x, y - 30, tip, col, 1.2);
-  }
-}
-let tipAt = 0;
 
 export const rate = (e: Enemy) =>
   ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, pu: 99 })[e.type] *
@@ -260,7 +244,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
   if (b.arc) {
     /* chain lightning jumps to the nearest other target */
     const c = allT()
-      .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()) && !armoured(t))
+      .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()))
       .map((t) => [Math.hypot(t.sx - b.x1, t.sy - b.y1), t] as const)
       .filter((a) => a[0] < 170)
       .sort((a, b2) => a[0] - b2[0])[0];
@@ -282,7 +266,6 @@ export function landBolt(b: (typeof G.bo)[number]) {
     tone(2200, 1600, 0.05, 'square', 0.03);
     return;
   }
-  if (o && !o.gone && armoured(o)) return glance(b.x1, b.y1, ECOL.dragon, 'Armoured: shoot the body first');
   if (o && !o.gone) {
     o.hp -= b.dmg || 1;
     o.hit = 0.12;
@@ -339,11 +322,6 @@ function breakRock(o: OnScreen) {
 }
 
 export function kill(o: Target) {
-  /* other weapons wear the dragon's head down but can't finish it while its body is left */
-  if (armoured(o)) {
-    o.hp = HEAD_HP.dragon;
-    return;
-  }
   if (o.ff) return shatter(o as Gate, false);
   if (o.tw) return topple(o as Tower, false);
   o.gone = 1;
@@ -395,6 +373,7 @@ export function kill(o: Target) {
   if ((o as Enemy).grp) {
     wormDown(o as Enemy);
     if (o.type === 'worm') breakWorm(o as Enemy);
+    if ((o.type === 'dragon' || o.type === 'eel') && (o as Enemy).idx === 0) breakApart(o as Enemy);
   }
   if (o.cr) {
     for (let i = 0; i < 6; i++) {
@@ -448,13 +427,33 @@ function breakWorm(e: Enemy) {
   for (const o of tail) o.piece = p;
 }
 
+/** a dragon's or giant eel's head shot off while its body is left: it breaks apart, and every segment out of
+    the water drops to the ground and bounces down the track at you, keeping its place across it (an eel's
+    segments still under the water sink away). Each takes one hit; the ones in your path must be shot or
+    dodged, and the rest roll harmlessly past */
+function breakApart(head: Enemy) {
+  const body = G.en.filter((o) => o.grp === head.grp && !o.gone && o !== head);
+  for (const b of body) if (b.sub) b.gone = 1;
+  const balls = body.filter((b) => !b.sub);
+  if (!balls.length) return;
+  const name = head.type === 'eel' ? 'Eel' : 'Dragon';
+  for (const b of balls) {
+    b.drop = { vy: 2 + Math.random() * 4 };
+    b.hp = 1;
+    b.ox = Math.max(-12, Math.min(12, b.ox + (Math.random() - 0.5) * 3));
+  }
+  popText(W / 2, H * 0.28, `${name} broken! Shoot the falling pieces`, ECOL[head.type], 1.8);
+  announce(`The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`);
+  crunch(0.5, 0.8, 900);
+}
+
 /** every segment of a worm, dragon or giant eel shot down: a big bonus and a power-up */
 function wormDown(e: Enemy) {
   const g = e.grp!;
   --g.left;
   if (e.type === 'dragon' && g.left === 1) {
-    popText(W / 2, H * 0.28, 'Dragon head exposed', ECOL.dragon, 1.6);
-    announce("The dragon's body is down. Its head is exposed.");
+    popText(W / 2, H * 0.28, 'Only the head is left', ECOL.dragon, 1.6);
+    announce("The dragon's body is down. Only its head is left.");
   }
   if (g.left > 0) return;
   const per = { dragon: 200, eel: 250 }[e.type as string] ?? 150,

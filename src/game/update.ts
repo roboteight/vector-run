@@ -116,6 +116,23 @@ function spawn() {
     }
   }
 }
+/** dragons and giant eels close up over a segment shot out of the body: each segment's place along the body
+    counts only the segments left, and eases there over about a second, so the parts behind slide forward and
+    join on again (a worm splits in two instead: see breakWorm) */
+function closeUp(dt: number) {
+  const bodies = new Map<object, Enemy[]>();
+  for (const e of G.en)
+    if (e.grp && !e.gone && !e.drop && (e.type === 'dragon' || e.type === 'eel')) {
+      const l = bodies.get(e.grp) || [];
+      l.push(e);
+      bodies.set(e.grp, l);
+    }
+  for (const l of bodies.values()) {
+    l.sort((u, v) => u.idx! - v.idx!);
+    l.forEach((e, r) => (e.rank = e.rank == null ? r : e.rank + (r - e.rank) * Math.min(1, dt * 2.5)));
+  }
+}
+
 /** seconds to climb out of the ground after a hidden path */
 export const RISE_T = 1.4;
 /** how long the swing into a hidden path takes */
@@ -131,6 +148,7 @@ const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 
 function moveEnemies(dt: number, on: boolean) {
   /* (a shot rock flashes for a moment) */
   for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt);
+  closeUp(dt);
   for (const e of G.en) {
     e.t += dt;
     e.hit = Math.max(0, e.hit - dt);
@@ -146,11 +164,26 @@ function moveEnemies(dt: number, on: boolean) {
       e.by -= (e.by - (e.ty ?? 0)) * k;
       e.ox = e.bx + Math.sin(e.t * 7) * 0.8;
       e.oy = e.by;
+    } else if (e.drop) {
+      /* a dragon's ball broken loose: it falls to the floor (a tunnel's is lower) and bounces along the track
+         toward you, keeping its place across it, each bounce peaking about level with you so the ones in your
+         path always have to be dealt with */
+      const b = biomeAt(e.z),
+        floor = b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6,
+        g = 30;
+      e.z -= 14 * dt;
+      e.drop.vy -= g * dt;
+      e.oy += e.drop.vy * dt;
+      if (e.oy < floor) {
+        e.oy = floor;
+        e.drop.vy = Math.sqrt(2 * g * (1.5 - floor));
+        if (e.z - G.z < 60) tone(140, 70, 0.06, 'sine', 0.05);
+      }
     } else if (e.type === 'worm' || e.type === 'dragon') {
       /* the body snakes: each segment follows the one in front a beat later. Dragons coil slower and
          wider, rising and diving as they go */
-      const i = e.idx!,
-        dr = e.type === 'dragon',
+      const dr = e.type === 'dragon',
+        i = dr ? (e.rank ?? e.idx!) : e.idx!,
         p = e.piece,
         s = e.t * (p ? p.f : dr ? 1.1 : 1.5) - i * (dr ? 0.5 : 0.6),
         /* a piece shot off a worm drifts clear over a second and a half, writhing as it goes */
@@ -172,7 +205,7 @@ function moveEnemies(dt: number, on: boolean) {
       /* the giant eel waits under the water until it is in range, then pours itself across the track: up on
          one side, arched overhead, and down into the water on the far side, every segment following the
          head along the same path, whatever has been shot off it */
-      const i = e.idx!;
+      const i = e.rank ?? e.idx!;
       if (e.u! > 0 || e.z <= G.z + e.hold) {
         /* about 3 seconds for the head's arc; faster if the water runs out under it */
         const lake = biomeAt(e.z) === 'lake' || biomeAt(e.z + 10) === 'lake';
@@ -280,7 +313,11 @@ function moveEnemies(dt: number, on: boolean) {
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
     if (d < 1.2 && !e.dog && !(e.type === 'raider' && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
-      const reach = Math.hypot(e.ox - (G.off || 0), e.oy - (G.lift || 0)) < (e.type === 'pu' ? 6 : 4.5);
+      /* (a dragon's bouncing ball hits you if it's in your lane, whatever the height of its bounce, unless you're
+         climbing over it) */
+      const reach = e.drop
+        ? Math.abs(e.ox - (G.off || 0)) < 3.8 && e.oy - (G.lift || 0) < 4
+        : Math.hypot(e.ox - (G.off || 0), e.oy - (G.lift || 0)) < (e.type === 'pu' ? 6 : 4.5);
       if (on && reach) {
         if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {
           /* a power-up is collected; while invincible, anything else you fly into is smashed */
