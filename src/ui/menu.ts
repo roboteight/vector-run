@@ -53,8 +53,14 @@ export function vrRelabel() {
   menuNow.v++;
 }
 
+/** a screen opened from a menu (the instructions, the trophies): it closes back to that menu */
+const sub = () => MT.textContent === GUIDE || MT.textContent === 'Trophies';
 function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
   MT.textContent = title;
+  /* the close button, top right, on those screens */
+  const mx = $<HTMLButtonElement>('#mx');
+  mx.hidden = !sub();
+  mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : 'the trophies'}`);
   /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
   MT.classList.toggle('logo', title === 'Vector Run');
   MP.textContent = text;
@@ -345,7 +351,7 @@ function guide() {
   box.append(note);
   show(
     GUIDE,
-    vr.on ? VR_GUIDE : 'Every control, then how each part of a run works. Scroll the list; Back or Escape returns.',
+    vr.on ? VR_GUIDE : 'Every control, then how each part of a run works. Scroll the list; ✕, Back, Escape or a click outside returns.',
     [['Back', 'back']],
     box,
   );
@@ -400,13 +406,18 @@ export function act(a: Action) {
   }
 }
 
+$('#mx').addEventListener('click', () => act('back'));
+/* a click outside the panel closes the instructions or trophies, back to the menu they came from */
+$('#menu').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget && sub()) act('back');
+});
 MB.addEventListener('click', (e) => {
   const b = (e.target as Element).closest('button');
   if (b) act(b.dataset.a as Action);
 });
 menu.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && MT.textContent === 'Trophies') {
-    /* Escape leaves the trophy room first */
+  if (e.key === 'Escape' && sub()) {
+    /* Escape leaves the trophy room or the instructions first */
     e.preventDefault();
     e.stopPropagation();
     act('back');

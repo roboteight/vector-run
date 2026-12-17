@@ -401,8 +401,23 @@ canvas.play {
   display: none;
 }
 .card {
+  position: relative;
   max-width: 34rem;
   text-align: center;
+}
+/* closes the instructions or the trophies (as do Back, Escape and a click outside) */
+#mx {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+#mx[hidden] {
+  display: none;
 }
 #mt {
   font:
@@ -995,4 +1010,52 @@ select {
   outline: 3px solid var(--hi);
   outline-offset: 4px;
 }
-  max-height: min(62vh, 460px);
+
+/* the instructions, in the game's menu: a taller scrolling list, the controller picture labelled in cyan */
+.guide {
+  max-height: min(40vh, 300px);
+  padding: 4px 14px 10px;
+  text-align: left;
+}
+.guide h3 {
+  margin: 16px 0 6px;
+  font-size: 16px;
+  color: var(--hi);
+}
+.guide dl {
+  margin: 0;
+}
+.guide .ctrl {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 4px 0 6px;
+}
+/* Meta's art is dark lines on clear: turned light, to read on the dark panel */
+.guide .ctrl .pic {
+  filter: invert(1) brightness(0.9);
+}
+.guide .ctrl line,
+.guide .ctrl circle {
+  stroke: #3ee0ff;
+  stroke-width: 2.5;
+}
+.guide .ctrl circle {
+  fill: none;
+}
+.guide .ctrl text {
+  fill: #3ee0ff;
+  font: 600 30px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.guide .credit {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: #b5928d;
+}
+@media (forced-colors: active) {
+  /* keep the picture's own dark panel and colours, or the light lines could vanish on a light system colour */
+  .guide .ctrl {
+    forced-color-adjust: none;
+    background: #0b0203;
+  }
+}
