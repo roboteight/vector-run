@@ -72,7 +72,9 @@ function spawn() {
     const st = Math.random() * 6,
       sq = w.to ? { left: w.offs.length } : undefined,
       /* out in the open, raiders circle you in a dogfight instead of strafing past */
-      dog = w.type === 'raider' && openAt(w.z);
+      dog = w.type === 'raider' && openAt(w.z),
+      /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
+      head = w.type === 'raider' && Math.random() < 0.5;
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,
@@ -99,7 +101,11 @@ function spawn() {
         ...(w.type === 'manta' ? { side: -o[0], ox: o[0] * 34, bx: o[0] * 34 } : {}),
         ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
         /* enemy fighters come up from behind you and pull ahead into a loose line abreast */
-        ...(w.type === 'raider' ? { z: G.z - 22 - i * 9, hold: 27 + i * 6 } : {}),
+        ...(w.type === 'raider'
+          ? head
+            ? { z: G.z + 260 + i * 14, hold: 27 + i * 6, head: 1 as const }
+            : { z: G.z - 22 - i * 9, hold: 27 + i * 6 }
+          : {}),
         /* (strung out round the loop a second apart, so they come past one after another) */
         ...(dog ? { dog: 1 as const, t: 0, ph: st + i * 1.1 } : {}),
         /* the Warden: a giant hulk that holds the track until it's shot down */
@@ -109,7 +115,10 @@ function spawn() {
       }),
     );
     if (dog) startDogfight(w.offs.length);
-    else if (w.type === 'raider') {
+    else if (w.type === 'raider' && head) {
+      radio('Base to Guard Vector One, enemy fighters inbound, dead ahead!', "They're coming straight at you. Shoot them down.");
+      tone(880, 440, 0.35, 'square', 0.06);
+    } else if (w.type === 'raider') {
       radio('Base to Guard Vector One, enemy fighters on your six!', 'They will pull ahead and strafe you. Shoot them down.');
       tone(880, 440, 0.35, 'square', 0.06);
     }
@@ -251,7 +260,9 @@ function moveEnemies(dt: number, on: boolean) {
       /* enemy fighters overtake you, settle ahead and weave, banking into each turn, then break away upward
          after eight seconds */
       const at = G.z + e.hold;
-      if (!e.life && e.z < at) e.z = Math.min(at, e.z + (G.v + 55) * dt);
+      /* (or, head-on, close in from far ahead, fast, and pull up into the same line) */
+      if (!e.life && e.head && e.z > at) e.z = Math.max(at, e.z - 70 * dt);
+      else if (!e.life && e.z < at) e.z = Math.min(at, e.z + (G.v + 55) * dt);
       else {
         e.z = at;
         e.life += dt;

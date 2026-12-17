@@ -66,6 +66,8 @@ export interface Enemy extends Target {
   /** a dragon's body ball broken loose when its head was shot: bouncing down the track toward you (its upward
       speed) */
   drop?: { vy: number };
+  /** an enemy fighter coming at you head-on, from far ahead, rather than up from behind */
+  head?: 1;
   /** dragons and giant eels: this segment's place along the body counting only the segments left (so the body
       closes up over a gap), eased toward that place as the parts behind slide forward */
   rank?: number;
