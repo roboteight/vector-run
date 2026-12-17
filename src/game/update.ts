@@ -226,6 +226,16 @@ function moveEnemies(dt: number, on: boolean) {
         /* dived out of sight */
         if (u > EEL_END) e.gone = 1;
       }
+    } else if (e.type === 'raider' && e.life < 90 && !openAt(G.z + 40)) {
+      /* a roof ahead (a tunnel, a hall): enemy fighters never follow you under one. Any still up break off and
+         climb away */
+      e.dog = undefined;
+      e.life = 99;
+      e.bx = e.ox;
+      e.by = e.oy;
+      e.hold = Math.max(10, e.z - G.z);
+      /* (so the friendlies don't call it a win) */
+      if (G.dog && G.dog.over == null) G.dog.over = G.dog.t;
     } else if (e.dog) {
       /* a dogfight: come up from behind, then circle you, swinging out wide and past, until shot down */
       const p = dogPos(e),

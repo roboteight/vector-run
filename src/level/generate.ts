@@ -239,13 +239,23 @@ export function level(seed: number, n: number): Level {
     }
   }
   /* enemy fighters (sector 2 on): a flight of two, then three from sector 4, every 380 units or so, from their
-     own stream so every other layout stays the same */
+     own stream so every other layout stays the same. Only under open sky (a field, a lagoon or the crevasse,
+     never under a roof): they come up behind you 200 units before their spot, so the sky must be open from there
+     to a little past it. A flight with no room slides on until there is, or is left out */
   if (n > 1) {
-    const rr = rng(seed + n * 7919 + 707);
+    const rr = rng(seed + n * 7919 + 707),
+      sky = (z: number) => {
+        for (let d = -200; d <= 60; d += 10) if (!['field', 'lake', 'canyon'].includes(zoneAt(L, z + d))) return false;
+        return true;
+      };
     for (let z = 330 + rr() * 120; z < L.len - 140; z += 330 + rr() * 140) {
       const c = n > 3 ? 3 : 2,
         y = 0.5 + rr() * 2;
-      L.waves.push({ z, type: 'raider', offs: Array.from({ length: c }, (_, i): V2 => [(i - (c - 1) / 2) * 7, y + (i % 2) * 1.2]) });
+      let at = z;
+      while (at < Math.min(z + 300, L.len - 140) && !sky(at)) at += 10;
+      if (!sky(at) || at >= L.len - 140) continue;
+      L.waves.push({ z: at, type: 'raider', offs: Array.from({ length: c }, (_, i): V2 => [(i - (c - 1) / 2) * 7, y + (i % 2) * 1.2]) });
+      z = at;
     }
   }
   /* power-ups come closer together each sector */
