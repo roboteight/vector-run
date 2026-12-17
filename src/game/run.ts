@@ -44,6 +44,11 @@ export function makeRun(
   bombs = 1,
   tier = 1,
 ) {
+  /* dev only: ?mk=3 starts a fresh run with that Mark of cannon, for looking at the models */
+  if (import.meta.env.DEV && tier === 1) {
+    const mk = Number(new URLSearchParams(location.search).get('mk'));
+    if (mk >= 2 && mk <= 4) tier = mk;
+  }
   clearHint();
   hideRevolver();
   setG({
