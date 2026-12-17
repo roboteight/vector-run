@@ -387,6 +387,34 @@ export function level(seed: number, n: number): Level {
       L.waves = L.waves.filter((w) => w.type === 'pu' || w.z < z - 170 || w.z > z + 40);
     }
   }
+  /* never a checkpoint just before a gate: someone starting again there would meet the wall before they could
+     shoot crystals for ammunition. A checkpoint within 8 seconds' flight (at least 300 units) of one moves to just
+     past it, or, with no room there, back to that far before it */
+  {
+    const gap = Math.max(300, 8 * 30 * Math.min(2.2, 1 + (n - 1) * 0.1)),
+      near = (z: number) => L.gates.find((g) => z > g.z - gap && z < g.z + 40),
+      clearOfForks = (z: number) => !L.forks.some((f) => z > f.zc - 50 && z < f.zc + FL + 20);
+    for (const f of L.flags) {
+      if (f.boss) continue;
+      const g = near(f.z);
+      if (!g) continue;
+      let past = g.z + 60;
+      for (const k of L.forks) if (past > k.zc - 50 && past < k.zc + FL + 20) past = k.zc + FL + 30;
+      const back = g.z - gap,
+        room = (z: number) => L.flags.every((o) => o === f || o.boss || Math.abs(o.z - z) >= 160),
+        okPast = past < L.len - 200 && !near(past),
+        okBack = back > 150 && clearOfForks(back) && !near(back);
+      /* past the gate if there's room, else before it, so two checkpoints never pile up on the same side */
+      f.z = okPast && room(past) ? past : okBack && room(back) ? back : okPast ? past : okBack ? back : -1;
+    }
+    /* drop any that found no place, or that now crowd another, and number the rest again */
+    L.flags = L.flags
+      .filter((f) => f.z >= 0)
+      .sort((a, b) => a.z - b.z)
+      .filter((f, i, a) => f.boss || i === 0 || f.z - a[i - 1].z >= 160);
+    L.flags.forEach((f, i) => (f.n = i + 1));
+    L.nflags = L.flags.length;
+  }
   /* a friendly squadron flies in once a sector, twice from sector 3, clear of the secret tunnels and the boss,
      and only over open ground: fighters can't fly in a tunnel or a hall, so where they come in the track stays
      open for a good while (if a tunnel follows sooner, they break off before it: see stepWing) */
