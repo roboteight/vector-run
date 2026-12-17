@@ -40,6 +40,8 @@ npm run format     # Prettier
 | Fire | Space or J | Click or tap |
 | Dodge left / right | Left Shift / Right Shift (hold to stay on that side) | Dodge button |
 | Dodge the way you're steering | K | Dodge button |
+| Barrel roll left / right | Z / X | Roll ⟲ / Roll ⟳ buttons |
+| Barrel roll the way you're steering | R | |
 | Deflector shield (on/off) | E | Deflector button |
 | Fire special weapon | F | Special button |
 | Switch special weapon | Q | Swap button |
@@ -55,6 +57,7 @@ Where a tunnel forks, aim left or right (or up or down, for forks that split ver
 - Each sector has its own colour theme: Crimson, Cobalt, Amber, then Silver.
 - Four cannon Marks (Mk II 20 shots, Mk III 30, Mk IV 40), charged by shooting crystals.
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
+- Barrel rolls (Z / X, or flick a VR thumbstick): a dragon's or giant eel's body slips past you while you spin.
 - Care packages: before heavy fighting from sector 2 on, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in. Shoot it open to collect it; miss it and it slides past.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke.

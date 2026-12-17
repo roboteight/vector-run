@@ -371,11 +371,15 @@ canvas.play {
   border-color: var(--gold);
 }
 #bomb:disabled,
-#dodge:disabled {
+#dodge:disabled,
+#roll-l:disabled,
+#roll-r:disabled {
   opacity: 0.45;
   cursor: default;
 }
-#dodge {
+#dodge,
+#roll-l,
+#roll-r {
   pointer-events: auto;
   font-size: 14px;
   padding: 0 14px;

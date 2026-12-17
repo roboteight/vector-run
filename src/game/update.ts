@@ -4,12 +4,12 @@ import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../c
 import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { biomeAt, dX, LC, X, Y } from '../level/track';
+import { biomeAt, dX, ease, LC, X, Y } from '../level/track';
 import { popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
-import { fire, foeAt, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, shoot } from './combat';
+import { fire, foeAt, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { saveCp } from './run';
 import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
@@ -336,7 +336,7 @@ function moveEnemies(dt: number, on: boolean) {
           e.sy ??= H / 2;
           e.sr ??= 20;
           kill(e);
-        } else if (G.inv <= 0) hurt();
+        } else if (G.inv <= 0 && !(e.grp && e.type !== 'worm' && e.idx !== 0 && rolling())) hurt();
       }
       e.gone = 1;
     }
@@ -636,12 +636,27 @@ export function update(dt: number, rdt: number) {
   G.dodge = Math.max(0, (G.dodge || 0) - rdt);
   {
     /* a tap side-steps and comes back; holding Shift keeps the mech over on that side until released */
-    const tgt = G.dhold ? G.dhold * 4.5 : G.dodge > 0 ? G.tdir * 4.5 : 0;
-    G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * 16);
     /* with a hidden path coming up, the craft leans the way you steer, left or right */
     const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 5));
     G.dx = G.off + ln * 1.8;
-    G.droll = S.calm ? 0 : (-G.off / 4.5) * 0.45 - ln * 0.14;
+    /* (a barrel roll swoops out to that side and arcs back onto the rail as the spin finishes) */
+    const tgt = G.brl
+      ? G.brl.dir * ROLL_OUT * Math.sin(Math.PI * Math.min(1, G.brl.t / ROLL_T))
+      : G.dhold
+        ? G.dhold * 4.5
+        : G.dodge > 0
+          ? G.tdir * 4.5
+          : 0;
+    G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * (G.brl ? 10 : 16));
+    /* a barrel roll spins the view once round (not with Reduce motion, nor in VR, where the world never turns
+       on its own) */
+    if (G.brl) {
+      G.brl.t += rdt;
+      if (G.brl.t >= ROLL_T) G.brl = null;
+    }
+    G.brlCool = Math.max(0, (G.brlCool ?? 0) - rdt);
+    const spin = G.brl && !S.calm && !vr.on ? -G.brl.dir * Math.PI * 2 * ease(G.brl.t / ROLL_T) : 0;
+    G.droll = (S.calm ? 0 : (-G.off / 4.5) * 0.45 - ln * 0.14) + spin;
   }
   G.inv = Math.max(0, G.inv - dt);
   G.hurt = Math.max(0, G.hurt - rdt);

@@ -147,6 +147,8 @@ export function enter() {
   G.rise = null;
   G.enter = null;
   G.lean = 0;
+  G.brl = null;
+  G.brlCool = 0;
   G.wing = null;
   G.dog = null;
   G.sats = 1;

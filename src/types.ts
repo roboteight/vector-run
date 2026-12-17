@@ -556,6 +556,9 @@ export interface Game {
       down */
   lift?: number;
   clT?: number;
+  /** a barrel roll: seconds into it, which way (-1 left, 1 right), and seconds until another is ready */
+  brl?: { t: number; dir: number } | null;
+  brlCool?: number;
   /** a low building ahead needs climbing over and you're not up yet: the flashing arrow shows */
   cue?: boolean;
   /** friendly fighters on the scene */

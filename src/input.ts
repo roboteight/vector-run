@@ -3,7 +3,7 @@ import { H, W } from './config';
 import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
 import { CODE_MAX, CODES } from './game/cheats';
-import { dodge, nova } from './game/combat';
+import { barrelRoll, dodge, nova } from './game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
@@ -97,6 +97,14 @@ export function initInput() {
         }
         dodge(sd);
       }
+    } else if (/^[zxZX]$/.test(e.key)) {
+      /* a barrel roll: Z rolls left, X rolls right */
+      e.preventDefault();
+      if (!e.repeat) barrelRoll(e.key === 'z' || e.key === 'Z' ? -1 : 1);
+    } else if ((e.key === 'r' || e.key === 'R') && !CB.endsWith('ar') && !CB.endsWith('bor')) {
+      /* R rolls the way you're steering (the r in "armed" and "imboring" doesn't roll) */
+      e.preventDefault();
+      if (!e.repeat) barrelRoll();
     } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
       e.preventDefault();
       pause();
@@ -173,4 +181,9 @@ export function initInput() {
     dodge();
     scr.focus({ preventScroll: true });
   });
+  for (const [id, dir] of [['#roll-l', -1], ['#roll-r', 1]] as const)
+    $(id).addEventListener('click', () => {
+      barrelRoll(dir);
+      scr.focus({ preventScroll: true });
+    });
 }

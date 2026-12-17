@@ -534,6 +534,24 @@ export function nova() {
 }
 
 /** no cooldown: a tap pops you to a side briefly, a held Shift keeps you there (see input) */
+/** how long a barrel roll takes, and how long before another */
+export const ROLL_T = 0.65,
+  ROLL_COOL = 1.4,
+  /** how far out to the side the roll swoops */
+  ROLL_OUT = 7;
+/** a barrel roll: the mech corkscrews to one side (a dodge, that way) and, while it spins, a dragon's or giant
+    eel's body slips harmlessly past (their heads and everything else still hit). dir as for dodge */
+export function barrelRoll(dir = 0) {
+  if (mode !== 'play' || G.brl || (G.brlCool ?? 0) > 0) return;
+  dodge(dir);
+  G.brl = { t: 0, dir: G.tdir };
+  G.brlCool = ROLL_COOL;
+  tone(300, 900, 0.3, 'sawtooth', 0.05);
+  for (const g of G.mz) for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 8, gr: 120, col: GUN, t: 0, life: 0.35 });
+}
+/** while rolling: body segments can't hit you */
+export const rolling = () => !!G.brl;
+
 export function dodge(dir = 0) {
   if (mode !== 'play') return;
   const k = inp.keys;

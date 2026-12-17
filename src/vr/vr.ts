@@ -21,7 +21,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
-import { dodge, nova, target } from '../game/combat';
+import { barrelRoll, dodge, nova, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
@@ -986,7 +986,12 @@ function pollInput(): V3 {
     if (h.fx && Math.abs(sx) < 0.3) h.fx = 0;
     else if (!h.fx && Math.abs(sx) > 0.7) {
       h.fx = Math.sign(sx);
-      if (!play && kb.open) hover = moveKey(hover, h.fx, 0);
+      /* in play, a flick left or right is a barrel roll that way (holding it over still leans toward a hidden
+         path) */
+      if (play) {
+        barrelRoll(h.fx);
+        pulse(h, 0.5, 40);
+      } else if (kb.open) hover = moveKey(hover, h.fx, 0);
     }
     h.was = down;
   });
