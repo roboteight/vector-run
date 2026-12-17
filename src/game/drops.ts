@@ -12,26 +12,13 @@ import { AMMO, H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { boom, popText } from '../render/fx';
-import { floorAt, openSky } from '../level/track';
 import { G, mode } from '../state';
 import type { Pack } from '../types';
 import { radio } from '../ui/radio';
-import { CHEST_AHEAD, chestAt } from './special';
-
-/** seconds a crate takes to rise out of its floor hatch */
-export const RISE_T = 1.5;
+import { crateAt, riseAt } from './special';
 
 /** where a crate is: how far ahead of you, and its height from the rail */
-export function packAt(p: Pack): [number, number] {
-  if (p.zw == null) return chestAt(p.t);
-  /* up out of the hatch (from fully below the floor), easing to a stop with a little settle on the lift */
-  const f = Math.min(1, p.t / RISE_T),
-    lo = floorAt(p.zw) - 1.4,
-    k = 1 - Math.pow(1 - f, 3),
-    s = p.t - RISE_T,
-    settle = s > 0 ? Math.sin(s * 9) * 0.25 * Math.exp(-s * 4) : 0;
-  return [p.zw - G.z, lo + (-2 - lo) * k + settle];
-}
+export const packAt = (p: Pack) => crateAt(p.t, p.zw);
 
 /** hits to break a crate open */
 const PACK_HP = 3;
@@ -42,11 +29,9 @@ function dropPack() {
   const aidP = G.shield <= 2 ? 0.75 : G.shield >= 5 ? 0.15 : 0.5,
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     p: Pack = { pk: 1, kind, t: 0, x: (Math.random() - 0.5) * 5, hp: PACK_HP, hit: 0 };
-  /* under a roof anywhere between here and where it would land, it comes up through the floor instead, far
-     enough ahead to be fully up by the time it's as close as a parachuted one lands */
-  let sky = true;
-  for (let d = 0; d <= CHEST_AHEAD + 40; d += 10) if (!openSky(G.z + d)) sky = false;
-  if (!sky) p.zw = G.z + CHEST_AHEAD + G.v * RISE_T;
+  /* under a roof, it comes up through the floor instead */
+  p.zw = riseAt();
+  const sky = p.zw == null;
   G.packs.push(p);
   const what = kind === 'aid' ? 'first-aid kit' : 'ammo crate';
   radio(

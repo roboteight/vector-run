@@ -7,7 +7,7 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { Pack, V3 } from '../types';
 import { ALLY, SAT_LOCK, satFront } from '../game/support';
-import { CHEST_FALL, chestAt } from '../game/special';
+import { CHEST_FALL, crateAt } from '../game/special';
 import { clipN, cs, pj, seg2, toScr } from './camera';
 import { AID_COL, packAt } from '../game/drops';
 import { glow } from './canvas';
@@ -149,11 +149,15 @@ function recSat(front: number | null) {
 /* ---------- supply crates under a cyan parachute: the ARMED chest, and care packages (game/drops.ts) ----------
    An ammo crate is gold and stencilled AMMO; a first-aid kit is white with a red cross on every side you see. */
 export function drawChest() {
-  if (G.chest) crate(chestAt(G.chest.t), G.chest.t, 0, 'ammo', 0, null);
+  const c = G.chest;
+  if (c) {
+    if (c.zw != null && c.zw - G.z > 1) hatch(c.t, 0, c.zw);
+    crate(crateAt(c.t, c.zw), c.t, 0, 'ammo', 0, null, c.zw);
+  }
   for (const p of G.packs) {
     p.sx = null;
-    if (p.zw != null && p.zw - G.z > 1) hatch(p);
-    if (!p.gone) crate(packAt(p), p.t, p.x, p.kind, p.hit, p);
+    if (p.zw != null && p.zw - G.z > 1) hatch(p.t, p.x, p.zw);
+    if (!p.gone) crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw);
   }
 }
 
@@ -164,12 +168,11 @@ const HATCH_COL = '#ffb347',
   HD = 1.9;
 /** a crate's floor hatch, under a roof: a dark opening edged in hazard amber, its two doors sliding apart along
     the floor as it opens */
-function hatch(p: Pack) {
-  const z = p.zw!,
-    fl = Y(z) + floorAt(z),
-    ox = X(z) + p.x,
+function hatch(t: number, across: number, z: number) {
+  const fl = Y(z) + floorAt(z),
+    ox = X(z) + across,
     P = (x: number, y: number, w: number): V3 => cs(ox + x, fl + y, z + w),
-    k = Math.min(1, p.t / 0.35),
+    k = Math.min(1, t / 0.35),
     hole = [P(-HW, 0, -HD), P(HW, 0, -HD), P(HW, 0, HD), P(-HW, 0, HD)];
   if (rec.on) rec.parts.push({ v: hole, e: [], col: '#05080c', lw: 0, solid: false, faces: [[0, 1, 2, 3]], fill: '#05080c' });
   else {
@@ -223,11 +226,11 @@ function lineSet(col: string, pairs: [V3, V3][], al = 1, lw = 2) {
   ctx.globalAlpha = 1;
 }
 
-function crate(dh: [number, number], t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null) {
+function crate(dh: [number, number], t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null, zw?: number) {
   const c = { t },
     [d, h] = dh,
     /* a crate rising from a floor hatch, rather than coming down by parachute */
-    lift = tgt?.zw != null,
+    lift = zw != null,
     z = G.z + d,
     ox = X(z) + across,
     oy = Y(z) + h,

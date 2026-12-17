@@ -1,5 +1,6 @@
 /* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke) and the
    deflector shield the player toggles on to ride out a storm of fire. */
+import { floorAt, openSky } from '../level/track';
 import { GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -313,11 +314,35 @@ export function chestAt(t: number): [number, number] {
   return [d, h];
 }
 
+/** seconds a crate takes to rise out of a floor hatch */
+export const RISE_T = 1.5;
+/** under a roof anywhere between here and where a parachuted crate would land, a crate can't come by parachute:
+    where along the track it rises out of a floor hatch instead (far enough ahead to be fully up by the time it's
+    as close as a parachuted one lands); under open sky, undefined */
+export function riseAt(): number | undefined {
+  for (let d = 0; d <= CHEST_AHEAD + 40; d += 10) if (!openSky(G.z + d)) return G.z + CHEST_AHEAD + G.v * RISE_T;
+  return undefined;
+}
+/** where a supply crate is, as [how far ahead of you, height from the rail]: by parachute, or (zw given) rising
+    out of a floor hatch there, from fully below the floor, easing to a stop with a little settle on its lift */
+export function crateAt(t: number, zw?: number): [number, number] {
+  if (zw == null) return chestAt(t);
+  const f = Math.min(1, t / RISE_T),
+    lo = floorAt(zw) - 1.4,
+    k = 1 - Math.pow(1 - f, 3),
+    s = t - RISE_T,
+    settle = s > 0 ? Math.sin(s * 9) * 0.25 * Math.exp(-s * 4) : 0;
+  return [zw - G.z, lo + (-2 - lo) * k + settle];
+}
+
 export function ammoChest() {
   if (mode !== 'play' || G.chest) return;
-  G.chest = { t: 0 };
+  G.chest = { t: 0, zw: riseAt() };
   if (G.tr) G.tr.cheat = true;
-  radio('Base to Guard Vector One, supply drop inbound.', 'An ammo chest, dead ahead on the rail. Fly through it.');
+  radio(
+    G.chest.zw == null ? 'Base to Guard Vector One, supply drop inbound.' : 'Base to Guard Vector One, supply chest coming up through the floor.',
+    'An ammo chest, dead ahead on the rail. Fly through it.',
+  );
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -325,7 +350,7 @@ export function stepChest(dt: number) {
   const c = G.chest;
   if (!c) return;
   c.t += dt;
-  if (chestAt(c.t)[0] > 1.5) return;
+  if (crateAt(c.t, c.zw)[0] > 1.5) return;
   /* flown through: open it */
   G.chest = null;
   G.sp.nuke += 1;

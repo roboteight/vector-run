@@ -556,7 +556,8 @@ export interface Game {
   sats: number;
   sat?: Sat | null;
   /** the ARMED supply drop on its way in: seconds since it was called */
-  chest?: { t: number } | null;
+  /** the ARMED cheat's chest: seconds since it came, and where it rises from the floor (under a roof) */
+  chest?: { t: number; zw?: number } | null;
   /** care packages falling or sliding in, and how many of the level's drops have come */
   packs: Pack[];
   pi?: number;
