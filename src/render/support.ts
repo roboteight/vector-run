@@ -2,14 +2,14 @@
    supply crates by parachute (the ARMED chest and care packages). */
 import { F, GUN, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { X, Y } from '../level/track';
+import { floorAt, X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Pack, V3 } from '../types';
 import { ALLY, SAT_LOCK, satFront } from '../game/support';
 import { CHEST_FALL, chestAt } from '../game/special';
 import { clipN, cs, pj, seg2, toScr } from './camera';
-import { AID_COL } from '../game/drops';
+import { AID_COL, packAt } from '../game/drops';
 import { glow } from './canvas';
 import { boom } from './fx';
 import { drawFighter, type FighterLook } from './fighter';
@@ -149,19 +149,89 @@ function recSat(front: number | null) {
 /* ---------- supply crates under a cyan parachute: the ARMED chest, and care packages (game/drops.ts) ----------
    An ammo crate is gold and stencilled AMMO; a first-aid kit is white with a red cross on every side you see. */
 export function drawChest() {
-  if (G.chest) crate(G.chest.t, 0, 'ammo', 0, null);
+  if (G.chest) crate(chestAt(G.chest.t), G.chest.t, 0, 'ammo', 0, null);
   for (const p of G.packs) {
     p.sx = null;
-    if (!p.gone) crate(p.t, p.x, p.kind, p.hit, p);
+    if (p.zw != null && p.zw - G.z > 1) hatch(p);
+    if (!p.gone) crate(packAt(p), p.t, p.x, p.kind, p.hit, p);
   }
 }
-function crate(t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null) {
+
+const HATCH_COL = '#ffb347',
+  LIFT_COL = '#9fb4cc',
+  /* the hatch's half width across and half depth along the track */
+  HW = 2.4,
+  HD = 1.9;
+/** a crate's floor hatch, under a roof: a dark opening edged in hazard amber, its two doors sliding apart along
+    the floor as it opens */
+function hatch(p: Pack) {
+  const z = p.zw!,
+    fl = Y(z) + floorAt(z),
+    ox = X(z) + p.x,
+    P = (x: number, y: number, w: number): V3 => cs(ox + x, fl + y, z + w),
+    k = Math.min(1, p.t / 0.35),
+    hole = [P(-HW, 0, -HD), P(HW, 0, -HD), P(HW, 0, HD), P(-HW, 0, HD)];
+  if (rec.on) rec.parts.push({ v: hole, e: [], col: '#05080c', lw: 0, solid: false, faces: [[0, 1, 2, 3]], fill: '#05080c' });
+  else {
+    const poly = clipN(hole);
+    if (poly.length >= 3) {
+      ctx.fillStyle = '#05080c';
+      ctx.beginPath();
+      poly.forEach((q, i) => {
+        const s = pj(q);
+        if (i) ctx.lineTo(s[0], s[1]);
+        else ctx.moveTo(s[0], s[1]);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  const E: [V3, V3][] = [];
+  for (let i = 0; i < 4; i++) E.push([hole[i], hole[(i + 1) % 4]]);
+  /* hazard stripes along its front and back lips */
+  for (let i = -2; i <= 2; i++) E.push([P(i * 0.9 - 0.3, 0, -HD - 0.5), P(i * 0.9 + 0.3, 0, -HD)], [P(i * 0.9 - 0.3, 0, HD), P(i * 0.9 + 0.3, 0, HD + 0.5)]);
+  lineSet(HATCH_COL, E, 1, 2);
+  /* the two doors: shut, they meet in the middle; open (k = 1), each has slid out a full width to its side.
+     Each is a plate with a raised rim and a diagonal brace */
+  const ease = 1 - Math.pow(1 - k, 3),
+    D2: [V3, V3][] = [];
+  for (const s of [-1, 1]) {
+    const x0 = s * HW * ease,
+      x1 = s * HW * (1 + ease),
+      y = 0.05,
+      c = [P(x0, y, -HD), P(x1, y, -HD), P(x1, y, HD), P(x0, y, HD)];
+    for (let i = 0; i < 4; i++) D2.push([c[i], c[(i + 1) % 4]]);
+    D2.push([c[0], c[2]], [c[1], c[3]]);
+  }
+  lineSet(LIFT_COL, D2, 0.9, 1.4);
+}
+/** edges in one colour with a soft glow (and in the VR view, the same edges in camera space) */
+function lineSet(col: string, pairs: [V3, V3][], al = 1, lw = 2) {
+  if (rec.on) {
+    if (al > 0.02) rec.parts.push({ v: pairs.flat(), e: pairs.flatMap((_, i) => [i * 2, i * 2 + 1]), col, lw: (lw / 2) * al, solid: false });
+    return;
+  }
+  ctx.beginPath();
+  for (const [a, b] of pairs) seg2(a, b);
+  ctx.strokeStyle = col;
+  ctx.globalAlpha = 0.3 * al;
+  ctx.lineWidth = lw * 3;
+  ctx.stroke();
+  ctx.globalAlpha = al;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function crate(dh: [number, number], t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null) {
   const c = { t },
-    [d, h] = chestAt(c.t),
+    [d, h] = dh,
+    /* a crate rising from a floor hatch, rather than coming down by parachute */
+    lift = tgt?.zw != null,
     z = G.z + d,
     ox = X(z) + across,
     oy = Y(z) + h,
-    spin = c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
+    spin = !lift && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
     cy = Math.cos(spin),
     sy = Math.sin(spin),
     /* a point on the chest, in its own frame (x across, y up, z along the track) */
@@ -288,6 +358,28 @@ function crate(t: number, across: number, kind: Pack['kind'], hit: number, tgt: 
       if (g[k] >= 0 && g[k + 2] >= 0) L.push([P(ax + g[k] * lw, y0 + g[k + 1] * lh, f), P(ax + g[k + 2] * lw, y0 + g[k + 3] * lh, f)]);
   });
   lines(GUN, L, 1, 2.2);
+  if (lift) {
+    /* the scissor lift it rides up on: a plate under the crate, and crossed struts down to the hatch */
+    const base = Y(z) + floorAt(z) - oy,
+      top = -B - 0.12,
+      hgt = top - base,
+      SL: [V3, V3][] = [];
+    if (hgt > 0.2) {
+      const n = 3,
+        st = hgt / n,
+        x = A * 0.8;
+      for (const w of [-D * 0.7, D * 0.7])
+        for (let i = 0; i < n; i++) {
+          const y0 = base + i * st;
+          SL.push([P(-x, y0, w), P(x, y0 + st, w)], [P(x, y0, w), P(-x, y0 + st, w)]);
+        }
+      for (const sx of [-x, x]) SL.push([P(sx, top, -D * 0.7), P(sx, top, D * 0.7)]);
+    }
+    SL.push([P(-A - 0.2, top, -D - 0.2), P(A + 0.2, top, -D - 0.2)], [P(A + 0.2, top, -D - 0.2), P(A + 0.2, top, D + 0.2)]);
+    SL.push([P(A + 0.2, top, D + 0.2), P(-A - 0.2, top, D + 0.2)], [P(-A - 0.2, top, D + 0.2), P(-A - 0.2, top, -D - 0.2)]);
+    lineSet(LIFT_COL, SL, 1, 1.6);
+    return;
+  }
   /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
   const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
   if (fold < 1) {

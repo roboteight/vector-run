@@ -214,6 +214,8 @@ export interface Pack extends Target {
   x: number;
   /** seconds since it was shot open */
   open?: number;
+  /** under a roof it isn't parachuted in: it rises out of a floor hatch at this point along the track */
+  zw?: number;
 }
 
 /** A building across the track on the open range. A low one you climb over; a tall one is too high to clear,

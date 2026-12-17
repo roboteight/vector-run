@@ -455,9 +455,9 @@ export function level(seed: number, n: number): Level {
 }
 
 /** care packages: a crate dropped by parachute a little before the level's most enemy-heavy stretches (its hard
-    parts, a Warden or an ambush, and the densest runs of waves), one in sector 1, up to three later on. Each
-    comes down under open sky (never in a tunnel, a hall or underground). From their own random stream, so
-    everything else in a level is laid out as before */
+    parts, a Warden or an ambush, and the densest runs of waves), one in sector 1, up to three later on. Under
+    open sky where there is some (a parachute drop); otherwise in the tunnel, where it rises through a floor
+    hatch. From their own random stream, so everything else in a level is laid out as before */
 function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: number }[]) {
   const dr = rng(seed + n * 7919 + 1212),
     want = n === 1 ? 1 : n < 5 ? 2 : 3,
@@ -482,6 +482,8 @@ function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: n
         at = sp.z - d;
         break;
       }
+    /* no open sky: it comes up through the tunnel floor, 170 before */
+    if (at < 0 && sp.z - 170 > 120) at = sp.z - 170;
     if (at < 0 || L.drops.some((z) => Math.abs(z - at) < 300)) continue;
     L.drops.push(at);
   }

@@ -59,7 +59,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
 - Barrel rolls (Z / X, or flick a VR thumbstick): a dragon's or giant eel's body slips past you while you spin.
 - Decoy flares: when four or more shots are closing in, the mech fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
-- Care packages: before heavy fighting from sector 2 on, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in. Shoot it open to collect it; miss it and it slides past.
+- Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open to collect it; miss it and it goes past.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke.
 - Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.

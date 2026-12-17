@@ -58,3 +58,10 @@ export function zoneAt(L: Level, z: number): Biome {
   return b;
 }
 export const biomeAt = (z: number) => zoneAt(G.L, z);
+/** how far below the rail the floor is (a tunnel's is lower, a grid hall's a little) */
+export const floorAt = (z: number) => {
+  const b = biomeAt(z);
+  return b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6;
+};
+/** whether the sky is open over the track here (no tunnel, hall or underground roof) */
+export const openSky = (z: number) => ['field', 'lake', 'canyon'].includes(biomeAt(z));

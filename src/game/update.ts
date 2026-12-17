@@ -4,7 +4,7 @@ import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../c
 import type { Enemy, Secret } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { biomeAt, dX, ease, FD, LC, X, Y } from '../level/track';
+import { biomeAt, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
 import { popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
@@ -171,8 +171,7 @@ function moveEnemies(dt: number, on: boolean) {
       /* a dragon's ball broken loose: it falls to the floor (a tunnel's is lower) and bounces along the track
          toward you, keeping its place across it, each bounce peaking about level with you so the ones in your
          path always have to be dealt with */
-      const b = biomeAt(e.z),
-        floor = b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6,
+      const floor = floorAt(e.z),
         g = 30;
       e.z -= 14 * dt;
       e.drop.vy -= g * dt;
