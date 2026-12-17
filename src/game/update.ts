@@ -14,6 +14,7 @@ import { saveCp } from './run';
 import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
 import { stepSpecial, stepChest } from './special';
+import { stepGates } from './gate';
 import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
@@ -545,7 +546,7 @@ export function update(dt: number, rdt: number) {
   }
   for (const b of G.bo) {
     b.t += rdt;
-    if (b.o && live(b.o)) {
+    if (b.o && live(b.o) && !b.o.ff) {
       b.x1 = b.o.sx;
       b.y1 = b.o.sy;
     }
@@ -611,6 +612,7 @@ export function update(dt: number, rdt: number) {
     stepSat(dt);
     stepChest(dt);
   }
+  stepGates(dt);
   stepWing(dt);
   stepDog(dt);
   if (on) {

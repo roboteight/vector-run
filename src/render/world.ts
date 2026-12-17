@@ -13,6 +13,7 @@ import { C, clipN, cs, pj, seg2, toScr } from './camera';
 import { glow } from './canvas';
 import { boom } from './fx';
 import { BIT, ROCK } from './meshes';
+import { queueGates } from './gate';
 
 interface Ring {
   p: V3[];
@@ -843,6 +844,8 @@ function queueExits() {
 
 /** this frame's paint queue, in camera space, for the VR view */
 export const paintQueue = (): readonly QItem[] => CQ;
+/** add to this frame's paint queue (the forcefield gates, render/gate.ts) */
+export const queue = (q: QItem) => CQ.push(q);
 
 /** build this frame's paint queue */
 export function world() {
@@ -853,6 +856,7 @@ export function world() {
   queueFlags();
   queueDeco();
   queuePoles();
+  queueGates();
 }
 
 /** horizon hills, seen across the open range */

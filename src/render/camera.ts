@@ -63,6 +63,15 @@ export function seg2(a: V3, b: V3) {
   ctx.moveTo(u[0], u[1]);
   ctx.lineTo(v[0], v[1]);
 }
+/** the reverse of toScr: a point on the rolled, shaken screen → where it is on the unrolled view */
+export function fromScr(x: number, y: number): V2 {
+  const R = G.roll + (G.droll || 0),
+    dx = x - W / 2 - G.shx,
+    dy = y - H / 2 - G.shy,
+    c = Math.cos(R),
+    s = Math.sin(R);
+  return [W / 2 + dx * c + dy * s, H / 2 - dx * s + dy * c];
+}
 /** screen point → where it lands after the view's roll and shake (for hit-testing the reticle) */
 export function toScr(x: number, y: number): V2 {
   const R = G.roll + (G.droll || 0),

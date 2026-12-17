@@ -3,6 +3,7 @@ import { BLW, KINDS, pickSpecial, SP } from '../config';
 import type { Biome, Deco, EnemyType, Level, Pylon, V2, Wave } from '../types';
 import { rng } from './rng';
 import { FL, LC, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
+import { makeGate } from './gate';
 
 export function level(seed: number, n: number): Level {
   const r = rng(seed + n * 7919);
@@ -27,6 +28,7 @@ export function level(seed: number, n: number): Level {
     hills: [],
     secrets: [],
     allies: [],
+    gates: [],
   };
   L.cw = r() * 6;
 
@@ -351,6 +353,37 @@ export function level(seed: number, n: number): Level {
     L.flags.forEach((f, i) => (f.n = i + 1));
     L.nflags = L.flags.length;
   }
+  /* forcefield gates: one a sector from sector 2 (the first is all learning the basics), two from sector 4, on a steady stretch of tunnel, hall or open ground (never
+     a crevasse, whose walls wander), clear of forks, hidden paths and the boss (squadrons keep clear of them, below). No enemies come at you
+     in the last stretch before one, so it has your full attention */
+  {
+    const gr = rng(seed + n * 7919 + 909),
+      want = n >= 4 ? 2 : n >= 2 ? 1 : 0,
+      steady = (z: number) => {
+        const b = zoneAt(L, z);
+        if (b === 'canyon') return false;
+        for (let d = -40; d <= 20; d += 10) if (zoneAt(L, z + d) !== b) return false;
+        return true;
+      },
+      spots: number[] = [];
+    for (let z = 220; z <= L.len - 320; z += 10)
+      if (
+        steady(z) &&
+        !L.forks.some((f) => z > f.zc - 80 && z < f.zc + FL + 40) &&
+        !L.secrets.some((q) => Math.abs(q.z - z) < 150)
+      )
+        spots.push(z);
+    const at: number[] = [];
+    while (at.length < want) {
+      const ok = spots.filter((z) => at.every((a) => Math.abs(a - z) >= 400));
+      if (!ok.length) break;
+      at.push(ok[Math.floor(gr() * ok.length)]);
+    }
+    for (const z of at.sort((a, b) => a - b)) {
+      L.gates.push(makeGate(z, zoneAt(L, z), n));
+      L.waves = L.waves.filter((w) => w.type === 'pu' || w.z < z - 170 || w.z > z + 40);
+    }
+  }
   /* a friendly squadron flies in once a sector, twice from sector 3, clear of the secret tunnels and the boss,
      and only over open ground: fighters can't fly in a tunnel or a hall, so where they come in the track stays
      open for a good while (if a tunnel follows sooner, they break off before it: see stepWing) */
@@ -364,7 +397,8 @@ export function level(seed: number, n: number): Level {
       },
       spots: number[] = [];
     for (let z = 250; z <= L.len - 350; z += 10)
-      if (roomy(z) && !L.secrets.some((q) => Math.abs(q.z - z) < 120)) spots.push(z);
+      if (roomy(z) && !L.secrets.some((q) => Math.abs(q.z - z) < 120) && !L.gates.some((g) => z > g.z - 300 && z < g.z + 60))
+        spots.push(z);
     while (L.allies.length < want) {
       const ok = spots.filter((z) => L.allies.every((a) => Math.abs(a - z) >= 350));
       if (!ok.length) break;

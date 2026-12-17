@@ -6,7 +6,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Enemy, OnScreen, PowerKind, Target, V3 } from '../types';
+import type { Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -14,6 +14,7 @@ import { hint } from '../ui/hints';
 import { radioOff } from '../ui/radio';
 import { airKill } from './support';
 import { T } from './trophies';
+import { hitGate, pylonDown, shatter } from './gate';
 
 /** seconds between shots for each enemy type, shorter each sector */
 /** head hits for each long creature (body segments use TYPES): the head is the toughest part */
@@ -96,6 +97,7 @@ export const allT = (): Target[] => [
   ...G.bul,
   ...G.L.deco.filter((d) => d.sx != null && !d.gone),
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
+  ...G.L.gates.flatMap((g): Target[] => [...g.pyl, g]),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
 ];
 /** the nearest target under the reticle, or under another aim point */
@@ -161,8 +163,9 @@ export function fire(only?: number) {
     for (const m of G.mz[i]) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
       for (const o of ts) {
-        const x = o ? o.sx : ax,
-          y = o ? o.sy : ay;
+        /* (a shot at a forcefield lands where you aim, cracking it there) */
+        const x = o && !o.ff ? o.sx : ax,
+          y = o && !o.ff ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -238,6 +241,7 @@ function charge() {
 /** a bolt reached its target */
 export function landBolt(b: (typeof G.bo)[number]) {
   const o = b.o;
+  if (o?.ff) return hitGate(o as Gate, b.x1, b.y1, b.dmg || 1);
   if (b.arc) {
     /* chain lightning jumps to the nearest other target */
     const c = allT()
@@ -318,6 +322,7 @@ export function kill(o: Target) {
     o.hp = HEAD_HP.dragon;
     return;
   }
+  if (o.ff) return shatter(o as Gate, false);
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {
@@ -333,6 +338,7 @@ export function kill(o: Target) {
     return;
   }
   if (o.rk) return breakRock(o as OnScreen);
+  if (o.gp) return pylonDown(o as GatePylon);
   if (o.type === 'pu') return grant(o as Enemy);
   const pts = o.cr ? 50 : o.type ? TYPES[o.type].pts : 25,
     col = o.cr ? P()[0] : o.type ? ECOL[o.type] : ECOL.bul;

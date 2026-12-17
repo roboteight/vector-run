@@ -28,6 +28,9 @@ export interface Target {
   cr?: 1;
   /** a rock formation in the scenery: shoot it and it bursts */
   rk?: 1;
+  /** a forcefield across the track (see Gate), or one of the generator pylons holding it up */
+  ff?: 1;
+  gp?: 1;
   fl?: number;
   flc?: number;
 }
@@ -168,6 +171,60 @@ export interface Level {
   secrets: Secret[];
   /** where a friendly squadron flies in to help */
   allies: number[];
+  /** forcefields across the track, each held up by two generator pylons */
+  gates: Gate[];
+}
+
+/** A forcefield across the whole track: shots crack it like glass, and enough damage shatters it. Each of the two
+    generator pylons at its sides is a weak point: one down sends a great crack across it, both down bring it down.
+    Fly into it whole and you crash through, losing shield. Coordinates are across (u) and up (v) from the centre
+    line, in world units, in the field's plane at z. */
+export interface Gate extends Target {
+  ff: 1;
+  z: number;
+  /** its outline, and the lines of its hexagonal lattice */
+  out: V2[];
+  hex: [V2, V2][];
+  /** its extent: half its width, its floor and its top */
+  hw: number;
+  bot: number;
+  top: number;
+  max: number;
+  /** an open-range gate's pylons stand on towers; a tunnel's or a hall's are mounted on the walls */
+  open: boolean;
+  pyl: GatePylon[];
+  /** its crack lines, each a jagged polyline */
+  cracks: V2[][];
+  /** the radio warning has been given; it's cracking (said once) */
+  warned?: 1;
+  told?: 1;
+  /** seconds since it shattered, and its flying pieces */
+  broke?: number;
+  shards?: Shard[];
+}
+export interface GatePylon extends Target {
+  gp: 1;
+  gate: Gate;
+  side: -1 | 1;
+  u: number;
+  v: number;
+  /** seconds since it was destroyed */
+  down?: number;
+}
+/** a piece of a shattered forcefield: a triangle round its centre (u, v, and dz from the field), flying and
+    tumbling */
+export interface Shard {
+  p: V2[];
+  u: number;
+  v: number;
+  dz: number;
+  vu: number;
+  vv: number;
+  vz: number;
+  a: number;
+  sa: number;
+  tb: number;
+  st: number;
 }
 export interface Secret {
   z: number;
