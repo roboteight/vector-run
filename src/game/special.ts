@@ -7,9 +7,10 @@ import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
-import type { Missile, OnScreen, SpecialKind } from '../types';
+import type { Gate, Missile, OnScreen, SpecialKind, Tower } from '../types';
 import { coreOpen } from './boss';
 import { hitGate } from './gate';
+import { hitTower } from './tower';
 import { allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
@@ -25,8 +26,22 @@ function foes(): OnScreen[] {
   );
 }
 
-/** deal damage to a target, respecting the boss's shielded core and its flash limit */
-function damage(o: OnScreen, dmg: number) {
+/** what missiles go after when there's no enemy: what's in your way, a tall tower blocking the track, or a
+    forcefield and its pylons */
+function obstacles(): OnScreen[] {
+  return allT().filter((t): t is OnScreen => live(t) && t.sx != null && (!!t.tw || !!t.gp || !!t.ff));
+}
+/** missiles' targets: enemies first, and only with none left, towers and forcefields */
+function missileTargets(): OnScreen[] {
+  const F = foes();
+  return F.length ? F : obstacles();
+}
+
+/** deal damage to a target, respecting the boss's shielded core and its flash limit (towers and forcefields take
+    it as a cannon shot does, cracking and coming down) */
+function damage(o: OnScreen, dmg: number, x = o.sx, y = o.sy) {
+  if (o.ff) return hitGate(o as Gate, x, y, dmg);
+  if (o.tw) return hitTower(o as Tower, x, y, dmg);
   if (o.gone || (o.core && !coreOpen())) return;
   o.hp -= dmg;
   o.hit = 0.12;
@@ -69,7 +84,7 @@ export function fireSpecial() {
   if ((k === 'laser' && G.lz > 0) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
   G.sp[k]--;
   T.special(k);
-  const F = foes(),
+  const F = missileTargets(),
     t = target();
   if (k === 'seek') {
     /* a pair of seekers: the locked target first, then whatever is nearest the reticle */
@@ -237,7 +252,7 @@ export function stepSpecial(dt: number, on: boolean) {
     } else {
       if (m.o && !live(m.o)) m.o = null;
       if (!m.o && m.t > 0.15) {
-        const F = foes();
+        const F = missileTargets();
         m.o =
           m.kind === 'swarm'
             ? F[Math.floor(Math.random() * F.length)] || null
@@ -252,7 +267,7 @@ export function stepSpecial(dt: number, on: boolean) {
         m.vx += ((dx / d) * sp - m.vx) * k;
         m.vy += ((dy / d) * sp - m.vy) * k;
         if (d < Math.max(10, m.o.sr * 0.8)) {
-          if (on) damage(m.o, m.kind === 'swarm' ? 1 : 4);
+          if (on) damage(m.o, m.kind === 'swarm' ? 1 : 4, m.x, m.y);
           boom(m.x, m.y, m.kind === 'swarm' ? 8 : 16, GUN, false);
           m.gone = 1;
         }
