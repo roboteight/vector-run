@@ -28,7 +28,7 @@ npm run format     # Prettier
 | `src/level/` | Seeded random numbers, the track curve and forks, and the sector generator |
 | `src/game/` | Per-frame update, combat, bosses, and runs and checkpoints |
 | `src/render/` | Camera, landscape, enemies, bosses, mech cannons, effects and the frame renderer |
-| `src/audio/` | Synthesised sound effects and the metal soundtrack |
+| `src/audio/` | Synthesised sound effects and the glory-metal soundtrack |
 | `src/ui/` | Menus, HUD and the options form |
 | `src/input.ts` | Keyboard, mouse and touch |
 
@@ -65,7 +65,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.
 - Four bosses (Bastion, Maw, Widow and Reaper) that retreat along the rail ahead of you. They return as Prime and Omega versions in later sectors.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate.
-- An original metal soundtrack, generated live with Web Audio: a riff for each sector colour and a blast-beat riff for bosses.
+- An original retro glory-metal soundtrack, generated live with Web Audio: galloping guitars and twin harmony leads, an anthem for each sector colour, and a faster, darker riff with double kick for bosses.
 
 ## Accessibility
 
