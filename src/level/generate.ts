@@ -1,6 +1,6 @@
 /* Procedural sectors: zones of landscape, tunnel forks, enemy waves, scenery and checkpoint flags. */
 import { BLW, KINDS, pickSpecial, SP } from '../config';
-import type { Biome, Deco, EnemyType, Level, Pylon, V2, Wave } from '../types';
+import type { Biome, Deco, EnemyType, Level, Pylon, Tower, V2, Wave } from '../types';
 import { rng } from './rng';
 import { FL, LC, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 import { makeGate } from './gate';
@@ -29,6 +29,7 @@ export function level(seed: number, n: number): Level {
     secrets: [],
     allies: [],
     gates: [],
+    towers: [],
   };
   L.cw = r() * 6;
 
@@ -437,7 +438,46 @@ export function level(seed: number, n: number): Level {
     }
     L.allies.sort((a, b) => a - b);
   }
+  placeTowers(L, seed, n);
   return L;
+}
+
+/** buildings in the way on the open range: fields, and drowned ones standing in lagoons (never a tunnel, hall,
+    crevasse or anywhere underground). Low ones you climb over; tall ones (more of them each sector) you shoot down.
+    They keep clear of forcefields, of the stretch just past a checkpoint (a restart never puts one straight in
+    front of you), of hidden paths and where they come out, and of the boss.
+    From their own random stream, so everything else in a level is laid out as before */
+function placeTowers(L: Level, seed: number, n: number) {
+  const tr = rng(seed + n * 7919 + 1111),
+    OPEN: Biome[] = ['field', 'lake'],
+    field = (z0: number, z1: number) => {
+      for (let z = z0; z <= z1; z += 10) if (!OPEN.includes(zoneAt(L, z))) return false;
+      return OPEN.includes(zoneAt(L, z1));
+    },
+    tallP = Math.min(0.55, 0.25 + n * 0.05);
+  for (let z = 200 + tr() * 60; z < L.len - 300; ) {
+    const tall = tr() < tallP,
+      d = tall ? 10 + tr() * 5 : 10 + tr() * 8,
+      ok =
+        field(z - 60, z + d + 30) &&
+        !L.gates.some((g) => z > g.z - 90 && z < g.z + 70) &&
+        !L.flags.some((f) => z > f.z - 30 && z < f.z + (tall ? 200 : 90)) &&
+        !L.secrets.some((q) => Math.abs(q.z - z) < 70 || (z > q.to - 40 && z < q.to + 120));
+    if (!ok) {
+      z += 20;
+      continue;
+    }
+    const hw = tall ? 8 + tr() * 4 : 10 + tr() * 6,
+      x = (tr() - 0.5) * 4,
+      h = tall ? 26 + tr() * 14 : 6 + tr() * 3,
+      max = Math.round((tall ? 14 : 0) + (tall ? n * 4 : 0)),
+      t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6) };
+    L.towers.push(t);
+    /* nothing waits inside it, and a tall one gets a clear run-up so you can shoot it */
+    L.waves = L.waves.filter((w) => w.type === 'pu' || w.type === 'eel' || w.z < z - (tall ? 70 : 10) || w.z > z + d + 8);
+    L.deco = L.deco.filter((q) => q.z < z - 4 || q.z > z + d + 4 || Math.abs(q.x - x) > hw + 5);
+    z += d + 80 + tr() * 70;
+  }
 }
 
 /** dart ship squads: single file, a line abreast, a V, or a diamond, wider and bigger in later sectors.

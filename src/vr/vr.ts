@@ -387,6 +387,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const used = { fire: false, swap: false };
 /** a controls tip for the HUD's bottom line, until you've used what it describes */
 function tip() {
+  if (G.cue) return 'Point up to climb over the building';
   if (!G.ssel || !G.sp[G.ssel]) return '';
   if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
   if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push a thumbstick up to switch special';
@@ -482,7 +483,7 @@ function drawHud() {
   const sh = G.shield,
     spec = G.ssel && G.sp[G.ssel] ? `${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : 'None',
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
-    msg = radioText() || tip(),
+    msg = (G.cue ? tip() : '') || radioText() || tip(),
     key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.ammo}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;

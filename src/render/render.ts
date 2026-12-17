@@ -16,6 +16,7 @@ import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
+import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
 import { vr } from '../vr/flag';
 import type { V3 } from '../types';
@@ -52,7 +53,7 @@ export function render() {
     ya = a + side * 0.35;
   setCam({
     x: X(z) + (G.dx || 0) + side * 3,
-    y: Y(z) - low * 11,
+    y: Y(z) - low * 11 + (G.lift || 0),
     z,
     cy: Math.cos(ya),
     sy: Math.sin(ya),
@@ -142,7 +143,10 @@ export function render() {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   if (mode !== 'title') artCockpit();
-  if (mode === 'play') reticle(!!target());
+  if (mode === 'play') {
+    reticle(!!target());
+    drawClimbCue();
+  }
 }
 
 /** in VR: build this frame's landscape queue and record the enemies, bosses and fighters in camera space for the

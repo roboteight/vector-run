@@ -6,7 +6,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Deco, Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, V3 } from '../types';
+import type { Deco, Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, Tower, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -15,6 +15,8 @@ import { radioOff } from '../ui/radio';
 import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
+import { hitTower, topple } from './tower';
+import { fromScr } from '../render/camera';
 
 /** seconds between shots for each enemy type, shorter each sector */
 /** head hits for each long creature (body segments use TYPES): the head is the toughest part */
@@ -49,7 +51,7 @@ export function shootAt(p: V3, spread: number, T = 1.9, jit = 1) {
   const zt = G.z + G.v * T,
     t: V3 = [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
-      Y(zt) + (Math.random() - 0.5) * 2 * jit,
+      Y(zt) + (G.lift || 0) + (Math.random() - 0.5) * 2 * jit,
       zt,
     ];
   G.bul.push({
@@ -98,8 +100,16 @@ export const allT = (): Target[] => [
   ...G.L.deco.filter((d) => d.sx != null && !d.gone),
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
   ...G.L.gates.flatMap((g): Target[] => [...g.pyl, g]),
+  ...G.L.towers.filter((t) => t.tall && t.sx != null && !t.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
 ];
+/** is an aim point on a target: within its radius, or for a big one (a tower) inside its outline */
+function reach(o: OnScreen, ax: number, ay: number, pad: number) {
+  if (!o.rc) return Math.hypot(o.sx - ax, o.sy - ay) < o.sr + pad;
+  const [x, y] = fromScr(ax, ay),
+    [x0, y0, x1, y1] = o.rc;
+  return x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad;
+}
 /** the nearest target under the reticle, or under another aim point */
 export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   let t: OnScreen | null = null,
@@ -107,7 +117,7 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   const pad = S.assist ? 26 : 8;
   for (const o of allT()) {
     if (!live(o)) continue;
-    if (Math.hypot(o.sx - ax, o.sy - ay) < o.sr + pad && o.cz < bz) {
+    if (reach(o, ax, ay, pad) && o.cz < bz) {
       bz = o.cz;
       t = o;
     }
@@ -121,7 +131,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
   return (
     allT().find(
       (o): o is OnScreen =>
-        live(o) && ((!!o.type && o.type !== 'pu') || !!o.seg || !!o.core) && Math.hypot(o.sx - ax, o.sy - ay) < o.sr + pad,
+        live(o) && ((!!o.type && o.type !== 'pu') || !!o.seg || !!o.core || !!o.tw) && reach(o, ax, ay, pad),
     ) ?? null
   );
 }
@@ -164,8 +174,8 @@ export function fire(only?: number) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
       for (const o of ts) {
         /* (a shot at a forcefield lands where you aim, cracking it there) */
-        const x = o && !o.ff ? o.sx : ax,
-          y = o && !o.ff ? o.sy : ay;
+        const x = o && !o.ff && !o.tw ? o.sx : ax,
+          y = o && !o.ff && !o.tw ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -242,6 +252,7 @@ function charge() {
 export function landBolt(b: (typeof G.bo)[number]) {
   const o = b.o;
   if (o?.ff) return hitGate(o as Gate, b.x1, b.y1, b.dmg || 1);
+  if (o?.tw) return hitTower(o as Tower, b.x1, b.y1, b.dmg || 1);
   if (b.arc) {
     /* chain lightning jumps to the nearest other target */
     const c = allT()
@@ -330,6 +341,7 @@ export function kill(o: Target) {
     return;
   }
   if (o.ff) return shatter(o as Gate, false);
+  if (o.tw) return topple(o as Tower, false);
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {

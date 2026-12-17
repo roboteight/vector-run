@@ -15,6 +15,7 @@ import { radio, radioOff } from '../ui/radio';
 import { T } from './trophies';
 import { stepSpecial, stepChest } from './special';
 import { stepGates } from './gate';
+import { stepTowers } from './tower';
 import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
@@ -279,7 +280,8 @@ function moveEnemies(dt: number, on: boolean) {
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
     if (d < 1.2 && !e.dog && !(e.type === 'raider' && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
-      if (on && Math.hypot(e.ox - (G.off || 0), e.oy) < (e.type === 'pu' ? 6 : 4.5)) {
+      const reach = Math.hypot(e.ox - (G.off || 0), e.oy - (G.lift || 0)) < (e.type === 'pu' ? 6 : 4.5);
+      if (on && reach) {
         if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {
           /* a power-up is collected; while invincible, anything else you fly into is smashed */
           e.sx ??= W / 2;
@@ -540,7 +542,7 @@ export function update(dt: number, rdt: number) {
     b.y += b.vy * dt;
     b.z += b.vz * dt;
     if (b.z <= G.z + 0.6) {
-      if (on && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z)) < 3.2) hurt();
+      if (on && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0)) < 3.2) hurt();
       b.gone = 1;
     }
   }
@@ -613,6 +615,7 @@ export function update(dt: number, rdt: number) {
     stepChest(dt);
   }
   stepGates(dt);
+  stepTowers(dt, rdt, on);
   stepWing(dt);
   stepDog(dt);
   if (on) {

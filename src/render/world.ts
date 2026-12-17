@@ -14,6 +14,7 @@ import { glow } from './canvas';
 import { boom } from './fx';
 import { BIT, ROCK } from './meshes';
 import { queueGates } from './gate';
+import { queueTowers } from './tower';
 
 interface Ring {
   p: V3[];
@@ -857,6 +858,7 @@ export function world() {
   queueDeco();
   queuePoles();
   queueGates();
+  queueTowers();
 }
 
 /** horizon hills, seen across the open range */

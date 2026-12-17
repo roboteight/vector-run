@@ -180,6 +180,13 @@ function detonate() {
       if (pow >= 1) kill(g);
       else if (g.hp > g.max * (1 - pow)) hitGate(g, g.sx!, g.sy!, g.hp - g.max * (1 - pow));
     }
+  /* towers in sight take the same share of their strength as a forcefield */
+  for (const t of G.L.towers)
+    if (t.tall && live(t)) {
+      t.hp -= t.max * pow;
+      t.hit = 0.25;
+      if (t.hp <= 0.01) kill(t);
+    }
   if (G.boss && G.boss.phase === 'fight') {
     /* the blast staggers the boss, so the cleared sky stays clear for a moment */
     G.boss.fireT = Math.max(G.boss.fireT, 2);

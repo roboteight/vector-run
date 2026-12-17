@@ -1,0 +1,149 @@
+/* Buildings in the way on the open range (placed in level/generate.ts, drawn in render/tower.ts), and climbing.
+
+   A low building is climbed over by aiming up: with one coming, put the reticle (mouse, arrow keys, a tap, or
+   a VR controller) in the top third of the view and the mech rises above the rail, staying up until it is past.
+   Until you're up, a flashing arrow shows. Aiming high at other times doesn't climb, so the mech never bobs about
+   while you shoot. A tall tower is too high to clear: shoot it down (it collapses into rubble low enough to fly
+   over) or crash into it. Crashing into either costs shield and smashes the building. */
+import { H, W } from '../config';
+import { crunch, tone } from '../audio/sfx';
+import { announce } from '../dom';
+import { biomeAt } from '../level/track';
+import { boom, popText } from '../render/fx';
+import { S } from '../settings';
+import { G, inp, mode } from '../state';
+import type { Tower } from '../types';
+import { radio } from '../ui/radio';
+import { hint } from '../ui/hints';
+import { hurt } from './combat';
+
+/** how high a climb takes you above the rail, and how high rubble stands */
+export const CLIMB = 9,
+  RUBBLE = 3.5;
+/** colours: a tall tower is a target (hazard amber), a low building is just in the way (steel) */
+export const TALL_COL = '#ffb347',
+  LOW_COL = '#9fb4cc';
+/** seconds a collapse takes */
+export const FALL_T = 1.6;
+
+/** how high a building stands now, from the ground: rubble once it's down, sinking while it falls */
+export function heightOf(t: Tower) {
+  if (t.fall == null) return t.h;
+  const k = Math.min(1, t.fall / FALL_T);
+  return t.h + (RUBBLE - t.h) * k * k;
+}
+/** how high above the rail you must be to pass over it (the rail is 5 above the ground), with a little room */
+const need = (t: Tower) => heightOf(t) - 5 + 1.2;
+
+/** room to climb: open sky here and a little ahead (never in a tunnel, a hall or underground) */
+const OPEN = new Set(['field', 'lake', 'canyon']);
+const room = () => OPEN.has(biomeAt(G.z)) && OPEN.has(biomeAt(G.z + 25));
+
+/** aiming into the top third of the view (either hand's aim when each fires its own cannon in VR) */
+const aimUp = () => inp.ry < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[1] < H / 3));
+
+/** the next low building you'll need to climb over, within s seconds' flight */
+function lowAhead(s: number) {
+  for (const t of G.L.towers) {
+    if (t.tall && t.fall == null) continue;
+    const dz = t.z - G.z;
+    if (dz > -t.d && dz < G.v * s && need(t) > 0) return t;
+  }
+  return null;
+}
+
+/** every frame: climbing, the cue, warnings, collapses and crashes */
+export function stepTowers(dt: number, rdt: number, on: boolean) {
+  /* aiming up with a low building coming climbs; while one you climbed for is still ahead or under you, the climb
+     holds even once you aim back down */
+  if (on && aimUp() && lowAhead(2.5)) G.clT = Math.max(G.clT || 0, 0.8);
+  if ((G.clT || 0) > 0 && lowAhead(0.6)) G.clT = Math.max(G.clT!, 0.4);
+  G.clT = Math.max(0, (G.clT || 0) - dt);
+  const want = G.clT > 0 && room() ? CLIMB : 0;
+  /* up fast, down a little gentler */
+  G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (want > (G.lift || 0) ? 6 : 3));
+  /* the cue: a low building coming within 2.5 seconds and you're not high enough yet */
+  const cueT = on ? lowAhead(2.5) : null;
+  G.cue = !!cueT && (G.lift || 0) < need(cueT) && G.clT <= 0;
+  for (const t of G.L.towers) {
+    t.hit = Math.max(0, t.hit - dt);
+    if (t.fall != null) t.fall += dt;
+    const dz = t.z - G.z;
+    if (mode !== 'play' || dz < -t.d - 2) continue;
+    if (!t.warned && dz < (t.tall ? 260 : G.v * 2.5) && dz > 0) {
+      t.warned = 1;
+      if (t.tall && t.fall == null) {
+        radio(
+          'Base: tower blocking the track ahead!',
+          "It's too tall to climb over. Shoot it down before you reach it.",
+        );
+        tone(300, 200, 0.3, 'square', 0.05);
+      } else if (!t.tall) {
+        announce('Low building ahead. Aim up to climb over it.');
+        hint(
+          'climb',
+          'Aim up (mouse, arrow keys or W) to climb over low buildings',
+          'Tap high on the screen to climb over low buildings',
+        );
+        tone(520, 880, 0.12, 'triangle', 0.04);
+      }
+    }
+    /* reaching it: anything standing higher than you are is a crash */
+    if (on && dz < 1.5 && dz > -t.d && !t.gone && (G.lift || 0) < need(t)) {
+      topple(t, true);
+      hurt();
+    }
+  }
+}
+
+/** a shot lands on a tall tower */
+export function hitTower(t: Tower, sx: number, sy: number, dmg: number) {
+  if (t.gone) return;
+  t.hp -= dmg;
+  t.hit = 0.08;
+  G.fx.push({ k: 'star', x: sx, y: sy, r: 14, a: Math.random(), col: '#ffffff', t: 0, life: 0.08 });
+  boom(sx, sy, 8, TALL_COL, false);
+  const k = 1 - t.hp / t.max;
+  tone(180 - k * 60, 90, 0.08, 'square', 0.05);
+  if (!t.told && t.hp < t.max / 2) {
+    t.told = 1;
+    announce('The tower is crumbling.');
+  }
+  if (t.hp <= 0) topple(t, false);
+}
+
+/** a building comes down: crashed is true when you flew into it */
+export function topple(t: Tower, crashed: boolean) {
+  if (t.gone) return;
+  t.gone = 1;
+  t.fall = 0;
+  t.rc = null;
+  const x = t.sx ?? W / 2,
+    y = t.sy ?? H / 2,
+    col = t.tall ? TALL_COL : LOW_COL;
+  boom(x, y, crashed ? 60 : 44, col, true);
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * 6.283,
+      v = 60 + Math.random() * 200;
+    G.fx.push({
+      k: 'shard',
+      x: x + (Math.random() - 0.5) * 60,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 80,
+      a: Math.random() * 6,
+      l: 8 + Math.random() * 18,
+      col: i % 3 ? col : '#8d8478',
+      t: 0,
+      life: 0.8 + Math.random() * 0.6,
+    });
+  }
+  if (!S.calm) G.shake = Math.max(G.shake, crashed ? 0.45 : 0.3);
+  crunch(1, 1.4, 500);
+  tone(90, 30, 0.9, 'sawtooth', 0.12);
+  if (!crashed && t.tall) {
+    G.score += 300;
+    popText(x, y - 40, 'Tower down +300', '#fff3e6', 1.6);
+  }
+  announce(crashed ? 'You crashed into the building.' : 'Tower down.');
+}

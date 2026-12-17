@@ -31,6 +31,10 @@ export interface Target {
   /** a forcefield across the track (see Gate), or one of the generator pylons holding it up */
   ff?: 1;
   gp?: 1;
+  /** a tower standing across the open range (see Tower) */
+  tw?: 1;
+  /** a target bigger than a point: its outline on the unrolled screen [x0, y0, x1, y1], hit anywhere inside */
+  rc?: [number, number, number, number] | null;
   fl?: number;
   flc?: number;
 }
@@ -175,8 +179,32 @@ export interface Level {
   allies: number[];
   /** forcefields across the track, each held up by two generator pylons */
   gates: Gate[];
+  /** buildings standing in the way on the open range: low ones to climb over, tall ones to shoot down */
+  towers: Tower[];
 }
 
+/** A building across the track on the open range. A low one you climb over; a tall one is too high to clear,
+    so you shoot it down (it collapses into rubble low enough to fly over) or crash into it, losing shield.
+    Coordinates are world units: x across from the track's centre line, heights up from the ground (5 below the
+    rail), z along the track from its front face. */
+export interface Tower extends Target {
+  tw: 1;
+  z: number;
+  /** how deep it runs along the track */
+  d: number;
+  x: number;
+  hw: number;
+  h: number;
+  tall: boolean;
+  max: number;
+  /** for its window pattern and cracks */
+  seed: number;
+  /** seconds since it came down (shot, nuked or crashed into) */
+  fall?: number;
+  /** the radio call or climb cue has been given; it's badly damaged (said once) */
+  warned?: 1;
+  told?: 1;
+}
 /** A forcefield across the whole track: shots crack it like glass, and enough damage shatters it. Each of the two
     generator pylons at its sides is a weak point: one down sends a great crack across it, both down bring it down.
     Fly into it whole and you crash through, losing shield. Coordinates are across (u) and up (v) from the centre
@@ -500,6 +528,12 @@ export interface Game {
   enter?: { t: number; side: number; rock: boolean } | null;
   /** leaning toward a hidden path you're steering for: -1 left to 1 right */
   lean?: number;
+  /** climbing: how high above the rail the mech is now (world units), and seconds left before it settles back
+      down */
+  lift?: number;
+  clT?: number;
+  /** a low building ahead needs climbing over and you're not up yet: the flashing arrow shows */
+  cue?: boolean;
   /** friendly fighters on the scene */
   wing?: Wing | null;
   dog?: Dog | null;
