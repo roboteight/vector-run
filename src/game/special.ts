@@ -7,7 +7,7 @@ import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
-import type { Gate, Missile, OnScreen, SpecialKind, Tower } from '../types';
+import type { Bullet, Gate, Missile, OnScreen, SpecialKind, Tower } from '../types';
 import { coreOpen } from './boss';
 import { hitGate } from './gate';
 import { hitTower } from './tower';
@@ -26,15 +26,22 @@ function foes(): OnScreen[] {
   );
 }
 
-/** what missiles go after when there's no enemy: what's in your way, a tall tower blocking the track, or a
-    forcefield and its pylons */
+/** what missiles go after first: what's in your way, a tall tower blocking the track, or a forcefield and its
+    pylons */
 function obstacles(): OnScreen[] {
   return allT().filter((t): t is OnScreen => live(t) && t.sx != null && (!!t.tw || !!t.gp || !!t.ff));
 }
-/** missiles' targets: enemies first, and only with none left, towers and forcefields */
+/** enemy fire coming at you that a missile can catch: shots and rockets in view (not ones a flare has lured off) */
+function incoming(): OnScreen[] {
+  return G.bul.filter((b): b is Bullet & OnScreen => live(b) && b.sx != null && !b.dec);
+}
+/** missiles' targets: first whatever blocks the track (a tower, a forcefield and its pylons), since that has to
+    be cleared to go on; then enemies; and with none left, the enemy fire coming at you (shot down in the air) */
 function missileTargets(): OnScreen[] {
+  const O = obstacles();
+  if (O.length) return O;
   const F = foes();
-  return F.length ? F : obstacles();
+  return F.length ? F : incoming();
 }
 
 /** deal damage to a target, respecting the boss's shielded core and its flash limit (towers and forcefields take
@@ -43,6 +50,8 @@ function damage(o: OnScreen, dmg: number, x = o.sx, y = o.sy) {
   if (o.ff) return hitGate(o as Gate, x, y, dmg);
   if (o.tw) return hitTower(o as Tower, x, y, dmg);
   if (o.gone || (o.core && !coreOpen())) return;
+  /* (a shot or rocket in the air just bursts) */
+  if (G.bul.includes(o as Bullet)) return kill(o);
   o.hp -= dmg;
   o.hit = 0.12;
   if ((o.seg || o.core) && !((o.flc ?? 0) > 0)) {
