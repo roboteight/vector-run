@@ -6,7 +6,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, V3 } from '../types';
+import type { Deco, Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -314,6 +314,13 @@ function breakRock(o: OnScreen) {
   }
   crunch(0.3, 0.45, 900);
   tone(110, 40, 0.25, 'sine', 0.12);
+  /* some rocks hide a power-up: it pops out toward the track, a little ahead of you, to be shot and collected */
+  const d = o as unknown as Deco;
+  if (d.loot) {
+    G.en.push(makePu(Math.max(d.z, G.z + 24), d.x * 0.6, d.y + 2, d.loot));
+    tone(900, 1500, 0.12, 'triangle', 0.07, 0.08);
+    announce('A power-up was hidden in the rock.');
+  }
 }
 
 export function kill(o: Target) {

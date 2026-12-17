@@ -105,6 +105,8 @@ export interface Deco extends Target {
   a: number;
   sp: number;
   rock?: 1;
+  /** a power-up hidden inside this rock, which pops out when it's shot apart */
+  loot?: PowerKind;
 }
 
 export interface Pylon extends Target {

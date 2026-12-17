@@ -282,7 +282,9 @@ export function level(seed: number, n: number): Level {
   for (const q of L.secrets) L.waves = L.waves.filter((w) => w.type === 'pu' || w.z < q.to - 10 || w.z > q.to + 160);
   L.waves.sort((a, b) => a.z - b.z);
 
-  /* scenery: wall rocks, and red crystals you can shoot for cannon charge */
+  /* scenery: wall rocks, and red crystals you can shoot for cannon charge. About one rock in four hides a
+     power-up (from its own random sequence, so the rest of the level is laid out the same) */
+  const lr = rng(seed + n * 7919 + 1010);
   for (let z = 30; z < L.len + 3000; z += 14 + r() * 30) {
     if (r() < 0.45) {
       let x: number, y: number;
@@ -304,6 +306,7 @@ export function level(seed: number, n: number): Level {
       const rr = 1.8 + r() * 1.6;
       /* (bigger rocks take more shots to break) */
       L.deco.push({ z, x, y, r: rr, rock: 1, rk: 1, a: r() * 6, sp: 0, hp: Math.round(rr * 1.5), hit: 0 });
+      if (lr() < 0.25) L.deco[L.deco.length - 1].loot = lr() < 0.3 ? pickSpecial(lr()) : KINDS[Math.floor(lr() * 4)];
     } else
       L.deco.push({
         z,
