@@ -15,7 +15,7 @@ const scene = new THREE.Scene(),
   mats: LineMaterial[] = [],
   guns: Gun[] = [],
   /* where each cannon's grip sits in front of you, in metres (x right, y up, -z forward) */
-  HOME = [new THREE.Vector3(-0.19, -0.12, -0.28), new THREE.Vector3(0.19, -0.12, -0.28)],
+  HOME = [new THREE.Vector3(-0.165, -0.104, -0.243), new THREE.Vector3(0.165, -0.104, -0.243)],
   v = new THREE.Vector3(),
   aim = new THREE.Vector3(),
   rest = new THREE.Vector3(),
