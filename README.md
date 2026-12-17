@@ -85,3 +85,5 @@ Tested by keyboard in Chrome. Screen readers, zoom and reflow, touch devices and
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The exception is the controller picture in `public/controls/`, which is Meta's controller line art. It's used under Meta's own terms, to show the VR controls (see `public/controls/NOTICE.txt`), and the MIT license doesn't cover it.

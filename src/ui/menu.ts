@@ -29,6 +29,8 @@ const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
 const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
 const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
 /* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
+/* the instructions, inside the game (so they work full screen and in the headset) */
+const howBtn = (): [string, Action][] => [['How to play', 'how']];
 const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
 
 const MT = $('#mt'),
@@ -37,7 +39,8 @@ const MT = $('#mt'),
   ML = $('#ml'),
   hudEl = $('#hud');
 
-export type Action = 'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code';
+export type Action =
+  'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -98,8 +101,13 @@ export function titleMenu() {
   if (saved.sector) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
   const c = loadCp();
   if (c && c.sector)
-    b.unshift([c.start ? `Continue from the start of sector ${c.sector}` : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`, 'cpl']);
-  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...fsBtn());
+    b.unshift([
+      c.start
+        ? `Continue from the start of sector ${c.sector}`
+        : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
+      'cpl',
+    ]);
+  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...howBtn(), ...fsBtn());
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -119,6 +127,7 @@ export function pause() {
     ...linkBtn(),
     ...codeBtn(),
     ...vrBtn(),
+    ...howBtn(),
     [trophyLabel(), 'trophies'],
     ...fsBtn(),
   ]);
@@ -158,7 +167,8 @@ export function over() {
 
 /** the VR headset buttons (Options, and the header's when there's a headset): start or end VR, or explain how
     to play in a headset when this browser has none */
-const NO_VR = "No VR headset found here. Open vectorrun.net/vr in your headset's browser, such as the Meta Quest Browser, and choose Enter VR.";
+const NO_VR =
+  "No VR headset found here. Open vectorrun.net/vr in your headset's browser, such as the Meta Quest Browser, and choose Enter VR.";
 export function vrPress() {
   if (vr.ok) return toggleVR();
   /* say it where the button was pressed: in the open menu, or under the Options buttons (a live region) */
@@ -172,7 +182,10 @@ export function vrPress() {
   $('#o-disp').innerHTML =
     'No VR headset found here. Open <a href="vr">vectorrun.net/vr</a> in your headset\'s browser, such as the Meta Quest Browser, and choose Enter VR.';
   /* from the header button the note is further down the page: bring it into view */
-  $('#o-disp').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  $('#o-disp').scrollIntoView({
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
 }
 
 /** start or end VR; in the ordinary game, go to the VR edition, which has the VR renderer */
@@ -206,11 +219,144 @@ function trophyRoom() {
   );
 }
 
+export const GUIDE = 'How to play';
+/** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
+export const VR_GUIDE =
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over low buildings.";
+
+/* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
+   the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
+export const CALLOUTS: [string, number, number, number, number][] = [
+  ['Stick', 172, 45, -24, 36],
+  ['Y airstrike', 215, 75, 190, -14],
+  ['X satellite', 150, 100, -24, 122],
+  ['Grip: special', 150, 255, -24, 290],
+  ['Stick', 540, 42, 735, 36],
+  ['B pause', 495, 72, 520, -14],
+  ['A nova', 555, 98, 735, 122],
+  ['Grip: special', 555, 255, 735, 290],
+];
+function controllerPic() {
+  const NS = 'http://www.w3.org/2000/svg',
+    svg = document.createElementNS(NS, 'svg'),
+    el = (n: string, at: Record<string, string | number>) => {
+      const e = document.createElementNS(NS, n);
+      for (const [k, v] of Object.entries(at)) e.setAttribute(k, String(v));
+      return e;
+    };
+  svg.setAttribute('viewBox', '-200 -50 1111 400');
+  svg.setAttribute('class', 'ctrl');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute(
+    'aria-label',
+    'Meta Quest Touch Plus controllers, left and right, labelled: on each, the thumbstick and the grip (special weapon); on the left, X satellite strike and Y airstrike; on the right, A nova and B pause.',
+  );
+  svg.append(
+    el('image', { href: '/controls/quest-touch-plus.png', x: 0, y: 0, width: 711, height: 448, class: 'pic' }),
+  );
+  for (const [t, bx, by, lx, ly] of CALLOUTS) {
+    const end = lx < bx - 40 ? 'end' : lx > bx + 40 ? 'start' : 'middle';
+    svg.append(el('line', { x1: bx, y1: by, x2: lx, y2: ly + 6 }), el('circle', { cx: bx, cy: by, r: 7 }));
+    const tx = el('text', { x: lx + (end === 'end' ? -6 : end === 'start' ? 6 : 0), y: ly, 'text-anchor': end });
+    tx.textContent = t;
+    svg.append(tx);
+  }
+  return svg;
+}
+const row = (dl: HTMLElement, k: string, v: string) => {
+  const dt = document.createElement('dt'),
+    dd = document.createElement('dd');
+  dt.textContent = k;
+  dd.textContent = v;
+  dl.append(dt, dd);
+};
+function section(title: string, rows: [string, string][]) {
+  const h = document.createElement('h3'),
+    dl = document.createElement('dl');
+  h.textContent = title;
+  for (const [k, v] of rows) row(dl, k, v);
+  return [h, dl];
+}
+/** the instructions: every control on keyboard and mouse, touch and the VR controllers, then how each part of a
+    run works (the page's own How to play list, so the two always agree) */
+function guide() {
+  const box = document.createElement('div');
+  box.className = 'troom guide';
+  box.tabIndex = 0;
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', 'Instructions');
+  box.append(
+    ...section('Keyboard and mouse', [
+      ['Aim', 'Move the mouse, or the arrow keys or W A S D'],
+      ['Fire', 'Click, or Space or J; hold for rapid fire'],
+      ['Dodge', 'Left or right Shift (hold to stay over), or K the way you steer'],
+      ['Barrel roll', 'Z left, X right, R the way you steer'],
+      ['Climb', 'Aim into the top third of the view as a low building comes up'],
+      ['Steer into a fork or hidden path', 'Steer or aim toward it as it comes up'],
+      ['Deflector', 'E, on and off'],
+      ['Special weapon', 'F fires it, Q switches'],
+      ['Nova bomb', 'B'],
+      ['Satellite strike', 'V'],
+      ['Boss airstrike', 'C'],
+      ['Pause', 'Escape or P'],
+      ['Music', 'M'],
+      ['Full screen', 'G'],
+    ]),
+    ...section('Touch', [
+      ['Aim and fire', 'Tap where you want to hit; hold to keep firing'],
+      ['Climb', 'Tap high on the screen'],
+      [
+        'Everything else',
+        'The buttons along the bottom: Dodge, the two Rolls, Deflector, Satellite, Airstrike, Swap, Special and Nova',
+      ],
+    ]),
+  );
+  const vh = document.createElement('h3');
+  vh.textContent = 'VR controllers';
+  box.append(vh, controllerPic());
+  const [, vdl] = section('', [
+    [
+      'Trigger (on the front)',
+      "Fires that hand's cannon where it points; with one controller, or cannons linked, both",
+    ],
+    ['Grip', 'Fires the special weapon where that hand points'],
+    [
+      'Thumbstick',
+      'Flick left or right: barrel roll that way. Hold it over: steer into a fork or hidden path. Up: switch special. Down: deflector. Click: dodge',
+    ],
+    ['A and B (right hand)', 'A nova bomb, B pause'],
+    ['X and Y (left hand)', 'X satellite strike, Y airstrike'],
+    ['Climb', 'Point a controller up as a low building comes up'],
+    ['Menus', 'Point at a button and pull the trigger, or flick a thumbstick and press A; B or Y goes back'],
+  ]);
+  box.append(vdl);
+  const th = document.createElement('h3');
+  th.textContent = 'How a run works';
+  box.append(th);
+  const tips = document.querySelector('#how')?.parentElement?.querySelector('dl');
+  if (tips) {
+    const c = tips.cloneNode(true) as HTMLElement;
+    c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    box.append(c);
+  }
+  const note = document.createElement('p');
+  note.className = 'credit';
+  note.textContent = 'Controller picture: Meta Quest Touch Plus line art from Meta, used to show the controls.';
+  box.append(note);
+  show(
+    GUIDE,
+    vr.on ? VR_GUIDE : 'Every control, then how each part of a run works. Scroll the list; Back or Escape returns.',
+    [['Back', 'back']],
+    box,
+  );
+}
+
 export function act(a: Action) {
   /* a click is the user gesture browsers need before audio can start */
   au();
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
+  if (a === 'how') return guide();
   if (a === 'vr') return vrPress();
   /* (the VR view opens its own keyboard for this) */
   if (a === 'code') return;

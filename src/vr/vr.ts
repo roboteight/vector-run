@@ -15,7 +15,7 @@
    nova, B pauses. X calls the satellite strike, Y the airstrike. Thumbstick left or right leans toward a hidden
    path, click it to side-step, flick it up to change special weapon and down for the deflector. Menus and the
    HUD float in front of you; point at a menu button and pull the trigger, or flick a thumbstick to move between
-   buttons and press A. */
+   buttons and press A. How to play, on the title and pause menus, shows the controller with each button labelled. */
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -32,7 +32,7 @@ import { aimSide, FILLB, paintQueue } from '../render/world';
 import { P, S, THM } from '../settings';
 import { G, inp, mode } from '../state';
 import type { V2, V3 } from '../types';
-import { act, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
+import { act, CALLOUTS, GUIDE, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
 import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
@@ -305,6 +305,18 @@ let menuP: Panel,
 /** the actions the VR menu offers: full screen and the trophy list make no sense in the headset */
 const vrBtns = () => menuNow.btns.filter((b) => b[1] !== 'fs' && b[1] !== 'trophies');
 
+/* the controller picture for the instructions (Meta's art: public/controls/NOTICE.txt), loaded the first time
+   they're opened; the menu is drawn again once it arrives */
+let ctrlImg: HTMLImageElement | null = null;
+function ctrlPic() {
+  if (!ctrlImg) {
+    ctrlImg = new Image();
+    ctrlImg.onload = () => (drawnMenu = '');
+    ctrlImg.src = '/controls/quest-touch-plus.png';
+  }
+  return ctrlImg.complete && ctrlImg.naturalWidth ? ctrlImg : null;
+}
+
 let menuV = -1;
 function drawMenu() {
   /* a new menu starts with its first button picked, for the thumbstick */
@@ -342,12 +354,46 @@ function drawMenu() {
   x.fillStyle = '#ffffff';
   x.font = `700 68px ${FONT}`;
   x.fillText(menuNow.title, pad, 120);
-  x.font = `400 36px ${FONT}`;
-  x.fillStyle = '#d8f6ff';
   let y = 190;
-  for (const l of wrap(x, menuNow.text, inner).slice(0, 6)) {
+  /* the instructions: the controller picture, light on the dark panel, then the controls in smaller type */
+  const guide = menuNow.title === GUIDE,
+    pic = guide ? ctrlPic() : null;
+  if (pic) {
+    const w = inner * 0.5,
+      h = (w * pic.height) / pic.width,
+      ox = pad + (inner - w) / 2,
+      oy = 180,
+      k = w / pic.width;
+    x.save();
+    x.filter = 'invert(1)';
+    x.drawImage(pic, ox, oy, w, h);
+    x.restore();
+    /* each button labelled, as on the flat screen */
+    x.strokeStyle = GUN;
+    x.fillStyle = GUN;
+    x.lineWidth = 3;
+    x.font = `600 24px ${FONT}`;
+    for (const [t, bx, by, lx, ly] of CALLOUTS) {
+      const end = lx < bx - 40 ? 'right' : lx > bx + 40 ? 'left' : 'center';
+      x.beginPath();
+      x.moveTo(ox + bx * k, oy + by * k);
+      x.lineTo(ox + lx * k, oy + (ly + 6) * k);
+      x.stroke();
+      x.beginPath();
+      x.arc(ox + bx * k, oy + by * k, 6, 0, Math.PI * 2);
+      x.stroke();
+      x.textAlign = end;
+      x.fillText(t, ox + lx * k + (end === 'right' ? -6 : end === 'left' ? 6 : 0), oy + ly * k);
+    }
+    x.textAlign = 'left';
+    x.fillStyle = '#d8f6ff';
+    y = oy + h + 50;
+  }
+  x.font = `400 ${guide ? 30 : 36}px ${FONT}`;
+  x.fillStyle = '#d8f6ff';
+  for (const l of wrap(x, menuNow.text, inner).slice(0, guide ? 11 : 6)) {
     x.fillText(l, pad, y);
-    y += 48;
+    y += guide ? 40 : 48;
   }
   y += 16;
   menuRects = [];
@@ -975,6 +1021,7 @@ function pollInput(): V3 {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
       if (press(5) && kb.open) closeKeyboard();
+      else if (press(5) && menuNow.title === GUIDE) act('back');
       else if (press(5) && mode === 'pause') act('resume');
     }
     const sx = gp.axes[2] ?? 0,

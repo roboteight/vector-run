@@ -995,3 +995,4 @@ select {
   outline: 3px solid var(--hi);
   outline-offset: 4px;
 }
+  max-height: min(62vh, 460px);
