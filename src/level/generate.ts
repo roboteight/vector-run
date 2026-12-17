@@ -30,6 +30,7 @@ export function level(seed: number, n: number): Level {
     allies: [],
     gates: [],
     towers: [],
+    drops: [],
   };
   L.cw = r() * 6;
 
@@ -449,7 +450,42 @@ export function level(seed: number, n: number): Level {
     L.allies.sort((a, b) => a - b);
   }
   placeTowers(L, seed, n);
+  placeDrops(L, seed, n, hard);
   return L;
+}
+
+/** care packages: a crate dropped by parachute a little before the level's most enemy-heavy stretches (its hard
+    parts, a Warden or an ambush, and the densest runs of waves), one in sector 1, up to three later on. Each
+    comes down under open sky (never in a tunnel, a hall or underground). From their own random stream, so
+    everything else in a level is laid out as before */
+function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: number }[]) {
+  const dr = rng(seed + n * 7919 + 1212),
+    want = n === 1 ? 1 : n < 5 ? 2 : 3,
+    W8: Partial<Record<EnemyType, number>> = { orb: 2.5, raider: 3, imp: 2, dragon: 3, worm: 2, eel: 3 },
+    /* how heavy the next 150 units are */
+    load = (z: number) => L.waves.reduce((s, w) => s + (w.type !== 'pu' && w.z >= z && w.z < z + 150 ? (W8[w.type] ?? 1) : 0), 0),
+    sky = (z: number) => {
+      for (let d = 0; d <= 90; d += 10) if (!['field', 'lake', 'canyon'].includes(zoneAt(L, z + d))) return false;
+      return true;
+    },
+    spots: { z: number; s: number }[] = [];
+  for (const h of hard) spots.push({ z: h.z, s: 99 });
+  for (let z = 250; z < L.len - 260; z += 25) spots.push({ z, s: load(z) + dr() * 1.5 });
+  spots.sort((a, b) => b.s - a.s);
+  for (const sp of spots) {
+    if (L.drops.length >= want) break;
+    /* dropped as you pass a point 170 to 350 before the heavy stretch, under open sky (up to 600 before it if
+       there's no open sky nearer, as in sector 1's long tunnels) */
+    let at = -1;
+    for (let d = 170; d <= 600; d += 10)
+      if (sky(sp.z - d) && sp.z - d > 120) {
+        at = sp.z - d;
+        break;
+      }
+    if (at < 0 || L.drops.some((z) => Math.abs(z - at) < 300)) continue;
+    L.drops.push(at);
+  }
+  L.drops.sort((a, b) => a - b);
 }
 
 /** buildings in the way on the open range: fields, and drowned ones standing in lagoons (never a tunnel, hall,

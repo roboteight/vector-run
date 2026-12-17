@@ -33,6 +33,8 @@ export interface Target {
   gp?: 1;
   /** a tower standing across the open range (see Tower) */
   tw?: 1;
+  /** a care package (see Pack) */
+  pk?: 1;
   /** a target bigger than a point: its outline on the unrolled screen [x0, y0, x1, y1], hit anywhere inside */
   rc?: [number, number, number, number] | null;
   fl?: number;
@@ -187,6 +189,19 @@ export interface Level {
   gates: Gate[];
   /** buildings standing in the way on the open range: low ones to climb over, tall ones to shoot down */
   towers: Tower[];
+  /** where care packages are dropped, ahead of enemy-heavy stretches (the drop comes as you pass each one) */
+  drops: number[];
+}
+
+/** A care package by parachute (game/drops.ts): shot open, a first-aid kit restores shield and an ammo crate
+    refills your cannons. x is its place across the track. */
+export interface Pack extends Target {
+  pk: 1;
+  kind: 'aid' | 'ammo';
+  t: number;
+  x: number;
+  /** seconds since it was shot open */
+  open?: number;
 }
 
 /** A building across the track on the open range. A low one you climb over; a tall one is too high to clear,
@@ -528,6 +543,9 @@ export interface Game {
   sat?: Sat | null;
   /** the ARMED supply drop on its way in: seconds since it was called */
   chest?: { t: number } | null;
+  /** care packages falling or sliding in, and how many of the level's drops have come */
+  packs: Pack[];
+  pi?: number;
   /** coming up out of a hidden path: seconds since you broke the surface, and where */
   rise?: { t: number; z: number; rock: boolean } | null;
   /** breaking into a hidden path: a short swing in from the side you came through */

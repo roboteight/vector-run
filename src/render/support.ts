@@ -1,13 +1,15 @@
-/* Drawing support from base: the friendly fighters, and the satellite strike's targeting beam and the beam itself. */
+/* Drawing support from base: the friendly fighters, the satellite strike's targeting beam and the beam itself, and
+   supply crates by parachute (the ARMED chest and care packages). */
 import { F, GUN, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
-import type { V3 } from '../types';
+import type { Pack, V3 } from '../types';
 import { ALLY, SAT_LOCK, satFront } from '../game/support';
 import { CHEST_FALL, chestAt } from '../game/special';
-import { cs, seg2 } from './camera';
+import { clipN, cs, pj, seg2, toScr } from './camera';
+import { AID_COL } from '../game/drops';
 import { glow } from './canvas';
 import { boom } from './fx';
 import { drawFighter, type FighterLook } from './fighter';
@@ -144,13 +146,20 @@ function recSat(front: number | null) {
   );
 }
 
-/* ---------- the ARMED supply drop: a gold wireframe ammo chest under a cyan parachute ---------- */
+/* ---------- supply crates under a cyan parachute: the ARMED chest, and care packages (game/drops.ts) ----------
+   An ammo crate is gold and stencilled AMMO; a first-aid kit is white with a red cross on every side you see. */
 export function drawChest() {
-  const c = G.chest;
-  if (!c) return;
-  const [d, h] = chestAt(c.t),
+  if (G.chest) crate(G.chest.t, 0, 'ammo', 0, null);
+  for (const p of G.packs) {
+    p.sx = null;
+    if (!p.gone) crate(p.t, p.x, p.kind, p.hit, p);
+  }
+}
+function crate(t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null) {
+  const c = { t },
+    [d, h] = chestAt(c.t),
     z = G.z + d,
-    ox = X(z),
+    ox = X(z) + across,
     oy = Y(z) + h,
     spin = c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
     cy = Math.cos(spin),
@@ -189,7 +198,82 @@ export function drawChest() {
   /* the lid line round the front and sides, and metal bands over the top and down the back */
   E.push([P(-A, B * 0.55, -D), P(A, B * 0.55, -D)], [P(A, B * 0.55, -D), P(A, B * 0.55, D)], [P(-A, B * 0.55, -D), P(-A, B * 0.55, D)]);
   for (const x of [-A * 0.55, A * 0.55]) E.push([P(x, B, -D), P(x, B, D)], [P(x, B, D), P(x, -B, D)]);
-  lines(ECOL_GOLD, E);
+  const aid = kind === 'aid';
+  if (aid) {
+    /* a first-aid kit is solid white, so its red crosses stand out against any sector's colours */
+    const F6 = [
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [3, 2, 6, 7],
+        [0, 3, 7, 4],
+        [1, 2, 6, 5],
+      ],
+      fill = '#e6edf2';
+    if (rec.on) rec.parts.push({ v: box, e: [], col: fill, lw: 0, solid: false, faces: F6, fill, flash: hit > 0 ? 1 : 0 });
+    else {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (const f of F6) {
+        const poly = clipN(f.map((i) => box[i]));
+        if (poly.length < 3) continue;
+        poly.forEach((v, i) => {
+          const s = pj(v);
+          if (i) ctx.lineTo(s[0], s[1]);
+          else ctx.moveTo(s[0], s[1]);
+        });
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+  }
+  lines(hit > 0 ? '#ffffff' : aid ? '#9aa8b4' : ECOL_GOLD, E);
+  /* a target: where it is on the screen, to aim at */
+  if (tgt) {
+    const m = P(0, 0, 0);
+    if (m[2] > NEAR * 2) {
+      [tgt.sx, tgt.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
+      tgt.sr = Math.max(12, (2.2 * F) / m[2]);
+      tgt.cz = m[2];
+    }
+  }
+  if (aid) {
+    /* a red cross on the front, the top and both ends */
+    const X3: [V3, V3][] = [],
+      polys: V3[][] = [],
+      cross = (at: (u: number, v: number) => V3, s: number) => {
+        const a = s * 0.22,
+          b = s * 0.62,
+          pts: [number, number][] = [[-a, b], [a, b], [a, a], [b, a], [b, -a], [a, -a], [a, -b], [-a, -b], [-a, -a], [-b, -a], [-b, a], [-a, a]],
+          v = pts.map((q) => at(...q));
+        for (let i = 0; i < v.length; i++) X3.push([v[i], v[(i + 1) % v.length]]);
+        polys.push(v);
+      };
+    cross((u, v) => P(u, v, -D - 0.02), B * 1.4);
+    cross((u, v) => P(u, B + 0.02, v), D * 1.4);
+    cross((u, v) => P(-A - 0.02, v, u), B * 1.4);
+    cross((u, v) => P(A + 0.02, v, u), B * 1.4);
+    /* filled solid red: in VR as its two bars (the headset fills convex faces), painted whole on the flat view */
+    if (rec.on)
+      for (const v of polys)
+        rec.parts.push({ v, e: [], col: AID_COL, lw: 0, solid: false, faces: [[0, 1, 6, 7], [10, 3, 4, 9]], fill: AID_COL });
+    else {
+      ctx.fillStyle = AID_COL;
+      for (const v of polys) {
+        const poly = clipN(v);
+        if (poly.length < 3) continue;
+        ctx.beginPath();
+        poly.forEach((q, i) => {
+          const s = pj(q);
+          if (i) ctx.lineTo(s[0], s[1]);
+          else ctx.moveTo(s[0], s[1]);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    lines(AID_COL, X3, 1, 2.4);
+  }
   /* AMMO stencilled across the front, the face that comes at you */
   const L: [V3, V3][] = [],
     lw = 0.62,
@@ -198,7 +282,7 @@ export function drawChest() {
     x0 = -(4 * lw + 3 * gap) / 2,
     y0 = -B + 0.25,
     f = -D - 0.02;
-  STENCIL.forEach((g, i) => {
+  if (!aid) STENCIL.forEach((g, i) => {
     const ax = x0 + i * (lw + gap);
     for (let k = 0; k + 3 < g.length; k += 2)
       if (g[k] >= 0 && g[k + 2] >= 0) L.push([P(ax + g[k] * lw, y0 + g[k + 1] * lh, f), P(ax + g[k + 2] * lw, y0 + g[k + 3] * lh, f)]);

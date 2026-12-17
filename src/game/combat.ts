@@ -6,7 +6,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Deco, Enemy, Gate, GatePylon, OnScreen, PowerKind, Target, Tower, V3 } from '../types';
+import type { Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -16,6 +16,7 @@ import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
 import { hitTower, topple } from './tower';
+import { openPack } from './drops';
 import { fromScr } from '../render/camera';
 
 /** seconds between shots for each enemy type, shorter each sector */
@@ -85,6 +86,7 @@ export const allT = (): Target[] => [
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
   ...G.L.gates.flatMap((g): Target[] => [...g.pyl, g]),
   ...G.L.towers.filter((t) => t.tall && t.sx != null && !t.gone),
+  ...G.packs.filter((p) => p.sx != null && !p.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
 ];
 /** is an aim point on a target: within its radius, or for a big one (a tower) inside its outline */
@@ -118,7 +120,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
-        (o.type === 'pu' ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw)) &&
+        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -324,6 +326,7 @@ function breakRock(o: OnScreen) {
 export function kill(o: Target) {
   if (o.ff) return shatter(o as Gate, false);
   if (o.tw) return topple(o as Tower, false);
+  if (o.pk) return openPack(o as Pack);
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {

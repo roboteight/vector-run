@@ -16,6 +16,7 @@ import { T } from './trophies';
 import { stepSpecial, stepChest } from './special';
 import { stepGates } from './gate';
 import { stepTowers } from './tower';
+import { stepPacks } from './drops';
 import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
@@ -663,6 +664,7 @@ export function update(dt: number, rdt: number) {
   }
   stepGates(dt);
   stepTowers(dt, rdt, on);
+  stepPacks(dt, on);
   stepWing(dt);
   stepDog(dt);
   if (on) {

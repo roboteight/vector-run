@@ -55,6 +55,7 @@ Where a tunnel forks, aim left or right (or up or down, for forks that split ver
 - Each sector has its own colour theme: Crimson, Cobalt, Amber, then Silver.
 - Four cannon Marks (Mk II 20 shots, Mk III 30, Mk IV 40), charged by shooting crystals.
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
+- Care packages: before heavy fighting from sector 2 on, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in. Shoot it open to collect it; miss it and it slides past.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke.
 - Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.

@@ -90,6 +90,7 @@ export function makeRun(
     /* replaced by enter() */
     L: null!,
     z: 0,
+    packs: [],
     wi: 0,
     en: [],
     bul: [],
@@ -119,6 +120,8 @@ export function enter() {
     L: level(G.seed, G.sector),
     z: 0,
     wi: 0,
+    packs: [],
+    pi: 0,
     en: [],
     bul: [],
     fx: [],
@@ -198,6 +201,9 @@ export function fromCp(c: Checkpoint) {
     for (const s of G.L.secrets) if (s.z <= c.z + 10) s.done = 1;
     const wi = G.L.waves.findIndex((w) => w.z > c.z + 50);
     G.wi = wi < 0 ? G.L.waves.length : wi;
+    /* (care packages before here have been and gone) */
+    const pi = G.L.drops.findIndex((z) => z > c.z);
+    G.pi = pi < 0 ? G.L.drops.length : pi;
   }
   popText(
     W / 2,
