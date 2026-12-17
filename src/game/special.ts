@@ -8,6 +8,7 @@ import { S } from '../settings';
 import { G, mode } from '../state';
 import type { Missile, OnScreen, SpecialKind } from '../types';
 import { coreOpen } from './boss';
+import { hitGate } from './gate';
 import { allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
@@ -156,9 +157,29 @@ export function deflect() {
   tone(1400, 700, 0.1, 'triangle', 0.06);
 }
 
+/** how much of a forcefield's strength a nuke takes: all of it through sector 5, then 8% less a sector, down to 60% */
+const NUKE_GATE = () => (G.sector <= 5 ? 1 : Math.max(0.6, 1 - (G.sector - 5) * 0.08));
+
 function detonate() {
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
   for (const b of G.bul) b.gone = 1;
+  /* the blast clears the whole field: rocks break open (dropping anything hidden in them), and any forcefield in
+     sight takes NUKE_GATE() of its strength, glass and pylons alike, so early on it comes straight down and later
+     ones are left cracked, a few shots from breaking */
+  for (const d of G.L.deco) if (d.rk && live(d)) kill(d);
+  const pow = NUKE_GATE();
+  for (const g of G.L.gates)
+    if (live(g)) {
+      for (const y of g.pyl)
+        if (live(y)) {
+          y.hp -= pow * (8 + G.sector * 2);
+          y.hit = 0.25;
+          if (y.hp <= 0.01) kill(y);
+        }
+      if (g.gone) continue;
+      if (pow >= 1) kill(g);
+      else if (g.hp > g.max * (1 - pow)) hitGate(g, g.sx!, g.sy!, g.hp - g.max * (1 - pow));
+    }
   if (G.boss && G.boss.phase === 'fight') {
     /* the blast staggers the boss, so the cleared sky stays clear for a moment */
     G.boss.fireT = Math.max(G.boss.fireT, 2);
