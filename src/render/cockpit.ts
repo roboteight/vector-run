@@ -1,7 +1,7 @@
 /* The mech's forearm cannons (one look per Mark, from the concept art), their bolts, and the reticle. */
 import { ECOL, GUN, H, W } from '../config';
 import { ctx, cv } from '../dom';
-import { P } from '../settings';
+import { P, S } from '../settings';
 import { target } from '../game/combat';
 import { G, inp } from '../state';
 import type { V2 } from '../types';
@@ -138,7 +138,7 @@ export function cockpit() {
   if (!g3Failed) {
     if (!g3) load3d();
     else {
-      const layer = g3.drawGuns3d(cv.width, cv.height, rx, ry, G.tier, G.rec, G.ammo, !!target(), dip, G.mz);
+      const layer = g3.drawGuns3d(cv.width, cv.height, rx, ry, G.tier, G.rec, G.ammo, !!target(), dip, G.mz, S.calm);
       if (layer) {
         G3 = layer;
         return;

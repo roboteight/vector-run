@@ -1049,7 +1049,7 @@ function updateGuns(dt: number) {
     /* with a cannon in each hand each recoils on its own; linked, the aiming hand's gun does all the firing */
     const rec = inp.dual ? G.rec[h.c] : i === aimH ? Math.max(G.rec[0], G.rec[1]) : 0,
       locked = mode === 'play' && (inp.dual ? !!target(inp.ax[h.c], inp.ay[h.c]) : i === aimH && !!target());
-    h.gun.update(G.tier, rec, dt, G.ammo, locked);
+    h.gun.update(G.tier, rec, dt, G.ammo, locked, S.calm);
     if (rec > 0.45 && h.tip && h.grp.visible) {
       glows.add(h.tip, 0.12 * rec, rgb(GUN), rec);
       glows.add(h.tip, 0.05 * rec, WHITE, rec);

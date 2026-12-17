@@ -60,8 +60,8 @@ function setup() {
 /**
  * Draw the cannons for this frame and return the layer to lay over the view, or null if WebGL isn't available.
  * px, py: the canvas size in pixels; rx, ry: the reticle; rec: each cannon's recoil (0 to 1); dip: how far the
- * cannons drop as you aim low (screen units); locked: whether the reticle is on a target. Fills mz with each
- * cannon's muzzle on screen, for the bolts.
+ * cannons drop as you aim low (screen units); locked: whether the reticle is on a target; calm: Reduce motion.
+ * Fills mz with each cannon's muzzle on screen, for the bolts.
  */
 export function drawGuns3d(
   px: number,
@@ -74,6 +74,7 @@ export function drawGuns3d(
   locked: boolean,
   dip: number,
   mz: [number, number][][],
+  calm = false,
 ): HTMLCanvasElement | null {
   if (!setup()) return null;
   const r = renderer!,
@@ -97,7 +98,7 @@ export function drawGuns3d(
     const ang = rest.angleTo(want);
     if (ang > SWING) want.lerp(rest, 1 - SWING / ang).normalize();
     g.root.lookAt(v.copy(g.root.position).sub(want));
-    g.update(tier, rec[i] ?? 0, dt, ammo, locked);
+    g.update(tier, rec[i] ?? 0, dt, ammo, locked, calm);
   });
   scene.updateMatrixWorld();
   r.render(scene, cam);
