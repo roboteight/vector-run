@@ -50,6 +50,9 @@ export function makeRun(
     const mk = Number(new URLSearchParams(location.search).get('mk'));
     if (mk >= 2 && mk <= 4) tier = mk;
   }
+  /* dev only: ?sector=7 starts a fresh run at the start of that sector */
+  const devSector = import.meta.env.DEV && sector === 1 ? Number(new URLSearchParams(location.search).get('sector')) : 0;
+  if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);
   clearHint();
   hideRevolver();
   setG({
