@@ -1,13 +1,23 @@
 # Vector Run: open items
 
-Things we discussed but haven't built yet, as of 2026-12-13. Nothing here has been started.
+Things we discussed but haven't built yet, as of 2026-12-17. Nothing here has been started.
+
+## Planned next: four new bosses (agreed 2026-12-17, to start after 4 PM that day)
+
+Military-style bosses alongside the eight we have, one each for **sectors 9 to 12**. Prime versions of the older bosses then return from sector 13, and Omega later.
+
+- **Juggernaut** (ground): a super-heavy tank with 4 turrets around a main cannon. Destroy the turrets to expose the cannon.
+- **Ironclad** (ground): an armoured missile carrier with rocket pods and side guns.
+- **Leviathan** (ship): a capital ship with broadside batteries and hangar bays that launch fighters.
+- **Harrier** (jet): a jump jet that hovers, strafes and swings side to side; destroy its wing pods and engines.
+
+Ground bosses fight on open ground (the boss stretch must be field, lake or canyon, never a tunnel); the ship and the jet fight in open sky. Each needs its desktop and VR look (keep them matching), a trophy, a card in the bestiary (`bestiary.html`, alongside the current eight bosses) and How to play text.
 
 ## Waiting on a decision
 
-- **Commit and push.** The TypeScript/Vite conversion and everything since then are not committed yet. That covers the worm, the speed-up, Nova recharge, vertical forks, the Deflector, special weapons and the extra power-ups. GitHub (roboteight/vector-run) only has the single-file version.
-- **License.** There isn't one, so nobody else can legally reuse the code. MIT was suggested.
-- **Concept art in the repo.** The art is still in `~/Desktop/rail-shooter-concept`. One option is to copy it into `art/concept/`, which would make it public.
 - **Clean-up.** `~/Projects/Simari/rail-shooter` is an empty folder WebStorm left behind. It's safe to delete once WebStorm has `vector-run` open.
+
+Decided 2026-12-17: everything is committed and pushed; the code is MIT licensed for now (the plan is to sell the game for $0.99 on the Meta store once it's ready); the concept art stays out of the repo.
 
 ## Gameplay ideas offered
 
