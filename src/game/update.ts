@@ -22,6 +22,13 @@ import { stepPacks } from './drops';
 import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
+/** a standing building or forcefield within 3 seconds' flight ahead (or still around you) */
+function obstacleNear() {
+  const a = G.z - 20,
+    b = G.z + G.v * 3;
+  return G.L.towers.some((t) => !t.gone && t.z + t.d > a && t.z < b) || G.L.gates.some((g) => !g.gone && g.z > a && g.z < b);
+}
+
 /** spawn the waves coming into range */
 function spawn() {
   /* inside a secret tunnel its own waves come instead of the level's */
@@ -772,7 +779,9 @@ export function update(dt: number, rdt: number) {
     }
     /* checkpoints and the boss wait while you are off the main track in a secret tunnel */
     if (!G.cave) checkpoints();
-    if (!G.boss && !G.cave && G.z >= G.L.len) startBoss();
+    /* the boss never turns up while you're climbing over something or about to meet a building or forcefield:
+       it waits until you're clear */
+    if (!G.boss && !G.cave && G.z >= G.L.len && !G.clFor && (G.lift || 0) < 1 && !obstacleNear()) startBoss();
     if (G.boss) bossStep(dt, rdt);
   } else if (mode === 'title' && G.z > G.L.len) {
     /* attract mode behind the title menu loops the sector */
