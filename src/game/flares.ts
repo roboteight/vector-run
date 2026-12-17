@@ -31,10 +31,12 @@ function deploy() {
   G.flCool = FLARE_COOL;
   const off = G.off || 0,
     lift = G.lift || 0;
+  /* fired out ahead into your view (they keep pace with you), so you can watch them hang, drift down and the
+     enemy fire swerve into them */
   G.fl = Array.from({ length: 6 }, (_, i) => {
     const side = i % 2 ? 1 : -1,
       k = Math.floor(i / 2);
-    return { x: off + side * 1.5, y: lift - 1, rz: 4 + k * 1.5, vx: side * (3 + k * 2), vy: 6 - k * 1.5, t: 0 };
+    return { x: off + side * 1.5, y: lift - 1, rz: 16 + k * 6, vx: side * (2.2 + k * 1.4), vy: 5.5 - k, t: 0 };
   });
   tone(900, 200, 0.35, 'sawtooth', 0.05);
   tone(1400, 400, 0.25, 'square', 0.03);
@@ -50,8 +52,8 @@ export function stepFlares(dt: number, on: boolean) {
     f.t += dt;
     f.x += f.vx * dt;
     f.y += f.vy * dt;
-    f.vx *= Math.pow(0.4, dt);
-    f.vy -= 6 * dt;
+    f.vx *= Math.pow(0.45, dt);
+    f.vy -= 3.2 * dt;
   }
   G.fl = (G.fl ?? []).filter((f) => f.t < FLARE_T);
   if (on && mode === 'play' && !G.fl.length && !G.flCool && (G.flares ?? 0) > 0 && threats() >= FLARE_TRIGGER) deploy();

@@ -83,10 +83,12 @@ export function render() {
   world();
   drawSolid();
   dust();
+  /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer than
+     it, and its solid armour must not hide them */
+  if (G.boss) bossDraw();
   drawObjects();
   drawWing();
   drawDog();
-  if (G.boss) bossDraw();
   drawSat();
   drawChest();
   ctx.restore();

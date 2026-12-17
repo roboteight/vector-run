@@ -377,7 +377,16 @@ function drawFlares() {
       ty = H / 2 - (t[1] / t[2]) * F,
       fade = Math.min(1, (FLARE_T - f.t) / 0.5),
       flick = S.calm ? 1 : 0.85 + 0.15 * Math.sin(f.t * 40 + f.rz),
-      r = Math.min(30, Math.max(6, (2.2 * F) / c[2])) * flick;
+      r = Math.min(15, Math.max(7, (1.4 * F) / c[2])) * flick;
+    /* a trail of smoke puffs back along its path */
+    for (let i = 1; i <= 5; i++) {
+      const s = i * 0.09,
+        q = cs(p[0] - f.vx * s, p[1] - (f.vy + 3.2 * s * 0.5) * s, p[2]);
+      if (q[2] < NEAR) break;
+      const pr = Math.min(24, Math.max(4, ((0.9 + i * 0.35) * F) / q[2]));
+      ctx.globalAlpha = 0.22 * fade * (1 - i / 6);
+      ctx.drawImage(glow('#d9d0c4'), W / 2 + (q[0] / q[2]) * F - pr, H / 2 - (q[1] / q[2]) * F - pr, pr * 2, pr * 2);
+    }
     ctx.globalAlpha = 0.5 * fade;
     ctx.strokeStyle = FLARE_COL;
     ctx.lineWidth = Math.max(1.5, r * 0.25);
@@ -386,8 +395,30 @@ function drawFlares() {
     ctx.lineTo(sx, sy);
     ctx.stroke();
     ctx.globalAlpha = fade;
+    ctx.globalAlpha = 0.7 * fade;
     ctx.drawImage(glow(FLARE_COL), sx - r, sy - r, r * 2, r * 2);
-    ctx.drawImage(glow('#ffffff'), sx - r * 0.35, sy - r * 0.35, r * 0.7, r * 0.7);
+    ctx.globalAlpha = fade;
+    ctx.drawImage(glow('#ffffff'), sx - r * 0.4, sy - r * 0.4, r * 0.8, r * 0.8);
+    /* white-hot star rays, flickering and turning (still with Reduce motion), so a flare never reads as one more
+       glow on a bright boss */
+    const ra = S.calm ? 0.4 : f.t * 7 + f.rz,
+      rl = r * (S.calm ? 1.3 : 1.1 + 0.4 * Math.abs(Math.sin(f.t * 31 + f.rz)));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const a = ra + (k * Math.PI) / 4,
+        l = k % 2 ? rl * 0.6 : rl;
+      ctx.moveTo(sx - Math.cos(a) * l, sy - Math.sin(a) * l);
+      ctx.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(2, r * 0.18), 0, 6.283);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
