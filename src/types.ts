@@ -26,6 +26,8 @@ export interface Target {
   core?: 1;
   pole?: 1;
   cr?: 1;
+  /** a rock formation in the scenery: shoot it and it bursts */
+  rk?: 1;
   fl?: number;
   flc?: number;
 }

@@ -299,7 +299,9 @@ export function level(seed: number, n: number): Level {
         x = (r() < 0.5 ? -1 : 1) * (12 + r() * 30);
         y = -5;
       }
-      L.deco.push({ z, x, y, r: 1.8 + r() * 1.6, rock: 1, a: r() * 6, sp: 0, hp: 0, hit: 0 });
+      const rr = 1.8 + r() * 1.6;
+      /* (bigger rocks take more shots to break) */
+      L.deco.push({ z, x, y, r: rr, rock: 1, rk: 1, a: r() * 6, sp: 0, hp: Math.round(rr * 1.5), hit: 0 });
     } else
       L.deco.push({
         z,

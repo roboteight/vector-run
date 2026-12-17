@@ -578,11 +578,12 @@ function queueDeco() {
       a = d.a + G.z * 0.04 * d.sp,
       ca = Math.cos(a),
       sa = Math.sin(a);
-    if (d.cr) {
+    /* crystals and rocks can be shot */
+    {
       const c = cs(cx, cy, d.z);
       if (c[2] > NEAR * 2) {
         [d.sx, d.sy] = toScr(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
-        d.sr = Math.max(6, (d.r * 1.4 * F) / c[2]);
+        d.sr = Math.max(6, (d.r * (d.rock ? 1.2 : 1.4) * F) / c[2]);
         d.cz = c[2];
       }
     }
@@ -591,7 +592,8 @@ function queueDeco() {
     );
     const lines: Line[] = [];
     for (let i = 0; i < m.e.length; i += 2) lines.push([q[m.e[i]], q[m.e[i + 1]], 1]);
-    CQ.push({ dz, quads: [], lines, nodes: [] });
+    /* a rock flashes white as it's hit */
+    CQ.push({ dz, quads: [], lines, nodes: [], col: d.rock && d.hit > 0 ? '#ffffff' : undefined });
   }
 }
 

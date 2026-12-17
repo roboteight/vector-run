@@ -127,6 +127,8 @@ const WARDEN_STAY = 30;
 const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 function moveEnemies(dt: number, on: boolean) {
+  /* (a shot rock flashes for a moment) */
+  for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt);
   for (const e of G.en) {
     e.t += dt;
     e.hit = Math.max(0, e.hit - dt);

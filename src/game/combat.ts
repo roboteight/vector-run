@@ -94,7 +94,7 @@ export const live = (o: Target): o is OnScreen => !o.gone && o.sx != null;
 export const allT = (): Target[] => [
   ...G.en,
   ...G.bul,
-  ...G.L.deco.filter((d) => d.cr && d.sx != null && !d.gone),
+  ...G.L.deco.filter((d) => d.sx != null && !d.gone),
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
 ];
@@ -275,6 +275,32 @@ export function landBolt(b: (typeof G.bo)[number]) {
   } else G.fx.push({ k: 'flash', x: b.x1, y: b.y1, r: 12, col: GUN, t: 0, life: 0.08 });
 }
 
+/** a rock formation shot apart: it bursts into tumbling chunks and dust */
+function breakRock(o: OnScreen) {
+  G.score += 15;
+  popText(o.sx, o.sy - o.sr - 8, '+15', '#fff3e6');
+  const col = P()[1];
+  boom(o.sx, o.sy, Math.max(12, o.sr * 1.2), col, false);
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * 6.283,
+      v = 50 + Math.random() * 180;
+    G.fx.push({
+      k: 'shard',
+      x: o.sx,
+      y: o.sy,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 60,
+      a: Math.random() * 6,
+      l: 6 + Math.random() * Math.min(24, o.sr * 0.5),
+      col: i % 3 ? col : '#9c8f84',
+      t: 0,
+      life: 0.7 + Math.random() * 0.5,
+    });
+  }
+  crunch(0.3, 0.45, 900);
+  tone(110, 40, 0.25, 'sine', 0.12);
+}
+
 export function kill(o: Target) {
   /* other weapons wear the dragon's head down but can't finish it while its body is left */
   if (armoured(o)) {
@@ -295,6 +321,7 @@ export function kill(o: Target) {
     T.pole();
     return;
   }
+  if (o.rk) return breakRock(o as OnScreen);
   if (o.type === 'pu') return grant(o as Enemy);
   const pts = o.cr ? 50 : o.type ? TYPES[o.type].pts : 25,
     col = o.cr ? P()[0] : o.type ? ECOL[o.type] : ECOL.bul;
