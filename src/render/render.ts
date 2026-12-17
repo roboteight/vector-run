@@ -7,7 +7,7 @@ import { P, S } from '../settings';
 import { G, mode } from '../state';
 import { target } from '../game/combat';
 import { bossDraw } from './boss';
-import { setCam } from './camera';
+import { setCam, wsOf } from './camera';
 import { ENTER_T, RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
@@ -15,9 +15,10 @@ import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
-import { backdrop, drawSolid, hills, world } from './world';
-import { startRecording, stopRecording } from './record';
+import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
+import { rec, startRecording, stopRecording } from './record';
 import { vr } from '../vr/flag';
+import type { V3 } from '../types';
 
 /** speed lines streaming past */
 function dust() {
@@ -61,6 +62,8 @@ export function render() {
     pitch: pt,
   });
   if (vr.on) return renderVR();
+  /* (an arena opened in VR closes again if you leave VR mid-fight) */
+  if (arena.open) arenaFit(null);
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
@@ -153,7 +156,21 @@ function renderVR() {
   drawObjects();
   drawWing();
   drawDog();
+  const b0 = rec.parts.length;
   if (G.boss) bossDraw();
+  /* measure the boss, in track terms, so a crevasse can open round it */
+  const bp = rec.parts.slice(b0);
+  arenaFit(
+    G.boss && bp.length
+      ? bp.flatMap((p) =>
+          p.v.map((v) => {
+            const w = wsOf(v),
+              r = p.tube ?? 0;
+            return [Math.abs(w[0] - X(w[2])) + r, w[1] - Y(w[2]) - r, w[2]] as V3;
+          }),
+        )
+      : null,
+  );
   drawSat();
   drawChest();
   vr.parts = stopRecording();

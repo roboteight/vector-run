@@ -52,14 +52,63 @@ const CAN: V2[] = [
   [30, 34],
   [40, 50],
 ];
+/** how far out the crevasse wall is (at its base width) at height v */
+function canX(v: number) {
+  const h = Math.max(CAN[5][1], Math.min(CAN[0][1], v));
+  for (let i = 5; i > 0; i--) {
+    const [x0, y0] = CAN[i],
+      [x1, y1] = CAN[i - 1];
+    if (h <= y1) return -(x0 + ((x1 - x0) * (h - y0)) / (y1 - y0));
+  }
+  return -CAN[0][0];
+}
+
+/* The boss arena in a crevasse. In VR the walls and floor are solid, and a boss is far bigger than the gap: it
+   would sink into the rock and the ground. So while one is on the scene the walls move apart, keeping their shape,
+   just far enough to clear every point of it, and the floor round it turns to open lines like the open range, so
+   the part of the boss below the ground still shows. The VR view measures the boss each frame (arenaFit); the walls
+   ease open as it comes in and close after. The flat view paints the boss over the scenery and never needs this. */
+export const arena = { off: 0, open: 0, z1: 0, t: 0 };
+/** the floor faces of a crevasse's cross-section, as prof16 lays it out */
+const CAN_FLOOR = [14, 15, 0, 1];
+/** the narrowest the crevasse breathes to (see canyonProf) */
+const CAN_W = 1.1;
+/** fit the arena round the boss, from its points in track terms: across from the centre line, height, and z */
+export function arenaFit(pts: V3[] | null) {
+  const now = performance.now(),
+    dt = arena.t ? Math.min(0.1, (now - arena.t) / 1000) : 0;
+  arena.t = now;
+  let off = 0;
+  if (pts)
+    for (const [u, v, z] of pts) {
+      /* (below the floor it's open ground, not wall) */
+      if (v >= CAN[5][1]) off = Math.max(off, Math.abs(u) + 8 - canX(v) * CAN_W);
+      arena.z1 = Math.max(arena.z1, z);
+    }
+  /* open as the boss comes in, close slowly after */
+  arena.off = Math.max(off, arena.off * (1 - Math.min(1, dt * 0.5)));
+  arena.open += ((pts ? 1 : 0) - arena.open) * Math.min(1, dt * (pts ? 1.5 : 0.5));
+  if (!pts && arena.open < 0.01) arena.z1 = 0;
+}
+/** how far the arena has opened at z, 0 to 1: from a little behind you to a little past the boss, tapering */
+function arenaK(z: number) {
+  if (arena.open < 0.01 || arena.off <= 0) return 0;
+  const a = Math.min(1, Math.max(0, (z - (G.z - 90)) / 60)),
+    b = Math.min(1, Math.max(0, (arena.z1 + 80 - z) / 60)),
+    k = Math.min(a, b);
+  return arena.open * k * k * (3 - 2 * k);
+}
+
 function canyonProf(k: number, z: number): V2[] {
   /* the gap breathes wider and narrower along the crevasse; even at its tightest it leaves room to weave
      (it used to pinch to 0.7 of the base width, which felt cramped between the mountains) */
-  const w = 1.3 + 0.2 * Math.sin(z * 0.012 + G.L.cw);
+  const w = 1.3 + 0.2 * Math.sin(z * 0.012 + G.L.cw),
+    /* round a boss, each wall moves out whole */
+    sh = arena.off * arenaK(z);
   return CAN.map(([u, v], i) => {
     const e = Math.abs(u) > 3 ? 1 : 0,
       top = i === 0 || i === 13 ? 1 : 0;
-    return [u * w + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
+    return [u * w + Math.sign(u) * sh * e + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
   });
 }
 export const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
@@ -445,7 +494,10 @@ function queueTrack() {
     const P0 = PROF[m.b0],
       P1 = PROF[m.b1],
       lv = m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv,
-      fv = m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv;
+      fv0 = m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv,
+      /* a crevasse's floor round a boss is open lines, so the boss shows below it (see arena) */
+      ak = m.b0 === 'canyon' || m.b1 === 'canyon' ? arenaK(z) : 0,
+      fv = ak ? fv0.map((a, j) => (CAN_FLOOR.includes(j) ? a * (1 - ak) : a)) : fv0;
     const cur = ring(
       pr.map(([u, v]) => cs(cx + u, cy + v, z)),
       lv,

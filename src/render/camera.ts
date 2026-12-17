@@ -27,6 +27,12 @@ export function cs(x: number, y: number, z: number): V3 {
     z1 = dx * C.sy + dz * C.cy;
   return [x1, dy * C.cp - z1 * C.sp, dy * C.sp + z1 * C.cp];
 }
+/** camera space → world point (the reverse of cs) */
+export function wsOf(v: V3): V3 {
+  const dy = v[1] * C.cp + v[2] * C.sp,
+    z1 = -v[1] * C.sp + v[2] * C.cp;
+  return [C.x + v[0] * C.cy + z1 * C.sy, C.y + dy, C.z - v[0] * C.sy + z1 * C.cy];
+}
 /** the point where segment a→b crosses the near plane */
 export function clip(a: V3, b: V3): V3 {
   const t = (NEAR - a[2]) / (b[2] - a[2]);
