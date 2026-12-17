@@ -1,7 +1,8 @@
 /* The mech's forearm cannons (one look per Mark, from the concept art), their bolts, and the reticle. */
 import { ECOL, GUN, H, W } from '../config';
-import { ctx } from '../dom';
+import { ctx, cv } from '../dom';
 import { P } from '../settings';
+import { target } from '../game/combat';
 import { G, inp } from '../state';
 import type { V2 } from '../types';
 import { glow } from './canvas';
@@ -132,6 +133,19 @@ export function cockpit() {
   const g = GUNS[G.tier] || GUNS[1]!,
     pulse = 0.55 + 0.3 * Math.sin(performance.now() / 120),
     art = gunImg(Math.min(4, Math.max(1, G.tier)));
+  /* the 3D vector cannons, the same models as in VR, once their file has loaded; until then, or without WebGL,
+     the painted ones */
+  if (!g3Failed) {
+    if (!g3) load3d();
+    else {
+      const layer = g3.drawGuns3d(cv.width, cv.height, rx, ry, G.tier, G.rec, G.ammo, !!target(), dip, G.mz);
+      if (layer) {
+        G3 = layer;
+        return;
+      }
+      g3Failed = true;
+    }
+  }
   if (art) {
     /* the art cannons are drawn after the glow pass (see artCockpit), so they stay crisp */
     ARG = [art, dip];
@@ -204,7 +218,32 @@ export function cockpit() {
 
 let ARG: [HTMLImageElement, number] | null = null;
 /** the art cannons and the visor brackets, drawn on top of the glow; does nothing for the line-drawn cannons */
+/* the 3D cannons' module, loaded the first time a cannon is drawn, and this frame's layer from it. The built game
+   fetches it as its own file (guns3d.js, with Three.js), so the page itself stays small. */
+let g3: typeof import('./guns3d') | null = null,
+  g3Loading = false,
+  g3Failed = false,
+  G3: HTMLCanvasElement | null = null;
+function load3d() {
+  if (g3Loading) return;
+  g3Loading = true;
+  (import.meta.env.DEV
+    ? import('./guns3d')
+    : (import(/* @vite-ignore */ new URL('guns3d.js', document.baseURI).href) as Promise<typeof import('./guns3d')>)
+  )
+    .then((m) => (g3 = m))
+    .catch(() => (g3Failed = true));
+}
+
 export function artCockpit() {
+  if (G3) {
+    ctx.globalAlpha = GA;
+    ctx.drawImage(G3, 0, 0, W, H);
+    brackets();
+    ctx.globalAlpha = 1;
+    G3 = null;
+    return;
+  }
   if (!ARG) return;
   ctx.globalAlpha = GA;
   artGuns(...ARG);
