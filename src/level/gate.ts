@@ -76,7 +76,8 @@ export function makeGate(z: number, b: Biome, n: number): Gate {
       [-hw, top],
     ];
   }
-  const max = 30 + n * 6,
+  /* (easier than it was: 30 + 6 a sector made breaking the glass a slog) */
+  const max = 20 + n * 4,
     g: Gate = {
       ff: 1,
       z,
@@ -94,7 +95,7 @@ export function makeGate(z: number, b: Biome, n: number): Gate {
     };
   /* the pylons sit at its two sides, half way up */
   g.pyl = ([-1, 1] as const).map(
-    (side): GatePylon => ({ gp: 1, gate: g, side, u: side * (hw + (open ? 2 : -0.6)), v: pv, hp: 8 + n * 2, hit: 0 }),
+    (side): GatePylon => ({ gp: 1, gate: g, side, u: side * (hw + (open ? 2 : -0.6)), v: pv, hp: 6 + n, hit: 0 }),
   );
   return g;
 }
