@@ -1,25 +1,34 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
 import { vr } from '../vr/flag';
-import { BIOME, ECOL, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../config';
-import type { Enemy, Secret } from '../types';
+import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../config';
+import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { biomeAt, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
-import { popText, stepFx } from '../render/fx';
+import { biomeAt, canFree, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
+import { cs, toScr } from '../render/camera';
+import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
 import { fire, foeAt, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
-import { saveCp } from './run';
+import { devParam, saveCp, gear } from './run';
+import { CODES } from './cheats';
 import { radio, radioOff } from '../ui/radio';
+import { stepRollWarn } from '../ui/rollWarn';
+import { airFoe, airHit, airOn, stepAir } from './airfight';
+import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
+import { promptTidy } from './warCharge';
+import { spawnGround, stepGround } from './ground';
+import { isGround } from './groundShape';
+import { startTrain, stepTrain } from './train';
 import { T } from './trophies';
-import { stepSpecial, stepChest } from './special';
+import { stepSpecial, stepChest, stepLoaded } from './special';
 import { stepGates } from './gate';
 import { stepTowers } from './tower';
 import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
 import { stepPacks } from './drops';
-import { alliesDue, dogPos, openAt, startDogfight, stepDog, stepSat, stepWing } from './support';
+import { alliesDue, clearY, climbOut, dogPos, openAt, roofAhead, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
 /** a standing building or forcefield within 3 seconds' flight ahead (or still around you) */
@@ -39,10 +48,20 @@ function spawn() {
     if (i >= list.length || list[i].z >= G.z + 200) break;
     if (c) c.wi++;
     else G.wi++;
-    const w = list[i];
+    /* (the level's own waves hold off while a boss attacks part-way through) */
+    if (!c && G.boss) continue;
+    /* (the armoured train has the stretch to itself, but for power-ups) */
+    if (!c && G.train && G.train.ph !== 'dead' && list[i].type !== 'pu') continue;
+    spawnWave(list[i]);
+  }
+}
+/** one wave of enemies arrives (also called by a boss fight for fighters it calls in) */
+export function spawnWave(w: Wave) {
+  {
+    if (isGround(w.type)) return spawnGround(w);
     if (w.type === 'pu') {
       G.en.push(makePu(w.z, w.offs[0][0], w.offs[0][1], w.kind!));
-      continue;
+      return;
     }
     if (w.type === 'worm' || w.type === 'dragon' || w.type === 'eel') {
       /* one long body: every segment has to be shot down. Dragons are longer and tougher; the giant eel
@@ -73,15 +92,16 @@ function spawn() {
           hit: 0,
           ...(eel ? { side: w.offs[0][0], u: 0, sub: 1 as const } : {}),
         });
-      continue;
+      return;
     }
     /* a dart squad weaves in step, and shares a count for the Squad down trophy */
     const st = Math.random() * 6,
       sq = w.to ? { left: w.offs.length } : undefined,
-      /* out in the open, raiders circle you in a dogfight instead of strafing past */
+      /* out in the open, enemy fighters always loop wide round the play area (never settling into a line beside
+         your squadron) instead of strafing past */
       dog = w.type === 'raider' && openAt(w.z),
       /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
-      head = w.type === 'raider' && Math.random() < 0.5;
+      head = w.type === 'raider' && (!!w.boss || Math.random() < 0.5);
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,
@@ -94,8 +114,9 @@ function spawn() {
         hp: TYPES[w.type].hp,
         t: w.to ? st : Math.random() * 6,
         ph: i * 1.3,
-        /* crystals wait a little before their first shot */
-        fire: (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
+        /* crystals wait a little before their first shot (fierce fighters hardly wait at all) */
+        fire: w.fierce ? 0.4 + Math.random() * 0.8 : (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
+        ...(w.fierce ? { fierce: 1 as const } : {}),
         /* yellow mines, violet hulks and lantern jellies hover ahead of you for a while; glider rays sweep
            across at a steady distance */
         hold:
@@ -121,7 +142,11 @@ function spawn() {
         hit: 0,
       }),
     );
-    if (dog) startDogfight(w.offs.length);
+    if (dog && !w.boss) startDogfight(w.offs.length);
+    else if (dog) {
+      radio('Base to Guard Vector One, enemy fighters looping round you!', 'Catch them as they swing past. Shoot them down.');
+      tone(880, 440, 0.35, 'square', 0.06);
+    }
     else if (w.type === 'raider' && head) {
       radio('Base to Guard Vector One, enemy fighters inbound, dead ahead!', "They're coming straight at you. Shoot them down.");
       tone(880, 440, 0.35, 'square', 0.06);
@@ -162,16 +187,92 @@ const wardenHp = () => 22 + G.sector * 6;
 const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+
+/** an enemy fighter breaks off what it's doing: to climb away over a tunnel, or to come to grief on the rock */
+function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
+  const a = Math.random() * Math.PI;
+  e.esc = { t: 0, hit, x: Math.cos(a) * 13, y: 2 + Math.sin(a) * 11 };
+  e.dog = undefined;
+  e.life = 99;
+  /* (so the friendlies don't call it a win) */
+  if (hit !== 'wall' && G.dog && G.dog.over == null) G.dog.over = G.dog.t;
+}
+function stepEscape(e: Enemy, dt: number, roof: number | null) {
+  const q = e.esc!;
+  q.t += dt;
+  if (q.hit === 'wall') {
+    /* banked hard over, straight out into the crevasse wall */
+    const s = Math.sign(e.ox) || 1;
+    e.ang = -s * Math.min(1.1, q.t * 3);
+    e.ox += s * (14 + q.t * 30) * dt;
+    e.z += (G.v + 8) * dt;
+    if (biomeAt(e.z) !== 'canyon') q.hit = undefined;
+    else if (Math.abs(e.ox) > canFree(e.oy)) crash(e, 'the mountainside');
+    return;
+  }
+  if (q.hit && roof != null) {
+    /* pulling up too late: into the rock round the tunnel's mouth */
+    e.z += (G.v + 45) * dt;
+    e.ox += (q.x! - e.ox) * Math.min(1, dt * 2.5);
+    e.oy += (q.y! - e.oy) * Math.min(1, dt * 2.5);
+    e.pit = Math.min(0.35, q.t * 0.5);
+    e.ang = (e.ang ?? 0) * (1 - Math.min(1, dt * 3));
+    if (e.z >= roof - 2) {
+      e.z = roof - 2;
+      crash(e, 'the tunnel wall');
+    }
+    return;
+  }
+  /* (one that's already past the mouth, far down the track, is out of the fight) */
+  if (roof != null && e.z > roof && e.oy < 36) {
+    e.gone = 1;
+    return;
+  }
+  const s = { y: e.oy, dz: e.z - G.z, pit: 0 };
+  climbOut(s, q.t, dt);
+  e.oy = s.y;
+  e.z = G.z + s.dz;
+  e.pit = s.pit;
+  e.ang = (e.ang ?? 0) * (1 - Math.min(1, dt * 3));
+  if (e.oy > 110 || q.t > 5) e.gone = 1;
+}
+/** an enemy fighter hits the rock: a fireball, debris and smoke (no points: you didn't shoot it down) */
+function crash(e: Enemy, into: string) {
+  e.gone = 1;
+  const d = e.z - G.z,
+    c = cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z);
+  crunch(Math.max(0.12, Math.min(0.6, 40 / (d + 40))), 0.9, 700);
+  tone(120, 35, 0.5, 'sine', 0.12);
+  if (c[2] < 2 || c[2] > 320) return;
+  const [x, y] = toScr(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F),
+    s = Math.max(22, Math.min(60, (9 * F) / c[2]));
+  boom(x, y, s, '#ff9a3d', true);
+  boom(x, y, s * 0.6, '#ffe14d', true);
+  announce(`An enemy fighter crashed into ${into}.`);
+}
 
 function moveEnemies(dt: number, on: boolean) {
   /* (a shot rock flashes for a moment) */
   for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt);
   closeUp(dt);
+  const roof = roofAhead(200);
   for (const e of G.en) {
+    if ((e.type === 'raider' || e.type === 'drone') && !e.ap && !e.gone) {
+      /* a tunnel or a hall ahead: enemy fighters never follow you under a roof. They break off and climb over it,
+         but about one in three leaves it too late and hits the rock round the mouth */
+      if (!e.esc && roof != null) breakOff(e, Math.random() < 0.35 && e.z - G.z > 10 ? 'mouth' : undefined);
+      /* and between mountains, now and then one misjudges its turn and flies into the wall */
+      else if (!e.esc && e.type === 'raider' && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && Math.random() < dt * 0.12)
+        breakOff(e, 'wall');
+    }
     e.t += dt;
     e.hit = Math.max(0, e.hit - dt);
-    if (e.type === 'pu') e.oy = e.by + Math.sin(e.t * 2.2) * 0.5;
+    if (e.gv) {
+      stepGround(e, dt, on);
+      if (e.gone) continue;
+    } else if (e.ap) airFoe(e, dt);
+    else if (e.type === 'pu') e.oy = e.by + Math.sin(e.t * 2.2) * 0.5;
     else if (e.type === 'grub') {
       e.ox = e.bx + Math.sin(e.t * 1.3 + e.ph) * 2;
       e.oy = e.by + Math.sin(e.t * 3 + e.ph) * 0.6;
@@ -189,7 +290,7 @@ function moveEnemies(dt: number, on: boolean) {
          path always have to be dealt with */
       const floor = floorAt(e.z),
         g = 30;
-      e.z -= 14 * dt;
+      e.z += (G.v - e.drop.cl) * dt;
       e.drop.vy -= g * dt;
       e.oy += e.drop.vy * dt;
       if (e.oy < floor) {
@@ -244,20 +345,33 @@ function moveEnemies(dt: number, on: boolean) {
         /* dived out of sight */
         if (u > EEL_END) e.gone = 1;
       }
-    } else if (e.type === 'raider' && e.life < 90 && !openAt(G.z + 40)) {
-      /* a roof ahead (a tunnel, a hall): enemy fighters never follow you under one. Any still up break off and
-         climb away */
-      e.dog = undefined;
-      e.life = 99;
-      e.bx = e.ox;
-      e.by = e.oy;
-      e.hold = Math.max(10, e.z - G.z);
-      /* (so the friendlies don't call it a win) */
-      if (G.dog && G.dog.over == null) G.dog.over = G.dog.t;
+    } else if (e.type === 'drone') {
+      /* a drone out of the Leviathan's flank bay: it shoots out sideways, swings round onto the track ahead of you,
+         weaves and banks there firing, then after twelve seconds climbs away */
+      e.life += dt;
+      const k = Math.min(1, e.life / 2.2),
+        ez = k * k * (3 - 2 * k),
+        pop = Math.sin(Math.min(1, e.life / 1.4) * Math.PI) * 9 * (1 - ez),
+        out = e.rise ? 0 : pop * Math.sign(e.fx! - e.bx || 1);
+      /* (keeping pace with you as it closes on its station) */
+      e.z += G.v * dt + (G.z + e.hold - e.z) * Math.min(1, dt * (0.5 + ez * 2.5));
+      const sw = Math.sin(e.t * 1.7 + e.ph),
+        tx = e.bx + sw * 7,
+        ty = e.by + Math.cos(e.t * 1.15 + e.ph) * 2.2;
+      e.ox = e.fx! + (tx - e.fx!) * ez + out;
+      e.oy = e.fy! + (ty - e.fy!) * ez + (e.rise ? pop : 0);
+      e.ang = ez < 1 ? Math.sign(e.fx! - e.bx || 1) * 0.6 * (1 - ez) : -Math.cos(e.t * 1.7 + e.ph) * 0.6;
+      if (e.life > 12) {
+        e.by += dt * 18;
+        e.fy = e.by;
+        if (e.by > 45) e.gone = 1;
+      }
+    } else if (e.esc) {
+      stepEscape(e, dt, roof);
     } else if (e.dog) {
       /* a dogfight: come up from behind, then circle you, swinging out wide and past, until shot down */
       const p = dogPos(e),
-        f = e.life < 2.5 ? Math.min(1, dt * 1.6) : 1;
+        f = Math.min(1, dt * (e.life < 2.5 ? 1.6 : 8));
       e.life += dt;
       e.ox += (p.x - e.ox) * f;
       e.oy += (p.y - e.oy) * f;
@@ -278,6 +392,7 @@ function moveEnemies(dt: number, on: boolean) {
       e.ox = e.bx + sw * 5;
       e.oy = e.by + Math.cos(e.t * 0.8 + e.ph) * 1.5;
       e.ang = -Math.cos(e.t * 1.25 + e.ph) * 0.5;
+      if (biomeAt(e.z) === 'canyon') e.oy = clearY(e.ox, e.oy);
       if (e.life > stay(e)) {
         e.by += dt * 18;
         e.ang = (e.bx < 0 ? 1 : -1) * 0.7;
@@ -315,6 +430,12 @@ function moveEnemies(dt: number, on: boolean) {
       }
       e.ox = e.bx + Math.sin(e.t * 1.1 + e.ph) * 5;
       e.oy = e.by + Math.cos(e.t * 0.9 + e.ph) * 2.5;
+      if (e.pop) {
+        /* (let out of a troop carrier: it flies out to its place) */
+        const k = ease(Math.min(1, e.t / 1.2));
+        e.ox = e.pop.x + (e.ox - e.pop.x) * k;
+        e.oy = e.pop.y + (e.oy - e.pop.y) * k;
+      }
       /* after 9 seconds they drop away */
       if (e.life > stay(e)) {
         e.by += dt * 16;
@@ -322,13 +443,13 @@ function moveEnemies(dt: number, on: boolean) {
       }
     }
     const d = e.z - G.z;
-    if (on && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
+    if (on && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
         if (e.big)
           /* the Warden: a wide fan of five, more often than any hulk */
           for (const a of [-10, -5, 0, 5, 10]) shoot(e, a);
-        else if (e.type === 'raider') {
+        else if (e.type === 'raider' || e.type === 'drone') {
           /* twin cannons */
           shoot(e, -2);
           shoot(e, 2);
@@ -337,11 +458,11 @@ function moveEnemies(dt: number, on: boolean) {
           shoot(e, 0);
           shoot(e, 5);
         } else shoot(e, 0);
-        e.fire = rate(e) * (e.big ? 0.55 : 1);
+        e.fire = rate(e) * (e.big ? 0.55 : 1) * (e.fierce ? 0.6 : 1);
       }
     }
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
-    if (d < 1.2 && !e.dog && !(e.type === 'raider' && !e.life)) {
+    if (d < 1.2 && !e.dog && !e.ap && !e.esc && !((e.type === 'raider' || e.type === 'jeep') && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       /* (a dragon's bouncing ball hits you if it's in your lane, whatever the height of its bounce, unless you're
          climbing over it) */
@@ -413,17 +534,11 @@ function checkpoints() {
       G.cp = {
         seed: G.seed,
         sector: G.sector,
-        score: G.score,
-        bombs: G.bombs,
-        sp: { ...G.sp },
-        tier: G.tier,
-        ammo: G.ammo,
+        ...gear(),
         z: f.z,
         n: f.n,
         of: L.nflags,
         boss: f.boss,
-        air: G.air,
-        airK: G.airK,
       };
       saveCp(G.cp);
       popText(W / 2, H * 0.2, f.boss ? 'Checkpoint: boss ahead' : `Checkpoint ${f.n} of ${L.nflags}`, ECOL.pu, 1.8);
@@ -627,14 +742,65 @@ function exitCave() {
   tone(440, 1320, 0.4, 'triangle', 0.08);
 }
 
+/** dev only: ?cheat=unstoppable,armed,armedtothecore turns those cheats on as each run starts (names as typed in
+    play; an unknown one is reported in the console) */
+let cheated: object | null = null,
+  staged: object | null = null;
+/** dev only: ?dogfight=raiders,drones stages a dogfight a couple of seconds into the run: those fighters, and a
+    carrier through its portal (offered as usual) */
+function devDogfight() {
+  const q = devParam('dogfight');
+  if (!import.meta.env.DEV || q == null || staged === G || mode !== 'play' || !G.live) return;
+  /* (waits for open sky: never in a tunnel) */
+  if (G.boss || !openAhead(700)) return;
+  staged = G;
+  const [nr, nd] = q.split(',').map((v) => Math.max(0, Math.min(12, parseInt(v) || 0)));
+  const g = G;
+  window.setTimeout(() => {
+    if (G !== g || mode !== 'play') return;
+    const r = nr || (q ? 0 : 5),
+      d = nd ?? 4;
+    if (r) spawnWave({ z: G.z + 40, type: 'raider', offs: Array.from({ length: r }, (_, i) => [(i - (r - 1) / 2) * 7, 4 + (i % 2) * 2] as [number, number]) });
+    for (let i = 0; i < d; i++) {
+      const ox = (i % 2 ? 1 : -1) * (8 + i * 3),
+        oy = 5 + i;
+      G.en.push({ type: 'drone', z: G.z + 70 + i * 6, ox, oy, fx: ox, fy: oy, bx: ox, by: oy, hold: 50 + i * 6, hp: TYPES.drone.hp, t: 0, ph: i * 1.4, fire: 3, life: 1, hit: 0 });
+    }
+    /* (and a carrier comes, to start the dogfight) */
+    startCarrier(Math.max(3, G.sector));
+  }, 2500);
+}
+function devCheats() {
+  if (!import.meta.env.DEV || cheated === G || mode !== 'play' || !G.live) return;
+  cheated = G;
+  for (const c of (devParam('cheat') ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))
+    if ((c.startsWith('unstop') && G.unstop) || (c === 'armedtothecore' && G.loaded) || (c === 'armed' && G.tr?.cp)) {
+      /* (already on, brought back by a checkpoint: typing it again would switch it off) */
+    } else if (CODES[c]) CODES[c]();
+    else console.warn(`Unknown cheat in the link: ${c}`);
+}
 export function update(dt: number, rdt: number) {
   const on = G.live && mode === 'play';
-  G.z += G.v * dt;
+  stepLoaded();
+  devCheats();
+  devDogfight();
+  /* the dogfight offer holds the game still while you choose (the music plays on); only the offer itself, and
+     the carrier hanging in the sky, carry on */
+  if (G.af?.ph === 'offer') {
+    stepAir(dt, rdt, on);
+    return;
+  }
+  /* (in a dogfight the rail waits where you left it) */
+  const air = airOn();
+  if (!air && on && !G.boss) carrierDue();
+  stepCarrier(dt, on, air);
+  if (!air) G.z += G.v * dt;
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
   if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
-  spawn();
+  if (!air) spawn();
   moveEnemies(dt, on);
+  if (!air) stepTrain(dt, on);
   for (const d of G.dust) {
     d.z -= G.v * dt;
     if (d.z < 1.5) {
@@ -649,14 +815,24 @@ export function update(dt: number, rdt: number) {
     if (b.gone) continue;
     b.t += dt;
     b.hit = Math.max(0, b.hit - dt);
+    if (b.ay && !b.dec) b.vy += b.ay * dt;
+    if (b.rkt && (b.tt = (b.tt ?? 0) + dt) >= 0.05) {
+      b.tt = 0;
+      (b.trail ??= []).unshift([b.x, b.y, b.z]);
+      if (b.trail.length > 16) b.trail.pop();
+    }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.z += b.vz * dt;
-    if (b.z <= G.z + 0.6) {
-      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0)) < 3.2) hurt();
+    if (air) {
+      /* in a dogfight a shot can come from any side: it hits you if it passes close, wherever you are */
+      if (airHit(b, on)) b.gone = 1;
+    } else if (b.z <= G.z + 0.6) {
+      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0)) < (b.fan ? 5.5 : 3.2)) hurt();
       b.gone = 1;
     }
   }
+  stepRollWarn(dt);
   for (const b of G.bo) {
     b.t += rdt;
     if (b.o && live(b.o) && !b.o.ff) {
@@ -736,8 +912,9 @@ export function update(dt: number, rdt: number) {
   const sh = G.shake * 22;
   G.shx = (Math.random() - 0.5) * sh;
   G.shy = (Math.random() - 0.5) * sh;
-  if (!G.cave) forks(on);
-  secrets(on);
+  stepAir(dt, rdt, on);
+  if (!G.cave && !air) forks(on);
+  if (!air) secrets(on);
   if (on) {
     alliesDue();
     stepSat(dt);
@@ -778,11 +955,23 @@ export function update(dt: number, rdt: number) {
       }
     }
     /* checkpoints and the boss wait while you are off the main track in a secret tunnel */
-    if (!G.cave) checkpoints();
-    /* the boss never turns up while you're climbing over something or about to meet a building or forcefield:
-       it waits until you're clear */
-    if (!G.boss && !G.cave && G.z >= G.L.len && !G.clFor && (G.lift || 0) < 1 && !obstacleNear()) startBoss();
-    if (G.boss) bossStep(dt, rdt);
+    if (!G.cave && !air) checkpoints();
+    /* a boss never turns up while you're climbing over something or about to meet a building or forcefield: it
+       waits until you're clear */
+    const clear = !air && !G.clFor && (G.lift || 0) < 1 && !obstacleNear();
+    if (clear && !G.boss && !G.cave && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
+    if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
+      G.train = null;
+      startBoss();
+    }
+    const tr = G.L.train;
+    if (tr && !G.train && !G.trainDone && !G.boss && !G.cave && !air && !G.dfOnly && G.z >= tr.z && G.z < tr.end - G.v * 12) startTrain();
+    /* (a boss waits on the rail while you're off in a dogfight) */
+    /* (circling the War Machine, it carries on walking and turning while you fly round it) */
+    if (G.boss && (!air || G.af?.wm)) bossStep(dt, rdt);
+    /* (the scenery comes back up after a boss breaks off) */
+    else if (G.arena) G.arena = Math.max(0, G.arena - rdt * 0.5);
+    promptTidy();
   } else if (mode === 'title' && G.z > G.L.len) {
     /* attract mode behind the title menu loops the sector */
     G.z = 0;

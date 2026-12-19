@@ -7,10 +7,11 @@ import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
 import type { Ally, DogShip, Enemy, Target } from '../types';
-import { biomeAt } from '../level/track';
+import { biomeAt, canFree } from '../level/track';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
 import { kill, live } from './combat';
+import { trainTargets } from './train';
 
 /** kills that earn a boss airstrike, and how many you can hold */
 export const AIR_KILLS = 40,
@@ -39,7 +40,7 @@ function squadron(mode: 'assist' | 'strike') {
 export function alliesDue() {
   if (G.wing || G.boss || G.cave || mode !== 'play') return;
   /* fighters can't fly in a tunnel or a hall: they wait until you're out in the open, with open ground ahead */
-  if (!openAt(G.z) || !openAt(G.z + CLEAR)) return;
+  if (!openAt(G.z) || roofAhead(CLEAR + 60) != null) return;
   const L = G.L;
   if (!L.allies.length || L.allies[0] > G.z) return;
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
@@ -51,7 +52,31 @@ export function alliesDue() {
 
 /** how far ahead the track must be open for fighters to fly with you: further than they hold, so they've
     climbed away before the walls close in */
-const CLEAR = 120;
+const CLEAR = 200;
+/** the next tunnel, hall or other roof within d units of you: where its mouth is, or null */
+export function roofAhead(d: number) {
+  for (let z = G.z; z <= G.z + d; z += 10)
+    if (!openAt(z)) {
+      /* (back to the mouth itself) */
+      while (z > G.z && !openAt(z - 1)) z--;
+      return z;
+    }
+  return null;
+}
+/** high enough to pass over a tunnel's mouth */
+const OVER = 36;
+/** break off upward: nose up and climbing hard, hardly pulling ahead until it's high enough to pass over a tunnel's
+    mouth (and never reaching the mouth before that), then away over the top. u: seconds since it broke off */
+export function climbOut(s: { y: number; dz: number; pit?: number }, u: number, dt: number) {
+  s.pit = Math.min(0.75, u * 1.3);
+  s.y += dt * (7 + u * 20);
+  if (s.y < OVER) {
+    const m = roofAhead(CLEAR),
+      was = s.dz;
+    s.dz += dt * 22;
+    if (m != null) s.dz = Math.min(s.dz, Math.max(m - G.z - 16, was - G.v * dt));
+  } else s.dz += dt * (25 + u * 30);
+}
 /** how long each kind of visit lasts: arriving, on station, breaking off */
 const ARRIVE = 1.5,
   STAY = { assist: 9, strike: 5.5 },
@@ -62,9 +87,9 @@ export function stepWing(dt: number) {
   if (!w) return;
   w.t += dt;
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
-  if (w.mode === 'assist' && w.t < ARRIVE + STAY.assist && !openAt(G.z + CLEAR)) {
+  if (w.mode === 'assist' && w.t < ARRIVE + STAY.assist && roofAhead(CLEAR) != null) {
     w.t = ARRIVE + STAY.assist + dt;
-    if (mode === 'play') radio("Guard squadron: we can't follow you in there.", 'Breaking off. See you in the open.');
+    if (mode === 'play') radio("Guard squadron: we can't follow you in there.", 'Climbing over the top. See you in the open.');
   }
   const stay = STAY[w.mode],
     strike = w.mode === 'strike',
@@ -87,9 +112,8 @@ export function stepWing(dt: number) {
     } else {
       /* break off: climb and pull away */
       const u = w.t - ARRIVE - stay;
-      s.dz += dt * (40 + u * 60);
-      s.y += dt * (8 + u * 22);
-      s.x += dt * s.fx * 1.5;
+      climbOut(s, u, dt);
+      s.x += dt * s.fx * 0.8;
     }
   });
   if (w.t >= ARRIVE + stay && w.t - dt < ARRIVE + stay) {
@@ -135,19 +159,37 @@ export const openAt = (z: number) => {
   return b === 'field' || b === 'lake' || b === 'canyon';
 };
 /** how fast raiders circle (radians a second) */
-const ORBIT = 0.55;
-/** where a circling raider is on its loop round you (a step `lag` behind, for the friendly chasing it):
-    a wide oval that swings out to the sides, far ahead and just behind you, rising and dipping as it turns.
-    Off open ground the loop tightens so it stays inside the walls. */
+const ORBIT = 0.42;
+/** the height, from y up, that clears a crevasse's walls this far out from the middle */
+export function clearY(x: number, y: number) {
+  while (y < 62 && Math.abs(x) > canFree(y) - 4) y += 1;
+  return y;
+}
+/** where a circling raider is on its loop round you (a step `lag` behind, for the friendly chasing it): a big
+    oval round the whole play area, swinging far out to the sides, far ahead and round behind you, rising and
+    dipping as it turns. Each raider's loop is its own size, and about half go round the other way, so they never
+    hold a line or fly in formation with your squadron. They pass you wide, never at your side. Off open ground the
+    loop tightens so it stays inside the walls. */
 export function dogPos(e: Enemy, lag = 0) {
   const k = openAt(G.z) ? 1 : 0.3,
-    th = e.t * ORBIT + e.ph - lag;
+    h = (e.ph * 0.618) % 1,
+    v = 0.8 + 0.4 * h,
+    dir = h < 0.5 ? 1 : -1,
+    th = dir * (e.t * ORBIT * (1.1 - h * 0.2)) + e.ph - dir * lag;
+  const dz = 50 * k + Math.cos(th) * 85 * v * k,
+    /* (between mountains the loop narrows, and climbs over the walls wherever it swings out past them; looking a
+       little way ahead round the loop, so it's up in time) */
+    can = [0, 40].some((d) => biomeAt(G.z + dz + d) === 'canyon'),
+    w = 56 * v * k * (can ? 0.6 : 1),
+    x = Math.sin(th) * w;
+  let y = e.by + 5 * k + Math.sin(th * 2) * 5 * k;
+  if (can) y = Math.max(clearY(x, y), clearY(Math.sin(th + dir * 0.2) * w, y));
   return {
-    x: Math.sin(th) * 26 * k,
-    y: e.by + 3 * k + Math.sin(th * 2) * 3 * k,
-    dz: 6 + 34 * k + Math.cos(th) * 40 * k,
+    x,
+    y,
+    dz,
     /* banking into the turn */
-    ang: Math.cos(th) * 0.6,
+    ang: Math.cos(th) * 0.6 * dir,
   };
 }
 
@@ -177,7 +219,7 @@ export function stepDog(dt: number) {
   if (!foes.length && d.over == null) {
     d.over = d.t;
     if (mode === 'play' && !G.cave) radio('Guard squadron: all bandits down.', 'Nice flying, Guard Vector One.');
-  } else if (d.over == null && !openAt(G.z + CLEAR)) {
+  } else if (d.over == null && roofAhead(CLEAR) != null) {
     /* a tunnel or a hall ahead: the friendlies climb away and leave any raiders still up to you */
     d.over = d.t;
     if (mode === 'play' && !G.cave) radio("Guard squadron: we can't follow you in there.", 'The raiders are yours.');
@@ -195,8 +237,8 @@ export function stepDog(dt: number) {
     }
     if (d.over != null) {
       /* climb away */
-      s.dz += dt * 50;
-      s.y += dt * 20;
+      climbOut(s, d.t - d.over, dt);
+      s.ang *= 1 - Math.min(1, dt * 4);
       continue;
     }
     /* chase the raider fewest friendlies are on */
@@ -325,6 +367,12 @@ export function stepSat(dt: number) {
     G.shake = S.calm ? 0 : 0.5;
     crunch(0.5, 1.4, 500);
     tone(70, 30, 1.4, 'sawtooth', 0.2);
+    /* (every gun on the armoured train too) */
+    for (const p of trainTargets()) {
+      p.hp -= 12;
+      p.hit = 0.3;
+      if (p.hp <= 0) kill(p);
+    }
     /* the beam tears through a boss: heavy damage to every armour block, and the core if it is open */
     const b = G.boss;
     if (b && b.phase === 'fight') {

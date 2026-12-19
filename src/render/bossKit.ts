@@ -2,10 +2,41 @@
 import { F, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { bWorld } from '../game/bossShape';
+import { WATER } from '../game/eel';
+import { Y } from '../level/track';
+import { shade } from '../settings';
 import type { V3 } from '../types';
 import { cs } from './camera';
+import { glow } from './canvas';
 import { rec } from './record';
 
+/** a boss going into the water (the Leviathan): while on, plates, lines and glows are cut off at the lagoon's
+    surface in the world, before they are projected, so the flat view and VR both show only what's above it */
+export const water = { on: false };
+/** a boss with a solid body you can't see through (the Leviathan): while test is set, the flat view skips plates,
+    line pieces and glows that its body hides from the camera (tested at their middle, in the boss's own frame).
+    There's no depth buffer on the flat screen, so without this whatever is drawn after the hull shows through it.
+    (VR has real depth, so it isn't needed there.) */
+export const occ: { test: ((p: V3) => boolean) | null } = { test: null };
+const hidden = (p: V3) => !rec.on && !!occ.test && occ.test(p);
+/** how far a world point is above the lagoon's surface (negative under it) */
+export const aboveWater = (w: V3) => w[1] - (Y(w[2]) + WATER);
+/** cut a polygon (world points) at the water's surface, keeping the part above it */
+function clipPoly(P: V3[]): V3[] {
+  const out: V3[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i],
+      b = P[(i + 1) % P.length],
+      da = aboveWater(a),
+      db = aboveWater(b);
+    if (da >= 0) out.push(a);
+    if (da >= 0 !== db >= 0) {
+      const u = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]);
+    }
+  }
+  return out;
+}
 /** project vertices to screen; null if any is behind the camera */
 export function projV(vs: V3[], f: (v: V3) => V3) {
   const Q: number[] = [],
@@ -57,17 +88,43 @@ export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright
     e: number[] = [];
   let idx = 0;
   const cv: V3[] = [];
+  const put = (w: V3) => {
+    const c = cs(w[0], w[1], w[2]);
+    cv.push(c);
+    Q.push(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
+    return c[2] >= NEAR;
+  };
+  const mid = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   for (const pl of pls) {
+    if (water.on || occ.test) {
+      /* each piece cut at the water: only the parts above it (and only the pieces the body doesn't hide) */
+      const ws = pl.map((p) => bWorld(p[0], p[1], p[2], rot));
+      for (let i = 1; i < ws.length; i++) {
+        if (hidden(mid(pl[i - 1], pl[i]))) continue;
+        let a = ws[i - 1],
+          b = ws[i];
+        const da = water.on ? aboveWater(a) : 1,
+          db = water.on ? aboveWater(b) : 1;
+        if (da < 0 && db < 0) continue;
+        if (da < 0 || db < 0) {
+          const u = da / (da - db),
+            m: V3 = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+          if (da < 0) a = m;
+          else b = m;
+        }
+        if (!put(a) || !put(b)) return;
+        e.push(idx, idx + 1);
+        idx += 2;
+      }
+      continue;
+    }
     for (let i = 0; i < pl.length; i++) {
-      const w = bWorld(pl[i][0], pl[i][1], pl[i][2], rot),
-        c = cs(w[0], w[1], w[2]);
-      if (c[2] < NEAR) return;
-      cv.push(c);
-      Q.push(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
+      if (!put(bWorld(pl[i][0], pl[i][1], pl[i][2], rot))) return;
       if (i) e.push(idx + i - 1, idx + i);
     }
     idx += pl.length;
   }
+  if (!e.length) return;
   if (rec.on) {
     /* open lines: necks, rings, arcs, tentacles; thin glowing tubes in the Three.js look */
     rec.parts.push({ v: cv, e, col, lw: lw / 2, solid: false, tube: 0.12 * lw });
@@ -87,3 +144,123 @@ export const diam = (x: number, y: number, z: number, s: number): V3[] => [
   [x - s * 0.7, y, z],
   [x, y + s, z],
 ];
+
+/** a soft glow at a boss-local point */
+export function glowAt(p: V3, r: number, col: string, a: number) {
+  if (hidden(p)) return;
+  const w = bWorld(p[0], p[1], p[2], 0);
+  if (water.on && aboveWater(w) < 0) return;
+  const c = cs(w[0], w[1], w[2]);
+  if (c[2] < NEAR) return;
+  /* in VR, a glow at the same point (its brightness folded into its size) */
+  if (rec.on) {
+    if (a > 0.02) rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 4) * Math.min(1, a * 1.5) } });
+    return;
+  }
+  const x = W / 2 + (c[0] / c[2]) * F,
+    y = H / 2 - (c[1] / c[2]) * F,
+    rr = Math.min(70, (r * F) / c[2]);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = a;
+  ctx.drawImage(glow(col), x - rr, y - rr, rr * 2, rr * 2);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+const LIGHT: V3 = (() => {
+  const l: V3 = [0.35, 0.8, -0.5],
+    n = Math.hypot(...l);
+  return [l[0] / n, l[1] / n, l[2] / n];
+})();
+/** Solid plates in boss-local space (each a flat convex polygon), drawn in order: filled with the colour shaded
+    by how the plate faces the light, then outlined. Plates turned away from you are skipped: cen is a point inside
+    the solid they belong to, which tells which way is out. In VR each one is a solid face. */
+export function plates(
+  P: V3[][],
+  cen: V3,
+  col: string,
+  fade: number,
+  o: { lw?: number; dark?: number; lit?: number; edge?: string; a?: number } = {},
+) {
+  const lw = o.lw ?? 1.4,
+    dark = o.dark ?? 0.1,
+    lit = o.lit ?? 0.32,
+    edge = o.edge ?? col,
+    a = (o.a ?? 1) * fade,
+    cc = cs(...bWorld(cen[0], cen[1], cen[2], 0));
+  for (const pl of P) {
+    if (occ.test && hidden(pl.reduce((s, c) => [s[0] + c[0] / pl.length, s[1] + c[1] / pl.length, s[2] + c[2] / pl.length] as V3, [0, 0, 0] as V3))) continue;
+    let ws = pl.map((v) => bWorld(v[0], v[1], v[2], 0));
+    if (water.on) {
+      ws = clipPoly(ws);
+      if (ws.length < 3) continue;
+    }
+    const cam = ws.map((w) => cs(w[0], w[1], w[2]));
+    if (cam.some((c) => c[2] < NEAR)) continue;
+    /* the plate's normal, turned outward (away from cen) */
+    const u = [cam[1][0] - cam[0][0], cam[1][1] - cam[0][1], cam[1][2] - cam[0][2]],
+      v = [cam[2][0] - cam[0][0], cam[2][1] - cam[0][1], cam[2][2] - cam[0][2]],
+      fc = cam.reduce((s, c) => [s[0] + c[0] / cam.length, s[1] + c[1] / cam.length, s[2] + c[2] / cam.length] as V3, [0, 0, 0] as V3);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (n[0] * (fc[0] - cc[0]) + n[1] * (fc[1] - cc[1]) + n[2] * (fc[2] - cc[2]) < 0) n = n.map((x) => -x);
+    const facing = n[0] * fc[0] + n[1] * fc[1] + n[2] * fc[2] < 0;
+    /* shading from the same normal in the boss's own space */
+    const lu = [pl[1][0] - pl[0][0], pl[1][1] - pl[0][1], pl[1][2] - pl[0][2]],
+      lv = [pl[2][0] - pl[0][0], pl[2][1] - pl[0][1], pl[2][2] - pl[0][2]],
+      lc = pl.reduce((s, c) => [s[0] + c[0] / pl.length, s[1] + c[1] / pl.length, s[2] + c[2] / pl.length] as V3, [0, 0, 0] as V3);
+    let ln = [lu[1] * lv[2] - lu[2] * lv[1], lu[2] * lv[0] - lu[0] * lv[2], lu[0] * lv[1] - lu[1] * lv[0]];
+    if (ln[0] * (lc[0] - cen[0]) + ln[1] * (lc[1] - cen[1]) + ln[2] * (lc[2] - cen[2]) < 0) ln = ln.map((x) => -x);
+    const lm = Math.hypot(ln[0], ln[1], ln[2]) || 1,
+      k = dark + lit * Math.max(0, (ln[0] * LIGHT[0] + ln[1] * LIGHT[1] + ln[2] * LIGHT[2]) / lm),
+      fill = shade(col, k);
+    if (rec.on) {
+      const e: number[] = [];
+      for (let i = 0; i < cam.length; i++) e.push(i, (i + 1) % cam.length);
+      rec.parts.push({ v: cam, e, col: edge, lw: lw / 2, solid: false, faces: [cam.map((_, i) => i)], fill: shade(col, k * fade) });
+      continue;
+    }
+    if (!facing) continue;
+    ctx.beginPath();
+    cam.forEach((c, i) => {
+      const x = W / 2 + (c[0] / c[2]) * F,
+        y = H / 2 - (c[1] / c[2]) * F;
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+/** a prism: a flat convex profile in the y-z plane (points [y, z]) run across from x0 to x1, as plates */
+export function prism(prof: [number, number][], x0: number, x1: number): V3[][] {
+  const L = prof.map(([y, z]): V3 => [x0, y, z]),
+    R = prof.map(([y, z]): V3 => [x1, y, z]),
+    out: V3[][] = [L, R];
+  for (let i = 0; i < prof.length; i++) {
+    const j = (i + 1) % prof.length;
+    out.push([L[i], L[j], R[j], R[i]]);
+  }
+  return out;
+}
+/** a prism along z: a convex profile in the x-y plane (points [x, y]) run from z0 to z1 */
+export function prismZ(prof: [number, number][], z0: number, z1: number): V3[][] {
+  const A = prof.map(([x, y]): V3 => [x, y, z0]),
+    B = prof.map(([x, y]): V3 => [x, y, z1]),
+    out: V3[][] = [A, B];
+  for (let i = 0; i < prof.length; i++) {
+    const j = (i + 1) % prof.length;
+    out.push([A[i], A[j], B[j], B[i]]);
+  }
+  return out;
+}
+/** the middle of a solid's plates (a point inside it, for plates' cen) */
+export const centre = (P: V3[][]): V3 => {
+  const all = P.flat();
+  return all.reduce((s, c) => [s[0] + c[0] / all.length, s[1] + c[1] / all.length, s[2] + c[2] / all.length] as V3, [0, 0, 0] as V3);
+};

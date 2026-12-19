@@ -371,15 +371,11 @@ canvas.play {
   border-color: var(--gold);
 }
 #bomb:disabled,
-#dodge:disabled,
-#roll-l:disabled,
-#roll-r:disabled {
+#dodge:disabled {
   opacity: 0.45;
   cursor: default;
 }
-#dodge,
-#roll-l,
-#roll-r {
+#dodge {
   pointer-events: auto;
   font-size: 14px;
   padding: 0 14px;
@@ -563,6 +559,7 @@ input[type='radio'] {
   margin: 0;
 }
 select {
+  max-width: 100%;
   font:
     16px 'Chakra Petch',
     system-ui,
@@ -865,11 +862,19 @@ select {
   }
 }
 /* radio calls from base */
-#h-radio {
+/* the left-hand column: the radio call, then the stack of messages under it */
+#h-left {
   position: absolute;
   top: 40px;
   left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   max-width: min(300px, 40%);
+  pointer-events: none;
+}
+#h-radio {
   padding: 4px 10px 5px;
   background: #020a0cb8;
   border-left: 3px solid #2ee8ff;
@@ -1058,4 +1063,625 @@ select {
     forced-color-adjust: none;
     background: #0b0203;
   }
+}
+
+/* the roll warning: a toast in the middle of the screen, just before enemy fire lands (ui/rollWarn.ts) */
+#h-roll {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 7px;
+  background: #1a0300e6;
+  border: 2px solid #ffb44a;
+  border-radius: 6px;
+  color: #fff3e6;
+  text-align: left;
+  pointer-events: none;
+  box-shadow: 0 0 18px #ff7a1a88;
+}
+#h-roll[hidden] {
+  display: none;
+}
+#h-roll small {
+  display: block;
+  font-size: 11px;
+  color: #ffb44a;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#h-roll b {
+  font-size: clamp(18px, 2.6vw, 28px);
+  color: #ffffff;
+  text-shadow: 0 0 10px #ff7a1a;
+  white-space: nowrap;
+}
+#h-roll kbd {
+  padding: 2px 9px;
+  font: inherit;
+  font-size: clamp(15px, 2vw, 22px);
+  color: #1a0300;
+  background: #ffb44a;
+  border-radius: 4px;
+}
+#h-roll.on {
+  animation: roll-in 0.18s ease-out;
+}
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #h-roll.on {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  #h-roll {
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+  #h-roll kbd {
+    forced-color-adjust: none;
+    color: Canvas;
+    background: CanvasText;
+  }
+}
+
+/* the barrel roll buttons: round, at the middle of the left and right edges of the screen, all game. They dim while
+   the roll recharges, and the one to press glows with the roll warning */
+.roll-side {
+  position: absolute;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  min-height: 64px;
+  padding: 10px;
+  transform: translateY(-50%);
+  border: 2px solid #2ee8ff;
+  border-radius: 50%;
+  color: #2ee8ff;
+  background: #000000b0;
+  pointer-events: auto;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+#roll-l {
+  left: 10px;
+}
+#roll-r {
+  right: 10px;
+}
+.roll-side svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.roll-side .ship {
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+/* (the left one is the same icon, mirrored: it turns the other way) */
+#roll-l svg {
+  transform: scaleX(-1);
+}
+.roll-side.cool {
+  opacity: 0.5;
+}
+.roll-side.warn {
+  color: #ffb44a;
+  border-color: #ffb44a;
+  box-shadow: 0 0 18px #ff7a1a;
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-side {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .roll-side {
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  .roll-side.warn {
+    border-color: Highlight;
+    color: Highlight;
+  }
+}
+@media (max-width: 600px) {
+  .roll-side {
+    width: 52px;
+    height: 52px;
+    min-height: 52px;
+    padding: 8px;
+  }
+}
+
+/* with "Flash the barrel roll button" on: the button to press flashes while fire is about to hit you (a steady
+   glow with Reduce motion) */
+.roll-side.flash {
+  color: #1a0300;
+  background: #ffb44a;
+  border-color: #ffffff;
+  box-shadow: 0 0 22px #ff7a1a;
+  animation: roll-flash 0.16s steps(1) infinite alternate;
+}
+@keyframes roll-flash {
+  to {
+    color: #ffb44a;
+    background: #000000b0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-side.flash {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .roll-side.flash {
+    forced-color-adjust: none;
+    color: Canvas;
+    background: Highlight;
+    border-color: CanvasText;
+  }
+}
+
+/* the message stack on the left: each message slides in under the last and stays a few seconds, so there's time
+   to read it */
+#h-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+#h-toasts .toast {
+  padding: 3px 10px 4px;
+  background: #020a0cc8;
+  border-left: 3px solid var(--c, #2ee8ff);
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  animation: toast-in 0.25s ease-out;
+  transition: opacity 0.4s;
+}
+#h-toasts .toast.out {
+  opacity: 0;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #h-toasts .toast {
+    animation: none;
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  #h-toasts .toast {
+    border: 1px solid CanvasText;
+    border-left-width: 3px;
+  }
+}
+
+/* with "Glow the edge of the screen" on: the side a shot will hit glows, yellow turning red as it closes in
+   (opacity and colour are set each frame) */
+.h-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9%;
+  opacity: 0;
+  pointer-events: none;
+  --c: #ffd23d;
+}
+#h-edge-l {
+  left: 0;
+  background: linear-gradient(to right, var(--c), transparent 85%);
+}
+#h-edge-r {
+  right: 0;
+  background: linear-gradient(to left, var(--c), transparent 85%);
+}
+@media (forced-colors: active) {
+  .h-edge {
+    forced-color-adjust: none;
+  }
+}
+
+/* the dogfight offer: two buttons under the boss bar while play carries on; the Join button fills as you hold
+   your aim up to take it */
+#h-dfo {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  background: #020a0cd9;
+  border: 2px solid #ffd23d;
+  border-radius: 6px;
+  pointer-events: auto;
+  --k: 0;
+}
+#h-dfo[hidden] {
+  display: none;
+}
+#h-dfo p {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  color: #ffd23d;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#h-dfo p.hint {
+  color: #c9d6dc;
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#h-dfo button {
+  min-height: 40px;
+  padding: 6px 14px;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#dfo-join {
+  color: #1a0f00;
+  border: 2px solid #ffd23d;
+  background: linear-gradient(to right, #ffffff calc(var(--k) * 100%), #ffd23d calc(var(--k) * 100%));
+}
+#dfo-stay {
+  color: #ffffff;
+  border: 2px solid #c9d6dc;
+  background: #000000a0;
+}
+#h-dfo button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  #h-dfo,
+  #h-dfo button {
+    border-color: CanvasText;
+  }
+  #dfo-join {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* the dogfight's All clear banner, while you fly back to the rail */
+#h-clear {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 10px 28px 12px;
+  background: #020a0cd9;
+  border: 2px solid #c9fbff;
+  border-radius: 6px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 24px #2ee8ff88;
+  animation: clear-in 0.35s ease-out;
+}
+#h-clear[hidden] {
+  display: none;
+}
+#h-clear b {
+  display: block;
+  font-size: clamp(26px, 4.4vw, 44px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 0 14px #2ee8ff;
+}
+#h-clear small {
+  display: block;
+  font-size: 13px;
+  color: #c9fbff;
+  letter-spacing: 0.06em;
+}
+@keyframes clear-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #h-clear {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  #h-clear {
+    border-color: CanvasText;
+  }
+}
+
+/* a feature still being worked on */
+.beta {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  color: #ffffff;
+  background: #7a3cff;
+  border-radius: 3px;
+}
+@media (forced-colors: active) {
+  .beta {
+    forced-color-adjust: none;
+    color: Canvas;
+    background: CanvasText;
+  }
+}
+
+/* dogfight guidance: an arrow at the side of the view to turn toward the nearest bandit (cyan), or to roll out of
+   the way of a shot about to hit you (orange) */
+.h-turn {
+  position: absolute;
+  top: 34%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 64px;
+  color: #2ee8ff;
+  font: 700 11px/1.1 'Chakra Petch', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+.h-turn[hidden] {
+  display: none;
+}
+.h-turn svg {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: turn-nudge 0.7s ease-in-out infinite alternate;
+}
+#h-turn-l {
+  left: 10px;
+}
+#h-turn-r {
+  right: 10px;
+}
+#h-turn-r svg {
+  transform: scaleX(-1);
+}
+.h-turn.evade {
+  color: #ff9a3d;
+}
+@keyframes turn-nudge {
+  to {
+    translate: -6px 0;
+  }
+}
+#h-turn-r svg {
+  animation-name: turn-nudge-r;
+}
+@keyframes turn-nudge-r {
+  to {
+    translate: 6px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .h-turn svg {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .h-turn {
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+  .h-turn.evade {
+    color: Highlight;
+  }
+  .h-turn svg {
+    filter: none;
+  }
+}
+
+/* the War Machine's charge: a live prompt (the game carries on), with a bar running down */
+#h-wm {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px;
+  background: #1a0206e0;
+  border: 2px solid #ff3d5a;
+  border-radius: 6px;
+  color: #fff;
+  font: 700 13px/1.2 'Chakra Petch', system-ui, sans-serif;
+  pointer-events: auto;
+  --k: 1;
+}
+#h-wm[hidden] {
+  display: none;
+}
+#h-wm p {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  color: #ff8a9a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#h-wm p.hint {
+  color: #e6d0d4;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#h-wm button {
+  min-height: 40px;
+  padding: 6px 16px;
+  font: inherit;
+  color: #000;
+  background: #ff3d5a;
+  border: 2px solid #ff3d5a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#h-wm #wm-flee {
+  color: #000;
+  background: #2ee8ff;
+  border-color: #2ee8ff;
+}
+#h-wm #wm-fight {
+  background: #ffd23d;
+  border-color: #ffd23d;
+}
+#h-wm button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+#h-wm .bar {
+  flex-basis: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, #ff3d5a calc(var(--k) * 100%), #ffffff22 0);
+  border-radius: 2px;
+}
+#h-wm #wm-back,
+#h-wm .bk,
+#h-wm.back #wm-flee,
+#h-wm.back #wm-fight,
+#h-wm.back .ask,
+#h-wm.back .bar {
+  display: none;
+}
+#h-wm.back #wm-back,
+#h-wm.back .bk {
+  display: inline;
+}
+#h-wm.back {
+  border-color: #2ee8ff;
+  background: #020a0ce0;
+}
+#h-wm.back p {
+  color: #2ee8ff;
+}
+@media (forced-colors: active) {
+  #h-wm {
+    border-color: CanvasText;
+  }
+  #h-wm button {
+    border-color: ButtonText;
+  }
+  #h-wm .bar {
+    forced-color-adjust: none;
+    background: linear-gradient(90deg, Highlight calc(var(--k) * 100%), Canvas 0);
+  }
+}
+
+/* what's new: this release's notes, over everything */
+#news {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 2px solid #2ee8ff;
+  border-radius: 14px;
+  background: #0d0a12;
+  color: var(--ink);
+}
+#news::backdrop {
+  background: #000000c4;
+}
+.news-in {
+  position: relative;
+  padding: clamp(18px, 4vw, 30px);
+}
+#news h2 {
+  margin: 0 56px 14px 0;
+  font-size: clamp(24px, 5vw, 30px);
+  line-height: 1.15;
+  color: #2ee8ff;
+}
+#news h2:focus {
+  outline: none;
+}
+#news ul {
+  margin: 0 0 22px;
+  padding-left: 1.2em;
+}
+#news li {
+  margin-bottom: 8px;
+}
+#news li b {
+  color: var(--hi);
+}
+.news-early {
+  margin: 0 0 14px;
+}
+.news-early strong {
+  color: var(--hi);
+}
+.news-beta {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  background: #2a2106;
+}
+.news-beta strong {
+  font-weight: 700;
+  color: var(--gold);
+}
+.news-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border-color: #6b5a70;
 }

@@ -1,0 +1,237 @@
+/* A small kit for solid neon models (ground vehicles, the armoured train, jellies and rays): shaded faces with glowing
+   edges and panel detail, sorted far to near within each model. Shapes are given in the model's own frame (x right,
+   y up, z forward) and at() takes them to the world. In VR the faces are recorded for the headset instead. */
+import { F, H, NEAR, W } from '../config';
+import { ctx } from '../dom';
+import { mixW, shade } from '../settings';
+import type { V3 } from '../types';
+import { clipN, cs } from './camera';
+import { glow } from './canvas';
+import { polyPart, rec } from './record';
+
+const LIGHT: V3 = [0.35, 0.85, -0.4];
+/** detail drawn on a four-sided face: lines from points on it (u across 0 to 1, v up 0 to 1) */
+export type Det = (q: (u: number, v: number) => V3) => V3[][];
+export interface Look {
+  dark?: number;
+  lit?: number;
+  lw?: number;
+  edge?: string;
+  a?: number;
+  det?: Det;
+  /** drawn as if this much nearer (a turret on a hull) */
+  bias?: number;
+  /** seen from both sides (a wing) */
+  two?: boolean;
+}
+type Item = { d: number; draw: () => void };
+/** across x0 to x1 and along z0 to z1 */
+export type Rect = [number, number, number, number];
+
+/** turn a point about the vertical: z forward swings toward x */
+export const rotY = (p: V3, a: number): V3 => {
+  const c = Math.cos(a),
+    s = Math.sin(a);
+  return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+};
+/** louvres: n slats across a panel; rivets and seams come from the same idea */
+export const louvres =
+  (u0: number, u1: number, v0: number, v1: number, n: number): Det =>
+  (q) => [
+    [q(u0, v0), q(u1, v0), q(u1, v1), q(u0, v1), q(u0, v0)],
+    ...Array.from({ length: n }, (_, i) => {
+      const v = v0 + ((v1 - v0) * (i + 1)) / (n + 1);
+      return [q(u0, v), q(u1, v)];
+    }),
+  ];
+/** upright seams across a face */
+export const seams =
+  (...us: number[]): Det =>
+  (q) =>
+    us.map((u) => [q(u, 0), q(u, 1)]);
+/** a pipe along a face, with clamps */
+export const piping =
+  (v: number, u0 = 0.05, u1 = 0.95): Det =>
+  (q) => [
+    [q(u0, v), q(u1, v)],
+    [q(u0, v + 0.06), q(u1, v + 0.06)],
+    ...[0.2, 0.5, 0.8].map((k) => [q(u0 + (u1 - u0) * k, v - 0.05), q(u0 + (u1 - u0) * k, v + 0.11)]),
+  ];
+export const dets =
+  (...d: Det[]): Det =>
+  (q) =>
+    d.flatMap((f) => f(q));
+
+export class Solid {
+  private items: Item[];
+  constructor(
+    private at: (p: V3) => V3,
+    private hot = false,
+    private al = 1,
+    items?: Item[],
+  ) {
+    this.items = items ?? [];
+  }
+  /** a part with a frame of its own (a turret), and whether it's flashing from a hit */
+  sub(f: (p: V3) => V3, hot = this.hot) {
+    return new Solid((p) => this.at(f(p)), hot, this.al, this.items);
+  }
+  private cam(p: V3) {
+    return cs(...this.at(p));
+  }
+  /** one face; cen is any point behind it (inside the model) */
+  face(pts: V3[], cen: V3, col: string, o: Look = {}) {
+    const raw = pts.map((p) => this.cam(p)),
+      cam = raw.some((c) => c[2] < NEAR) ? clipN(raw) : raw;
+    if (cam.length < 3) return;
+    const nrm = (P: V3[], c: V3): [V3, V3] => {
+      const u = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]],
+        v = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]],
+        m = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length, s[2] + p[2] / P.length] as V3, [0, 0, 0] as V3);
+      let n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[0] * (m[0] - c[0]) + n[1] * (m[1] - c[1]) + n[2] * (m[2] - c[2]) < 0) n = [-n[0], -n[1], -n[2]];
+      return [n, m];
+    };
+    const [cn, cm] = nrm(raw, this.cam(cen));
+    if (!o.two && cn[0] * cm[0] + cn[1] * cm[1] + cn[2] * cm[2] >= 0) return;
+    const [n] = nrm(pts, cen),
+      k = (o.dark ?? 0.1) + (o.lit ?? 0.34) * Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / (Math.hypot(...n) || 1)),
+      fill = this.hot ? mixW(shade(col, 0.5), 0.35) : shade(col, k),
+      edge = this.hot ? '#ffffff' : (o.edge ?? col),
+      lw = o.lw ?? 1,
+      a = (o.a ?? 1) * this.al,
+      far = cm[2] > 170,
+      P = (u: number, v: number): V3 => {
+        const l = (i: number, e: number, t: number) => pts[i].map((x, j) => x + (pts[e][j] - x) * t) as V3,
+          b = l(0, 1, u),
+          t = l(3, 2, u);
+        return b.map((x, j) => x + (t[j] - x) * v) as V3;
+      },
+      det = o.det && !far ? o.det(P).map((l) => l.map((p) => this.cam(p))) : [];
+    if (rec.on) {
+      const e: number[] = [];
+      for (let i = 0; i < cam.length; i++) e.push(i, (i + 1) % cam.length);
+      rec.parts.push({ v: cam, e, col: edge, lw: lw / 2, solid: false, ...(a > 0.7 ? { faces: [cam.map((_, i) => i)], fill } : {}) });
+      for (const l of det) if (l.every((c) => c[2] > NEAR)) rec.parts.push(polyPart(l, edge, 0.25));
+      return;
+    }
+    this.items.push({
+      d: cm[2] - (o.bias ?? 0),
+      draw: () => {
+        ctx.beginPath();
+        cam.forEach((c, i) => {
+          const x = W / 2 + (c[0] / c[2]) * F,
+            y = H / 2 - (c[1] / c[2]) * F;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        });
+        ctx.closePath();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.globalAlpha = Math.min(1, a * 1.5);
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+        if (det.length) trace(det, edge, 0.8, 0.5 * a);
+      },
+    });
+  }
+  /** loose lines (aerials, barrels, struts) */
+  lines(pls: V3[][], col: string, lw = 1, a = 0.9, bias = 0) {
+    for (const pl of pls) {
+      const cam = pl.map((p) => this.cam(p));
+      if (cam.some((c) => c[2] < NEAR)) continue;
+      if (rec.on) {
+        rec.parts.push(polyPart(cam, this.hot ? '#ffffff' : col, lw / 2));
+        continue;
+      }
+      this.items.push({ d: cam.reduce((s, c) => s + c[2], 0) / cam.length - bias, draw: () => trace([cam], this.hot ? '#ffffff' : col, lw, a * this.al) });
+    }
+  }
+  /** a glow at a point, r across in world units */
+  glow(p: V3, r: number, col: string, a: number, bias = 0) {
+    const c = this.cam(p);
+    if (c[2] < NEAR || a < 0.02) return;
+    if (rec.on) {
+      rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 4) * Math.min(1, a * 1.5) } });
+      return;
+    }
+    this.items.push({
+      d: c[2] - bias,
+      draw: () => {
+        const q = Math.min(220, (r * F) / c[2]);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, a) * this.al;
+        ctx.drawImage(glow(col), W / 2 + (c[0] / c[2]) * F - q, H / 2 - (c[1] / c[2]) * F - q, q * 2, q * 2);
+        ctx.globalCompositeOperation = 'source-over';
+      },
+    });
+  }
+  /** a block from a rectangle at y0 to another (often smaller) at y1, with detail on any side: back faces you as
+      the model drives away */
+  block(b: Rect, y0: number, t: Rect, y1: number, col: string, o: Look = {}, d: Partial<Record<'back' | 'front' | 'left' | 'right' | 'top', Det>> = {}) {
+    const [x0, x1, z0, z1] = b,
+      [a0, a1, c0, c1] = t,
+      cen: V3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+      f = (pts: V3[], det?: Det) => this.face(pts, cen, col, { ...o, det });
+    f([[x0, y0, z0], [x1, y0, z0], [a1, y1, c0], [a0, y1, c0]], d.back);
+    f([[x1, y0, z1], [x0, y0, z1], [a0, y1, c1], [a1, y1, c1]], d.front);
+    f([[x0, y0, z1], [x0, y0, z0], [a0, y1, c0], [a0, y1, c1]], d.left);
+    f([[x1, y0, z0], [x1, y0, z1], [a1, y1, c1], [a1, y1, c0]], d.right);
+    f([[a0, y1, c0], [a1, y1, c0], [a1, y1, c1], [a0, y1, c1]], d.top);
+  }
+  /** a plain box */
+  box(b: Rect, y0: number, y1: number, col: string, o: Look = {}, d: Parameters<Solid['block']>[6] = {}) {
+    this.block(b, y0, b, y1, col, o, d);
+  }
+  /** a tube from p to q, with its ends closed */
+  tube(p: V3, q: V3, r0: number, r1: number, n: number, col: string, o: Look = {}) {
+    const dm = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1,
+      dir: V3 = [(q[0] - p[0]) / dm, (q[1] - p[1]) / dm, (q[2] - p[2]) / dm],
+      up: V3 = Math.abs(dir[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0],
+      a0: V3 = [dir[1] * up[2] - dir[2] * up[1], dir[2] * up[0] - dir[0] * up[2], dir[0] * up[1] - dir[1] * up[0]],
+      am = Math.hypot(...a0),
+      a = a0.map((x) => x / am) as V3,
+      b: V3 = [dir[1] * a[2] - dir[2] * a[1], dir[2] * a[0] - dir[0] * a[2], dir[0] * a[1] - dir[1] * a[0]],
+      ring = (c: V3, r: number) =>
+        Array.from({ length: n }, (_, i): V3 => {
+          const t = ((i + 0.5) / n) * 6.283,
+            u = Math.cos(t) * r,
+            v = Math.sin(t) * r;
+          return [c[0] + a[0] * u + b[0] * v, c[1] + a[1] * u + b[1] * v, c[2] + a[2] * u + b[2] * v];
+        }),
+      A = ring(p, r0),
+      B = ring(q, r1),
+      mid: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.face([A[i], A[j], B[j], B[i]], mid, col, o);
+    }
+    this.face(A, mid, col, o);
+    this.face(B, mid, col, o);
+  }
+  /** paint it, far to near (nothing to do in VR, where each face is already recorded) */
+  paint() {
+    this.items.sort((u, v) => v.d - u.d);
+    ctx.lineJoin = 'round';
+    for (const i of this.items) i.draw();
+    ctx.globalAlpha = 1;
+    this.items.length = 0;
+  }
+}
+function trace(pls: V3[][], col: string, lw: number, a: number) {
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.beginPath();
+  for (const l of pls)
+    l.forEach((c, i) => {
+      if (c[2] < NEAR) return;
+      const x = W / 2 + (c[0] / c[2]) * F,
+        y = H / 2 - (c[1] / c[2]) * F;
+      if (i && l[i - 1][2] >= NEAR) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+  ctx.stroke();
+}

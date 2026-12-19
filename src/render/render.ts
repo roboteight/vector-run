@@ -2,10 +2,11 @@
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
 import { ECOL, F, GUN, H, PAL, W } from '../config';
 import { ctx, cv } from '../dom';
-import { dX, dY, X, Y } from '../level/track';
+import { crossing, dX, dY, X, Y } from '../level/track';
 import { P, S } from '../settings';
 import { G, mode } from '../state';
 import { target } from '../game/combat';
+import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { setCam, wsOf } from './camera';
 import { ENTER_T, RISE_T } from '../game/update';
@@ -16,6 +17,9 @@ import { drawObjects } from './objects';
 import { drawDeflector, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
+import { airScene, drawAirAllies } from './airfight';
+import { drawCarrier } from './carrier';
+import { drawTrain } from './train';
 import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
 import { vr } from '../vr/flag';
@@ -46,7 +50,8 @@ export function render() {
        motion, a short straight rise with no tilt) */
     rt = G.rise ? Math.min(1, G.rise.t / (calm ? 0.5 : RISE_T)) : 1,
     low = 1 - rt * rt * (3 - 2 * rt),
-    pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5),
+    /* (crossing over the train you look down at it a little) */
+    pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5 - (G.train ? 0.2 * crossing(G.L, z) : 0)),
     /* breaking into a hidden path: start turned toward the side you came through and swing back to centre */
     et = G.enter ? Math.min(1, G.enter.t / ENTER_T) : 1,
     side = calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
@@ -62,9 +67,29 @@ export function render() {
     yaw: ya,
     pitch: pt,
   });
+  /* in a dogfight the camera is your craft's, wherever it is and whichever way it faces */
+  const af = G.af && G.af.ph !== 'offer' ? G.af : null;
+  if (af) {
+    /* (in VR the horizon stays level, and the view eases after your craft's nose) */
+    const yw = vr.on ? (af.vw ?? af.yaw) : af.yaw,
+      pc = vr.on ? 0 : af.pitch;
+    setCam({
+      x: af.p[0],
+      y: af.p[1],
+      z: af.p[2],
+      cy: Math.cos(yw),
+      sy: Math.sin(yw),
+      cp: Math.cos(pc),
+      sp: Math.sin(pc),
+      yaw: yw,
+      pitch: pc,
+    });
+  }
   if (vr.on) return renderVR();
-  /* (an arena opened in VR closes again if you leave VR mid-fight) */
-  if (arena.open) arenaFit(null);
+  /* in the flat view a flying boss in a crevasse parts the walls round its outline too, so none of it ever sinks
+     into the rock (VR measures every boss itself); any other arena opened in VR closes again if you leave VR */
+  const fly = af ? null : airOutline();
+  if (!af && (fly || arena.open)) arenaFit(fly);
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
@@ -74,24 +99,44 @@ export function render() {
   ctx.translate(W / 2 + G.shx, H / 2 + G.shy);
   ctx.rotate(G.roll + (G.droll || 0));
   ctx.translate(-W / 2, -H / 2);
-  backdrop();
-  if (G.sk && G.sk.f > 0.01) {
-    ctx.globalAlpha = G.sk.f;
-    hills();
+  if (af) {
+    /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
+    airScene();
+    /* (circling the War Machine: it's out there with you) */
+    if (G.boss && af.wm) bossDraw();
+    drawCarrier();
+    drawObjects();
+    drawAirAllies();
+  } else {
+    backdrop();
+    if (G.sk && G.sk.f > 0.01) {
+      ctx.globalAlpha = G.sk.f;
+      hills();
+      ctx.globalAlpha = 1;
+    }
+    /* (an enemy carrier coming out of its portal, far off and high over the track) */
+    drawCarrier();
+    world();
+    drawSolid();
+    dust();
+    /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
+       than it, and its solid armour must not hide them */
+    if (G.boss) bossDraw();
+    drawTrain();
+    drawObjects();
+    drawWing();
+    drawDog();
+    drawSat();
+    drawChest();
+  }
+  ctx.restore();
+  /* the dip to dark as you leave the rail for a dogfight, or rejoin it */
+  if (G.afk) {
+    ctx.globalAlpha = Math.min(1, G.afk);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  world();
-  drawSolid();
-  dust();
-  /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer than
-     it, and its solid armour must not hide them */
-  if (G.boss) bossDraw();
-  drawObjects();
-  drawWing();
-  drawDog();
-  drawSat();
-  drawChest();
-  ctx.restore();
   /* the dip to dark as you break into a hidden path */
   if (G.enter) {
     const k = G.enter.t / ENTER_T;
@@ -151,14 +196,39 @@ export function render() {
   }
 }
 
+/** a flying military boss's outline in track terms (across from the centre line, height, z), front to back */
+function airOutline(): V3[] | null {
+  const b = G.boss,
+    pts = b && b.phase !== 'die' ? AIR_HULL[b.kind] : null;
+  if (!b || !pts) return null;
+  const out: V3[] = [];
+  for (const z of [-40, 0, 36])
+    for (const [x, y] of pts) {
+      const w = bWorld(x, y, z, 0);
+      out.push([Math.abs(w[0] - X(w[2])), w[1] - Y(w[2]), w[2]]);
+    }
+  return out;
+}
 /** in VR: build this frame's landscape queue and record the enemies, bosses and fighters in camera space for the
     headset's scene (vr/vr.ts), without painting the flat view. Drawing them still places them on the flat view's
     screen, which aiming and the lock-on use. */
 function renderVR() {
+  if (G.af && G.af.ph !== 'offer') {
+    /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
+    startRecording();
+    if (G.boss && G.af.wm) bossDraw();
+    drawCarrier();
+    drawObjects();
+    drawAirAllies();
+    vr.parts = stopRecording();
+    return;
+  }
   ctx.setTransform(SC, 0, 0, SC, 0, 0);
   backdrop();
   world();
   startRecording();
+  drawCarrier();
+  drawTrain();
   drawObjects();
   drawWing();
   drawDog();

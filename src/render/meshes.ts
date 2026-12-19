@@ -1,6 +1,6 @@
 /* 3D wireframe meshes: faceted and spiky, like the concept art. A mesh is vertices plus edge index pairs. */
 import { rng } from '../level/rng';
-import type { EnemyType, V3 } from '../types';
+import type { EnemyType, GroundType, V3 } from '../types';
 
 export interface Mesh {
   v: V3[];
@@ -117,13 +117,6 @@ const mov = (m: Mesh, dx: number, dy: number, dz: number): Mesh => ({
   e: m.e,
 });
 const mir = (pl: V3[]): V3[] => pl.map(([x, y, z]) => [-x, y, z] as V3);
-/** a ring of n points at height y */
-const ringPts = (n: number, r: number, y: number, z = 0, a0 = 0): V3[] =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const a = a0 + (i / n) * 6.283;
-    return [Math.cos(a) * r, y, Math.sin(a) * r + z] as V3;
-  });
-
 /** dragon head: a long horned skull with an open jaw, whiskers trailing back and a crest (facing you, -z) */
 const DHEAD = (() => {
   const horn: V3[] = [
@@ -290,70 +283,6 @@ const EBODY = merge(
     ],
   ]),
 );
-/** lantern jelly: a scalloped bell with ribs and a glowing heart (its tentacles are drawn live) */
-const JELLY = (() => {
-  const top: V3 = [0, 1.4, 0],
-    mid = ringPts(10, 1.5, 0.75),
-    rim: V3[] = Array.from({ length: 21 }, (_, i) => {
-      const a = (i / 20) * 6.283,
-        r = i % 2 ? 2.25 : 1.95;
-      return [Math.cos(a) * r, i % 2 ? -0.45 : -0.15, Math.sin(a) * r] as V3;
-    }),
-    ribs: V3[][] = [];
-  for (let i = 0; i < 10; i++) ribs.push([top, mid[i], rim[i * 2]]);
-  return merge(lines([mid, rim, ...ribs]), ico(0.55, 0.3, 97));
-})();
-/** glider ray: broad flapping wings, horn-like head fins and a whip tail (the wings flap live) */
-const MANTA = (() => {
-  const outline: V3[] = [
-      [0, 0.1, -1.6],
-      [1.1, 0.15, -1.2],
-      [2.4, 0.1, -0.6],
-      [3.8, 0, 0.3],
-      [2.6, 0, 0.6],
-      [1.2, 0, 1.1],
-      [0.5, 0, 1.6],
-      [0, 0, 1.7],
-    ],
-    full = [...outline, ...mir(outline).reverse().slice(1)],
-    back: V3[] = [
-      [0, 0.35, -1.2],
-      [0, 0.45, 0],
-      [0, 0.2, 1.4],
-    ],
-    tail: V3[] = [
-      [0, 0, 1.7],
-      [0, 0.1, 3],
-      [0, 0.3, 4.6],
-      [0, 0.6, 6],
-    ],
-    horn: V3[] = [
-      [0.45, 0.1, -1.5],
-      [0.75, 0.05, -2.4],
-      [0.5, -0.2, -2.6],
-    ],
-    spar: V3[] = [
-      [0, 0.35, -0.6],
-      [2.4, 0.1, -0.6],
-    ];
-  return lines([
-    full,
-    back,
-    tail,
-    horn,
-    mir(horn),
-    spar,
-    mir(spar),
-    [
-      [0, 0.35, 0.4],
-      [3.8, 0, 0.3],
-    ],
-    [
-      [0, 0.35, 0.4],
-      [-3.8, 0, 0.3],
-    ],
-  ]);
-})();
 /** chained enemies pick a model by their place in the chain: head, (dragon) winged shoulders, body, tail */
 export function chainMesh(type: 'worm' | 'dragon' | 'eel', idx: number, n: number): Mesh {
   if (type === 'worm') return idx ? MESH.worm : WHEAD;
@@ -364,7 +293,7 @@ export function chainMesh(type: 'worm' | 'dragon' | 'eel', idx: number, n: numbe
 const EHEAD2 = scl(EHEAD, 2.4, 2.4, 2.4),
   EBODY2 = scl(EBODY, 2.2, 2.2, 2.2),
   ETAIL = [0.8, 0.6, 0.42].map((k) => scl(EBODY2, k, k, 1));
-export const MESH: Record<Exclude<EnemyType, 'pu' | 'raider'>, Mesh> = {
+export const MESH: Record<Exclude<EnemyType, GroundType | 'pu' | 'raider' | 'drone' | 'jelly' | 'manta'>, Mesh> = {
   grub: merge(ico(1.25, 0.4, 11), spike([0, 1, 0.25], 0.9, 1.8, 0.18), spike([0, -1, 0.25], 0.9, 1.8, 0.18)),
   wisp: merge(
     ico(0.85, 0.25, 23),
@@ -382,8 +311,6 @@ export const MESH: Record<Exclude<EnemyType, 'pu' | 'raider'>, Mesh> = {
   imp: dart(),
   dragon: DBODY,
   eel: scl(EBODY, 2.2, 2.2, 2.2),
-  jelly: JELLY,
-  manta: MANTA,
   /* worm body segment: a small gem with side fins */
   worm: merge(ico(0.95, 0.3, 41), spike([1, 0, 0], 0.7, 1, 0.16), spike([-1, 0, 0], 0.7, 1, 0.16)),
   orb: merge(
@@ -410,7 +337,6 @@ export const BIT = octa(1, 0.6, 5);
 /** tumble speeds per enemy type */
 export const SPIN: Partial<Record<EnemyType, [number, number]>> = {
   grub: [0.9, 0.6],
-  jelly: [0.25, 0],
   wisp: [1.6, 0.9],
   orb: [0.5, 0.35],
 };

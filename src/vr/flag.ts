@@ -9,6 +9,11 @@ export const vr = {
   on: false,
   /** this frame's enemies, bosses and fighters, recorded in camera space by the renderer for the VR scene */
   parts: [] as Part[],
+  /** steering in a dogfight from a thumbstick: right and down are positive, -1 to 1 (it drives Free flight and
+      Lock on target; in the headset the reticle only aims) */
+  steer: [0, 0] as [number, number],
+  /** game messages to show at your left, newest last, and when each one goes (performance.now) */
+  notes: [] as { txt: string; col: string; until: number }[],
   /** both cannons follow one hand, as on a flat screen, instead of each hand firing its own (saved) */
   linked: (() => {
     try {
@@ -18,6 +23,12 @@ export const vr = {
     }
   })(),
 };
+
+/** show a game message in the headset for a few seconds (the same one again just stays longer) */
+export function vrNote(txt: string, col: string, life: number) {
+  const until = performance.now() + Math.max(3800, life * 2200);
+  vr.notes = [...vr.notes.filter((n) => n.txt !== txt), { txt, col, until }].slice(-3);
+}
 
 /** link or unlink the cannons, and remember the choice */
 export function setLinked(on: boolean) {

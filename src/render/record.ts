@@ -10,6 +10,8 @@ export interface Part {
   col: string;
   /** relative line weight (the 2D line width) */
   lw: number;
+  /** how brightly its lines are drawn (otherwise worked out from lw) */
+  k?: number;
   /** a closed shape that gets a solid crystal body; otherwise lines only (rings, necks, tentacles) */
   solid: boolean;
   /** flashing from a hit */

@@ -59,7 +59,12 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
 - Barrel rolls (Z / X, or flick a VR thumbstick): a dragon's or giant eel's body slips past you while you spin.
 - Decoy flares: when four or more shots are closing in, the mech fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
-- Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open to collect it; miss it and it goes past.
+- Ground units (gun jeeps, troop carriers, light and heavy tanks) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
+- VR dogfights and the War Machine's charge (src/vr/arena.ts, vr.ts): choices on a panel, left-stick steering, level horizon, eased turns and darkened edges.
+- Train crossings: your track bends over the railway (level/track.ts `crossOff`), twice in a battle and once when overtaking.
+- What's new: release notes in a modal, shown once per release (text and `data-release` in play.html, src/ui/news.ts).
+- Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. `npm run check:levels` tests them over thousands of layouts.
+- Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open to collect it (one hit while it's still falling on its parachute bursts it open in mid-air, for a 150-point bonus); miss it and it goes past.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke.
 - Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.
@@ -71,6 +76,9 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 
 - Fully playable by keyboard, with visible focus and real button names.
 - Separate on/off switches for sound effects and music, with a music volume slider.
+- Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly (auto-follow, lock on target or free flight). Near the edge of the arena your craft follows its curve.
+- The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
+- Music: recorded tracks per group of three sectors (level and boss), a dogfight track, crossfades, and a ringing echo in tunnels.
 - Options for game speed (down to 55%), aim assist, auto-fire (at enemies, power-ups or both), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
 - Support for Windows high-contrast (forced colours) mode.
 - Screen-reader announcements for sector changes, hits, ammo and game over.

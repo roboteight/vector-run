@@ -10,6 +10,17 @@ export interface Settings {
   /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
   autoPu: boolean;
   calm: boolean;
+  /** flash the barrel roll button to press whenever enemy fire is about to hit you */
+  rollFlash: boolean;
+  /** glow the edge of the screen that incoming fire will hit, yellow turning red as it closes in */
+  edgeGlow: boolean;
+  /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
+  dogfight: boolean;
+  /** how you fly in a dogfight: your craft follows the enemy and you just aim (auto); you steer with the reticle
+      until an enemy is in view, then it's locked on to and followed (lock); or you steer all the time (free) */
+  fly: 'auto' | 'lock' | 'free';
+  /** (VR) darken the edges of the view while it turns in a dogfight, for comfort */
+  vig: boolean;
   pal: 'red' | 'bone';
   sound: boolean;
   music: boolean;
@@ -41,13 +52,21 @@ export const S: Settings = {
   auto: false,
   autoPu: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  rollFlash: true,
+  edgeGlow: true,
+  dogfight: true,
+  fly: 'auto',
+  vig: true,
   pal: 'red',
   sound: true,
   music: true,
   mvol: 0.6,
 };
 try {
-  Object.assign(S, JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}'));
+  const { freeFly, ...was } = JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}');
+  /* (Free flight used to be a tick box of its own) */
+  Object.assign(S, freeFly ? { fly: 'free' } : {}, was);
+  if (!['auto', 'lock', 'free'].includes(S.fly)) S.fly = 'auto';
 } catch {
   /* corrupt settings: keep defaults */
 }

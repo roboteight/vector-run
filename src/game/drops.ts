@@ -1,6 +1,6 @@
 /* Care packages: before an enemy-heavy stretch (laid out in level/generate.ts), base drops a crate by parachute
    onto the rail ahead, the way the ARMED cheat's chest comes in. It lands and slides down the track at you; shoot
-   it open (3 hits) to get what's inside straight away, with nothing more to collect:
+   it open (3 hits, or 1 while it's still falling: a mid-air bonus) to get what's inside straight away, with nothing more to collect:
    - first-aid (white, with a red cross): 2 shield cells
    - ammunition (gold, stencilled AMMO): your cannon's shots refilled and half again, or Mk II cannons if you
      only have the Mk I
@@ -19,11 +19,16 @@ import { G, mode } from '../state';
 import type { Pack } from '../types';
 import { radio } from '../ui/radio';
 import { biomeAt, groundAt, openSky } from '../level/track';
-import { crateAt, riseAt } from './special';
+import { CHEST_FALL, crateAt, riseAt } from './special';
 
 /** where a crate is: how far ahead of you, and its height from the rail (a roadside crate sits on the ground) */
 export const packAt = (p: Pack): [number, number] =>
   p.gz != null ? [p.gz - G.z, groundAt(p.gz) + 1.1] : crateAt(p.t, p.zw);
+/** a crate still coming down on its parachute (not landed, not on a lift, not by the roadside): one hit bursts it
+    open in mid-air, and its target covers the crate and the canopy over it */
+export const packFalling = (p: Pack) => p.gz == null && p.zw == null && p.t < CHEST_FALL;
+/** bonus points for shooting one open in mid-air */
+const MIDAIR = 150;
 /** how far ahead a roadside crate appears, and how far ahead one comes in a boss fight */
 const SIDE_AHEAD = 170,
   BOSS_AHEAD = 115;
@@ -99,6 +104,7 @@ export function stepPacks(dt: number, on: boolean) {
 /** shot open: what's inside goes straight to you */
 export function openPack(p: Pack) {
   if (p.gone) return;
+  const air = packFalling(p);
   p.gone = 1;
   p.open = 0;
   const x = p.sx ?? W / 2,
@@ -129,5 +135,10 @@ export function openPack(p: Pack) {
       for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 10, gr: 300, col: AMMO_COL, t: 0, life: 0.45 });
   }
   popText(W / 2, H * 0.3, msg, col, 1.8);
-  announce(`${msg}.`);
+  if (air) {
+    /* (shot down out of the sky: a bonus) */
+    G.score += MIDAIR;
+    popText(x, y - 26, `Mid-air! +${MIDAIR}`, '#ffffff', 1.4);
+    announce(`Shot open in mid-air, plus ${MIDAIR} points. ${msg}.`);
+  } else announce(`${msg}.`);
 }

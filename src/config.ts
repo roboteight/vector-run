@@ -24,6 +24,11 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   jelly: '#ffa3e6',
   manta: '#c7f25a',
   raider: '#ff3d6e',
+  drone: '#ff5a3d',
+  jeep: '#ffc35a',
+  apc: '#c9dc5c',
+  tank: '#ff9f43',
+  heavy: '#ff6f4d',
   pu: '#ffd23d',
   bul: '#ff8a2a',
 };
@@ -62,8 +67,13 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   dragon: { hp: 2, pts: 90, r: 1.9 },
   eel: { hp: 2, pts: 80, r: 3.6 },
   jelly: { hp: 2, pts: 180, r: 2.2 },
-  manta: { hp: 2, pts: 250, r: 2.6 },
+  manta: { hp: 2, pts: 250, r: 3 },
   raider: { hp: 3, pts: 300, r: 3 },
+  drone: { hp: 2, pts: 250, r: 3.2 },
+  jeep: { hp: 3, pts: 200, r: 3 },
+  apc: { hp: 10, pts: 500, r: 3.9 },
+  tank: { hp: 8, pts: 400, r: 3.9 },
+  heavy: { hp: 24, pts: 1200, r: 6 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
 /** how many times bigger the Warden, a giant violet hulk, is drawn than an ordinary one */

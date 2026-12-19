@@ -1,7 +1,7 @@
 /* The rail: the track's centre line is a sum of sine waves, plus a veer onto whichever fork branch was chosen
    (sideways for left/right forks, up or down for vertical ones). */
 import { G } from '../state';
-import type { Biome, Fork, Level, Wav } from '../types';
+import type { Biome, Fork, Level, V2, Wav } from '../types';
 
 export const sum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * Math.sin(w.f * z + w.p), 0);
 export const dsum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * w.f * Math.cos(w.f * z + w.p), 0);
@@ -24,7 +24,36 @@ export const forkAt = (z: number): Fork | null => {
   return null;
 };
 
-export const X = (z: number) => sum(G.L.px, z) + forkOff(z, 0);
+/** how far to the side of your rail the armoured train's railway runs */
+export const RAIL = 15;
+/** your rail bends across the railway part-way through a train's stretch, and runs on along its other side */
+export function crossOff(L: Level, z: number) {
+  const t = L.train;
+  if (!t) return 0;
+  let o = 0,
+    s: number = t.side;
+  for (const zc of t.cross) {
+    const u = (z - zc) / t.clen + 0.5;
+    if (u <= 0) break;
+    o += s * 2 * RAIL * ease(Math.min(1, u));
+    s = -s;
+  }
+  return o;
+}
+/** which side of your rail the railway is on here (it changes over in the middle of a crossing) */
+export const railSide = (L: Level, z: number) => (L.train ? L.train.side * (L.train.cross.filter((c) => c <= z).length % 2 ? -1 : 1) : 1) as -1 | 1;
+/** how far into a crossing this is: 0 off it, 1 right over the railway. It starts a little before the bend and ends a
+    little after, so you're high enough in time */
+export function crossing(L: Level, z: number) {
+  const t = L.train;
+  if (!t) return 0;
+  for (const zc of t.cross) {
+    const u = Math.abs(z - zc) / t.clen;
+    if (u < 0.85) return u < 0.22 ? 1 : 1 - ease((u - 0.22) / 0.63);
+  }
+  return 0;
+}
+export const X = (z: number) => sum(G.L.px, z) + forkOff(z, 0) + crossOff(G.L, z);
 export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1) + dropOff(z);
 /** a hidden path through a building: a short stretch of its lit floor (SECRET_LOBBY), then the floor ramps down
     a level (SECRET_DROP over SECRET_RAMP) into a tunnel underground, where the rest of the path runs. Every hidden
@@ -64,7 +93,43 @@ export const floorAt = (z: number) => {
   return b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6;
 };
 /** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the
-    rail, lower than floorAt's -3.6, which is where things hover over it): where a roadside crate stands */
+    rail, lower than floorAt's -3.6, which is where things hover over it): where a ground boss's wheels touch */
 export const groundAt = (z: number) => (['field', 'lake'].includes(biomeAt(z)) ? -5 : floorAt(z));
 /** whether the sky is open over the track here (no tunnel, hall or underground roof) */
 export const openSky = (z: number) => ['field', 'lake', 'canyon'].includes(biomeAt(z));
+
+/* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */
+export const CAN: V2[] = [
+  [-40, 50],
+  [-30, 34],
+  [-22, 21],
+  [-15, 10],
+  [-10, 1],
+  [-6, -5],
+  [-2, -6.5],
+  [2, -6.5],
+  [6, -5],
+  [10, 1],
+  [15, 10],
+  [22, 21],
+  [30, 34],
+  [40, 50],
+];
+/** how far out the crevasse wall is (at its base width) at height v */
+export function canX(v: number) {
+  const h = Math.max(CAN[5][1], Math.min(CAN[0][1], v));
+  for (let i = 5; i > 0; i--) {
+    const [x0, y0] = CAN[i],
+      [x1, y1] = CAN[i - 1];
+    if (h <= y1) return -(x0 + ((x1 - x0) * (h - y0)) / (y1 - y0));
+  }
+  return -CAN[0][0];
+}
+
+/** how far out from the centre line a flying boss can reach at height v in a crevasse and stay clear of the
+    rock, wherever along it: the walls at their narrowest, less the most their facets jut in or rise (see the
+    renderer's canyonProf); above the highest peaks, there is no wall */
+export function canFree(v: number) {
+  if (v > CAN[0][1] + 8) return Infinity;
+  return canX(v - 1.3) * 1.1 - 1.7;
+}

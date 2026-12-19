@@ -13,6 +13,7 @@
 import { S } from '../settings';
 import { G, mode } from '../state';
 import { AC, ac } from './sfx';
+import { tracksFallback, tracksInit, tracksVolume } from './tracks';
 
 interface Tune {
   bpm: number;
@@ -118,7 +119,8 @@ interface Mu {
 }
 export let MU: Mu | null = null;
 
-const musicOn = () => S.music && mode === 'play' && G && G.live;
+/* (the synthesised score only plays when the recorded soundtrack can't: offline before a track was heard) */
+const musicOn = () => S.music && mode === 'play' && G && G.live && tracksFallback();
 export const muVol = () => S.mvol * 0.55;
 
 const driveCurve = (k: number) => {
@@ -130,6 +132,7 @@ const driveCurve = (k: number) => {
 /** Build the guitar, lead, bass and drum chains once, then start the scheduler. */
 export function muInit() {
   const a = ac();
+  tracksInit();
   if (!a || MU) return MU;
   const bus = a.createGain(),
     comp = a.createDynamicsCompressor();
@@ -236,6 +239,7 @@ export function muInit() {
 
 /** Apply the volume slider straight away while music is playing. */
 export function muSetVolume() {
+  tracksVolume();
   if (MU && MU.on && AC) MU.bus.gain.setTargetAtTime(muVol(), AC.currentTime, 0.05);
 }
 

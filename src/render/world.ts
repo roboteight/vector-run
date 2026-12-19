@@ -5,7 +5,7 @@ import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
-import { biomeAt, ease, FD, forkAt, LC, X, Y } from '../level/track';
+import { biomeAt, CAN, canX, ease, FD, forkAt, LC, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
 import type { Biome, Secret, Fork, V2, V3 } from '../types';
@@ -15,6 +15,7 @@ import { boom } from './fx';
 import { BIT, ROCK } from './meshes';
 import { queueGates } from './gate';
 import { queueTowers } from './tower';
+import { queueRails } from './train';
 
 interface Ring {
   p: V3[];
@@ -36,34 +37,6 @@ export interface QItem {
 }
 /** the paint queue for this frame */
 const CQ: QItem[] = [];
-
-/* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */
-const CAN: V2[] = [
-  [-40, 50],
-  [-30, 34],
-  [-22, 21],
-  [-15, 10],
-  [-10, 1],
-  [-6, -5],
-  [-2, -6.5],
-  [2, -6.5],
-  [6, -5],
-  [10, 1],
-  [15, 10],
-  [22, 21],
-  [30, 34],
-  [40, 50],
-];
-/** how far out the crevasse wall is (at its base width) at height v */
-function canX(v: number) {
-  const h = Math.max(CAN[5][1], Math.min(CAN[0][1], v));
-  for (let i = 5; i > 0; i--) {
-    const [x0, y0] = CAN[i],
-      [x1, y1] = CAN[i - 1];
-    if (h <= y1) return -(x0 + ((x1 - x0) * (h - y0)) / (y1 - y0));
-  }
-  return -CAN[0][0];
-}
 
 /* The boss arena in a crevasse. In VR the walls and floor are solid, and a boss is far bigger than the gap: it
    would sink into the rock and the ground. So while one is on the scene the walls move apart, keeping their shape,
@@ -864,6 +837,7 @@ export function world() {
   queuePoles();
   queueGates();
   queueTowers();
+  queueRails();
 }
 
 /** horizon hills, seen across the open range */

@@ -1,7 +1,9 @@
 /* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke) and the
    deflector shield the player toggles on to ride out a storm of fire. */
+import { openPack } from './drops';
+import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
-import { GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
+import { AMMO, FAR, GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -16,13 +18,15 @@ import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
 import { radio } from '../ui/radio';
+import { carrierTargets } from './carrier';
+import { trainTargets } from './train';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
 
 /** what missiles and the laser go after: enemies, boss armour and an exposed core */
 function foes(): OnScreen[] {
   return allT().filter(
-    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || (!!t.core && coreOpen())),
+    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || (!!t.core && coreOpen())),
   );
 }
 
@@ -192,6 +196,17 @@ function detonate() {
      sight takes NUKE_GATE() of its strength, glass and pylons alike, so early on it comes straight down and later
      ones are left cracked, a few shots from breaking */
   for (const d of G.L.deco) if (d.rk && live(d)) kill(d);
+  /* and it claims every power-up in sight for you, those the rocks just dropped included, and bursts open any
+     supply crate in view */
+  for (const e of G.en)
+    if (e.type === 'pu' && !e.gone && e.z > G.z && e.z - G.z < FAR) {
+      /* (those the blast just shook loose, or still too far off to be on screen, are pulled in from the middle) */
+      e.sx ??= W / 2;
+      e.sy ??= H / 2;
+      e.sr ??= 20;
+      kill(e);
+    }
+  for (const p of G.packs) if (live(p) && p.open == null) openPack(p);
   const pow = NUKE_GATE();
   for (const g of G.L.gates)
     if (live(g)) {
@@ -212,6 +227,8 @@ function detonate() {
       t.hit = 0.25;
       if (t.hp <= 0.01) kill(t);
     }
+  /* and it hits every carrier gun in view hard */
+  for (const g of [...carrierTargets(), ...trainTargets()]) if (live(g)) damage(g, 14);
   if (G.boss && G.boss.phase === 'fight') {
     /* the blast staggers the boss, so the cleared sky stays clear for a moment */
     G.boss.fireT = Math.max(G.boss.fireT, 2);
@@ -392,4 +409,29 @@ export function stepChest(dt: number) {
   G.fx.push({ k: 'ring', x: W / 2, y: H / 2, r: 20, gr: 520, col: '#ffd23d', t: 0, life: 0.5 });
   for (const g of G.mz)
     for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 10, gr: 300, col: GUN, t: 0, life: 0.45 });
+}
+
+/* ---------- the "armedtothecore" cheat: unlimited ammo of every kind ----------
+   While it's on, every frame tops up the upgraded cannon's shots, every special weapon (seekers, swarm, laser,
+   nuke), novas, satellite strikes and boss airstrikes, and keeps the deflector charged. Typing it again turns it
+   off. Marks the run as cheated, like the others. */
+export function armedToTheCore() {
+  if (mode !== 'play') return;
+  G.loaded = !G.loaded;
+  if (G.tr) G.tr.cheat = true;
+  stepLoaded();
+  popText(W / 2, H * 0.3, G.loaded ? 'Armed to the core!' : 'Armed to the core: off', '#ffd23d', 2.2);
+  announce(G.loaded ? 'Armed to the core: unlimited ammo for every weapon.' : 'Armed to the core off: ammo runs out again.');
+  tone(G.loaded ? 300 : 900, G.loaded ? 1400 : 300, 0.5, 'square', 0.06);
+}
+/** every frame while the cheat is on */
+export function stepLoaded() {
+  if (!G.loaded) return;
+  if (G.tier > 1) G.ammo = Math.max(G.ammo, AMMO[G.tier]);
+  for (const k of SPECIALS) G.sp[k] = Math.max(G.sp[k], SPEC[k].per * 3);
+  if (!G.ssel) G.ssel = SPECIALS[0];
+  G.bombs = Math.max(G.bombs, 9);
+  G.sats = Math.max(G.sats, 3);
+  G.air = Math.max(G.air, AIR_MAX);
+  G.de = 1;
 }

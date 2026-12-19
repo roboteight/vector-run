@@ -1,4 +1,11 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { rollWarnOff } from '../ui/rollWarn';
+import { carrierGunDown, carrierTargets } from './carrier';
+import { trainPartDown, trainTargets } from './train';
+import { isGround } from './groundShape';
+import { blastAt } from './blast';
+import { airDown } from './airfight';
+import type { TrainPart, CarrierGun } from '../types';
 import { AMMO, ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -16,7 +23,7 @@ import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
 import { hitTower, topple } from './tower';
-import { openPack } from './drops';
+import { openPack, packFalling } from './drops';
 import { fromScr } from '../render/camera';
 
 /** seconds between shots for each enemy type, shorter each sector */
@@ -24,7 +31,7 @@ import { fromScr } from '../render/camera';
 export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
 
 export const rate = (e: Enemy) =>
-  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, pu: 99 })[e.type] *
+  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, drone: 2.1, jeep: 99, apc: 99, tank: 99, heavy: 99, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
   (0.7 + Math.random() * 0.6);
 
@@ -32,7 +39,15 @@ export function shoot(e: Enemy, spread: number) {
   shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread);
 }
 /** fire enemy plasma from p at where the player will be in T seconds (aimed at their current side-step) */
-export function shootAt(p: V3, spread: number, T = 1.9, jit = 1) {
+/** fire an enemy shot from p at where you'll be in T seconds; a rocket climbs `arc` units above the straight
+    line on its way, a tracer is a gun round */
+export function shootAt(
+  p: V3,
+  spread: number,
+  T = 1.9,
+  jit = 1,
+  kind?: { rk?: boolean; tr?: boolean; rl?: boolean; arc?: number; quiet?: boolean },
+) {
   const zt = G.z + G.v * T,
     t: V3 = [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
@@ -50,11 +65,35 @@ export function shootAt(p: V3, spread: number, T = 1.9, jit = 1) {
     hp: 1,
     hit: 0,
   });
-  tone(300, 520, 0.12, 'triangle', 0.05);
+  const b = G.bul[G.bul.length - 1];
+  if (kind?.rk) {
+    /* climbs, then falls onto the same point: a parabola whose peak is arc above the straight line */
+    const h = (kind.arc ?? 0) * 4;
+    b.rkt = 1;
+    b.vy += h / T;
+    b.ay = (-2 * h) / (T * T);
+  }
+  if (kind?.tr) b.tr = 1;
+  if (kind?.quiet) {
+    /* (a beam's stream of shots: the beam makes its own sound) */
+  } else if (kind?.rl) {
+    b.rl = 1;
+    tone(1800, 120, 0.35, 'sawtooth', 0.07);
+    crunch(0.15, 0.3, 4000);
+  } else if (kind?.tr) tone(900, 500, 0.05, 'square', 0.03);
+  else if (kind?.rk) tone(160, 520, 0.22, 'sawtooth', 0.035);
+  else tone(300, 520, 0.12, 'triangle', 0.05);
 }
 
 export function hurt() {
   if (G.pw.inv > 0) return;
+  /* the UNSTOPPABLE cheat: the hit glances off a full shield */
+  if (G.unstop) {
+    G.shield = 5;
+    G.inv = 0.4;
+    tone(1200, 700, 0.12, 'triangle', 0.05);
+    return;
+  }
   if (G.df) return deflect();
   G.shield--;
   T.hit();
@@ -88,6 +127,8 @@ export const allT = (): Target[] => [
   ...G.L.towers.filter((t) => t.tall && t.sx != null && !t.gone),
   ...G.packs.filter((p) => p.sx != null && !p.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
+  ...carrierTargets(),
+  ...trainTargets(),
 ];
 /** is an aim point on a target: within its radius, or for a big one (a tower) inside its outline */
 function reach(o: OnScreen, ax: number, ay: number, pad: number) {
@@ -120,7 +161,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
-        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw)) &&
+        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -270,6 +311,8 @@ export function landBolt(b: (typeof G.bo)[number]) {
   }
   if (o && !o.gone) {
     o.hp -= b.dmg || 1;
+    /* a crate still falling on its parachute bursts open at the first hit */
+    if ((o as Pack).pk && packFalling(o as Pack)) o.hp = 0;
     o.hit = 0.12;
     /* boss parts flash at most about 3 times a second */
     if ((o.seg || o.core) && !((o.flc ?? 0) > 0)) {
@@ -327,6 +370,8 @@ export function kill(o: Target) {
   if (o.ff) return shatter(o as Gate, false);
   if (o.tw) return topple(o as Tower, false);
   if (o.pk) return openPack(o as Pack);
+  if (o.cg) return carrierGunDown(o as CarrierGun);
+  if (o.tp) return trainPartDown(o as TrainPart);
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {
@@ -357,7 +402,16 @@ export function kill(o: Target) {
     airKill();
   }
   else if (o.cr) T.crystal();
-  boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, !!o.type);
+  if ((o as Enemy).ap) {
+    /* a bandit in a dogfight: a proper fireball, however far off, and its burning wreck falls out of the sky */
+    boom(o.sx!, o.sy!, Math.max(26, o.sr! * 1.5), '#ff9a3d', true);
+    airDown(o as Enemy);
+  } else if (isGround(o.type)) {
+    /* a vehicle goes up in a fireball, with bits of it flying */
+    const e = o as Enemy;
+    blastAt(X(e.z) + e.ox, Y(e.z) + e.oy, e.z, TYPES[e.type].r * 1.8);
+    boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, true);
+  } else boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, !!o.type);
   popText(o.sx!, o.sy! - o.sr! - 8, '+' + got, '#fff3e6');
   if (o.type) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
@@ -374,9 +428,10 @@ export function kill(o: Target) {
     crunch(0.8, 1.2, 600);
   }
   if ((o as Enemy).grp) {
+    /* (before the count, since it can add pieces of its own) */
+    if ((o.type === 'dragon' || o.type === 'eel') && (o as Enemy).idx === 0) breakApart(o as Enemy);
     wormDown(o as Enemy);
     if (o.type === 'worm') breakWorm(o as Enemy);
-    if ((o.type === 'dragon' || o.type === 'eel') && (o as Enemy).idx === 0) breakApart(o as Enemy);
   }
   if (o.cr) {
     for (let i = 0; i < 6; i++) {
@@ -430,21 +485,43 @@ function breakWorm(e: Enemy) {
   for (const o of tail) o.piece = p;
 }
 
+/** the fewest pieces a dragon or eel breaks into */
+const BREAK_MIN = 5;
 /** a dragon's or giant eel's head shot off while its body is left: it breaks apart, and every segment out of
     the water drops to the ground and bounces down the track at you, keeping its place across it (an eel's
-    segments still under the water sink away). Each takes one hit; the ones in your path must be shot or
+    segments still under the water sink away). Each takes two hits; the ones in your path must be shot or
     dodged, and the rest roll harmlessly past */
 function breakApart(head: Enemy) {
   const body = G.en.filter((o) => o.grp === head.grp && !o.gone && o !== head);
   for (const b of body) if (b.sub) b.gone = 1;
-  const balls = body.filter((b) => !b.sub);
-  if (!balls.length) return;
-  const name = head.type === 'eel' ? 'Eel' : 'Dragon';
-  for (const b of balls) {
-    b.drop = { vy: 2 + Math.random() * 4 };
-    b.hp = 1;
-    b.ox = Math.max(-12, Math.min(12, b.ox + (Math.random() - 0.5) * 3));
+  const balls = body.filter((b) => !b.sub),
+    g = head.grp!;
+  /* (with most of the body already shot away, or still under the water, the head itself bursts into enough
+     chunks for at least five) */
+  for (let i = balls.length; i < BREAK_MIN; i++) {
+    const b: Enemy = {
+      ...head,
+      idx: Math.min(g.n - 2, 3 + i),
+      gone: undefined,
+      sub: undefined,
+      rank: undefined,
+      z: head.z + i * 2,
+      ox: head.ox + (Math.random() - 0.5) * 10,
+      oy: head.oy + (Math.random() - 0.5) * 4,
+      hit: 0,
+      sx: null,
+    };
+    g.left++;
+    balls.push(b);
+    G.en.push(b);
   }
+  const name = head.type === 'eel' ? 'Eel' : 'Dragon';
+  balls.forEach((b, i) => {
+    /* (each closes at its own pace, so they come bouncing in one after another over a few seconds) */
+    b.drop = { vy: 4 + Math.random() * 6, cl: 12 + (i % 5) * 2.5 };
+    b.hp = 2;
+    b.ox = Math.max(-9, Math.min(9, b.ox + (Math.random() - 0.5) * 3));
+  });
   popText(W / 2, H * 0.28, `${name} broken! Shoot the falling pieces`, ECOL[head.type], 1.8);
   announce(`The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`);
   crunch(0.5, 0.8, 900);
@@ -515,6 +592,11 @@ export function nova() {
         g.hit = 0.2;
         if (g.hp <= 0) kill(g);
       }
+  for (const p of trainTargets()) {
+    p.hp -= 6;
+    p.hit = 0.2;
+    if (p.hp <= 0) kill(p);
+  }
   for (let i = 0; i < 3; i++)
     G.fx.push({
       k: 'ring',
@@ -545,6 +627,7 @@ export function barrelRoll(dir = 0) {
   if (mode !== 'play' || G.brl || (G.brlCool ?? 0) > 0) return;
   dodge(dir);
   G.brl = { t: 0, dir: G.tdir };
+  rollWarnOff();
   G.brlCool = ROLL_COOL;
   tone(300, 900, 0.3, 'sawtooth', 0.05);
   for (const g of G.mz) for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 8, gr: 120, col: GUN, t: 0, life: 0.35 });

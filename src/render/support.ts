@@ -33,7 +33,7 @@ export function drawDog() {
       s.sx = null;
       continue;
     }
-    const c = drawFighter(X(z) + s.x, Y(z) + s.y, z, s.ang, d.t, s.seed, ALLY_LOOK);
+    const c = drawFighter(X(z) + s.x, Y(z) + s.y, z, s.ang, d.t, s.seed, ALLY_LOOK, 1, 0, s.pit ?? 0);
     s.sx = c ? c[0] : null;
     s.sy = c ? c[1] : undefined;
   }
@@ -45,7 +45,7 @@ export function drawWing() {
   for (const s of w.ships) {
     const z = G.z + s.dz,
       /* bank into the sway */
-      c = drawFighter(X(z) + s.x, Y(z) + s.y, z, Math.sin(w.t * 0.72 + s.fx) * 0.25, w.t, s.fx, ALLY_LOOK);
+      c = drawFighter(X(z) + s.x, Y(z) + s.y, z, Math.sin(w.t * 0.72 + s.fx) * 0.25, w.t, s.fx, ALLY_LOOK, 1, 0, s.pit ?? 0);
     s.sx = c ? c[0] : null;
     s.sy = c ? c[1] : undefined;
   }
@@ -305,10 +305,13 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
   lines(hit > 0 ? '#ffffff' : aid ? '#9aa8b4' : ECOL_GOLD, E);
   /* a target: where it is on the screen, to aim at */
   if (tgt) {
-    const m = P(0, 0, 0);
+    /* (still falling on its parachute: the target takes in the crate and the canopy over it, so it can be shot
+       down out of the sky) */
+    const air = !lift && !still && c.t < CHEST_FALL,
+      m = P(0, air ? 1.8 : 0, 0);
     if (m[2] > NEAR * 2) {
       [tgt.sx, tgt.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
-      tgt.sr = Math.max(12, (2.2 * F) / m[2]);
+      tgt.sr = Math.max(air ? 30 : 12, ((air ? 4.6 : 2.2) * F) / m[2]);
       tgt.cz = m[2];
     }
   }

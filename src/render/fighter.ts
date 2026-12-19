@@ -97,25 +97,34 @@ export function drawFighter(
   seed: number,
   look: FighterLook,
   size = 1,
+  yaw = 0,
+  pitch = 0,
 ): [number, number] | null {
   const SC = SHIP_SCALE * size,
     cr = Math.cos(roll),
     sr = Math.sin(roll),
-    P = PTS.map(([x, y, zz]) => {
-      const X1 = x * SC,
-        Y1 = y * SC;
-      return proj([cx + X1 * cr - Y1 * sr, cy + X1 * sr + Y1 * cr, z + zz * SC]);
-    });
+    cp = Math.cos(pitch),
+    sp = Math.sin(pitch),
+    cyw = Math.cos(yaw),
+    syw = Math.sin(yaw),
+    /* a point on the airframe to the world: banked (roll), then nose up or down (pitch), then turned (yaw; in a
+       dogfight fighters can point any way, on the rail they all fly down the track) */
+    wp = (x: number, y: number, zz: number): V3 => {
+      const X1 = x * SC * cr - y * SC * sr,
+        Y1 = x * SC * sr + y * SC * cr,
+        Z1 = zz * SC,
+        Y2 = Y1 * cp + Z1 * sp,
+        Z2 = -Y1 * sp + Z1 * cp;
+      return [cx + X1 * cyw + Z2 * syw, cy + Y2, z - X1 * syw + Z2 * cyw];
+    },
+    P = PTS.map(([x, y, zz]) => proj(wp(x, y, zz)));
   const c = proj([cx, cy, z]);
-  if (!c) return null;
+  /* (in VR you can turn your head and see what's behind) */
+  if (!c && !rec.on) return null;
   if (rec.on) {
     /* recording for the Three.js look: the hull, wings, canards and fins as solid crystal panels, the canopy,
        keel and missiles as lines, and a glowing heart in each afterburner */
-    const V = PTS.map(([x, y, zz]) => {
-        const X1 = x * SC,
-          Y1 = y * SC;
-        return cs(cx + X1 * cr - Y1 * sr, cy + X1 * sr + Y1 * cr, z + zz * SC);
-      }),
+    const V = PTS.map(([x, y, zz]) => cs(...wp(x, y, zz))),
       hot = look.line === '#ffffff';
     for (const r of [false, true]) {
       for (const [loop] of LOOPS) {

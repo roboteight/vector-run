@@ -1,5 +1,7 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
+import { engineBare, trainLeft } from '../game/train';
+import { airLeft } from '../game/airfight';
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { bossLeft, coreOpen, look } from '../game/boss';
@@ -43,6 +45,9 @@ export function hud() {
   hs(
     'pw',
     [
+      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${G.cv?.ph === 'fight' ? ` · ${G.cv.guns.filter((g) => !g.gone).length} carrier guns` : ''}` : '',
+      G.unstop ? 'Unstoppable' : '',
+      G.loaded ? 'Armed to the core' : '',
       G.pw.inv > 0 ? `Invincible ${Math.ceil(G.pw.inv)}` : '',
       G.pw.mag > 0 ? `Magnet ${Math.ceil(G.pw.mag)}` : '',
       G.pw.spread > 0 ? `Spread ${Math.ceil(G.pw.spread)}` : '',
@@ -96,6 +101,11 @@ export function hud() {
     el.defl.textContent = v ? 'Deflector on' : 'Deflector';
   });
   hs('de', Math.round(G.de * 50) * 2, (v) => el.defl.style.setProperty('--p', v + '%'));
+  /* the roll buttons dim while the roll recharges */
+  hs('rc', (G.brlCool ?? 0) > 0 || G.brl ? 1 : 0, (v) => {
+    $('#roll-l').classList.toggle('cool', !!v);
+    $('#roll-r').classList.toggle('cool', !!v);
+  });
   {
     const k = G.ssel,
       kinds = SPECIALS.filter((s) => G.sp[s] > 0).length;
@@ -109,19 +119,20 @@ export function hud() {
     });
     hs('spsw', kinds, (v) => (el.spsw.disabled = v < 2));
   }
-  hs('bs', G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
+  const tr = G.boss ? null : G.train && G.train.ph !== 'out' && G.train.ph !== 'dead' ? G.train : null;
+  hs('bs', tr ? Math.ceil(trainLeft()) : G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
     el.bossW.hidden = v < 0;
     if (v >= 0) {
-      el.boss.max = G.boss!.total;
+      el.boss.max = tr ? tr.total : G.boss!.total;
       el.boss.value = v;
     }
   });
   hs(
     'bo',
-    G.boss ? (G.boss.phase === 'fight' ? `${look.name} · core ${coreOpen() ? 'exposed' : 'shielded'}` : look.name) : '',
+    tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? (G.boss.phase === 'fight' ? `${look.name} · core ${coreOpen() ? 'exposed' : 'shielded'}` : look.name) : '',
     (v) => {
       el.bossT.textContent = v;
-      el.boss.setAttribute('aria-label', `${look.name} health`);
+      el.boss.setAttribute('aria-label', `${tr ? 'Armoured train' : look.name} health`);
     },
   );
   hs('pr', Math.min(100, Math.round((G.z / G.L.len) * 100)), (v) => (el.prog.value = v));

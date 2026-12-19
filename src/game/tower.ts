@@ -3,12 +3,13 @@
    A building is climbed over by aiming up: with one coming, put the reticle (mouse, arrow keys, a tap, or a VR
    controller) in the top third of the view and the mech rises above the rail, as high as that building needs,
    staying up until it is past. Until you're up, a flashing arrow shows. Aiming high at other times doesn't climb,
-   so the mech never bobs about while you shoot. A tall tower can also be shot down (it collapses into rubble low
+   so the mech never bobs about while you shoot. A tall tower can also be shot down, though it's
+   armoured and takes sustained heavy fire, so climbing is usually better (it collapses into rubble low
    enough to fly over, for points). Crashing into either costs shield and smashes the building. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { biomeAt } from '../level/track';
+import { biomeAt, crossing } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, inp, mode } from '../state';
@@ -16,6 +17,9 @@ import type { Tower } from '../types';
 import { radio } from '../ui/radio';
 import { hint } from '../ui/hints';
 import { hurt } from './combat';
+
+/** how high you climb to cross over the armoured train (its tallest gun is about 8 above your rail) */
+const CROSS_UP = 16;
 
 /** how high a climb over a low building takes you above the rail (a tall one takes you higher), and how high
     rubble stands */
@@ -71,7 +75,9 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       const dz = t.z - G.z;
       if (!t.gone && dz > -t.d && dz < G.clFor.z - G.z + G.v * 2.5) tall = Math.max(tall, need(t));
     }
-  const want = G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0;
+  /* crossing over the armoured train to its other side: up over its roof (a low hop if there's only railway) */
+  const over = crossing(G.L, G.z) * (G.train ? CROSS_UP : 5),
+    want = Math.max(over, G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0);
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (want > (G.lift || 0) ? 6 : 3));
   /* the cue: a building coming within 2.5 seconds and you're not high enough yet */
@@ -87,7 +93,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       if (t.tall && t.fall == null) {
         radio(
           'Base: tower blocking the track ahead!',
-          'Shoot it down, or aim up to climb right over it.',
+          'Aim up to climb over it! It\'s armoured: only heavy fire brings it down.',
         );
         tone(300, 200, 0.3, 'square', 0.05);
       } else if (!t.tall) {

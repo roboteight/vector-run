@@ -153,7 +153,8 @@ export function queueTowers() {
 /** the climb cue on the flat view: an up arrow above the reticle's row, flashing twice a second (steady with
     Reduce motion) while a building is coming and you're not up yet */
 export function drawClimbCue() {
-  if (!G.cue) return;
+  /* (the rail's cue: not out in a dogfight) */
+  if (!G.cue || (G.af && G.af.ph !== 'offer')) return;
   if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.2) return;
   const x = W / 2,
     y = H * 0.26;

@@ -53,3 +53,13 @@ export function crunch(vol: number, len = 0.35, cut = 1400) {
   s.connect(f).connect(g).connect(a.destination);
   s.start();
 }
+
+let howled = 0;
+/** a Screamer's howl: a falling, slightly detuned wail as it dives (no more than about one a second) */
+export function howl() {
+  const now = performance.now();
+  if (now - howled < 1100) return;
+  howled = now;
+  tone(1500, 420, 0.85, 'sawtooth', 0.025);
+  tone(1580, 450, 0.85, 'sawtooth', 0.02);
+}

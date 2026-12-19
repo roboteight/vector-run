@@ -1,21 +1,57 @@
 /* Vector Run service worker: makes the game installable and playable offline.
    Pages: network first, so every deploy shows up straight away; the saved copy is only used offline.
-   Fonts and the enemy viewer's still pictures (they keep their names when redrawn): served from the cache and
-   refreshed in the background. Everything else: cache first. */
+   Fonts: fetched from Google once, while this worker installs on the first visit, and kept in a cache of their
+   own that outlives deploys, so Google is only asked again after the browser's data is wiped.
+   The enemy viewer's still pictures (they keep their names when redrawn): served from the cache and refreshed in
+   the background. Everything else: cache first. */
 /* the build stamps a fresh id here (scripts/stamp-sw.mjs), so every deploy is a new service worker: the game
    notices it and offers a reload */
 const CACHE = 'vector-run-__BUILD__';
 /* the game lives at /play; the front page is the landing page */
 const CORE = ['/play', '/', '/bestiary', '/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+/* the fonts' own cache (kept across deploys), and the Google Fonts stylesheets the pages use */
+const FONTS = 'vector-run-fonts';
+const FONT_CSS = [
+  'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap',
+  'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;700&family=Share+Tech+Mono&display=swap',
+];
+const isFont = (url) => url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
+
+/** save each stylesheet and the font files it points to, unless they're saved already (offline, or Google
+    unreachable: never mind, the page falls back to system fonts and they're saved the next time they load) */
+async function saveFonts() {
+  const c = await caches.open(FONTS);
+  for (const css of FONT_CSS) {
+    try {
+      if (await c.match(css)) continue;
+      const r = await fetch(css);
+      if (!r.ok) continue;
+      const text = await r.clone().text();
+      await c.put(css, r);
+      const files = [...text.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map((m) => m[1]);
+      await Promise.all(
+        files.map(async (f) => {
+          if (await c.match(f)) return;
+          const fr = await fetch(f, { mode: 'cors' });
+          if (fr.ok) await c.put(f, fr);
+        }),
+      );
+    } catch {
+      /* (try again on a later install, or as the page loads them) */
+    }
+  }
+}
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    Promise.all([caches.open(CACHE).then((c) => c.addAll(CORE)), saveFonts()]).then(() => self.skipWaiting()),
+  );
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -42,11 +78,26 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  if (
-    url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com' ||
-    (url.origin === self.location.origin && url.pathname.startsWith('/enemies/'))
-  ) {
+  /* the soundtrack streams in pieces (range requests, which can't be cached whole here): left to the browser */
+  if (url.origin === self.location.origin && url.pathname.startsWith('/music/')) return;
+  if (isFont(url)) {
+    /* fonts: from their own cache; only fetched (and saved) if they aren't there */
+    e.respondWith(
+      caches.open(FONTS).then((c) =>
+        c.match(req, { ignoreVary: true }).then(
+          (hit) =>
+            hit ||
+            fetch(req).then((r) => {
+              /* (a font fetched without CORS arrives opaque: ok is false, but it's still the font) */
+              if (r.ok || r.type === 'opaque') c.put(req, r.clone());
+              return r;
+            }),
+        ),
+      ),
+    );
+    return;
+  }
+  if (url.origin === self.location.origin && url.pathname.startsWith('/enemies/')) {
     e.respondWith(
       caches.match(req).then((hit) => {
         const net = fetch(req)

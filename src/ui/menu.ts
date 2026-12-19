@@ -1,15 +1,17 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { openAhead } from '../game/carrier';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
 import { BIOME } from '../config';
-import { clearCp, cpName, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
-import { best, S, setBest, THM } from '../settings';
+import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
+import { best, S, save, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
+import { openNews } from './news';
 import { setLinked, vr } from '../vr/flag';
 
 /* the VR renderer, loaded as soon as the browser says it can do VR, so that pressing Enter VR can start the
@@ -30,7 +32,17 @@ const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: on
 const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
 /* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
 /* the instructions, inside the game (so they work full screen and in the headset) */
+/* the soundtrack's switch, where you can't miss it */
+const musText = () => `Music: ${S.music ? 'on' : 'off'}`;
+const musBtn = (): [string, Action][] => [[musText(), 'mus']];
+/* in the headset, where the page's options are out of reach: how you fly in dogfights, and the darkened edges */
+const FLY = { auto: 'Auto-follow', lock: 'Lock on target', free: 'Free flight' } as const;
+const flyText = () => `Dogfights: ${FLY[S.fly]}`,
+  vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`;
+const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [vigText(), 'vig']] : []);
 const howBtn = (): [string, Action][] => [['How to play', 'how']];
+/* this release's notes (not in the headset, which can't show the page's own dialogs) */
+const newsBtn = (): [string, Action][] => (vr.on ? [] : [["What's new", 'news']]);
 const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
 
 const MT = $('#mt'),
@@ -40,7 +52,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  'new' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how';
+  'new' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -97,13 +109,31 @@ function newRun() {
   track('run_start', { sector: 1 });
   clearCp();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
+  /* (dev only: a ?dogfight= link picks a layout with open sky at the start, so it comes straight away) */
+  if (import.meta.env.DEV && devParam('dogfight') != null)
+    for (let i = 0; i < 40 && !openAhead(900); i++) makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
   play();
+}
+
+/** Dogfight mode (beta): carrier after carrier, each tougher, joined straight away; the rest of the mode is still
+    to be designed */
+function newDogfight() {
+  track('run_start', { sector: 3, mode: 'dogfight' });
+  /* (a layout with open sky from the start, so the first carrier comes straight away) */
+  for (let i = 0; i < 30; i++) {
+    makeRun(Math.floor(Math.random() * 1e6), 3, 0, 5, true);
+    if (openAhead(900)) break;
+  }
+  G.dfOnly = 1;
+  play();
+  announce('Dogfight mode. Enemy carriers come one after another, each tougher than the last.');
 }
 
 export function titleMenu() {
   setMode('title');
   hudEl.hidden = true;
   const b: [string, Action][] = [['Start run', 'new']];
+  b.push(['Dogfight mode (beta)', 'dfm']);
   if (saved.sector) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
   const c = loadCp();
   if (c && c.sector)
@@ -113,7 +143,7 @@ export function titleMenu() {
         : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
       'cpl',
     ]);
-  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...howBtn(), ...fsBtn());
+  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...howBtn(), ...newsBtn(), ...musBtn(), ...fsBtn());
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -131,9 +161,11 @@ export function pause() {
     ['Resume', 'resume'],
     ['Restart run', 'new'],
     ...linkBtn(),
+    ...flyBtns(),
     ...codeBtn(),
     ...vrBtn(),
     ...howBtn(),
+    ...musBtn(),
     [trophyLabel(), 'trophies'],
     ...fsBtn(),
   ]);
@@ -228,7 +260,7 @@ function trophyRoom() {
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings.";
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight your craft follows the enemy; with Lock on target or Free flight (pause menu) the left thumbstick steers.";
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -363,6 +395,7 @@ export function act(a: Action) {
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
   if (a === 'how') return guide();
+  if (a === 'news') return openNews();
   if (a === 'vr') return vrPress();
   /* (the VR view opens its own keyboard for this) */
   if (a === 'code') return;
@@ -374,9 +407,33 @@ export function act(a: Action) {
     for (const x of menuNow.btns) if (x[1] === 'link') x[0] = l;
     return announce(l);
   }
+  if (a === 'fly' || a === 'vig') {
+    if (a === 'fly') S.fly = S.fly === 'auto' ? 'lock' : S.fly === 'lock' ? 'free' : 'auto';
+    else S.vig = !S.vig;
+    save();
+    $<HTMLSelectElement>('#o-fly').value = S.fly;
+    $<HTMLInputElement>('#o-vig').checked = S.vig;
+    const l = a === 'fly' ? flyText() : vigText(),
+      b = MB.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);
+    if (b) b.textContent = l;
+    for (const x of menuNow.btns) if (x[1] === a) x[0] = l;
+    return announce(l);
+  }
+  if (a === 'mus') {
+    S.music = !S.music;
+    save();
+    if (S.music) muInit();
+    $<HTMLInputElement>('#o-music').checked = S.music;
+    const l = musText(),
+      b = MB.querySelector<HTMLButtonElement>('[data-a="mus"]');
+    if (b) b.textContent = l;
+    for (const x of menuNow.btns) if (x[1] === 'mus') x[0] = l;
+    return announce(l);
+  }
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
   if (a === 'new') newRun();
+  else if (a === 'dfm') newDogfight();
   else if (a === 'cont') {
     makeRun(
       saved.seed || 1,

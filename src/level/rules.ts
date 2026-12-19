@@ -1,0 +1,148 @@
+/* The standards every sector is laid out to (agreed with Chris, 2026-12-19). generate.ts builds to these and tries
+   again with a fresh layout whenever one breaks a rule; `npm run check:levels` tests them over hundreds of layouts.
+   Everything is in seconds of flight at full game speed, so a sector lasts as long as intended however fast it is.
+
+   1. Length: 60 s for sector 1, 80 s plain, 120 s with a big battle (180 s for the War Machine's, which has two).
+      The boss at the end, dogfights and hidden paths come on top.
+   2. One big battle a sector: the armoured train or a boss's mid-sector attack, never both, and no more than half of
+      it. The War Machine's sector is the exception: it always has both. (A train you overtake isn't a big battle.)
+   3. The same shape every time: a light warm-up, a build-up, the big battle, a breather, then the run to the boss.
+   4. A checkpoint at least every 30 s, and one just before and just after a big battle (never during it).
+   5. From sector 3, at least one each of: fork, forcefield, ground units, care package, enemy carrier.
+   6. At least three landscapes, and no more than half of it under a roof.
+   7. Never more than 8 s without an enemy, outside a breather. */
+import { BDEF, BORDER } from '../game/bossShape';
+import type { Biome, EnemyType, Level } from '../types';
+import { rng } from './rng';
+import { FL, zoneAt } from './track';
+
+export const RULES = {
+  /** seconds */
+  first: 60,
+  plain: 80,
+  big: 120,
+  war: 180,
+  warm: 10,
+  breather: 5,
+  checkpoint: 30,
+  lull: 8,
+  /** how long the train's battle, a train you overtake and a boss's mid-sector attack last at most */
+  train: 60,
+  pass: 34,
+  mid: 42,
+  /** shares of the sector */
+  battleShare: 0.5,
+  roof: 0.5,
+  landscapes: 3,
+  /** how many of each from sector 3 on */
+  from: 3,
+  atLeast: { forks: 1, gates: 1, ground: 1, drops: 1, carriers: 1 },
+};
+
+/** your speed in sector n */
+export const spdOf = (n: number) => 30 * Math.min(2.2, 1 + (n - 1) * 0.1);
+export const SKY: Biome[] = ['field', 'canyon', 'lake'];
+const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
+/** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
+export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
+export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy'];
+
+export type Battle = 'train' | 'mid' | 'both' | 'pass' | null;
+/** what a sector is built round: the train in every second sector of the first eight, a train to overtake in those
+    between; then a boss's mid-sector attack or, about as often, the train in its place; both for the War Machine */
+export function battleOf(seed: number, n: number): Battle {
+  if (n === 1) return null;
+  const k = ((n - 1) % BORDER.length) + 1,
+    kind = BORDER[k - 1];
+  if (kind === 'warmachine') return 'both';
+  if (k <= 8) return k % 2 ? 'pass' : 'train';
+  if (rng(seed + n * 7919 + 1313)() < 0.45) return 'train';
+  return BDEF[kind].mid ? 'mid' : 'pass';
+}
+export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : RULES.plain);
+
+/** the stretches its battles take up (the train you overtake too, for keeping other things clear) */
+export const battles = (L: Level) => [L.mid, L.train].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
+
+/** how long a carrier takes from its portal opening to its offer, with a little to spare */
+const CARRIER_T = 7.5;
+/** could an enemy carrier come through here? Open sky all the way to where it hangs, no fork, and its offer made
+    well before the next battle or the boss */
+export function carrierRoom(L: Level, z: number, v: number) {
+  const on = Math.max(620, v * 8 + 60);
+  if (z < v * RULES.warm || z > L.len - v * CARRIER_T) return false;
+  if (battles(L).some((b) => z + v * CARRIER_T > b.z && z < b.end + v * RULES.breather)) return false;
+  if (L.forks.some((f) => f.zc + FL > z - 20 && f.zc < z + on)) return false;
+  for (let d = -20; d <= on; d += 20) if (!SKY.includes(zoneAt(L, z + d))) return false;
+  return true;
+}
+
+/** every rule this layout breaks, in words (none if it's good) */
+export function broken(L: Level, n: number): string[] {
+  const v = spdOf(n),
+    out: string[] = [],
+    b = battles(L),
+    big = b.filter((q) => !q.pass),
+    war = !!L.mid && !!L.train && !L.train.pass,
+    s = (u: number) => (u / v).toFixed(1) + ' s',
+    secs = L.len / v,
+    want = n === 1 ? RULES.first : war ? RULES.war : big.length ? RULES.big : RULES.plain;
+  if (Math.abs(secs - want) > 1) out.push(`1: ${secs.toFixed(0)} s long, not ${want}`);
+  if (war !== (BORDER[(n - 1) % BORDER.length] === 'warmachine')) out.push('2: wrong number of big battles');
+  if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
+  if (b.some((q) => q.open > L.len)) out.push('2: battle runs into the boss');
+  const tr = L.train;
+  if (tr && (!tr.cross.length || tr.cross.some((c) => c - tr.clen < tr.z || c + tr.clen > tr.end))) out.push('2: a crossing over the train falls outside its stretch');
+  const foes = L.waves.filter((w) => w.type !== 'pu' && w.z < L.len).sort((p, q) => p.z - q.z);
+  if (foes.some((w) => w.z < v * RULES.warm && !LIGHT.includes(w.type))) out.push('3: heavy enemies in the warm-up');
+  for (const q of big) if (foes.some((w) => w.z > q.end && w.z < q.end + v * RULES.breather)) out.push('3: no breather after the battle');
+  const flags = [0, ...L.flags.map((f) => f.z)].sort((p, q) => p - q);
+  for (let i = 1; i < flags.length; i++) {
+    const over = b.find((q) => flags[i - 1] <= q.z && flags[i] >= q.end);
+    if (over ? over.z - flags[i - 1] > v * 10 || flags[i] - over.end > v * 10 : flags[i] - flags[i - 1] > v * (RULES.checkpoint + 0.5))
+      out.push(`4: ${s(flags[i] - flags[i - 1])} between checkpoints${over ? ' round the battle' : ''}`);
+  }
+  if (b.some((q) => L.flags.some((f) => f.z > q.z && f.z < q.end))) out.push('4: checkpoint in a battle');
+  if (n >= RULES.from) {
+    const have = {
+      forks: L.forks.length,
+      gates: L.gates.length,
+      ground: L.waves.filter((w) => GROUND_UNITS.includes(w.type)).length,
+      drops: L.drops.length,
+      carriers: L.carriers.length,
+    };
+    for (const k of Object.keys(have) as (keyof typeof have)[]) if (have[k] < RULES.atLeast[k]) out.push(`5: no ${k}`);
+  }
+  const kinds = new Set<Biome>();
+  let roof = 0;
+  L.zones.forEach((q, i) => {
+    const a = Math.max(0, q.z0),
+      e = Math.min(L.len, L.zones[i + 1]?.z0 ?? L.len);
+    if (e <= a) return;
+    kinds.add(q.b);
+    if (ROOF.includes(q.b)) roof += e - a;
+  });
+  if (kinds.size < RULES.landscapes) out.push(`6: only ${kinds.size} landscapes`);
+  if (roof > L.len * RULES.roof) out.push(`6: ${Math.round((100 * roof) / L.len)}% under a roof`);
+  const worst = lulls(L, v)[0];
+  if (worst && worst.b - worst.a > v * RULES.lull) out.push(`7: ${s(worst.b - worst.a)} with no enemies`);
+  return out;
+}
+/** the stretches between one enemy and the next, outside battles and breathers, longest first */
+export function lulls(L: Level, v: number) {
+  const z = L.waves.filter((w) => w.type !== 'pu' && w.z < L.len).map((w) => w.z),
+    b = battles(L),
+    spans: [number, number][] = [];
+  let a = 0;
+  for (const q of b) {
+    spans.push([a, q.z]);
+    a = q.end + (q.pass ? 0 : v * RULES.breather);
+  }
+  spans.push([a, L.len]);
+  return spans
+    .flatMap(([p, q]) => {
+      const at = [p, ...z.filter((k) => k > p && k < q).sort((i, j) => i - j), q];
+      return at.slice(1).map((k, i) => ({ a: at[i], b: k }));
+    })
+    .sort((p, q) => q.b - q.a - (p.b - p.a));
+}

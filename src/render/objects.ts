@@ -1,5 +1,6 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
+import { drawDrone, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
@@ -12,10 +13,12 @@ import { glow } from './canvas';
 import { chainMesh, MESH, SPIN } from './meshes';
 import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
+import { drawJelly, drawManta } from './cosmic';
+import { drawGround } from './ground';
 import { drawFighter, type FighterLook } from './fighter';
 
-const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' },
-  RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: '#ffffff', halo: '#ffffff' };
+export const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' };
+const RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: '#ffffff', halo: '#ffffff' };
 
 const isChain = (t: string): t is 'worm' | 'dragon' | 'eel' => t === 'worm' || t === 'dragon' || t === 'eel';
 
@@ -44,11 +47,6 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     a = Math.sin(s) * 0.7 + (o.idx ? 0 : 0.25);
     b = 0.25 + Math.cos(s * 1.3) * 0.25;
     r = Math.cos(s) * 0.35;
-  } else if (type === 'manta') {
-    /* rays glide across three-quarters on, banking into the turn */
-    a = -(o.side ?? 1) * 0.9;
-    b = 1.15;
-    r = Math.sin(o.t * 1.4) * 0.35 * (o.side ?? 1);
   } else if (type === 'eel') {
     a = b = 0;
   } else {
@@ -68,8 +66,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
   const eel = type === 'eel',
     fa = o.ang ?? 0,
     fc = Math.cos(fa),
-    fs = Math.sin(fa),
-    flap = type === 'manta' ? Math.sin(o.t * 4.5) * 0.4 : 0;
+    fs = Math.sin(fa);
   for (const p of m.v) {
     if (eel) {
       const x = p[0] * s,
@@ -82,7 +79,7 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
       continue;
     }
     const x = p[0] * s,
-      y = (p[1] + flap * Math.abs(p[0]) * Math.abs(p[0]) * 0.18) * s,
+      y = p[1] * s,
       z = p[2] * s,
       x1 = x * cr - y * sr,
       y1 = x * sr + y * cr,
@@ -107,7 +104,6 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
       hot: o.hit > 0,
       core: isChain(type) && o.idx ? undefined : { at: c, r: TYPES[type].r * 0.13 * (o.big ?? 1) },
     });
-    if (type === 'jelly') tentacles(o, w, 1, col, far);
     return;
   }
   {
@@ -149,40 +145,6 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
     for (let i = 0; i < Q.length; i += 2) ctx.fillRect(Q[i] - d / 2, Q[i + 1] - d / 2, d, d);
   }
   ctx.globalAlpha = 1;
-  if (type === 'jelly') tentacles(o, w, lw, col, far);
-}
-
-/** a lantern jelly's tentacles: eight trailing strands that sway as it drifts */
-function tentacles(o: Enemy, w: V3, lw: number, col: string, far: boolean) {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * 6.283 + o.t * 0.25 + o.ph,
-      r = i % 2 ? 1.2 : 1.9,
-      strand: V3[] = [];
-    let first = true;
-    for (let j = 0; j <= 7; j++) {
-      const sw = Math.sin(o.t * 2.2 + j * 0.7 + i) * 0.12 * j,
-        q = cs(
-          w[0] + Math.cos(a) * r * (1 - j * 0.05) + sw,
-          w[1] - 0.3 - j * (i % 2 ? 0.55 : 0.8),
-          w[2] + Math.sin(a) * r + sw * 0.5,
-        );
-      if (q[2] < NEAR) break;
-      strand.push(q);
-      const x = W / 2 + (q[0] / q[2]) * F,
-        y = H / 2 - (q[1] / q[2]) * F;
-      if (first) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-      first = false;
-    }
-    if (rec.on) rec.parts.push(polyPart(strand, col, 0.7, { tube: 0.07 }));
-  }
-  if (rec.on) return;
-  ctx.strokeStyle = col;
-  ctx.globalAlpha = far ? 0.3 : 0.6;
-  ctx.lineWidth = lw * 0.8;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
 }
 
 /** the gold power-up hex, which flips as it spins */
@@ -222,11 +184,165 @@ function drawPu(o: Enemy, c: V3, sx: number, sy: number, k: number) {
   ctx.restore();
 }
 
+/** a boss's rocket: a smoke trail left hanging in the air along the path it has flown (so you can follow each
+    one from its pod up and over toward you), a flickering flame, and a pale body with a red nose */
+function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
+  const pj2 = (p: V3) => {
+      const c = cs(p[0], p[1], p[2]);
+      return c[2] > NEAR ? ([W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F, c[2]] as const) : null;
+    },
+    hot = o.hit > 0,
+    n = o.trail?.length ?? 0;
+  /* the trail: older puffs bigger and fainter (grey smoke, laid over the scene) */
+  for (let i = n - 1; i >= 0; i--) {
+    const q = pj2(o.trail![i]);
+    if (!q) continue;
+    const age = (i + 1) / 16,
+      r = Math.min(40, Math.max(3, ((0.5 + age * 2.2) * F) / q[2]));
+    ctx.globalAlpha = 0.55 * (1 - age);
+    ctx.drawImage(glow('#bdb4ab'), q[0] - r, q[1] - r, r * 2, r * 2);
+  }
+  /* the body: a fixed length along the way it's flying */
+  const sp = Math.hypot(o.vx, o.vy, o.vz) || 1,
+    L = 2.4,
+    tail = pj2([o.x - (o.vx / sp) * L, o.y - (o.vy / sp) * L, o.z - (o.vz / sp) * L]);
+  if (tail) {
+    ctx.globalCompositeOperation = 'lighter';
+    const r = Math.min(30, Math.max(7, ((1.3 + Math.sin(o.t * 60) * 0.3) * F) / tail[2]));
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(glow('#ff7a1a'), tail[0] - r, tail[1] - r, r * 2, r * 2);
+    ctx.drawImage(glow('#ffffff'), tail[0] - r * 0.35, tail[1] - r * 0.35, r * 0.7, r * 0.7);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = hot ? '#ffffff' : '#ffe0c2';
+    ctx.lineWidth = Math.min(7, Math.max(2.5, 0.8 * k));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tail[0], tail[1]);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#ff3d2e';
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.min(4, Math.max(1.6, 0.4 * k)), 0, 6.283);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+/** a boss's gun round: a short white-yellow streak (a rail cannon slug: a longer, thicker, white-hot one) */
+function drawTracer(o: Bullet, sx: number, sy: number, k: number) {
+  const s = o.rl ? 0.09 : 0.05,
+    c = cs(o.x - o.vx * s, o.y - o.vy * s, o.z - o.vz * s);
+  ctx.globalCompositeOperation = 'lighter';
+  const r = Math.min(o.rl ? 34 : 16, Math.max(o.rl ? 8 : 3, k * (o.rl ? 2 : 0.9)));
+  ctx.globalAlpha = o.rl ? 0.9 : 0.6;
+  ctx.drawImage(glow(o.rl ? '#ffb020' : '#ffe14d'), sx - r, sy - r, r * 2, r * 2);
+  if (c[2] > NEAR) {
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = o.hit > 0 || o.rl ? '#ffffff' : '#fff6c2';
+    ctx.lineWidth = Math.min(o.rl ? 9 : 5, Math.max(o.rl ? 3 : 1.5, (o.rl ? 0.8 : 0.4) * k));
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
 /** how strongly each enemy shot glows this frame: shots are added on top of each other, so a crowd of them
     would stack up to a white blob; the more there are, the fainter each one's glow */
 let bulA = 1;
 /** orange enemy plasma with a fading tail; capped in size so it never swells to fill the screen */
+/** a lift fan hurled by the crippled Leviathan: a brass-rimmed disc tumbling at you, its blades still spinning, a
+    trail of smoke behind it */
+function drawFan(o: Bullet, k: number) {
+  const pj = (p: V3) => {
+      const c = cs(p[0], p[1], p[2]);
+      return c[2] > NEAR ? ([W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F, c[2]] as const) : null;
+    },
+    f = fanShape(o),
+    hot = o.hit > 0;
+  for (let i = (o.trail?.length ?? 0) - 1; i >= 0; i--) {
+    const q = pj(o.trail![i]);
+    if (!q) continue;
+    const age = (i + 1) / 16,
+      r = Math.min(60, Math.max(4, ((1.2 + age * 3.5) * F) / q[2]));
+    ctx.globalAlpha = 0.5 * (1 - age);
+    ctx.drawImage(glow('#7a7068'), q[0] - r, q[1] - r, r * 2, r * 2);
+  }
+  /* solid: the far face first, then the casing panels from the back round to the front, then the near face */
+  const C = (p: V3) => cs(p[0], p[1], p[2])[2],
+    [nearF, farF] = C(f.faces[0].mid) < C(f.faces[1].mid) ? f.faces : [f.faces[1], f.faces[0]],
+    fillPoly = (P: V3[], col: string, a: number) => {
+      const q = P.map(pj);
+      if (q.some((x) => !x)) return;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      q.forEach((x, i) => (i ? ctx.lineTo(x![0], x![1]) : ctx.moveTo(x![0], x![1])));
+      ctx.closePath();
+      ctx.fill();
+    },
+    path = (pts: (readonly [number, number, number] | null)[]) =>
+      pts.forEach((p, i) => p && (i && pts[i - 1] ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))),
+    rimC = hot ? '#ffffff' : '#ffb44a',
+    bladeC = hot ? '#ffffff' : '#4ff0d0',
+    lw = Math.min(5, Math.max(1.5, 0.35 * k));
+  ctx.lineJoin = 'round';
+  fillPoly(farF.rim, '#0c1a1a', 0.95);
+  /* the casing, lit on the panels turned toward you (nearer panels drawn last) */
+  const order = f.sides.map((P, i) => ({ P, i, d: C([(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2, (P[0][2] + P[2][2]) / 2]) })).sort((x, y) => y.d - x.d);
+  for (const { P, i } of order) {
+    fillPoly(P, i % 2 ? '#183434' : '#1f4440', 1);
+    const q = P.map(pj);
+    if (q.every(Boolean)) {
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = rimC;
+      ctx.lineWidth = lw * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(q[0]![0], q[0]![1]);
+      ctx.lineTo(q[3]![0], q[3]![1]);
+      ctx.stroke();
+    }
+  }
+  /* the near face: dark, its blades spinning behind the rim */
+  fillPoly(nearF.rim, '#0a1414', 0.88);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = bladeC;
+  ctx.lineWidth = Math.min(3, Math.max(1, 0.2 * k));
+  ctx.beginPath();
+  path(nearF.hub.map(pj));
+  for (const [a, b] of nearF.spokes) path([pj(a), pj(b)]);
+  ctx.stroke();
+  ctx.strokeStyle = rimC;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  path(nearF.rim.map(pj));
+  path(nearF.inner.map(pj));
+  path(farF.rim.map(pj));
+  ctx.stroke();
+  ctx.lineWidth = lw * 0.6;
+  ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  path(f.seam.map(pj));
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  /* sparks off the torn mounting */
+  const c = pj(f.mid);
+  if (c && !S.calm) {
+    ctx.globalCompositeOperation = 'lighter';
+    const r = Math.min(40, (1.6 * F) / c[2]) * (0.7 + 0.3 * Math.sin(o.t * 40));
+    ctx.drawImage(glow('#ff9a4a'), c[0] - r, c[1] - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalAlpha = 1;
+}
 function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
+  if (o.fan) return drawFan(o, k);
+  if (o.rkt) return drawRocket(o, sx, sy, k);
+  if (o.tr) return drawTracer(o, sx, sy, k);
   const t = cs(o.x - o.vx * 0.18, o.y - o.vy * 0.18, o.z - o.vz * 0.18);
   /* far-off shots all sit near the middle of the screen, so they glow less until they come close */
   const near = Math.min(1, 0.35 + k / 12);
@@ -270,20 +386,35 @@ export function drawObj(o: Enemy | Bullet) {
   const w: V3 = isEnemy ? [X(o.z) + o.ox, Y(o.z) + o.oy, o.z] : [o.x, o.y, o.z],
     c = cs(w[0], w[1], w[2]);
   o.sx = null;
-  if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) return;
+  if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) {
+    /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
+    if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
+    if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, 1.1, o.ap.yaw, o.ap.pitch);
+    else if (o.type === 'raider') drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap.yaw, o.ap.pitch);
+    return;
+  }
   const sx = W / 2 + (c[0] / c[2]) * F,
     sy = H / 2 - (c[1] / c[2]) * F,
     k = F / c[2];
   [o.sx, o.sy] = toScr(sx, sy);
-  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r * (o.big ?? 1) : 1) * k);
+  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r * (o.big ?? 1) : 'fan' in o && o.fan ? 4.3 : 1) * k);
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
-  if (o.type === 'raider') {
-    /* enemy fighters: the allies' airframe in a black hull and hostile red, flashing white when hit */
-    drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3);
+  if (o.type === 'drone') {
+    /* the Leviathan's drones: ball cockpit, long hexagonal wings */
+    /* (launching, it starts small inside the bay and grows to full size as it comes out) */
+    drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, o.ap ? 1.1 : 1.1 * Math.min(1, 0.3 + (o.life / 0.6) * 0.7), o.ap?.yaw ?? (o.esc ? 0 : undefined), o.ap?.pitch ?? o.pit ?? 0);
     return;
   }
+  if (o.type === 'raider') {
+    /* enemy fighters: the allies' airframe in a black hull and hostile red, flashing white when hit */
+    drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0);
+    return;
+  }
+  if (o.type === 'jelly') return drawJelly(w, o.t, o.ph, o.hit > 0);
+  if (o.type === 'manta') return drawManta(w, o.t, o.side ?? 1, o.hit > 0);
+  if (o.gv) return drawGround(o);
   drawMesh(o, w, k, c);
 }
 
@@ -354,7 +485,9 @@ function wormSpines() {
 /** enemies and plasma, far to near */
 export function drawObjects() {
   wormSpines();
-  const objs: (Enemy | Bullet)[] = [...G.en, ...G.bul].sort((u, v) => v.z - u.z),
+  /* far to near: down the track on the rail; by distance from the camera in a dogfight, where you can face any way */
+  const depth = (o: Enemy | Bullet) => ('ox' in o ? cs(X(o.z) + o.ox, Y(o.z) + o.oy, o.z) : cs(o.x, o.y, o.z))[2],
+    objs: (Enemy | Bullet)[] = G.af && G.af.ph !== 'offer' ? [...G.en, ...G.bul].sort((u, v) => depth(v) - depth(u)) : [...G.en, ...G.bul].sort((u, v) => v.z - u.z),
     n = G.bul.reduce((c, b) => c + (b.gone ? 0 : 1), 0);
   bulA = Math.min(1, 1.8 / Math.sqrt(Math.max(1, n)));
   for (const o of objs) drawObj(o);

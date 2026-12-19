@@ -6,7 +6,8 @@
    player's head, which sits at the camera. Three.js looks down -z, so z flips on the way in.
 
    Comfort: the view never rolls, shakes or swerves (render.ts treats VR like Reduce motion), there are no speed
-   lines, and the hit flash is a faint tint rather than a flash of the whole frame.
+   lines, and the hit flash is a faint tint rather than a flash of the whole frame. In a dogfight, where you do turn,
+   the horizon stays level, turns are slow and eased, and the edges of the view darken while it turns (an option).
 
    Controls: point a controller to aim and pull its trigger to fire. With a controller in each hand, each fires
    its own cannon (left hand the left cannon) at what it points at, from the gun in that hand; the pause menu can
@@ -15,7 +16,10 @@
    nova, B pauses. X calls the satellite strike, Y the airstrike. Thumbstick left or right leans toward a hidden
    path, click it to side-step, flick it up to change special weapon and down for the deflector. Menus and the
    HUD float in front of you; point at a menu button and pull the trigger, or flick a thumbstick to move between
-   buttons and press A. How to play, on the title and pause menus, shows the controller with each button labelled. */
+   buttons and press A. In a dogfight, with Lock on target or Free flight, the left stick steers instead (the only
+   stick, with one controller; its click rolls). Choices the flat game puts on buttons (join a dogfight, flee or fight)
+   come up on a panel: point and pull the trigger, or push a stick up for the first and down for the second. How to play, on the title and pause menus, shows the controller with each button labelled. */
+import { fanShape } from '../render/drone';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -35,6 +39,7 @@ import type { V2, V3 } from '../types';
 import { act, CALLOUTS, GUIDE, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
+import { buildArena, type Brush } from './arena';
 import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
 
 /* ---------- colours ---------- */
@@ -295,6 +300,10 @@ const MENU_Z = -2.4,
 let menuP: Panel,
   hudP: Panel,
   hudR: Panel,
+  /** the choice panel (join a dogfight, flee or fight), the turn and evade arrow, and game messages at your left */
+  askP: Panel,
+  guideP: Panel,
+  noteP: Panel,
   /** the buttons as drawn on the menu canvas, for pointing at */
   menuRects: { a: string; x: number; y: number; w: number; h: number }[] = [],
   /** the button pointed at or picked with a thumbstick */
@@ -303,7 +312,7 @@ let menuP: Panel,
   drawnHud = '';
 
 /** the actions the VR menu offers: full screen and the trophy list make no sense in the headset */
-const vrBtns = () => menuNow.btns.filter((b) => b[1] !== 'fs' && b[1] !== 'trophies');
+const vrBtns = () => menuNow.btns.filter((b) => b[1] !== 'fs' && b[1] !== 'trophies' && b[1] !== 'news');
 
 /* the controller picture for the instructions (Meta's art: public/controls/NOTICE.txt), loaded the first time
    they're opened; the menu is drawn again once it arrives */
@@ -317,7 +326,8 @@ function ctrlPic() {
   return ctrlImg.complete && ctrlImg.naturalWidth ? ctrlImg : null;
 }
 
-let menuV = -1;
+let menuV = -1,
+  menuCols = 1;
 function drawMenu() {
   /* a new menu starts with its first button picked, for the thumbstick */
   if (menuNow.v !== menuV) {
@@ -398,9 +408,14 @@ function drawMenu() {
   y += 16;
   menuRects = [];
   x.font = `600 40px ${FONT}`;
+  /* (a long menu goes in two columns, so it all fits) */
+  menuCols = btns.length > 5 ? 2 : 1;
+  const bw = menuCols > 1 ? (inner - 20) / 2 : inner;
   btns.forEach(([label, a], i) => {
-    const r = { a, x: pad, y, w: inner, h: 84 };
+    const c = i % menuCols,
+      r = { a, x: pad + c * (bw + 20), y, w: bw, h: 84 };
     menuRects.push(r);
+    if (menuCols > 1) for (let px = 32; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - 44); px--);
     x.beginPath();
     x.roundRect(r.x, r.y, r.w, r.h, 14);
     if (i === hover) {
@@ -413,14 +428,14 @@ function drawMenu() {
       x.stroke();
       x.fillStyle = '#ffffff';
     }
-    x.fillText(label, r.x + 32, r.y + 56);
-    y += r.h + 18;
+    x.fillText(label, r.x + (menuCols > 1 ? 22 : 32), r.y + (menuCols > 1 ? 53 : 56));
+    if (c === menuCols - 1 || i === btns.length - 1) y += r.h + 18;
   });
   x.font = `400 30px ${FONT}`;
   x.fillStyle = '#b4c8d2';
   for (const l of wrap(
     x,
-    'Point at a button and pull the trigger, or flick a thumbstick up or down and press A.',
+    'Point at a button and pull the trigger, or flick a thumbstick and press A.',
     inner,
   )) {
     y += 40;
@@ -530,7 +545,9 @@ function drawHud() {
   const sh = G.shield,
     spec = G.ssel && G.sp[G.ssel] ? `${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : 'None',
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
-    msg = (G.cue ? tip() : '') || radioText() || tip(),
+    /* (in a dogfight: the bandits and carrier guns left) */
+    air = G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
+    msg = (G.cue ? tip() : '') || radioText() || air || tip(),
     key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.ammo}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;
@@ -562,7 +579,7 @@ function drawHud() {
       x.strokeRect(22, 222, w - 44, cv.height - 244);
       x.font = `700 22px ${FONT}`;
       x.fillStyle = AMBER;
-      x.fillText(radioText() ? '◆ BASE' : '◆ TIP', 36, 252);
+      x.fillText(radioText() ? '◆ BASE' : air ? '◆ STATUS' : '◆ TIP', 36, 252);
       x.font = `600 28px ${FONT}`;
       x.fillStyle = '#fff3c4';
       wrap(x, msg, w - 80)
@@ -571,6 +588,210 @@ function drawHud() {
     }
     hudR.tex.needsUpdate = true;
   }
+}
+
+/* ---------- choices, arrows and messages ---------- */
+
+interface Ask {
+  title: string;
+  /** each choice, and the page's own button it presses */
+  btns: [string, string][];
+  /** time left to choose, 0 to 1 */
+  k?: number;
+}
+const shownEl = (id: string) => {
+  const el = document.getElementById(id);
+  return el && !el.hidden ? el : null;
+};
+/** the choice up now, if any: the same ones as the flat game's, which stay in charge of what each does */
+function askNow(): Ask | null {
+  if (mode !== 'play') return null;
+  const of = shownEl('h-dfo'),
+    wm = shownEl('h-wm');
+  if (of)
+    return {
+      title: document.getElementById('h-dfo-t')!.textContent ?? '',
+      btns: [
+        ['Join dogfight', 'dfo-join'],
+        ['Stay on the rail', 'dfo-stay'],
+      ],
+    };
+  if (wm)
+    return {
+      title: document.getElementById('h-wm-t')!.textContent ?? '',
+      btns: wm.classList.contains('back')
+        ? [['Back to the rail', 'wm-back']]
+        : [
+            ['Fight', 'wm-fight'],
+            ['Flee', 'wm-flee'],
+          ],
+      ...(wm.classList.contains('back') ? {} : { k: +wm.style.getPropertyValue('--k') || 0 }),
+    };
+  if (shownEl('h-clear')) return { title: 'All clear', btns: [] };
+  return null;
+}
+const askRect = (i: number) => ({ x: 48, y: 150 + i * 138, w: 864, h: 118 });
+let askHover = -1,
+  drawnAsk = '';
+/** where a ray meets a panel facing you, on its canvas; null if it misses */
+function hitPanel(r: { o: V3; d: V3 } | null, p: Panel): { u: number; v: number; at: V3 } | null {
+  const m = p.mesh.position;
+  if (!r || r.d[2] <= 0.05) return null;
+  const t = (-m.z - r.o[2]) / r.d[2],
+    x = r.o[0] + r.d[0] * t,
+    y = r.o[1] + r.d[1] * t,
+    u = ((x - m.x + p.w / 2) / p.w) * p.cv.width,
+    v = ((p.h / 2 - (y - m.y)) / p.h) * p.cv.height;
+  return t < 0 || u < 0 || v < 0 || u > p.cv.width || v > p.cv.height ? null : { u, v, at: [x, y, -m.z] };
+}
+/** which choice a hand points at (-1 none), and where */
+function pickAsk(h: Hand | undefined, a: Ask): { i: number; at: V3 | null } {
+  const p = h ? hitPanel(ray(h), askP) : null;
+  if (!p) return { i: -1, at: null };
+  return {
+    i: a.btns.findIndex((_, i) => {
+      const r = askRect(i);
+      return p.u >= r.x && p.u <= r.x + r.w && p.v >= r.y && p.v <= r.y + r.h;
+    }),
+    at: p.at,
+  };
+}
+/** make a choice, by pressing the page's own button for it */
+function answer(a: Ask, i: number) {
+  const b = a.btns[i];
+  if (!b) return false;
+  document.getElementById(b[1])?.click();
+  buzz(0.4, 50);
+  return true;
+}
+function drawAsk(a: Ask) {
+  const key = `${a.title}|${a.btns.map((b) => b[0]).join()}|${askHover}|${a.k == null ? '' : Math.ceil(a.k * 40)}`;
+  if (key === drawnAsk) return;
+  drawnAsk = key;
+  const { x, cv } = askP,
+    w = cv.width;
+  x.clearRect(0, 0, w, cv.height);
+  const end = a.btns.length ? askRect(a.btns.length - 1).y + 118 + 78 : 130;
+  x.fillStyle = 'rgba(3, 6, 14, 0.9)';
+  x.strokeStyle = a.k != null ? RED : GUN;
+  x.lineWidth = 6;
+  x.beginPath();
+  x.roundRect(4, 4, w - 8, end - 8, 24);
+  x.fill();
+  x.stroke();
+  x.textAlign = 'center';
+  x.fillStyle = a.btns.length ? '#ffffff' : AMBER;
+  x.font = `700 62px ${FONT}`;
+  x.fillText(a.title, w / 2, 88);
+  if (a.k != null) {
+    x.fillStyle = AMBER;
+    x.fillRect(48, 116, 864 * a.k, 14);
+  }
+  a.btns.forEach(([label], i) => {
+    const r = askRect(i),
+      on = i === askHover;
+    x.beginPath();
+    x.roundRect(r.x, r.y, r.w, r.h, 16);
+    x.lineWidth = 4;
+    x.strokeStyle = GUN;
+    x.fillStyle = on ? GUN : 'rgba(10, 30, 40, 0.9)';
+    x.fill();
+    x.stroke();
+    x.fillStyle = on ? '#00141c' : '#ffffff';
+    x.font = `700 50px ${FONT}`;
+    x.fillText(`${i ? '▼' : '▲'}  ${label}`, w / 2, r.y + 76);
+  });
+  if (a.btns.length) {
+    x.fillStyle = '#b4c8d2';
+    x.font = `500 30px ${FONT}`;
+    x.fillText(`Point and pull the trigger, or push a thumbstick up${a.btns.length > 1 ? ' or down' : ''}`, w / 2, end - 34);
+  }
+  x.textAlign = 'left';
+  askP.tex.needsUpdate = true;
+}
+
+/** the arrow at your side: turn to a bandit, or roll clear of fire (from the same places as the flat view's) */
+let drawnGuide = '';
+function drawGuide() {
+  const roll = shownEl('h-roll'),
+    l = shownEl('h-turn-l'),
+    r = shownEl('h-turn-r'),
+    t = l ?? r,
+    say = roll?.querySelector('b')?.textContent ?? '';
+  let side = 0,
+    text = '',
+    sub = '',
+    hot = false;
+  if (roll) {
+    side = say.includes('left') ? -1 : 1;
+    text = side < 0 ? 'Roll left' : 'Roll right';
+    sub = roll.querySelector('small')?.textContent ?? '';
+    hot = true;
+  } else if (t) {
+    side = l ? -1 : 1;
+    text = t.querySelector('span')?.textContent ?? '';
+    hot = t.classList.contains('evade');
+    if (hot) sub = `Roll ${side < 0 ? 'left' : 'right'}`;
+  }
+  guideP.mesh.visible = !!side;
+  if (!side) return;
+  guideP.mesh.position.x = side * 0.95;
+  const key = `${side}|${text}|${sub}|${hot}`;
+  if (key === drawnGuide) return;
+  drawnGuide = key;
+  const { x, cv } = guideP,
+    w = cv.width,
+    cx = w / 2,
+    col = hot ? '#ff9a3d' : GUN;
+  x.clearRect(0, 0, w, cv.height);
+  x.strokeStyle = col;
+  x.lineWidth = 18;
+  x.lineCap = x.lineJoin = 'round';
+  for (const o of [-34, 34]) {
+    x.beginPath();
+    x.moveTo(cx + o - side * 26, 20);
+    x.lineTo(cx + o + side * 26, 72);
+    x.lineTo(cx + o - side * 26, 124);
+    x.stroke();
+  }
+  x.textAlign = 'center';
+  x.lineWidth = 8;
+  x.strokeStyle = '#000000';
+  x.font = `700 50px ${FONT}`;
+  x.strokeText(text, cx, 190);
+  x.fillStyle = col;
+  x.fillText(text, cx, 190);
+  if (sub) {
+    x.font = `600 32px ${FONT}`;
+    x.strokeText(sub, cx, 234);
+    x.fillStyle = '#ffffff';
+    x.fillText(sub, cx, 234);
+  }
+  guideP.tex.needsUpdate = true;
+}
+
+/** game messages, at your upper left as on the flat screen: the last three, a few seconds each */
+let drawnNotes = '';
+function drawNotes() {
+  const now = performance.now(),
+    ns = (vr.notes = vr.notes.filter((n) => n.until > now));
+  noteP.mesh.visible = ns.length > 0;
+  const key = ns.map((n) => n.txt).join('|');
+  if (key === drawnNotes) return;
+  drawnNotes = key;
+  const { x, cv } = noteP;
+  x.clearRect(0, 0, cv.width, cv.height);
+  ns.forEach((n, i) => {
+    const y = i * 84;
+    x.fillStyle = 'rgba(3, 6, 14, 0.82)';
+    x.fillRect(0, y, cv.width, 74);
+    x.fillStyle = n.col;
+    x.fillRect(0, y, 8, 74);
+    x.fillStyle = '#ffffff';
+    for (let px = 36; px > 20 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(n.txt).width > cv.width - 48); px--);
+    x.fillText(n.txt, 26, y + 49);
+  });
+  noteP.tex.needsUpdate = true;
 }
 
 /* ---------- the scene ---------- */
@@ -598,6 +819,39 @@ const scene = new THREE.Scene(),
     new THREE.RingGeometry(0.014, 0.024, 24),
     new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, toneMapped: false }),
   );
+/* round your head: the edges darken while the view turns, and all of it goes dark for the trip to and from the rail */
+const shadeMat = new THREE.ShaderMaterial({
+    uniforms: { dark: { value: 0 }, edge: { value: 0 } },
+    vertexShader: `varying vec3 vD;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vD = mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying vec3 vD; uniform float dark; uniform float edge;
+      void main() {
+        float a = acos(clamp(-normalize(vD).z, -1.0, 1.0));
+        gl_FragColor = vec4(0.0, 0.0, 0.0, max(dark, edge * smoothstep(0.42, 0.82, a)));
+      }`,
+    side: THREE.BackSide,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  }),
+  shadeMesh = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), shadeMat);
+shadeMesh.renderOrder = 8;
+shadeMesh.frustumCulled = false;
+scene.add(shadeMesh);
+/** the comfort shading this frame */
+function shadeView(dt: number) {
+  const f = G.af && G.af.ph !== 'offer' ? G.af : null,
+    u = shadeMat.uniforms,
+    turn = f && S.vig && mode === 'play' ? Math.min(1, Math.max(0, Math.abs(f.vt ?? 0) - 0.08) / 0.35) : 0;
+  u.edge.value += (turn * 0.92 - u.edge.value) * Math.min(1, dt * 5);
+  u.dark.value = Math.min(1, G.afk ?? 0);
+  shadeMesh.position.copy(renderer!.xr.getCamera().position);
+  shadeMesh.visible = u.dark.value > 0.01 || u.edge.value > 0.01;
+}
 scene.background = new THREE.Color(0x000000);
 halo.mesh.renderOrder = 1;
 core.mesh.renderOrder = 2;
@@ -692,17 +946,44 @@ function buildSky() {
   }
 }
 
+/** the dogfight arena, drawn with this scene's batches */
+const brush: Brush = {
+  line: (a, b, c, k) => core.add(a, b, c, k),
+  halo: (a, b, c, k) => halo.add(a, b, c, k),
+  poly: (p, c, k) => fills.poly(p, c, k),
+  glow: (v, s, c, k) => glows.add(v, s, c, k),
+  rgb,
+};
+/** (Lock on target) a cyan diamond round the enemy you're locked on to, and a bar that runs down as you break it */
+function buildLock() {
+  const f = G.af;
+  if (!f?.lock || f.lock === 'cv' || f.ph !== 'fight' || !f.lock.ap) return;
+  const a = f.lock.ap,
+    c = cs(a.x, a.y, a.z),
+    r = Math.max(5.5, Math.hypot(...c) * 0.06),
+    col = rgb(GUN),
+    at = (u: number, v: number): V3 => [c[0] + u * r, c[1] + v * r, c[2]];
+  for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]])
+    for (const s of [-1, 1]) {
+      const p = at(u, v),
+        q = at(u ? u * 0.68 : s * 0.32, v ? v * 0.68 : s * 0.32);
+      core.add(p, q, col, 1.4);
+      halo.add(p, q, col, 0.5);
+    }
+  if (f.brk) core.add(at(-0.8, -1.3), at(-0.8 + 1.6 * Math.max(0, 1 - f.brk / 0.5), -1.3), rgb(AMBER), 1.4);
+}
+
 /** enemies, bosses, fighters, the supply drop and the satellite beam, from the renderer's recording */
 function buildParts() {
   for (const p of vr.parts) {
     const c = p.hot ? WHITE : rgb(p.col),
-      k = Math.min(1.6, 0.6 + p.lw * 0.6);
+      k = p.k ?? Math.min(1.6, 0.6 + p.lw * 0.6);
     for (let i = 0; i < p.e.length; i += 2) {
       const a = p.v[p.e[i]],
         b = p.v[p.e[i + 1]];
       if (!a || !b) continue;
       core.add(a, b, c, k);
-      halo.add(a, b, c, p.tube ? 0.55 : 0.3);
+      halo.add(a, b, c, p.tube ? 0.55 : 0.3 * Math.min(1, k));
     }
     if (p.core) glows.add(p.core.at, p.core.r * 4, rgb(p.col), 1);
     /* the boss parts you shoot are solid, and flash white when struck */
@@ -716,6 +997,10 @@ function buildParts() {
   }
 }
 const FC = new THREE.Color();
+const ROCKET = new THREE.Color('#ffe0c2'),
+  FLAME = new THREE.Color('#ff7a1a'),
+  SMOKE = new THREE.Color('#ffd2b0'),
+  TRACER = new THREE.Color('#fff6c2');
 
 /** power-ups, enemy plasma, explosions and your cannon fire */
 function buildObjects(gun: V3) {
@@ -743,7 +1028,51 @@ function buildObjects(gun: V3) {
   for (const b of G.bul) {
     if (b.gone) continue;
     const c = cs(b.x, b.y, b.z);
-    if (c[2] < 0.3) continue;
+    /* (in a dogfight shots can come from behind, and you can look round at them) */
+    if (c[2] < 0.3 && !G.af) continue;
+    if (b.fan) {
+      /* a lift fan hurled by the crippled Leviathan: a brass rim, spinning blades and a trail of smoke */
+      const f = fanShape(b),
+        rimC = rgb(b.hit > 0 ? '#ffffff' : '#ffb44a'),
+        bladeC = rgb(b.hit > 0 ? '#ffffff' : '#4ff0d0'),
+        caseC = rgb('#1f4440'),
+        faceC = rgb('#0a1414'),
+        C = (p: V3) => cs(p[0], p[1], p[2]);
+      /* a solid drum: its casing panels and both faces filled, rims, seam and blades as lines */
+      for (const P of f.sides) fills.poly(P.map(C), caseC, 1);
+      for (const fc of f.faces) {
+        fills.poly(fc.rim.slice(0, -1).map(C), faceC, 0.9);
+        for (const l of [fc.rim, fc.inner]) core.poly(l.map(C), rimC, 1.2);
+        core.poly(fc.hub.map(C), bladeC, 1);
+        for (const [p, q] of fc.spokes) core.add(C(p), C(q), bladeC, 1);
+      }
+      core.poly(f.seam.map(C), rimC, 0.8);
+      for (let i = 0; i < f.sides.length; i += 2) core.add(C(f.sides[i][0]), C(f.sides[i][3]), rimC, 0.7);
+      glows.add(c, 1.6, FLAME, 0.6);
+      (b.trail ?? []).forEach((p, i) => {
+        const q = cs(p[0], p[1], p[2]);
+        if (q[2] > 0.3) glows.add(q, 1 + (i / 16) * 3.5, SMOKE, 0.35 * (1 - i / 16));
+      });
+      continue;
+    }
+    if (b.rkt) {
+      /* a rocket: a pale body, a flame at its tail and puffs of smoke behind */
+      const tail = cs(b.x - b.vx * 0.05, b.y - b.vy * 0.05, b.z - b.vz * 0.05);
+      core.add(tail, c, ROCKET, 1.2);
+      glows.add(tail, 1.4, FLAME, 1);
+      (b.trail ?? []).forEach((p, i) => {
+        const q = cs(p[0], p[1], p[2]);
+        if (q[2] > 0.3) glows.add(q, 0.6 + (i / 16) * 2.4, SMOKE, 0.3 * (1 - i / 16));
+      });
+      continue;
+    }
+    if (b.tr) {
+      /* (a rail slug: a longer, brighter streak) */
+      const s = b.rl ? 0.09 : 0.05;
+      core.add(cs(b.x - b.vx * s, b.y - b.vy * s, b.z - b.vz * s), c, TRACER, 1);
+      glows.add(c, b.rl ? 2 : 0.9, TRACER, b.rl ? 1 : 0.8);
+      continue;
+    }
     glows.add(c, 1.6, bul, 1);
     glows.add(c, 0.55, hot, 1);
     core.add(cs(b.x - b.vx * 0.18, b.y - b.vy * 0.18, b.z - b.vz * 0.18), c, bul, 0.7);
@@ -770,6 +1099,7 @@ function buildObjects(gun: V3) {
       at = scr(e.x, e.y, D);
     if (e.k === 'flash') glows.add(at, (e.r ?? 20) * u * 2, col, a);
     else if (e.k === 'ball') glows.add(at, (e.r ?? 20) * u * (1 + k), col, a * 0.6);
+    else if (e.k === 'tracer' && e.x2 != null && e.y2 != null) core.add(scr(e.x, e.y, 80), scr(e.x2, e.y2, 80), col, a);
     else if (e.k === 'spark' && e.vx != null && e.vy != null)
       core.add(at, scr(e.x - e.vx * 0.03, e.y - e.vy * 0.03, D), col, a * 1.4);
     else if (e.k === 'shard') {
@@ -872,6 +1202,13 @@ function setupHands(r: THREE.WebGLRenderer) {
       inp.gFire[h.c] = false;
     });
     grp.addEventListener('selectstart', () => {
+      /* a choice is up: the trigger picks the one this hand points at. While the game holds still for it, that's all
+         the trigger does */
+      const a = askNow();
+      if (a?.btns.length) {
+        aimH = i;
+        if (answer(a, pickAsk(h, a).i) || held()) return;
+      }
       h.trig = true;
       if (mode === 'play') {
         aimH = i;
@@ -987,6 +1324,18 @@ function aimWith(h: Hand) {
   inp.ry = h.aim[1];
 }
 
+/** the game is holding still for a choice */
+const held = () => G.af?.ph === 'offer';
+/** the hand whose thumbstick steers, when you steer in a dogfight: the left, or the only one */
+function steerHand(): Hand | undefined {
+  const f = G.af;
+  if (!f || f.ph !== 'fight' || f.wm || S.fly === 'auto' || mode !== 'play') return;
+  const on = hands.filter((h) => h.src?.gamepad);
+  return on.find((h) => h.src!.handedness === 'left') ?? on[0];
+}
+/** past a small dead zone, 0 to 1 either way */
+const stick = (v: number) => (Math.abs(v) < 0.15 ? 0 : (Math.sign(v) * (Math.abs(v) - 0.15)) / 0.85);
+
 /** buttons and thumbsticks, and where each hand points; gives the aiming hand's gun tip */
 function pollInput(): V3 {
   const play = mode === 'play';
@@ -1000,13 +1349,19 @@ function pollInput(): V3 {
       inp.ay[h.c] = h.aim[1];
     }
   if (play) aimWith(hands[aimH].aim ? hands[aimH] : hands[1 - aimH]);
+  const helm = steerHand(),
+    wait = held();
+  vr.steer = [0, 0];
   hands.forEach((h, i) => {
     const gp = h.src?.gamepad;
     if (!gp) return;
     const right = h.src!.handedness !== 'left',
       down = gp.buttons.map((b) => b.pressed),
       press = (i: number) => !!down[i] && !h.was[i];
-    if (play) {
+    if (play && wait) {
+      /* (only pausing and choosing, until you've chosen) */
+      if (press(5) && right) pause();
+    } else if (play) {
       if (press(1)) {
         used.fire = true;
         /* the special goes where the hand you squeezed points */
@@ -1014,7 +1369,11 @@ function pollInput(): V3 {
         aimWith(h);
         fireSpecial();
       }
-      if (press(3)) dodge();
+      if (press(3)) {
+        /* (one controller, steering: its click rolls, the way you're steering) */
+        if (h === helm && hands.filter((x) => x.src?.gamepad).length < 2) barrelRoll(Math.sign(gp.axes[2] ?? 0) || 1);
+        else dodge();
+      }
       if (press(4)) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
     } else {
@@ -1026,12 +1385,22 @@ function pollInput(): V3 {
     }
     const sx = gp.axes[2] ?? 0,
       sy = gp.axes[3] ?? 0;
+    if (h === helm) {
+      vr.steer = [stick(sx), stick(sy)];
+      /* (nothing is flicked, or left over for when you stop steering) */
+      h.flick = Math.sign(sy) || 1;
+      h.fx = Math.sign(sx) || 1;
+      h.was = down;
+      return;
+    }
     if (Math.abs(sx) > 0.6) lean = Math.sign(sx);
     if (h.flick && Math.abs(sy) < 0.3) h.flick = 0;
     else if (!h.flick && Math.abs(sy) > 0.7) {
       h.flick = Math.sign(sy);
+      const a = askNow();
       /* the stick reads negative when pushed up */
-      if (play && h.flick < 0) {
+      if (a?.btns.length) answer(a, h.flick < 0 ? 0 : 1);
+      else if (play && h.flick < 0) {
         used.swap = true;
         /* a click in the hand you flicked, as the chamber turns */
         if (cycleSpecial()) pulse(h, 0.4, 30);
@@ -1039,7 +1408,7 @@ function pollInput(): V3 {
         toggleDeflector();
         pulse(h, G.df ? 0.5 : 0.2, G.df ? 60 : 30);
       } else if (kb.open) hover = moveKey(hover, 0, h.flick);
-      else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -1 : hover) + h.flick));
+      else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -menuCols : hover) + h.flick * menuCols));
     }
     /* on the keyboard, a flick left or right moves along the row */
     if (h.fx && Math.abs(sx) < 0.3) h.fx = 0;
@@ -1047,10 +1416,13 @@ function pollInput(): V3 {
       h.fx = Math.sign(sx);
       /* in play, a flick left or right is a barrel roll that way (holding it over still leans toward a hidden
          path) */
-      if (play) {
+      if (play && wait) {
+        /* (nothing to roll away from while the game holds still) */
+      } else if (play) {
         barrelRoll(h.fx);
         pulse(h, 0.5, 40);
       } else if (kb.open) hover = moveKey(hover, h.fx, 0);
+      else if (menuCols > 1) hover = Math.max(0, Math.min(menuRects.length - 1, hover + h.fx));
     }
     h.was = down;
   });
@@ -1130,8 +1502,13 @@ function frame(t: number) {
   updateGuns(dt);
   fitResolution();
   const play = mode === 'play';
-  buildWorld();
-  buildSky();
+  if (G.af && G.af.ph !== 'offer') {
+    buildArena(brush);
+    buildLock();
+  } else {
+    buildWorld();
+    buildSky();
+  }
   buildParts();
   buildObjects(gun);
   if (play) buildAims(gun);
@@ -1141,6 +1518,25 @@ function frame(t: number) {
   menuP.mesh.visible = !play;
   hudP.mesh.visible = hudR.mesh.visible = play;
   cursor.visible = false;
+  const ask = askNow();
+  askP.mesh.visible = !!ask;
+  guideP.mesh.visible = noteP.mesh.visible = false;
+  if (ask) {
+    const p = pickAsk(hands[aimH], ask),
+      q = p.i < 0 ? pickAsk(hands[1 - aimH], ask) : p,
+      at = q.at ?? p.at;
+    askHover = q.i;
+    drawAsk(ask);
+    if (at && ask.btns.length) {
+      cursor.visible = true;
+      cursor.position.set(at[0], at[1], askP.mesh.position.z + 0.01);
+    }
+  }
+  if (play) {
+    drawNotes();
+    if (!ask?.btns.length) drawGuide();
+  }
+  shadeView(dt);
   if (!play) {
     const at = pickHover();
     drawMenu();
@@ -1183,7 +1579,16 @@ function setup() {
     p.mesh.position.set(side * 0.72, -0.42, -1.25);
     p.mesh.rotation.set(-0.3, -side * 0.5, 0, 'YXZ');
   }
-  scene.add(menuP.mesh, hudP.mesh, hudR.mesh);
+  /* a choice: a little above eye level, over what it's about; the arrow at either side; messages at the upper left */
+  askP = panel(1.4, 0.75, 960, 514);
+  askP.mesh.position.set(0, 0.3, -2.3);
+  guideP = panel(0.64, 0.4, 400, 250);
+  guideP.mesh.position.set(0.95, 0.02, -2);
+  noteP = panel(0.9, 0.36, 640, 256);
+  noteP.mesh.position.set(-1.05, 0.46, -1.8);
+  noteP.mesh.rotation.set(0, 0.5, 0);
+  askP.mesh.visible = guideP.mesh.visible = noteP.mesh.visible = false;
+  scene.add(menuP.mesh, hudP.mesh, hudR.mesh, askP.mesh, guideP.mesh, noteP.mesh);
   setupHands(r);
   renderer = r;
   return r;
@@ -1196,6 +1601,8 @@ function ended() {
   inp.pFire = inp.dual = false;
   inp.gFire = [false, false];
   inp.keys = {};
+  vr.steer = [0, 0];
+  vr.notes = [];
   if (mode === 'play') pause();
   vrRelabel();
 }
@@ -1209,7 +1616,8 @@ export async function enterVR() {
   r.xr.setFoveation(1);
   session = s;
   vr.on = true;
-  drawnMenu = drawnHud = '';
+  drawnMenu = drawnHud = drawnAsk = drawnGuide = drawnNotes = '';
+  vr.notes = [];
   hover = 0;
   lastHurt = G.hurt;
   lastBombs = G.bombs;
@@ -1238,6 +1646,24 @@ function previewHands() {
     /* (a controller's pose normally comes from the headset, which sets its matrix directly) */
     h.grp.matrixAutoUpdate = true;
   });
+}
+/** dev server only: pretend to hold a controller (0 left, 1 right), pointing yaw right and pitch up (radians), with
+    these buttons held and stick pushed; pull squeezes the trigger */
+export function fakeHand(i: number, o: { yaw?: number; pitch?: number; buttons?: number[]; stick?: [number, number]; pull?: boolean; off?: boolean }) {
+  if (!import.meta.env.DEV) return;
+  const h = hands[i],
+    fire = (type: string, data?: unknown) => (h.grp as unknown as { dispatchEvent(e: unknown): void }).dispatchEvent({ type, data });
+  if (o.off) return fire('disconnected');
+  const src = {
+    handedness: i ? 'right' : 'left',
+    gamepad: { buttons: Array.from({ length: 6 }, (_, n) => ({ pressed: !!o.buttons?.includes(n) })), axes: [0, 0, ...(o.stick ?? [0, 0])] },
+  };
+  if (!h.src) fire('connected', src);
+  h.src = src as unknown as XRInputSource;
+  h.grp.matrixAutoUpdate = true;
+  h.grp.position.set(i ? 0.2 : -0.2, -0.25, -0.3);
+  h.grp.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), 0, 'YXZ');
+  if (!!o.pull !== h.trig) fire(o.pull ? 'selectstart' : 'selectend');
 }
 /** dev server only: draw the VR scene on the page from a fixed head, to check it without a headset */
 export function preview(guns = false) {

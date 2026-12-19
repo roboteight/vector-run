@@ -2,15 +2,35 @@
 
 export type V2 = [number, number];
 export type V3 = [number, number, number];
+/** a solid's corners and its faces (flat, convex, as lists of corner indices) */
+export interface Mesh3 {
+  v: V3[];
+  f: number[][];
+}
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'pu';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | GroundType | 'pu';
+/** vehicles that drive on the open range and through grid halls (game/ground.ts) */
+export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
 export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
-export type BossKind = 'bastion' | 'maw' | 'widow' | 'reaper' | 'hydra' | 'kraken' | 'vesper' | 'gyre';
+export type BossKind =
+  | 'bastion'
+  | 'maw'
+  | 'widow'
+  | 'reaper'
+  | 'hydra'
+  | 'kraken'
+  | 'vesper'
+  | 'gyre'
+  | 'ironclad'
+  | 'stormcrow'
+  | 'juggernaut'
+  | 'leviathan'
+  | 'warmachine';
 
 /** Anything the reticle can lock on to and shoot. Screen position is filled in each frame by the renderer. */
 export interface Target {
@@ -35,6 +55,10 @@ export interface Target {
   tw?: 1;
   /** a care package (see Pack) */
   pk?: 1;
+  /** a gun on the enemy carrier */
+  cg?: 1;
+  /** a gun, hut, drone or the reactor on the armoured train (see TrainPart) */
+  tp?: 1;
   /** a target bigger than a point: its outline on the unrolled screen [x0, y0, x1, y1], hit anywhere inside */
   rc?: [number, number, number, number] | null;
   fl?: number;
@@ -44,7 +68,26 @@ export interface Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** flying free in a dogfight, off the rail */
+  ap?: AirPilot;
+  /** a fighter getting clear of a tunnel ahead: climbing over it (t: seconds so far), or one that won't make it and
+      flies into the rock round the mouth, or into a crevasse wall */
+  esc?: { t: number; hit?: 'mouth' | 'wall'; x?: number; y?: number };
+  /** nose up this far (radians) */
+  pit?: number;
   type: EnemyType;
+  /** a ground vehicle: which way it's steering, pulling off (and how fast sideways), shots left in this burst and
+      when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
+  gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1 };
+  /** a mine let out of a troop carrier: where it came from, so it flies out to its place */
+  pop?: { x: number; y: number };
+  /** a drone going straight up off the train's flatbed, full size, instead of out of a bay */
+  rise?: 1;
+  /** a fighter called in for a boss's second battle: fires faster */
+  fierce?: 1;
+  /** a drone's launch point (offsets from the track, like ox and oy): where it came out of the Leviathan's bay */
+  fx?: number;
+  fy?: number;
   kind?: PowerKind;
   z: number;
   ox: number;
@@ -65,7 +108,8 @@ export interface Enemy extends Target {
   piece?: { f: number; vx: number; vy: number; t0: number };
   /** a dragon's body ball broken loose when its head was shot: bouncing down the track toward you (its upward
       speed) */
-  drop?: { vy: number };
+  /** (cl: how fast it closes on you, whatever your own speed) */
+  drop?: { vy: number; cl: number };
   /** an enemy fighter coming at you head-on, from far ahead, rather than up from behind */
   head?: 1;
   /** dragons and giant eels: this segment's place along the body counting only the segments left (so the body
@@ -112,6 +156,8 @@ export interface Flare {
 }
 
 export interface Bullet extends Target {
+  /** a heat seeker: it steers after you */
+  hm?: 1;
   /** lured away by a flare: it can no longer hit you */
   dec?: 1;
   x: number;
@@ -121,6 +167,19 @@ export interface Bullet extends Target {
   vy: number;
   vz: number;
   t: number;
+  /** a rocket (from a boss's rocket pod): it climbs, then arcs down onto you, pulled down by ay */
+  rkt?: 1;
+  ay?: number;
+  /** where a rocket has been, newest first (its smoke trail), and seconds since the last puff */
+  trail?: V3[];
+  tt?: number;
+  /** a tracer round from a boss's gun: fast and bright; rl, a rail cannon slug, bigger and faster still */
+  tr?: 1;
+  rl?: 1;
+  /** a lift fan torn off the crippled Leviathan and hurled at you: big, spinning, takes a few hits */
+  /** a Leviathan torpedo, burst up out of the lagoon */
+  trp?: 1;
+  fan?: 1;
 }
 
 export interface Deco extends Target {
@@ -156,6 +215,10 @@ export interface Wave {
       squad's centre as the squad closes in on the middle of the track */
   dz?: number[];
   to?: V2[];
+  /** fighters called in during a boss fight: always head-on, never a dogfight; fierce ones fire sooner and
+      faster */
+  boss?: 1;
+  fierce?: 1;
 }
 export interface Zone {
   z0: number;
@@ -182,6 +245,8 @@ export interface Wav {
 }
 
 export interface Level {
+  /** (while it's being generated) adds a flight of enemy fighters at z */
+  flight?: (z: number) => void;
   px: Wav[];
   py: Wav[];
   len: number;
@@ -205,6 +270,80 @@ export interface Level {
   towers: Tower[];
   /** where care packages are dropped, ahead of enemy-heavy stretches (the drop comes as you pass each one) */
   drops: number[];
+  /** where enemy carriers come through */
+  carriers: number[];
+  /** how many layouts were tried to get this one */
+  tries?: number;
+  /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
+      stretch kept clear for the fight */
+  mid?: { z: number; end: number; open: number };
+  /** a stretch with a railway alongside, and an armoured train on it: where it comes, where the battle ends, how far
+      the line runs on, and which side it's on */
+  train?: { z: number; end: number; open: number; side: -1 | 1; /** one you catch up with and overtake */ pass?: 1;
+    /** where your rail crosses over the railway to its other side (the middle of each crossing), and how long one is */
+    cross: number[]; clen: number };
+}
+
+export type CarKind = 'loco' | 'gat' | 'msl' | 'can' | 'flat';
+/** something to shoot on the armoured train, at p in its car's frame */
+export interface TrainPart extends Target {
+  tp: 1;
+  kind: 'gat' | 'msl' | 'can' | 'hut' | 'drone' | 'eng';
+  p: V3;
+  max: number;
+  /** still behind its armour plates: they blow off once its strength is down to this */
+  arm?: number;
+  /** muzzle flash, recoil, and when (in train time) a charging cannon fires */
+  mf?: number;
+  rec?: number;
+  chg?: number;
+}
+export interface TrainCar {
+  /** broken off the end: which way it tips (away from the side you were on) */
+  sd?: -1 | 1;
+  kind: CarKind;
+  z: number;
+  parts: TrainPart[];
+  fireT: number;
+  launchT: number;
+  /** seconds since it was wrecked; off the train (its own speed), tipping over and sliding off the line */
+  wreck?: number;
+  off?: 1;
+  v?: number;
+  roll?: number;
+  slide?: number;
+  /** you've gone past it (heard once) */
+  by?: 1;
+}
+export interface Train {
+  /** crossings over it you've been told about */
+  xs?: number;
+  /** one you catch up with and overtake, from its last car to its engine; and how long you've held level with the engine */
+  pass?: 1;
+  held?: number;
+  /** its own speed along the track */
+  v: number;
+  /** how far you've moved up alongside it from its tail; whether you're gaining on it; seconds since that changed;
+      and how many times you have */
+  adv: number;
+  up?: boolean;
+  sg: number;
+  surges: number;
+  near?: number;
+  /** its reactor has been announced as exposed */
+  bare?: 1;
+  ph: 'in' | 'fight' | 'out' | 'dead';
+  t: number;
+  /** the engine's place along the track */
+  z: number;
+  side: -1 | 1;
+  cars: TrainCar[];
+  /** shots waiting to go */
+  q: { at: number; c: TrainCar; p: TrainPart; k: number; sp: number; done?: 1 }[];
+  boomT: number;
+  total: number;
+  /** you've been told about the armour plates */
+  told?: 1;
 }
 
 /** A care package by parachute (game/drops.ts): shot open, a first-aid kit restores shield and an ammo crate
@@ -366,11 +505,50 @@ export interface BossDef {
   rs: number;
   spin: number;
   intro: string;
+  /** a military boss (sector 9 on): 'ground' drives along the ground, 'air' flies. Its armour blocks are
+      turrets, pods and engines: boxes at fixed places on its body (pos, the centre, and box, the half sizes,
+      in boss units), not blocks on a ring */
+  mil?: 'ground' | 'air';
+  /** its size against the other bosses (1 if not given) */
+  sz?: number;
+  /** for a ground boss, how far its core sits above its wheels' contact with the ground */
+  base?: number;
+  pos?: (i: number, b: Boss) => V3;
+  box?: (i: number) => V3;
+  /** an armour piece's own shape (around its pos), when it isn't a box: a pod, a missile, a nozzle */
+  mesh?: (i: number, b: Boss) => Mesh3;
+  /** it first attacks part-way through its sector, then breaks off and returns for the real fight at the end */
+  mid?: boolean;
+  /** the core's size against the usual (1 if not given), and where it sits if not at the boss's centre */
+  cr?: number;
+  coreAt?: (b: Boss) => V3;
+  /** its armour and core are this much tougher than usual (the War Machine) */
+  tough?: number;
+  /** a walker that fights over land and lagoons alike, wading through the water (the War Machine) */
+  wade?: boolean;
+  /** it fights over a lagoon, diving under it and coming back up (the Leviathan) */
+  sea?: boolean;
 }
 export interface BossSeg extends Target {
   seg: 1;
   i: number;
   a: number;
+  /** a military boss's weapon just fired: the flash (seconds left) and which tube or barrel it came from */
+  mf?: number;
+  mk?: number;
+  /** a rocket pod's tubes that have fired and not yet reloaded (bit k for tube k), and seconds to the reload */
+  empty?: number;
+  reload?: number;
+  /** a turret that turns on its own: which way it points (radians from straight ahead), and until when (boss
+      time) it stays turned on you to fire */
+  yw?: number;
+  lock?: number;
+  /** how far a launcher's box is raised to fire, 0 to 1 */
+  el?: number;
+  /** out of reach and out of sight for now (a weapon stowed inside the hull) */
+  hide?: number;
+  /** how far a hatch or door on this piece is open, 0 to 1 */
+  door?: number;
 }
 export interface BossCore extends Target {
   core: 1;
@@ -381,7 +559,7 @@ export interface Boss {
   def: BossDef;
   loop: number;
   S: number;
-  phase: 'in' | 'fight' | 'die';
+  phase: 'in' | 'fight' | 'flee' | 'die';
   t: number;
   d: number;
   z: number;
@@ -399,6 +577,90 @@ export interface Boss {
   nextBoom: number;
   emit: number;
   tip?: number;
+  /** rockets waiting to leave their tubes in a ripple: when (in boss time), which pod and which tube */
+  rip?: { at: number; i: number; k: number; sp?: number }[];
+  /** launch smoke hanging where rockets left their tubes: boss-local points, and seconds since */
+  smk?: { p: V3; t: number }[];
+  /** a ground boss turns a little as it swerves (radians, about the vertical) */
+  yaw?: number;
+  /** a jump jet's nozzles: 0 pointing down at the ground (hovering), 1 pointing back (flying) */
+  noz?: number;
+  /** its first, mid-sector attack (it breaks off before it's beaten), or its return at the end (fiercer) */
+  mid?: 1;
+  back?: 1;
+  /** (mid) how much of its strength has gone (0 to 1), which speeds up its fire, and that it has called for help */
+  rage?: number;
+  raged?: 1;
+  /** seconds since it broke off, and which way it turned */
+  ft?: number;
+  fside?: number;
+  /** where the Leviathan holds itself across the track (it comes back up somewhere new after a dive) */
+  lox?: number;
+  /** seconds until it calls in the next squadron of fighters */
+  sqT?: number;
+  /** the Juggernaut's rail cannon: charging (seconds left until it fires) and its recoil after firing */
+  chg?: number;
+  rec?: number;
+  /** its main turret's turn (radians from straight ahead) and the countdown to its next spell tracking you */
+  /** the War Machine: how far through its trot it is, how deep it's wading (0 to 1), its footfalls (dust or
+      splashes) and each leg's last place in its stride */
+  /** a carrier was called in (mid-sector, from sector 3), and the boss breaks off for it */
+  /** the War Machine's charge: asking (live prompt), fleeing, or the crash if you didn't answer */
+  wc?: { ph: 'ask' | 'flee' | 'crash'; t: number; up: number; dn: number } | null;
+  /** till its next charge, and its guns' next burst while you circle it */
+  wcT?: number;
+  wcG?: number;
+  cvAsk?: 1;
+  cvFlee?: 1;
+  gait?: number;
+  wade?: number;
+  steps?: { p: V3; t: number; wet: number }[];
+  lph?: number[];
+  ty?: number;
+  trk?: number;
+  /** how far a flying boss has climbed above its usual height to clear a crevasse's walls */
+  lift?: number;
+  /** nose up (+) or down (-), radians */
+  pitch?: number;
+  /** the Leviathan's dive: up (fighting), down (diving), under (out of sight), rise (breaching); the time in it;
+      how deep it is below its hover (boss units); and the splashes and spray it has thrown up */
+  dv?: 'up' | 'down' | 'under' | 'rise';
+  dvT?: number;
+  sink?: number;
+  spl?: { p: V3; t: number; big: number }[];
+  /** its laser turret: how far out of the hull (0 stowed, 1 up), its stage (out, aim, fire, back), the time in
+      it, which way it points, the sweep's start and how far it has swept, and the time to its next attack */
+  lz?: 'out' | 'aim' | 'fire' | 'back';
+  lzE?: number;
+  lzT?: number;
+  lzY?: number;
+  lzB?: number;
+  lzS?: number;
+  lzD?: number;
+  lzN?: number;
+  /** the Leviathan crippled (two lift fans shot off): falling, then down (floating on the lagoon, or on its treads
+      over land); cy and cvy its height (rail-relative, before dives) and how fast it's falling */
+  crip?: 'fall' | 'down';
+  /** how many of its lift fans have been shot off (for the warnings) */
+  fanL?: number;
+  cy?: number;
+  cvy?: number;
+  /** its tank treads let down (0 stowed under the hull, 1 down on the ground), and whether it was over the lagoon */
+  trd?: number;
+  wet?: boolean;
+  /** its drone bays: how far open (0 to 1), seconds into this launch, and seconds to the next */
+  bay?: number;
+  bayT?: number;
+  bayN?: number;
+  /** which flank the drones are launching from (-1 left, 1 right), and when each pair came out (for the flash) */
+  bayS?: number;
+  /** how far its missile turrets are out of their sponsons (1 up, 0 stowed while it dives) */
+  msE?: number;
+  /** its torpedo compartment's hatches, open for this long after a launch */
+  tpo?: number;
+  bayF?: number[];
+  /** a roll about its own length (radians, + lifts its right side): listing toward a side that lost a lift fan */
+  roll?: number;
   segs: BossSeg[];
   core: BossCore;
   total: number;
@@ -421,6 +683,11 @@ export interface Checkpoint {
   /** boss airstrikes earned, and kills toward the next */
   air?: number;
   airK?: number;
+  /** satellite strikes left, and the lasting cheats that were on */
+  sats?: number;
+  unstop?: boolean;
+  loaded?: boolean;
+  cheat?: boolean;
 }
 
 export interface Dust {
@@ -445,6 +712,8 @@ export interface RunTrack {
 /** a friendly fighter: its place in the formation, where it is now (relative to the track ahead of you) and when
     it can fire next */
 export interface Ally {
+  /** nose up this far as it climbs away (radians) */
+  pit?: number;
   fx: number;
   fy: number;
   x: number;
@@ -456,6 +725,8 @@ export interface Ally {
 }
 /** a friendly fighter in a dogfight: chasing a circling raider, or going down in flames */
 export interface DogShip {
+  /** nose up this far as it climbs away (radians) */
+  pit?: number;
   x: number;
   y: number;
   dz: number;
@@ -467,6 +738,114 @@ export interface DogShip {
   down?: number;
   sx?: number | null;
   sy?: number;
+}
+/** a fighter flying free in a dogfight arena: where it is (world), which way it points (yaw about the vertical, 0
+    down the track, positive to the right; pitch, positive nose up), how it's banked, and its speed. Enemies also
+    keep what they're doing: circling (loop), making an attack run on you or an ally (run), or breaking away */
+export interface AirPilot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  bank: number;
+  spd: number;
+  mode?: 'loop' | 'run' | 'break';
+  /** seconds left in this mode */
+  mt?: number;
+  /** the loop's middle, radius and direction, or where it breaks away to */
+  cx?: number;
+  cy?: number;
+  cz?: number;
+  lr?: number;
+  dir?: number;
+  /** who an attack run is on: you (null) or a Guard fighter */
+  vic?: AirAlly | null;
+}
+/** a Guard fighter in a dogfight arena */
+export interface AirAlly {
+  a: AirPilot;
+  seed: number;
+  cool: number;
+  tgt: Enemy | null;
+  /** seconds since it was hit, while it falls */
+  down?: number;
+  sx?: number | null;
+  sy?: number;
+}
+/** a dogfight off the rail: the offer (aim up to accept), flying out to the arena, the fight, then back to the rail.
+    The arena is a disc of open sky: c its middle, R its radius, floor and ceil the heights you're held between */
+export interface AirFight {
+  /** circling the War Machine (from its charge), not a dogfight with bandits */
+  wm?: 1;
+  /** the way back to the rail has been offered (circling the War Machine) */
+  bk?: 1;
+  ph: 'offer' | 'in' | 'fight' | 'back';
+  t: number;
+  /** (offer) how long you've held your aim up */
+  up: number;
+  z0: number;
+  ground: number;
+  c: V3;
+  R: number;
+  floor: number;
+  ceil: number;
+  /** you */
+  p: V3;
+  spd?: number;
+  yaw: number;
+  pitch: number;
+  bank: number;
+  /** the bandit your craft is following (when not flying free) */
+  tgt: Enemy | null;
+  /** (Lock on target) what you're locked on to: a bandit or the carrier; how long one has been in view (below 0:
+      how long until it can lock again); and how long you've held your aim at the screen's edge to break it */
+  lock?: Enemy | 'cv' | null;
+  lkT?: number;
+  brk?: number;
+  /** your velocity while carried along behind it */
+  lv?: V3;
+  /** following the curve of the arena's edge: which way round; and your turn last frame */
+  wall?: 1 | -1;
+  yr?: number;
+  /** how strongly the screen's edges glow: near the floor, the ceiling or the edge (0 to 1) */
+  warn: number;
+  warned?: 1;
+  allies: AirAlly[];
+  /** one Guard fighter at most is lost */
+  lost?: 1;
+  /** the rest of the track's enemies, put aside until you're back on the rail */
+  stash: Enemy[];
+  /** where the return to the rail started */
+  from?: { p: V3; yaw: number; pitch: number };
+  /** how far the barrel roll had carried you sideways last frame */
+  roll0?: number;
+  /** flying into the carrier's hull: how many times so far, how long until another counts, and while you're thrown
+      clear, how long is left and which way */
+  hits?: number;
+  safe?: number;
+  bump?: number;
+  away?: number;
+  /** (VR) which way the view faces, and how fast it's turning: it eases after your craft's nose and never turns
+      fast, for comfort */
+  vw?: number;
+  vt?: number;
+  /** how you're really moving (smoothed): on a gun run you slide sideways round the carrier */
+  vel?: V3;
+  /** following (not flying free) with a carrier about: how far into the cycle of gun runs and chases, and whether
+      this is a gun run */
+  cyc?: number;
+  gun?: boolean;
+  /** shot-down bandits, burning as they fall */
+  wrecks?: AirWreck[];
+}
+/** a shot-down bandit falling in flames: it explodes when it hits the ground */
+export interface AirWreck {
+  a: AirPilot;
+  type: 'raider' | 'drone';
+  seed: number;
+  t: number;
+  vy: number;
 }
 /** a dogfight on the scene: friendlies tangling with the raiders circling you */
 export interface Dog {
@@ -538,6 +917,10 @@ export interface Game {
   pw: { spread: number; rapid: number; inv: number; mag: number };
   inv: number;
   hurt: number;
+  /** the UNSTOPPABLE cheat: the shield stays full and nothing takes it down */
+  unstop?: boolean;
+  /** the ARMEDTOTHECORE cheat: every kind of ammo kept topped up */
+  loaded?: boolean;
   shake: number;
   combo: number;
   ct: number;
@@ -568,6 +951,11 @@ export interface Game {
   pi?: number;
   /** where along the track the next roadside crate stands, and seconds to the next one in a boss fight */
   sideZ?: number;
+  /** this sector's mid-sector boss attack has happened */
+  midDone?: 0 | 1;
+  /** the armoured train, while it's here, and whether this sector's has been */
+  train?: Train | null;
+  trainDone?: 0 | 1;
   sideT?: number;
   /** coming up out of a hidden path: seconds since you broke the surface, and where */
   rise?: { t: number; z: number; rock: boolean } | null;
@@ -597,6 +985,17 @@ export interface Game {
   /** friendly fighters on the scene */
   wing?: Wing | null;
   dog?: Dog | null;
+  /** a dogfight off the rail, in open sky (or the offer of one) */
+  af?: AirFight | null;
+  /** the enemy carrier: it comes through a portal and starts a dogfight */
+  cv?: Carrier | null;
+  /** where this sector's carriers come (track z), worked out for each new sector */
+  cvAt?: number[];
+  cvL?: object;
+  /** Dogfight mode from the menu: carrier after carrier, nothing else */
+  dfOnly?: number;
+  /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
+  afk?: number;
   /** boss airstrikes earned (up to 2), and kills toward the next one */
   air: number;
   airK: number;
@@ -611,4 +1010,43 @@ export interface Saved {
   bombs?: number;
   tier?: number;
   ammo?: number;
+}
+
+/** a gun on the enemy carrier: a gatling turret round its middle, or the heat-seeker turret underneath */
+export interface CarrierGun extends Target {
+  cg: 1;
+  kind: 'gat' | 'msl';
+  /** where it sits on the carrier (its own frame: x across, y up, z toward its nose) */
+  l: V3;
+  hp: number;
+  max: number;
+  fire: number;
+  /** which way it's turned to aim (radians, in the carrier's frame), and its last shot's flash */
+  yw: number;
+  mf?: number;
+}
+/** the enemy carrier: a huge, bulbous airship that comes through a portal in the sky, launches fighters and
+    Screamers from tubes on its sides, and leaves through another portal once its guns are gone */
+export interface Carrier {
+  ph: 'portal' | 'emerge' | 'wait' | 'fight' | 'leave' | 'gone';
+  t: number;
+  /** its middle (world), and which way its nose points */
+  p: V3;
+  yaw: number;
+  /** how hard it is (more guns, quicker launches), from the sector */
+  lvl: number;
+  guns: CarrierGun[];
+  /** how far it's out of the portal (0 to 1), and the portal's light (0 to 1) */
+  em: number;
+  portal: number;
+  /** where its portal is (world) */
+  pp: V3;
+  launchT: number;
+  tube: number;
+  /** each tube's launch flash */
+  tf: number[];
+  /** you chose to stay on the rail: it sends a squadron after you and leaves */
+  stay?: 1;
+  /** a mid-sector boss broke off as it arrived */
+  boss?: 1;
 }

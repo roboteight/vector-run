@@ -1,5 +1,8 @@
 /* Starting runs and sectors, and checkpoints (three gold gates per sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { airOff } from './airfight';
+import { BORDER } from './bossShape';
+import type { BossKind } from '../types';
 import { FLARES } from './flares';
 import { clearHint } from '../ui/hints';
 import { newTrack } from './trophies';
@@ -9,6 +12,7 @@ import { level } from '../level/generate';
 import { popText } from '../render/fx';
 import { G, setG } from '../state';
 import type { Checkpoint } from '../types';
+import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
 
@@ -36,6 +40,9 @@ export const clearCp = () => {
   }
 };
 
+
+/** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
+export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 export function makeRun(
   seed: number,
   sector: number,
@@ -47,12 +54,17 @@ export function makeRun(
 ) {
   /* dev only: ?mk=3 starts a fresh run with that Mark of cannon, for looking at the models */
   if (import.meta.env.DEV && tier === 1) {
-    const mk = Number(new URLSearchParams(location.search).get('mk'));
+    const mk = Number(devParam('mk'));
     if (mk >= 2 && mk <= 4) tier = mk;
   }
+  /* dev only: ?boss=ironclad starts a fresh run in that boss's sector, a few seconds before the fight */
+  const devBoss = import.meta.env.DEV && sector === 1 ? devParam('boss') : null,
+    bi = devBoss ? BORDER.indexOf(devBoss as BossKind) : -1;
+  if (bi >= 0) sector = bi + 1;
   /* dev only: ?sector=7 starts a fresh run at the start of that sector */
-  const devSector = import.meta.env.DEV && sector === 1 ? Number(new URLSearchParams(location.search).get('sector')) : 0;
+  const devSector = import.meta.env.DEV && sector === 1 ? Number(devParam('sector')) : 0;
   if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);
+  else if (import.meta.env.DEV && sector === 1 && devParam('train')) sector = 2;
   clearHint();
   hideRevolver();
   setG({
@@ -116,6 +128,19 @@ export function makeRun(
     tr: newTrack(),
   });
   enter();
+  /* dev only: ?train=1 starts a few seconds before the armoured train (in sector 2, or with &sector=) */
+  if (import.meta.env.DEV && devParam('train') && G.L.train && sector === (devSector || 2)) {
+    G.z = G.L.train.z - G.v * 3;
+    const i = G.L.waves.findIndex((w) => w.z > G.z + 30);
+    G.wi = i < 0 ? G.L.waves.length : i;
+  }
+  if (bi >= 0) {
+    /* (&mid=1: just before a mid-sector attack instead) */
+    const m = G.L.mid && devParam('mid') ? G.L.mid.z - G.v * 4 : 0;
+    G.z = m || G.L.len - G.v * 4;
+    G.wi = m ? G.L.waves.findIndex((w) => w.z > m + 30) : G.L.waves.length;
+    if (G.wi < 0) G.wi = G.L.waves.length;
+  }
 }
 
 /** build the current sector's level; each sector is 10% faster, up to 2.2×, and starts with at least 2 novas */
@@ -127,12 +152,14 @@ export function enter() {
     packs: [],
     pi: 0,
     sideZ: 260 + Math.random() * 200,
+    midDone: 0,
+    train: null,
+    trainDone: 0,
     sideT: 5,
     en: [],
     bul: [],
     fx: [],
     bo: [],
-    pw: { spread: 0, rapid: 0, inv: 0, mag: 0 },
     inv: 0,
     hurt: 0,
     shake: 0,
@@ -166,11 +193,29 @@ export function enter() {
   G.brlCool = 0;
   G.wing = null;
   G.dog = null;
-  G.sats = 1;
+  /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
+  G.sats = Math.max(1, G.sats);
   radioOff();
+  toastsOff();
+  airOff();
   G.df = 0;
   G.de = 1;
 }
+
+/** everything a checkpoint banks besides its place: score, cannons, every kind of ammo, and the lasting cheats */
+export const gear = () => ({
+  score: G.score,
+  bombs: G.bombs,
+  sp: { ...G.sp },
+  tier: G.tier,
+  ammo: G.ammo,
+  air: G.air,
+  airK: G.airK,
+  sats: G.sats,
+  unstop: !!G.unstop,
+  loaded: !!G.loaded,
+  cheat: !!G.tr?.cheat,
+});
 
 /** the boss is down: the start of the next sector becomes the checkpoint, so dying there never means
     fighting that boss again */
@@ -178,18 +223,12 @@ export function sectorCp() {
   G.cp = {
     seed: G.seed,
     sector: G.sector + 1,
-    score: G.score,
-    bombs: G.bombs,
-    sp: { ...G.sp },
-    tier: G.tier,
-    ammo: G.ammo,
+    ...gear(),
     z: 0,
     n: 0,
     of: 0,
     boss: false,
     start: true,
-    air: G.air,
-    airK: G.airK,
   };
   saveCp(G.cp);
 }
@@ -204,14 +243,25 @@ export function fromCp(c: Checkpoint) {
   G.ammo = c.ammo ?? G.ammo;
   G.air = c.air ?? 0;
   G.airK = c.airK ?? 0;
+  G.sats = c.sats ?? 1;
+  G.unstop = c.unstop;
+  G.loaded = c.loaded;
+  if (G.unstop) G.shield = 5;
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;
   }
   G.cp = c;
   /* a retry doesn't count toward Iron run, and the sector so far doesn't count toward Untouchable */
-  G.tr = { ...G.tr!, cp: true, hit: true };
+  G.tr = { ...G.tr!, cp: true, hit: true, cheat: !!c.cheat };
   G.z = c.z;
+  /* (a checkpoint saved when this sector was laid out differently: the nearest one there is now) */
+  if (!c.start && !G.L.flags.some((f) => f.z === c.z)) {
+    const near = c.boss ? G.L.flags[G.L.flags.length - 1] : [...G.L.flags].sort((a, b) => Math.abs(a.z - c.z) - Math.abs(b.z - c.z))[0];
+    c = { ...c, z: near.z, n: near.n, of: G.L.nflags, boss: near.boss };
+    G.cp = c;
+    G.z = c.z;
+  }
   /* a sector start replays the whole sector from its first wave */
   if (!c.start) {
     for (const f of G.L.flags) if (f.z <= c.z) f.hit = 1;

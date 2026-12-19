@@ -202,11 +202,16 @@ const FRAME: Record<BossKind, [number, number]> = {
   kraken: [74, -38],
   vesper: [76, 0],
   gyre: [66, 0],
+  ironclad: [52, 0],
+  stormcrow: [50, 4],
+  juggernaut: [54, 0],
+  leviathan: [64, -6],
+  warmachine: [62, -6],
 };
 /** a boss in the given version (0 base, 1 Prime, 2 Omega) */
 function makeBoss(kind: BossKind, loop: number): Boss {
   const def = BDEF[kind],
-    S = Math.min(1.45, 1 + 0.15 * loop);
+    S = Math.min(1.45, 1 + 0.15 * loop) * (def.sz ?? 1);
   return {
     kind,
     def,

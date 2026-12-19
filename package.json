@@ -13,7 +13,8 @@
     "format": "prettier --write \"src/**/*.{ts,css}\"",
     "build:bestiary": "vite build --mode bestiary",
     "stills": "node scripts/stills.mjs",
-    "guns": "node scripts/guns.mjs"
+    "guns": "node scripts/guns.mjs",
+    "check:levels": "node scripts/check-levels.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

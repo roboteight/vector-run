@@ -12,11 +12,21 @@ export function initOptions() {
     S.speed = os.value;
     save();
   });
+  const fl = $<HTMLSelectElement>('#o-fly');
+  fl.value = S.fly;
+  fl.addEventListener('change', () => {
+    S.fly = fl.value as Settings['fly'];
+    save();
+  });
   for (const k of [
     'assist',
     'auto',
     'autoPu',
     'calm',
+    'rollFlash',
+    'edgeGlow',
+    'dogfight',
+    'vig',
     'sound',
     'music',
   ] as const satisfies readonly (keyof Settings)[]) {
@@ -25,7 +35,12 @@ export function initOptions() {
     el.addEventListener('change', () => {
       S[k] = el.checked;
       save();
-      if (k === 'music' && S.music) muInit();
+      if (k === 'music') {
+        if (S.music) muInit();
+        /* (the menu's Music button says the same) */
+        const b = document.querySelector('[data-a="mus"]');
+        if (b) b.textContent = `Music: ${S.music ? 'on' : 'off'}`;
+      }
     });
   }
   for (const el of document.querySelectorAll<HTMLInputElement>('[name=pal]')) {

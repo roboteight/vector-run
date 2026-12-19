@@ -1,27 +1,11 @@
 /* The newer bosses' bodies: the Hydra, Kraken, Vesper and Gyre. Their armour blocks and core are drawn with
    everyone else's in boss.ts; this draws what they are attached to. */
-import { F, H, NEAR, W } from '../config';
-import { ctx } from '../dom';
-import { bWorld, GYRE_R, gyrePt, gyreTh, hydraNeck, krakenPulse, krakenRim, look, vesperFold } from '../game/bossShape';
+import { GYRE_R, gyrePt, gyreTh, hydraNeck, krakenPulse, krakenRim, look, vesperFold } from '../game/bossShape';
 import { S } from '../settings';
 import type { Boss, V3 } from '../types';
-import { arcP, bLines, diam } from './bossKit';
-import { cs } from './camera';
-import { glow } from './canvas';
+import { arcP, bLines, diam, glowAt } from './bossKit';
+import { milExtras } from './bossMil';
 
-/** a soft glow at a boss-local point */
-function glowAt(p: V3, r: number, col: string, a: number) {
-  const c = cs(...bWorld(p[0], p[1], p[2], 0));
-  if (c[2] < NEAR) return;
-  const x = W / 2 + (c[0] / c[2]) * F,
-    y = H / 2 - (c[1] / c[2]) * F,
-    rr = Math.min(70, (r * F) / c[2]);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = a;
-  ctx.drawImage(glow(col), x - rr, y - rr, rr * 2, rr * 2);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-}
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const lerp3 = (a: V3, b: V3, t: number): V3 => [
   a[0] + (b[0] - a[0]) * t,
@@ -313,6 +297,6 @@ export function newBossExtras(b: Boss, fade: number): boolean {
   else if (b.kind === 'kraken') kraken(b, fade);
   else if (b.kind === 'vesper') vesper(b, fade);
   else if (b.kind === 'gyre') gyre(b, fade);
-  else return false;
+  else if (!milExtras(b, fade)) return false;
   return true;
 }

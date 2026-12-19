@@ -4,6 +4,7 @@ import { ctx } from '../dom';
 import { G, mode } from '../state';
 import { glow, SMOKE } from './canvas';
 import { circ } from './shapes';
+import { toast } from '../ui/toasts';
 
 /** An explosion at a screen point; big ones add shards, smoke and a shockwave ring. */
 export function boom(x: number, y: number, s: number, col: string, big: boolean) {
@@ -80,6 +81,9 @@ export function boom(x: number, y: number, s: number, col: string, big: boolean)
 }
 
 export function popText(x: number, y: number, txt: string, col: string, life = 0.9) {
+  /* a message across the middle of the screen goes to the stack on the left instead, where it stays long enough
+     to read; score pop-ups over what you hit stay where they are */
+  if (x === W / 2 && toast(txt, col, life)) return;
   G.fx.push({ k: 'txt', x, y, txt, col, t: 0, life });
 }
 

@@ -37,6 +37,12 @@ function aimAt(e: PointerEvent) {
   inp.ry = Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H));
 }
 
+let codeT = 0;
+/** whether what's been typed ends part-way into code c (at least three letters in) */
+function midCode(c: string) {
+  for (let n = Math.min(c.length - 1, CB.length); n >= 3; n--) if (CB.endsWith(c.slice(0, n))) return true;
+  return false;
+}
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (mode !== 'play' || (e.target as Element).closest?.('#opts') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -44,9 +50,27 @@ export function initInput() {
       CB = (CB + e.key.toLowerCase()).slice(-CODE_MAX);
       const code = Object.keys(CODES).find((c) => CB.endsWith(c));
       if (code) {
-        CB = '';
         e.preventDefault();
+        /* a code that starts a longer one (ARMED, in ARMEDTOTHECORE) waits a moment in case you're still typing */
+        if (Object.keys(CODES).some((c) => c.length > code.length && c.startsWith(code))) {
+          clearTimeout(codeT);
+          const at = CB;
+          codeT = window.setTimeout(() => {
+            if (CB === at) {
+              CB = '';
+              CODES[code]();
+            }
+          }, 1100);
+          return;
+        }
+        clearTimeout(codeT);
+        CB = '';
         CODES[code]();
+        return;
+      }
+      /* part-way through typing a code (three letters or more in): its letters don't set off their controls */
+      if (!MAP[e.key] && Object.keys(CODES).some((c) => midCode(c))) {
+        e.preventDefault();
         return;
       }
     }
@@ -84,9 +108,9 @@ export function initInput() {
       e.preventDefault();
       if (!e.repeat) callAirstrike();
     } else if (e.key === 'b' || e.key === 'B') {
-      /* the b in "imboring" doesn't fire a nova */
+      /* the b in "imboring" and "unstoppable" doesn't fire a nova */
       e.preventDefault();
-      if (!e.repeat && !CB.endsWith('imb')) nova();
+      if (!e.repeat && !CB.endsWith('imb') && !CB.endsWith('unstoppab') && !CB.endsWith('unstopab')) nova();
     } else if (e.key === 'Shift' || e.key === 'k' || e.key === 'K') {
       e.preventDefault();
       if (!e.repeat) {
@@ -105,7 +129,8 @@ export function initInput() {
       /* R rolls the way you're steering (the r in "armed" and "imboring" doesn't roll) */
       e.preventDefault();
       if (!e.repeat) barrelRoll();
-    } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+    } else if (e.key === 'Escape' || ((e.key === 'p' || e.key === 'P') && !CB.endsWith('unstop') && !CB.endsWith('unstopp'))) {
+      /* (the p's in "unstoppable" don't pause) */
       e.preventDefault();
       pause();
     }

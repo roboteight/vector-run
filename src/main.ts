@@ -1,4 +1,7 @@
 /* Vector Run entry point: wire up the page, then run the frame loop. */
+import { spawnWave } from './game/update';
+import { initAirOffer } from './game/airfight';
+import { initWarPrompt } from './game/warCharge';
 import './style.css';
 import { makeRun } from './game/run';
 import { initInput } from './input';
@@ -8,6 +11,7 @@ import type { Saved } from './types';
 import { $ } from './dom';
 import { menuNow, pause, preloadVR, titleMenu, vrPress } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
+import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
 import { initFullscreen } from './ui/fullscreen';
@@ -40,6 +44,8 @@ function start(d?: Saved) {
 }
 
 initOptions();
+initAirOffer();
+initWarPrompt();
 initInput();
 initPwa();
 initFullscreen(pause);
@@ -58,6 +64,7 @@ hot?.snapshot?.(() =>
 );
 if (hot?.ready) hot.ready(start);
 else start(hot?.data ?? {});
+initNews();
 
 /* dev server only (stripped from builds): lets automated browser tests reach the running game */
-if (import.meta.env.DEV) Object.assign(window, { __G: () => G, __inp: inp });
+if (import.meta.env.DEV) Object.assign(window, { __G: () => G, __inp: inp, __wave: spawnWave });
