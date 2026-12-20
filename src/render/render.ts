@@ -17,6 +17,7 @@ import { drawObjects } from './objects';
 import { drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
+import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies } from './airfight';
 import { drawCarrier } from './carrier';
 import { drawTrain } from './train';
@@ -192,7 +193,25 @@ export function render() {
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  if (mode !== 'title') artCockpit();
+  if (mode !== 'title') {
+    artCockpit();
+    if (S.radar) {
+      /* (smaller on the rail, where the track matters more) */
+      const r = G.af && G.af.ph !== 'offer' ? 56 : 42,
+        y = H - 20 - r,
+        t = radarText();
+      drawRadar(ctx, W / 2, y, r);
+      if (t) {
+        ctx.font = "700 13px 'Chakra Petch', system-ui, sans-serif";
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#000';
+        ctx.fillStyle = '#ffb3bd';
+        ctx.strokeText(t, W / 2, y - r - 6);
+        ctx.fillText(t, W / 2, y - r - 6);
+      }
+    }
+  }
   if (mode === 'play') {
     reticle(!!target());
     drawClimbCue();

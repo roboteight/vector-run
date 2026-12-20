@@ -16,6 +16,8 @@ export interface Settings {
   rollFlash: boolean;
   /** glow the edge of the screen that incoming fire will hit, yellow turning red as it closes in */
   edgeGlow: boolean;
+  /** the radar, low in the middle of the view */
+  radar: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
   dogfight: boolean;
   /** how you fly in a dogfight: your craft follows the enemy and you just aim (auto); you steer with the reticle
@@ -57,6 +59,7 @@ export const S: Settings = {
   heat: true,
   rollFlash: true,
   edgeGlow: true,
+  radar: true,
   dogfight: true,
   fly: 'auto',
   vig: true,

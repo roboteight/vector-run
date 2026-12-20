@@ -21,17 +21,20 @@ import { G, inp, mode } from '../state';
 import type { AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { vr } from '../vr/flag';
-import { hurt, rate } from './combat';
+import { hurt, rate, target } from './combat';
 import { ALLY } from './support';
 import { carrierPush, carrierStay, foeHp, openAhead, carrierQuit } from './carrier';
 import { bWorld } from './bossShape';
+import { cvWorld } from './carrierShape';
 import { over } from '../ui/menu';
 import { backPrompt, circleGuns } from './warCharge';
 
 /** the arena: its radius, and how high above the ground its floor and ceiling are */
-const R = 560,
+const R = 900,
+  /** (and with a carrier in the middle of it) */
+  R_CV = 1200,
   FLOOR = 12,
-  CEIL = 240;
+  CEIL = 300;
 /** your speed, and theirs */
 const YOU_SPD = 58,
   FOE_SPD = 52,
@@ -218,7 +221,7 @@ function enter() {
   } else if (cv) {
     /* (centred between you and it, so you start well inside) */
     f.c = [(cv.p[0] + X(z0)) / 2, f.ground + 70, (cv.p[2] + z0) / 2];
-    f.R = 720;
+    f.R = R_CV;
     f.ceil = Math.max(f.ceil, cv.p[1] + 40);
     cv.ph = 'fight';
     cv.t = 0;
@@ -278,7 +281,7 @@ function enter() {
   G.dog = null;
   G.afk = 1;
   radio('guard', 'Guard Vector One, breaking off the rail to engage!', f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.');
-  announce('Dogfight. You have broken off the rail into open sky.' + { free: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}.`, lock: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}. Your craft locks on to an enemy that comes into view and follows it. ${vr.on ? 'Hold the thumbstick over' : 'Hold your aim at the edge of the screen'} to break the lock.`, auto: ' Your craft follows the bandits: aim and shoot.' }[S.fly]);
+  announce('Dogfight. You have broken off the rail into open sky.' + { free: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}.`, lock: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}. Your craft locks on to the first enemy or carrier gun that comes into view and stays with it until it is destroyed. ${vr.on ? 'Hold the thumbstick over' : 'Hold your aim at the edge of the screen'} to break the lock.`, auto: ' Your craft takes on the bandits and the carrier\'s guns one at a time: aim and shoot.' }[S.fly]);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
 }
@@ -311,20 +314,40 @@ function orbit(c: V3, R0: number, y: number, look: number, dt: number, rdt: numb
   f.spd = vr.on ? VR_ORBIT : 55;
   rollSwoop();
 }
-/** (when not flying free) is it time for a run at the carrier's guns? They take turns with chasing its fighters:
-    16 seconds at the guns, then 10 after a bandit (or back at the guns at once if none are up) */
-function gunRun(dt: number) {
+/** locked on to one of the carrier's guns: hold off to its side of the ship, swaying so you're no easy target, with your
+    nose on the gun. If it's round the far side, you slide round the hull to it */
+function gunStation(g: CarrierGun, dt: number, rdt: number) {
   const f = G.af!,
-    cv = G.cv,
-    was = f.gun;
-  if (!cv || cv.ph !== 'fight') return (f.gun = false);
-  f.cyc = (f.cyc ?? 0) + dt;
-  f.gun = f.cyc % 26 < 16 || !airLeft();
-  if (f.gun && !was) {
-    popText(W / 2, H * 0.3, 'Gun run: shoot out its turrets', '#ff9a3d', 2);
-    announce('Gun run. Circling the carrier: shoot its turrets.');
-  } else if (was && !f.gun) popText(W / 2, H * 0.3, 'Back after the bandits', '#2ee8ff', 1.6);
-  return f.gun;
+    cv = G.cv!,
+    w = cvWorld(cv, g.l),
+    m = cvWorld(cv, [0, 0, g.l[2]]),
+    o: V3 = [w[0] - m[0], w[1] - m[1], w[2] - m[2]],
+    flat = Math.hypot(o[0], o[2]),
+    side = flat > Math.abs(o[1]),
+    up = side ? 0.15 : Math.sign(o[1]),
+    r0 = Math.hypot(f.p[0] - cv.p[0], f.p[2] - cv.p[2]),
+    a0 = Math.atan2(f.p[0] - cv.p[0], f.p[2] - cv.p[2]),
+    sway = vr.on ? 0.5 : 1,
+    /* (a gun on its back or belly can be reached from any side) */
+    want = side ? Math.atan2(w[0] + (o[0] / flat) * 95 - cv.p[0], w[2] + (o[2] / flat) * 95 - cv.p[2]) : (f.az ??= a0),
+    most = (vr.on ? VR_ORBIT : 85) / Math.max(40, r0),
+    turn = clamp(wrap(want + Math.sin(f.t * 0.7) * 0.32 * sway - a0) * 1.4, -most, most),
+    a = a0 + turn * dt,
+    rr = r0 + clamp(((side ? 120 : 95) - r0) * 0.8, -95, 95) * dt,
+    wy = clamp(w[1] + up * 46 + Math.sin(f.t * 1.1) * 12 * sway, f.floor, f.ceil + 30);
+  if (side) f.az = undefined;
+  f.p = [cv.p[0] + Math.sin(a) * rr, f.p[1] + clamp((wy - f.p[1]) * Math.min(1, dt * 1.2), -60 * dt, 60 * dt), cv.p[2] + Math.cos(a) * rr];
+  carrierPush(f.p);
+  const ly = Math.atan2(w[0] - f.p[0], w[2] - f.p[2]),
+    lp = Math.atan2(w[1] - f.p[1], Math.hypot(w[0] - f.p[0], w[2] - f.p[2])),
+    nose = vr.on ? VR_TURN * 1.4 : 2.4;
+  f.yaw = wrap(f.yaw + clamp(wrap(ly - f.yaw) * 3, -nose, nose) * dt);
+  f.pitch = clamp(f.pitch + (lp - f.pitch) * Math.min(1, dt * 3), -0.9, 0.9);
+  f.bank += (clamp(turn * 0.5, -0.25, 0.25) - f.bank) * Math.min(1, rdt * 2);
+  f.warn = 0;
+  f.wall = undefined;
+  f.spd = YOU_SPD;
+  rollSwoop();
 }
 /** how you're really moving through the arena, for enemies to lead their shots by */
 export const airVel = (f: AirFight): V3 => {
@@ -379,24 +402,67 @@ function stepWrecks(dt: number) {
 
 /* ---------- lock on target ---------- */
 
+type Mark = Enemy | CarrierGun;
+export const isGun = (o: Mark): o is CarrierGun => 'cg' in o;
+/** can it (still) be locked on to */
+const lockable = (o: Mark) => !o.gone && (isGun(o) ? G.cv?.ph === 'fight' : !!o.ap);
+const spot = (o: Mark): V3 => (isGun(o) ? cvWorld(G.cv!, o.l) : at(o.ap!));
+/** what's under your reticle, if it can be locked on to */
+function aimedAt(): Mark | null {
+  const t = target() as unknown as Mark | null;
+  return t && ('cg' in t || 'ap' in t) && lockable(t) ? t : null;
+}
+function lockOn(o: Mark) {
+  const f = G.af!;
+  f.lock = o;
+  f.cand = null;
+  f.brk = f.idle = f.want = 0;
+  f.az = undefined;
+  announce(`Locked on: ${isGun(o) ? 'carrier gun' : o.type === 'drone' ? 'Screamer' : 'bandit'}.`);
+  tone(880, 1320, 0.09, 'square', 0.04);
+}
+/** (Auto-follow) something to go after until it's destroyed: the carrier's guns and its fighters in turn. Whatever else
+    flies past, you stay on it; only firing steadily at another of the guns moves you on to that one, or getting nowhere
+    with it for a good while, so you're never stuck */
+function autoLock(rdt: number) {
+  const f = G.af!,
+    was = f.lock;
+  if (was && lockable(was)) {
+    const t = aimedAt(),
+      firing = inp.kFire || inp.pFire || inp.gFire.some(Boolean);
+    f.idle = was.hit > 0 || t === was ? 0 : (f.idle ?? 0) + rdt;
+    f.want = t && t !== was && isGun(t) && firing ? (f.want ?? 0) + rdt : 0;
+    if (f.want > 0.6) return lockOn(t!);
+    if (f.idle < 25) return;
+  }
+  const near = (l: Mark[]) => l.filter((o) => o !== was && lockable(o)).sort((a, b) => dist(spot(a), f.p) - dist(spot(b), f.p))[0],
+    gun = G.cv?.ph === 'fight' ? near(G.cv.guns) : undefined,
+    foe = near(G.en);
+  const next = (was && isGun(was) ? foe : gun) ?? gun ?? foe;
+  if (next) lockOn(next);
+  /* (nothing else left: keep at it) */
+  else if (was && lockable(was)) f.idle = 0;
+  else f.lock = null;
+}
+
 /** how long an enemy has to be in view before you lock on, how long your aim is held at the screen's edge to break
     the lock, and how long before it can lock again after that */
+export const BREAK_T = 0.8;
 const LOCK_T = 0.35,
-  BREAK_T = 0.5,
   RELOCK_T = 2.5;
-/** (Lock on target) take, keep or drop the lock. An enemy fighter in view is locked on to (the one nearest the
-    reticle); the carrier only when you hold your aim near one of its guns */
+/** (Lock on target) take, keep or drop the lock. The first thing to come into view is locked on to, a fighter or one of
+    the carrier's guns alike (if you're aiming at something, that), and it stays locked, whatever else crosses your view,
+    until it's destroyed or you break away */
 function stepLock(rdt: number) {
-  const f = G.af!,
-    cv = G.cv?.ph === 'fight' ? G.cv : null;
+  const f = G.af!;
   if (f.lock) {
-    if (f.lock === 'cv' ? !cv : f.lock.gone || !f.lock.ap) {
-      /* (shot down: the next one in view is locked on to) */
+    if (!lockable(f.lock)) {
       f.lock = null;
       f.lkT = 0;
       return;
     }
-    const out = vr.on ? Math.hypot(...vr.steer) > 0.6 : Math.abs(inp.rx / W - 0.5) > 0.44 || Math.abs(inp.ry / H - 0.5) > 0.44;
+    /* (aiming at something out at the edge isn't breaking away) */
+    const out = vr.on ? Math.hypot(...vr.steer) > 0.6 : (Math.abs(inp.rx / W - 0.5) > 0.44 || Math.abs(inp.ry / H - 0.5) > 0.44) && !target();
     f.brk = out ? (f.brk ?? 0) + rdt : Math.max(0, (f.brk ?? 0) - rdt * 2);
     if (f.brk >= BREAK_T) {
       f.lock = null;
@@ -410,24 +476,14 @@ function stepLock(rdt: number) {
   }
   f.lkT = f.lkT ?? 0;
   if (f.lkT < 0) return void (f.lkT = Math.min(0, f.lkT + rdt));
-  const seen = (o: Enemy | CarrierGun) => o.sx != null && Math.abs(o.sx / W - 0.5) < (vr.on ? 0.55 : 0.42) && Math.abs(o.sy! / H - 0.5) < (vr.on ? 0.9 : 0.42),
-    off = (o: Enemy | CarrierGun) => Math.hypot(o.sx! - inp.rx, o.sy! - inp.ry);
-  let best: Enemy | 'cv' | null = null,
-    bd = Infinity;
-  for (const e of G.en)
-    if (e.ap && !e.gone && seen(e) && dist(at(e.ap), f.p) < 240 && off(e) < bd) {
-      bd = off(e);
-      best = e;
-    }
-  if (!best && cv && cv.guns.some((g) => !g.gone && seen(g) && off(g) < 90)) best = 'cv';
+  const seen = (o: Mark) => lockable(o) && o.sx != null && Math.abs(o.sx / W - 0.5) < (vr.on ? 0.55 : 0.42) && Math.abs(o.sy! / H - 0.5) < (vr.on ? 0.9 : 0.42) && dist(spot(o), f.p) < (isGun(o) ? 420 : 240),
+    off = (o: Mark) => Math.hypot(o.sx! - inp.rx, o.sy! - inp.ry),
+    aim = aimedAt();
+  let best = aim && seen(aim) ? aim : f.cand && seen(f.cand) ? f.cand : null;
+  if (!best) for (const o of [...G.en, ...(G.cv?.guns ?? [])]) if (seen(o) && (!best || off(o) < off(best))) best = o;
+  f.cand = best;
   f.lkT = best ? f.lkT + rdt : 0;
-  if (!best || f.lkT < (best === 'cv' ? 0.9 : LOCK_T)) return;
-  f.lock = best;
-  f.brk = 0;
-  f.cyc = 0;
-  const what = best === 'cv' ? 'carrier' : best.type === 'drone' ? 'Screamer' : 'bandit';
-  announce(`Locked on: ${what}.`);
-  tone(880, 1320, 0.09, 'square', 0.04);
+  if (best && f.lkT >= LOCK_T) lockOn(best);
 }
 
 /** locked on: carried along behind it as if on a rail, easing to a spot behind and a little above it, with your nose
@@ -488,7 +544,7 @@ function alongWall(yr: number, dt: number) {
     f.wall = dir;
     if (!f.warned) {
       f.warned = 1;
-      const you = S.fly !== 'auto' && !f.lock;
+      const you = S.fly !== 'auto';
       popText(W / 2, H * 0.3, you ? 'Following the edge: steer in to turn away' : 'Following the edge of the arena', '#ffd23d', 1.8);
       announce(you ? 'Following the edge of the arena. Steer inward to turn away.' : 'Following the edge of the arena.');
       window.setTimeout(() => (f.warned = undefined), 8000);
@@ -545,11 +601,13 @@ function stepYou(dt: number, rdt: number) {
     yr = clamp(wrap(wy - f.yaw) * 1.2, -0.8, 0.8);
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
   } else if (f.ph === 'fight') {
-    if (S.fly === 'lock' && !f.wm) stepLock(rdt);
-    else f.lock = null;
-    if ((!f.lock && !(vr.on && S.fly === 'auto' && !f.gun)) || f.lock === 'cv') f.lv = undefined;
+    if (S.fly === 'free' || f.wm) f.lock = null;
+    else if (S.fly === 'lock') stepLock(rdt);
+    else autoLock(rdt);
+    f.gun = !!f.lock && isGun(f.lock);
+    f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
+    if (!f.tgt) f.lv = undefined;
     if (S.fly !== 'auto' && !f.lock && !f.wm) {
-      f.tgt = null;
       /* the reticle steers: outside a small middle zone, the further out, the harder the turn */
       const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88)),
         ax = vr.on ? vr.steer[0] : dz((inp.rx - W / 2) / (W / 2)),
@@ -563,36 +621,13 @@ function stepYou(dt: number, rdt: number) {
          so it stays in your sights while you strafe its flanks and back */
       orbit(f.c, 95, f.ground + 32 + Math.sin(f.t * 0.6) * 6, f.ground + 20, dt, rdt);
       return;
-    } else if (f.lock === 'cv' ? (f.cyc = (f.cyc ?? 0) + dt) : !f.lock && gunRun(dt)) {
-      /* a gun run: the same sweep round the carrier, rising over its back and dipping under its belly, so each of
-         its turrets comes into your sights in turn */
-      const p = G.cv!.p;
-      orbit(p, 112, p[1] + Math.sin(f.cyc! * 0.55) * 34, p[1] + Math.sin(f.cyc! * 0.55) * 6, dt, rdt);
-      carrierPush(f.p);
+    } else if (f.gun) {
+      gunStation(f.lock as CarrierGun, dt, rdt);
       return;
     } else {
-      /* follow a bandit: the one you're locked on to, or the nearest, until it's down */
-      if (f.lock) {
-        f.tgt = f.lock as Enemy;
-        railBehind(f.tgt.ap!, dt, rdt);
-        return;
-      }
-      if (!f.tgt || f.tgt.gone || !f.tgt.ap) {
-        let best: Enemy | null = null,
-          bd = Infinity;
-        for (const e of G.en)
-          if (e.ap && !e.gone) {
-            const d = dist(at(e.ap), f.p);
-            if (d < bd) {
-              bd = d;
-              best = e;
-            }
-          }
-        f.tgt = best;
-      }
+      /* follow the bandit you're locked on to: carried along behind it (in VR always: smooth, and it stays in front) */
       const t = f.tgt?.ap;
-      if (t && vr.on) {
-        /* (in VR you're carried along behind it, as when locked on: smooth, and it stays in front of you) */
+      if (t && (S.fly === 'lock' || vr.on)) {
         railBehind(t, dt, rdt);
         return;
       }

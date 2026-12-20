@@ -36,6 +36,9 @@ import { aimSide, FILLB, paintQueue } from '../render/world';
 import { P, S, THM } from '../settings';
 import { G, inp, mode } from '../state';
 import type { V2, V3 } from '../types';
+import { cvWorld } from '../game/carrierShape';
+import { BREAK_T, isGun } from '../game/airfight';
+import { drawRadar, radarText } from '../render/radar';
 import { askHop } from '../game/city';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
@@ -304,6 +307,8 @@ const MENU_Z = -2.4,
 let menuP: Panel,
   hudP: Panel,
   hudR: Panel,
+  /** the radar, low in front of you between the two displays */
+  radarP: Panel,
   /** the choice panel (join a dogfight, flee or fight), the turn and evade arrow, and game messages at your left */
   askP: Panel,
   guideP: Panel,
@@ -962,12 +967,13 @@ const brush: Brush = {
   glow: (v, s, c, k) => glows.add(v, s, c, k),
   rgb,
 };
-/** (Lock on target) a cyan diamond round the enemy you're locked on to, and a bar that runs down as you break it */
+/** (not flying free) a cyan diamond round the enemy or carrier gun you're locked on to, and a bar that runs down as you break it */
 function buildLock() {
   const f = G.af;
-  if (!f?.lock || f.lock === 'cv' || f.ph !== 'fight' || !f.lock.ap) return;
-  const a = f.lock.ap,
-    c = cs(a.x, a.y, a.z),
+  if (!f?.lock || f.ph !== 'fight') return;
+  const o = f.lock,
+    a: V3 = isGun(o) ? cvWorld(G.cv!, o.l) : [o.ap!.x, o.ap!.y, o.ap!.z],
+    c = cs(...a),
     r = Math.max(5.5, Math.hypot(...c) * 0.06),
     col = rgb(GUN),
     at = (u: number, v: number): V3 => [c[0] + u * r, c[1] + v * r, c[2]];
@@ -978,7 +984,7 @@ function buildLock() {
       core.add(p, q, col, 1.4);
       halo.add(p, q, col, 0.5);
     }
-  if (f.brk) core.add(at(-0.8, -1.3), at(-0.8 + 1.6 * Math.max(0, 1 - f.brk / 0.5), -1.3), rgb(AMBER), 1.4);
+  if (f.brk) core.add(at(-0.8, -1.3), at(-0.8 + 1.6 * Math.max(0, 1 - f.brk / BREAK_T), -1.3), rgb(AMBER), 1.4);
 }
 
 /** enemies, bosses, fighters, the supply drop and the satellite beam, from the renderer's recording */
@@ -1557,6 +1563,16 @@ function frame(t: number) {
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play;
   hudP.mesh.visible = hudR.mesh.visible = play;
+  radarP.mesh.visible = play && S.radar;
+  if (radarP.mesh.visible) {
+    radarP.x.clearRect(0, 0, 256, 256);
+    drawRadar(radarP.x, 128, 112, 108);
+    radarP.x.font = `700 20px ${FONT}`;
+    radarP.x.textAlign = 'center';
+    radarP.x.fillStyle = '#ffffff';
+    radarP.x.fillText(radarText(), 128, 246);
+    radarP.tex.needsUpdate = true;
+  }
   cursor.visible = false;
   const ask = askNow();
   askP.mesh.visible = !!ask;
@@ -1612,6 +1628,9 @@ function setup() {
   /* the two HUD displays: low at your left and right, turned and tilted to face you, clear of the middle */
   hudP = panel(0.5, 0.36, 640, 460);
   hudR = panel(0.5, 0.36, 640, 460);
+  radarP = panel(0.36, 0.36, 256, 256);
+  radarP.mesh.position.set(0, -0.56, -1.2);
+  radarP.mesh.rotation.x = -0.42;
   for (const [p, side] of [
     [hudP, -1],
     [hudR, 1],
@@ -1628,7 +1647,7 @@ function setup() {
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);
   askP.mesh.visible = guideP.mesh.visible = noteP.mesh.visible = false;
-  scene.add(menuP.mesh, hudP.mesh, hudR.mesh, askP.mesh, guideP.mesh, noteP.mesh);
+  scene.add(menuP.mesh, hudP.mesh, hudR.mesh, radarP.mesh, askP.mesh, guideP.mesh, noteP.mesh);
   setupHands(r);
   renderer = r;
   return r;

@@ -17,7 +17,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { CityBit, Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
+import type { CityBit, Span, Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -144,6 +144,11 @@ function reach(o: OnScreen, ax: number, ay: number, pad: number) {
 }
 /** how far off a target the reticle can be and still lock on: more with Aim assist, and with the Targeting upgrade */
 const padding = () => (S.assist ? 26 : 8) + 9 * has('aim');
+/** city scenery that's no danger to you */
+const idle = (o: Target) => {
+  const c = o as Partial<CityBit & Span>;
+  return c.kind === 'light' || (c.kind === 'span' && !c.low && !c.hold);
+};
 /** the nearest target under the reticle, or under another aim point */
 export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   let t: OnScreen | null = null,
@@ -151,8 +156,11 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   const pad = padding();
   for (const o of allT()) {
     if (!live(o)) continue;
-    if (reach(o, ax, ay, pad) && o.cz < bz) {
-      bz = o.cz;
+    /* (a bridge overhead or a traffic light only when nothing else is under the reticle: they never soak up shots
+       meant for an enemy beyond) */
+    const d = o.cz + (idle(o) ? 1e4 : 0);
+    if (d < bz && reach(o, ax, ay, pad)) {
+      bz = d;
       t = o;
     }
   }
@@ -178,7 +186,7 @@ function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
   const first = target(ax, ay);
   if (!G.pw.spread) return [first];
   const rest = allT()
-    .filter((o): o is OnScreen => live(o) && o !== first && o.type !== 'pu')
+    .filter((o): o is OnScreen => live(o) && o !== first && o.type !== 'pu' && !idle(o))
     .map((o) => [Math.hypot(o.sx - ax, o.sy - ay), o] as const)
     .filter((a) => a[0] < 170)
     .sort((a, b) => a[0] - b[0])
@@ -614,7 +622,7 @@ export function nova() {
     if (core.hp <= 0) kill(core);
   }
   /* street guns, traffic and everything on the roofs */
-  for (const t of cityTargets()) if (t.kind !== 'span') kill(t);
+  for (const t of cityTargets()) if (t.kind !== 'span' || t.foe) kill(t);
   /* every gun on an armoured train or a carrier */
   for (const p of [...trainTargets(), ...carrierTargets()]) {
     if (!live(p)) continue;

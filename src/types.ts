@@ -245,6 +245,8 @@ export interface Wave {
       faster */
   boss?: 1;
   fierce?: 1;
+  /** (fighters) they come head-on rather than up from behind: see game/inbound.ts */
+  hd?: boolean;
 }
 export type District = 'core' | 'homes' | 'works';
 export interface Zone {
@@ -280,7 +282,7 @@ export interface CityBit extends Target {
   /** how many street crossings come before it */
   k?: number;
   ct: 1;
-  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car';
+  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light';
   foe?: 1;
   x: number;
   y: number;
@@ -291,6 +293,9 @@ export interface CityBit extends Target {
   q?: number;
   qt?: number;
   mf?: number;
+  /** (traffic lights) which side of the avenue it stands on, and seconds since it was brought down */
+  sd?: -1 | 1;
+  fall?: number;
 }
 export interface Span extends Omit<CityBit, 't'> {
   t?: number;
@@ -303,6 +308,12 @@ export interface Span extends Omit<CityBit, 't'> {
   /** seconds since it was brought down */
   fall?: number;
   warned?: 1;
+  /** (an overhead one, shot about) whether it has been decided if an end gives way; then the side still holding it up,
+      how long ago the other end went, and whether you've been told to roll */
+  sagged?: 1;
+  hold?: -1 | 1;
+  sag?: number;
+  told?: 1;
 }
 /** a car: its model, speed, and which way it goes (along the road, or across on a side street) */
 export interface Car extends CityBit {
@@ -333,6 +344,8 @@ export interface City {
   roads: RoadBlock[];
   /** the middle of each side street */
   stops: number[];
+  /** the traffic lights there, made as you come to them, by place */
+  lights: Map<string, CityBit>;
   wires: { z: number; y: number; n: number; dk: number }[];
 }
 /** what a sector is built round, and the two things that turn up in it more than usual (they change every sector) */
@@ -925,9 +938,14 @@ export interface AirFight {
   bank: number;
   /** the bandit your craft is following (when not flying free) */
   tgt: Enemy | null;
-  /** (Lock on target) what you're locked on to: a bandit or the carrier; how long one has been in view (below 0:
-      how long until it can lock again); and how long you've held your aim at the screen's edge to break it */
-  lock?: Enemy | 'cv' | null;
+  /** (not flying free) what you're locked on to until it's destroyed: a bandit, or one of the carrier's guns; the one
+      in view that's about to be; how long it has been in view (below 0: how long until it can lock again); how long
+      you've held your aim at the screen's edge to break it; how long since the locked one was hit or aimed at; and
+      how long you've been firing at another of the carrier's guns */
+  lock?: Enemy | CarrierGun | null;
+  cand?: Enemy | CarrierGun | null;
+  idle?: number;
+  want?: number;
   lkT?: number;
   brk?: number;
   /** your velocity while carried along behind it */
@@ -959,9 +977,9 @@ export interface AirFight {
   vt?: number;
   /** how you're really moving (smoothed): on a gun run you slide sideways round the carrier */
   vel?: V3;
-  /** following (not flying free) with a carrier about: how far into the cycle of gun runs and chases, and whether
-      this is a gun run */
-  cyc?: number;
+  /** (a gun on its back or belly) which side of it you're holding off to */
+  az?: number;
+  /** you're on one of the carrier's guns (rather than a bandit) */
   gun?: boolean;
   /** shot-down bandits, burning as they fall */
   wrecks?: AirWreck[];

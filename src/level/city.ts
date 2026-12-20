@@ -78,7 +78,7 @@ export function roofAt(L: Level, x: number, z: number, pad = 6) {
 export function buildCity(L: Level, seed: number, n: number): City | null {
   if (!L.zones.some((q) => q.b === 'city' || q.b === 'road')) return null;
   const r = rng(seed + n * 7919 + 2222),
-    C: City = { blocks: [], spans: [], guns: [], props: [], roads: [], stops: [], wires: [] },
+    C: City = { blocks: [], spans: [], guns: [], props: [], roads: [], stops: [], lights: new Map(), wires: [] },
     base = LOW.city!,
     v = 30 * Math.min(2.2, 1 + (n - 1) * 0.1),
     near = (z: number, a: number[], d: number) => a.some((q) => Math.abs(q - z) < d),
@@ -202,7 +202,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
         if (a - lastSpan > 60 && r() < 0.9 && (low || (!boss(a) && !L.towers.some((t) => a > t.z - 75 && a < t.z + t.d + 45)))) {
           const y = low ? -0.5 + r() * 1.5 : 10.5 + r() * 7,
             th = low ? 1.7 : 1.5 + r() * 0.8,
-            s: Span = { ct: 1, kind: 'span', x: 0, y, z: a, th, d: 5 + r() * 2, low, dk, seed: Math.floor(r() * 1e6), hp: 16 + n * 2, max: 16 + n * 2, hit: 0 };
+            s: Span = { ct: 1, kind: 'span', x: 0, y, z: a, th, d: 5 + r() * 2, low, dk, seed: Math.floor(r() * 1e6), hp: (low ? 10 : 8) + n, max: (low ? 10 : 8) + n, hit: 0 };
           C.spans.push(s);
           lastSpan = a;
           if (low) lastLow = a;

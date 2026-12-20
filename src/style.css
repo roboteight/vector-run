@@ -43,6 +43,56 @@ h1 {
   margin: 0 0 0.25em;
   text-shadow: 0 0 18px #ff1f1f88;
 }
+/* the logo, with the VR headset icon across from it */
+header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+header p {
+  grid-column: 1 / -1;
+}
+#vr-top {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 0 0.6em;
+  padding: 0;
+  background: none;
+  border: 1px solid #2ee8ff88;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#vr-top svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: #2ee8ff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#vr-top:hover {
+  background: #2ee8ff26;
+  border-color: #2ee8ff;
+}
+#vr-top:focus-visible {
+  outline: 3px solid #2ee8ff;
+  outline-offset: 4px;
+}
+header #vr-note:not(:empty) {
+  margin-top: 10px;
+  color: #ffd23d;
+}
+#vr-note a {
+  color: inherit;
+}
+@media (forced-colors: active) {
+  #vr-top svg {
+    stroke: ButtonText;
+  }
+}
 header p {
   margin: 0;
   max-width: 62ch;

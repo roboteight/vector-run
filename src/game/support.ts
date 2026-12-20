@@ -6,7 +6,7 @@ import { announce } from '../dom';
 import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
-import type { Ally, DogShip, Enemy, Span, Target } from '../types';
+import type { Ally, DogShip, Enemy, Target } from '../types';
 import { biomeAt, canFree, openSky } from '../level/track';
 import { roofAt } from '../level/city';
 import { radio } from '../ui/radio';
@@ -417,6 +417,6 @@ export function stepSat(dt: number) {
   /* and whatever stands in your way: towers, forcefields, low bridges and the city's guns */
   for (const t of G.L.towers) if (t.tall && !t.gone && t.z > G.z && t.z < front) kill(t);
   for (const g of G.L.gates) if (!g.gone && g.z > G.z && g.z < front) kill(g);
-  for (const o of cityTargets()) if (o.z > G.z && o.z < front && (o.foe || o.kind === 'bar' || (o.kind === 'span' && (o as Span).low))) kill(o);
+  for (const o of cityTargets()) if (o.z > G.z && o.z < front && (o.foe || o.kind === 'bar' || o.kind === 'span' || o.kind === 'light')) kill(o);
   if (s.t > SAT_LOCK + SAT_SWEEP + 0.5) G.sat = null;
 }

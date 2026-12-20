@@ -26,6 +26,7 @@ export function initOptions() {
     'heat',
     'rollFlash',
     'edgeGlow',
+    'radar',
     'dogfight',
     'vig',
     'sound',

@@ -9,7 +9,7 @@ import { step } from './loop';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { $ } from './dom';
-import { menuNow, pause, preloadVR, titleMenu, vrPress } from './ui/menu';
+import { menuNow, pause, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
 import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
@@ -51,9 +51,10 @@ initPwa();
 initFullscreen(pause);
 initAnalytics();
 /* offer VR when there's a headset: once the answer comes, refresh the title menu if it's showing */
-$('#o-vr').addEventListener('click', vrPress);
+$('#o-vr').addEventListener('click', () => vrPress());
 detectVR(() => {
   preloadVR();
+  vrTop();
   if (mode === 'title' && menuNow.title === 'Vector Run') titleMenu();
 });
 const hot = window.claude?.hot;

@@ -28,8 +28,15 @@ const fsBtn = (): [string, Action][] =>
   fsAble() && !vr.on ? [[isFs() ? 'Exit full screen' : 'Full screen', 'fs']] : [];
 /* in the VR edition the button starts or ends VR; in the ordinary game it opens the VR edition */
 const vrText = () => (vr.on ? 'Leave VR' : vr.ok && __VR__ ? 'Enter VR' : 'VR headset');
-/* always offered: without a headset it explains how to play in one */
-const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
+/* in the menus only where it starts or ends VR there and then, since in a headset the page is out of reach; everywhere
+   else it's the headset icon at the top right of the page */
+const vrBtn = (): [string, Action][] => (vr.on || (vr.ok && __VR__) ? [[vrText(), 'vr']] : []);
+/** the headset icon's name, which says what it does now */
+export function vrTop() {
+  const b = $('#vr-top');
+  b.setAttribute('aria-label', vrText());
+  b.title = vrText();
+}
 /* in the headset: each hand fires its own cannon, or both follow one hand */
 const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
 const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
@@ -65,6 +72,7 @@ export function vrRelabel() {
     b = MB.querySelector<HTMLButtonElement>('[data-a="vr"]');
   if (b) b.textContent = l;
   for (const x of menuNow.btns) if (x[1] === 'vr') x[0] = l;
+  vrTop();
   menuNow.v++;
 }
 
@@ -186,7 +194,7 @@ export function clear() {
   show(
     `Sector ${G.sector} clear`,
     `Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `Pick an upgrade to take into sector ${G.sector + 1}: it lasts the whole run.` : `Sector ${G.sector + 1} is faster, longer and meaner.`}`,
-    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${G.sector + 1}`, 'next'] as [string, Action]]), ...vrBtn()],
+    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${G.sector + 1}`, 'next'] as [string, Action]])],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
   track('sector_clear', { sector: G.sector, score: G.score });
@@ -209,28 +217,20 @@ export function over() {
   setSaved({});
 }
 
-/** the VR headset buttons (Options, and the header's when there's a headset): start or end VR, or explain how
-    to play in a headset when this browser has none */
+/** the VR headset buttons (the icon at the top of the page, and the one in Options): start or end VR, or explain how to
+    play in a headset when this browser has none */
 const NO_VR =
-  "No VR headset found here. Open vectorrun.net/vr in your headset's browser, such as the Meta Quest Browser, and choose Enter VR.";
-export function vrPress() {
+  'No VR headset found here. Open <a href="vr">vectorrun.net/vr</a> in your headset\'s browser, such as the Meta Quest Browser, and choose Enter VR.';
+export function vrPress(top = false) {
   if (vr.ok) return toggleVR();
-  /* say it where the button was pressed: in the open menu, or under the Options buttons (a live region) */
-  if (!menu.hidden && menu.contains(document.activeElement)) {
-    MP.textContent = NO_VR;
-    menuNow.text = NO_VR;
-    menuNow.v++;
-    announce(NO_VR);
-    return;
-  }
-  $('#o-disp').innerHTML =
-    'No VR headset found here. Open <a href="vr">vectorrun.net/vr</a> in your headset\'s browser, such as the Meta Quest Browser, and choose Enter VR.';
-  /* from the header button the note is further down the page: bring it into view */
-  $('#o-disp').scrollIntoView({
-    block: 'nearest',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-  });
+  /* say it where the button was pressed: under the icon, or under the Options buttons (both live regions) */
+  $(top ? '#vr-note' : '#o-disp').innerHTML = NO_VR;
 }
+$('#vr-top').addEventListener('click', () => {
+  /* (nothing should hit you while you're up here) */
+  pause();
+  vrPress(true);
+});
 
 /** start or end VR; in the ordinary game, go to the VR edition, which has the VR renderer */
 function toggleVR() {

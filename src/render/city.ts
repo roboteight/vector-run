@@ -2,7 +2,7 @@
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
 import { F, FAR, H, NEAR, W } from '../config';
-import { LIES, lights, TOPPLE } from '../game/cityShape';
+import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
 import { ROAD_X, roadSide, STREET } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
@@ -184,16 +184,16 @@ function bridge(s: Span) {
     /* (brought down, its middle drops away) */
     drop = s.fall != null ? s.fall * s.fall * 18 : 0,
     y = Y(s.z) + s.y,
-    col = s.hit > 0 ? '#ffffff' : s.low ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
+    col = s.hit > 0 ? '#ffffff' : s.low || s.hold ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#070a12', col },
-    P3 = (u: number, v: number, w: number) => cs(x + u, y + v - drop * (1 - (u / 17) ** 2), s.z + w),
+    P3 = (u: number, v: number, w: number) => cs(x + u, y + v - drop * (1 - (u / 17) ** 2) - sagAt(s, u), s.z + w),
     us = [-16, -10.7, -5.3, 0, 5.3, 10.7, 16],
     t = s.th;
   for (let i = 1; i < us.length; i++) {
     const a = us[i - 1],
       b = us[i];
-    if (C.y > y + t) q.quads.push([[P3(a, t, 0), P3(b, t, 0), P3(b, t, s.d), P3(a, t, s.d)], 1]);
-    if (C.y < y - t) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, -t, s.d), P3(a, -t, s.d)], 1]);
+    if (s.hold || C.y > y + t) q.quads.push([[P3(a, t, 0), P3(b, t, 0), P3(b, t, s.d), P3(a, t, s.d)], 1]);
+    if (s.hold || C.y < y - t) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, -t, s.d), P3(a, -t, s.d)], 1]);
     if (dz > 0) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, t, 0), P3(a, t, 0)], 1]);
     q.lines.push([P3(a, t, 0), P3(b, t, 0), 1], [P3(a, -t, 0), P3(b, -t, 0), 1], [P3(b, -t, 0), P3(b, t, 0), 0.6]);
     if (C.y < y - t) q.lines.push([P3(a, -t, s.d), P3(b, -t, s.d), 0.7], [P3(b, -t, 0), P3(b, -t, s.d), 0.4]);
@@ -204,7 +204,7 @@ function bridge(s: Span) {
       for (const k of [-1.2, 0.6]) q.lines.push([P3(m + k - 0.6, -t * 0.7, -0.05), P3(m + k + 0.6, 0, -0.05), 0.9], [P3(m + k + 0.6, 0, -0.05), P3(m + k - 0.6, t * 0.7, -0.05), 0.9]);
     } else if (h01(s.seed, i) > s.dk * 0.8) q.lines.push([P3(a + 1, 0, -0.05), P3(b - 1, 0, -0.05), 0.8]);
   }
-  if (s.low && !s.gone) {
+  if (!s.gone) {
     const k = 1 - s.hp / s.max;
     for (let i = 0; i < Math.floor(k * 8); i++) {
       const u = (h01(s.seed, i) - 0.5) * 26;
@@ -215,9 +215,9 @@ function bridge(s: Span) {
       const k2 = F / c[2],
         px = W / 2 + c[0] * k2,
         py = H / 2 - c[1] * k2;
-      s.rc = [px - 15 * k2, py - t * k2, px + 15 * k2, py + t * k2];
+      if (!s.hold) s.rc = [px - 15 * k2, py - t * k2, px + 15 * k2, py + t * k2];
       [s.sx, s.sy] = toScr(px, py);
-      s.sr = Math.max(8, t * k2);
+      s.sr = Math.max(8, (s.hold ? 4 : t) * k2);
       s.cz = c[2];
     }
   }
@@ -313,9 +313,24 @@ function street() {
       /* a mast each side with an arm out over the lanes, three lamps on it */
       const pole: Line[] = [],
         on: Line[] = [],
-        out: Line[] = [];
-      for (const sd of [-1, 1]) {
-        const z = s + sd * (h + 1);
+        out: Line[] = [],
+        white: Line[] = [];
+      for (const sd of [-1, 1] as const) {
+        const z = s + sd * (h + 1),
+          key = `${s} ${c0} ${sd}`;
+        let o = c.lights.get(key);
+        if (!o) c.lights.set(key, (o = { ct: 1, kind: 'light', x: c0 + sd * 7, y: base + 5.4, z, sd, hp: 2, max: 2, hit: 0, t: 0 }));
+        if (o.gone) {
+          o.sx = null;
+          /* shot down: it topples away from you, dark, and lies in the road */
+          const a = Math.min(1.5, (o.fall ?? 9) ** 2 * 3),
+            T = (x: number, y: number) => at(c0 + sd * x, base + 0.15 + y * Math.cos(a), z + y * Math.sin(a));
+          out.push([T(13.4, 0), T(13.4, 7), 0.8], [T(13.4, 7), T(3.5, 7), 0.8]);
+          for (const x of [4.5, 9]) out.push([T(x - 0.6, 7), T(x - 0.6, 4.2), 0.7], [T(x + 0.6, 7), T(x + 0.6, 4.2), 0.7], [T(x - 0.6, 4.2), T(x + 0.6, 4.2), 0.7]);
+          continue;
+        }
+        mark(o, 4, 0);
+        const from = pole.length;
         pole.push([at(c0 + sd * 13.4, base, z), at(c0 + sd * 13.4, base + 7, z), 0.9], [at(c0 + sd * 13.4, base + 7, z), at(c0 + sd * 3.5, base + 7, z), 0.9]);
         for (const x of [4.5, 9]) {
           pole.push([at(c0 + sd * x - 0.6, base + 7, z), at(c0 + sd * x - 0.6, base + 4.2, z), 0.8], [at(c0 + sd * x + 0.6, base + 7, z), at(c0 + sd * x + 0.6, base + 4.2, z), 0.8], [at(c0 + sd * x - 0.6, base + 4.2, z), at(c0 + sd * x + 0.6, base + 4.2, z), 0.8]);
@@ -324,7 +339,9 @@ function street() {
             (k === state ? on : out).push([at(c0 + sd * x - 0.35, y, z - 0.1), at(c0 + sd * x + 0.35, y, z - 0.1), k === state ? 1 : 0.3], [at(c0 + sd * x, y - 0.3, z - 0.1), at(c0 + sd * x, y + 0.3, z - 0.1), k === state ? 1 : 0.3]);
           });
         }
+        if (o.hit > 0) white.push(...pole.splice(from));
       }
+      if (white.length) queue({ dz: dz - h - 0.01, quads: [], lines: white, nodes: [], col: '#ffffff' });
       queue({ dz: dz - h, quads: [], lines: [...pole, ...out], nodes: [], col: '#8b97ab' });
       queue({ dz: dz - h - 0.02, quads: [], lines: on, nodes: [], col: { red: '#ff3b4d', amber: '#ffc83d', green: '#3dff8a' }[state] });
     }

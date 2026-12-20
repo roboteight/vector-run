@@ -15,6 +15,7 @@ import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
+import { headOn, SPAWN } from './inbound';
 import { airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
 import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { promptTidy } from './warCharge';
@@ -51,7 +52,7 @@ function spawn() {
     list = c ? c.s.waves : G.L.waves;
   for (;;) {
     const i = c ? c.wi : G.wi;
-    if (i >= list.length || list[i].z >= G.z + 200) break;
+    if (i >= list.length || list[i].z >= G.z + SPAWN) break;
     if (c) c.wi++;
     else G.wi++;
     /* (the level's own waves hold off while a boss attacks part-way through) */
@@ -112,7 +113,7 @@ export function spawnWave(w: Wave) {
          your squadron) instead of strafing past */
       dog = w.type === 'raider' && openAt(w.z),
       /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
-      head = w.type === 'raider' && (!!w.boss || Math.random() < 0.5);
+      head = w.type === 'raider' && headOn(w);
     w.offs.forEach((o, i) =>
       G.en.push({
         type: w.type,

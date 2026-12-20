@@ -14,7 +14,7 @@ import { hint } from '../ui/hints';
 import { radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
-import { LIES, lights, TOPPLE } from './cityShape';
+import { LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
 import { hurt, shootAt } from './combat';
 
 const KINDS: CarKind2[] = ['sedan', 'sport', 'van', 'pickup', 'suv'];
@@ -26,7 +26,7 @@ const SPEED: Record<CarKind2, number> = { sedan: 16, sport: 24, van: 13, pickup:
 export function cityTargets(): CityBit[] {
   const c = G.L.city,
     up = (o: CityBit) => !o.gone && o.sx != null;
-  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.roads.flatMap((r) => [...r.posts, ...r.bars])] : []), ...(G.traf?.cars ?? [])].filter(up);
+  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars])] : []), ...(G.traf?.cars ?? [])].filter(up);
 }
 
 /* ---------- traffic ---------- */
@@ -179,6 +179,10 @@ function guns(dt: number, on: boolean) {
   };
   for (const o of c.guns) if (Math.abs(o.z - G.z) < 200) one(o);
   for (const o of c.props) o.hit = Math.max(0, o.hit - dt);
+  for (const o of c.lights.values()) {
+    o.hit = Math.max(0, o.hit - dt);
+    if (o.fall != null) o.fall += dt;
+  }
   for (const r of c.roads) {
     const d = r.z - G.z;
     if (Math.abs(d) > 230) continue;
@@ -208,8 +212,8 @@ function guns(dt: number, on: boolean) {
 export function cityDown(o: CityBit) {
   if (o.gone) return;
   o.gone = 1;
-  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25 }[o.kind],
-    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5 }[o.kind];
+  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25, light: 40 }[o.kind],
+    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5, light: 2.5 }[o.kind];
   G.score += pts;
   popText(o.sx ?? W / 2, (o.sy ?? H / 2) - (o.kind === 'span' ? 10 : (o.sr ?? 8)) - 8, `+${pts}`, '#fff3e6');
   blastAt(BX(o.z) + o.x, Y(o.z) + o.y + 1.2, o.z, size);
@@ -217,6 +221,10 @@ export function cityDown(o: CityBit) {
     (o as Span).fall = 0;
     crunch(0.8, 1.1, 500);
     announce('Bridge down.');
+  } else if (o.kind === 'light') {
+    /* (its mast topples away down the street) */
+    o.fall = 0;
+    tone(1500, 300, 0.25, 'sawtooth', 0.04);
   } else if (o.kind === 'tank') {
     /* (a water tank, all over the roof) */
     boom(o.sx ?? W / 2, o.sy ?? H / 2, Math.max(12, o.sr ?? 10), '#6ad7ff', false);
@@ -240,10 +248,53 @@ const aimed = (k: -1 | 1) => {
 };
 /** where a bridge has you: above it or below it (null: none) */
 export const duckLift = () => (G.duck ? G.duck.s.y + G.duck.dir * (G.duck.s.th + GAP) : null);
+/** an overhead skybridge you've only damaged: more often than not one end gives way, and it swings down across your path.
+    Get to the side still holding it up and you go under that end, or shoot the rest of it down */
+function giveWay(s: Span, dt: number) {
+  const dz = s.z - G.z;
+  if (s.low || s.gone) return;
+  if (!s.hold) {
+    if (s.sagged || s.hp > s.max * 0.75) return;
+    s.sagged = 1;
+    /* (never too close to get clear of, nor with anything else to deal with at the same time) */
+    const clear = !G.boss && !G.clFor && !G.duck && !bridgeAhead(dz / G.v + 1.5) && !G.L.hops?.some((h) => G.z + dz > h.z - G.v * ASK && s.z < h.z + h.len + 30);
+    if (!clear || dz < G.v * 2 || s.seed % 10 >= 7) return;
+    s.hold = s.seed % 2 ? 1 : -1;
+    s.sag = 0;
+    s.foe = 1;
+    /* (what's left is a tangle of girders: tougher than it was) */
+    s.hp = s.max = Math.round(s.max * 1.6);
+    const side = s.hold > 0 ? 'right' : 'left';
+    radio('copilot', 'Skybridge giving way!', `Get over to the ${side}, under the end that's still up, or shoot it down.`);
+    crunch(0.6, 1, 420);
+    tone(220, 60, 0.8, 'sawtooth', 0.08);
+    return;
+  }
+  s.sag! += dt;
+  if (!s.told && dz < G.v * 0.85 && dz > 0) {
+    s.told = 1;
+    if ((G.off || 0) * s.hold < 3) rollNow(s.hold, 'Falling bridge');
+  }
+  const x = G.off || 0,
+    k = (s.y - 1.2) / 16;
+  if (s.sag! > SAG * 0.7 && dz < 1.5 && dz > -s.d && Math.abs(s.y - sagAt(s, x) - (G.lift || 0)) / Math.hypot(1, k) < s.th * 0.7 + 0.9) crash(s);
+}
+/** you've flown into a bridge */
+function crash(s: Span) {
+  s.gone = 1;
+  s.fall = 0;
+  G.duck = null;
+  boom(W / 2, H / 2, 60, '#ffb347', true);
+  crunch(1, 1.2, 500);
+  if (!S.calm) G.shake = Math.max(G.shake, 0.45);
+  announce('You crashed into the bridge.');
+  hurt();
+}
 function bridges(dt: number, on: boolean) {
   for (const s of G.L.city!.spans) {
     s.hit = Math.max(0, s.hit - dt);
     if (s.fall != null) s.fall += dt;
+    if (on) giveWay(s, dt);
   }
   const next = on ? bridgeAhead(2.6) : null;
   if (next && G.duck?.s !== next) for (const k of [1, -1] as const) if (aimed(k)) G.duck = { s: next, dir: k };
@@ -258,16 +309,7 @@ function bridges(dt: number, on: boolean) {
   }
   for (const s of G.L.city!.spans) {
     const dz = s.z - G.z;
-    if (low(s) && dz < 1.5 && dz > -s.d && Math.abs((G.lift || 0) - s.y) < s.th + 0.9) {
-      s.gone = 1;
-      s.fall = 0;
-      G.duck = null;
-      boom(W / 2, H / 2, 60, '#ffb347', true);
-      crunch(1, 1.2, 500);
-      if (!S.calm) G.shake = Math.max(G.shake, 0.45);
-      announce('You crashed into the bridge.');
-      hurt();
-    }
+    if (low(s) && dz < 1.5 && dz > -s.d && Math.abs((G.lift || 0) - s.y) < s.th + 0.9) crash(s);
   }
 }
 

@@ -5,7 +5,9 @@ import { F, FAR, H, W } from '../config';
 import { ctx } from '../dom';
 import { P, S } from '../settings';
 import { G } from '../state';
-import type { V3 } from '../types';
+import type { AirPilot, V3 } from '../types';
+import { cvWorld } from '../game/carrierShape';
+import { BREAK_T, isGun } from '../game/airfight';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
 import { drawDrone } from './drone';
@@ -136,7 +138,7 @@ function city() {
 function edge() {
   const f = G.af!,
     /* (a pylon about every 50 units, whatever the arena's size) */
-    n = Math.round(f.R / 8.3),
+    n = Math.min(90, Math.round(f.R / 8.3)),
     t = performance.now() / 1000,
     blink = S.calm ? 1 : 0.55 + 0.45 * Math.sin(t * 4);
   /* mountains, out past the edge (only the near side of the ring is within view) */
@@ -144,7 +146,7 @@ function edge() {
   ctx.globalAlpha = 0.6;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  const m = Math.round(f.R / 4.2),
+  const m = Math.min(172, Math.round(f.R / 4.2)),
     rM = f.R + 70;
   for (let i = 0; i < m; i++) {
     const a0 = (i / m) * Math.PI * 2,
@@ -220,23 +222,23 @@ export function airScene() {
   edge();
 }
 
-/** (Lock on target) the bandit you're locked on to: a cyan diamond round it, and Locked under it; while you hold your
+const at = (a: AirPilot): V3 => [a.x, a.y, a.z];
+/** (not flying free) the bandit or carrier gun you're locked on to: a cyan diamond round it, and Locked under it; while you hold your
     aim at the screen's edge to break the lock, a bar runs down */
 function drawLock() {
   const f = G.af!;
   /* (the headset draws its own) */
   if (rec.on || !f.lock || f.ph !== 'fight') return;
-  const a = f.lock === 'cv' ? null : f.lock.ap,
-    c = a ? cs(a.x, a.y, a.z) : null;
-  let x = W / 2,
-    y = H - 118;
+  const lock = f.lock,
+    gun = isGun(lock),
+    a = isGun(lock) ? cvWorld(G.cv!, lock.l) : at(lock.ap!),
+    c = cs(...a);
   ctx.strokeStyle = ctx.fillStyle = '#2ee8ff';
   ctx.lineWidth = 2;
-  if (c) {
-    if (c[2] < 4) return;
-    const r = Math.max(22, Math.min(90, (5.5 * F) / c[2]));
+  if (c[2] < 4) return;
+  const r = Math.max(22, Math.min(90, ((gun ? 9 : 5.5) * F) / c[2])),
     x = W / 2 + (c[0] / c[2]) * F;
-    y = H / 2 - (c[1] / c[2]) * F;
+  let y = H / 2 - (c[1] / c[2]) * F;
     ctx.beginPath();
     for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       /* (the four corners of the diamond) */
@@ -248,12 +250,11 @@ function drawLock() {
       ctx.lineTo(px - (u ? u * k : -k), py - (v ? v * k : -k));
     }
     ctx.stroke();
-    y += r + 16;
-  }
+  y += r + 16;
   ctx.font = "600 14px 'Chakra Petch', system-ui, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText(f.brk ? 'Breaking lock' : c ? 'Locked' : 'Locked: carrier', x, y);
-  if (f.brk) ctx.fillRect(x - 30, y + 6, 60 * Math.max(0, 1 - f.brk / 0.5), 3);
+  ctx.fillText(f.brk ? 'Breaking lock' : 'Locked', x, y);
+  if (f.brk) ctx.fillRect(x - 30, y + 6, 60 * Math.max(0, 1 - f.brk / BREAK_T), 3);
 }
 
 /** your Guard squadron in the arena */

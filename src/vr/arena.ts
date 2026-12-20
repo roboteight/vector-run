@@ -79,7 +79,7 @@ export function buildArena(b: Brush) {
         b.poly(hi, rock, 1);
       }
   /* mountains past the edge, solid, so nothing shows through them */
-  const m = Math.round(f.R / 4.2),
+  const m = Math.min(172, Math.round(f.R / 4.2)),
     rM = f.R + 70,
     foot = (i: number): V3 => [f.c[0] + Math.sin((i / m) * 6.2832) * rM, y, f.c[2] + Math.cos((i / m) * 6.2832) * rM],
     high = (i: number) => 40 + 30 * Math.abs(Math.sin((i % m) * 2.7)) + 25 * Math.abs(Math.sin((i % m) * 1.3));
@@ -96,7 +96,7 @@ export function buildArena(b: Brush) {
   }
   /* the fence round the combat area, brighter as you near it, and a beacon on every pylon (steady with Reduce
      motion) */
-  const n = Math.round(f.R / 8.3),
+  const n = Math.min(90, Math.round(f.R / 8.3)),
     gold = b.rgb('#ffd23d'),
     red = b.rgb('#ff5a3d'),
     blink = S.calm ? 1 : 0.55 + 0.45 * Math.sin((performance.now() / 1000) * 4),
