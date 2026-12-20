@@ -1,4 +1,5 @@
 /* The mech's forearm cannons (one look per Mark, from the concept art), their bolts, and the reticle. */
+import { hot } from '../game/heat';
 import { ECOL, GUN, H, W } from '../config';
 import { ctx, cv } from '../dom';
 import { P, S } from '../settings';
@@ -395,6 +396,22 @@ export function reticle(lock: boolean) {
     ctx.arc(rx, ry, 30, -2.4, -0.74);
     ctx.strokeStyle = ECOL.pu;
     ctx.stroke();
+  }
+  /* how hot the cannons are: an arc filling under the reticle, red as they near the limit, dashed while they're locked */
+  const heat = G.heat ?? 0;
+  if (heat > 0.25) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 30, Math.PI - 0.6, Math.PI - 0.6 - (Math.PI - 1.2) * heat, true);
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (hot()) ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = heat > 0.8 || hot() ? '#ff5a3d' : '#ffb347';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.fillStyle = c;
   ctx.fillRect(rx - 1.5, ry - 1.5, 3, 3);

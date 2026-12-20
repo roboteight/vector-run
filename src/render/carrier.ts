@@ -7,7 +7,7 @@
    sorted far to near, since its hull isn't convex. */
 import { F, H, W } from '../config';
 import { ctx } from '../dom';
-import { CV_RINGS, CV_TUBES, cvAt, cvWorld } from '../game/carrier';
+import { CV_RINGS, CV_TUBES, cvAt, cvWorld } from '../game/carrierShape';
 import { S, shade } from '../settings';
 import { G } from '../state';
 import type { Carrier, V3 } from '../types';

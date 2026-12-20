@@ -3,7 +3,10 @@ import { openAhead } from '../game/carrier';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
-import { BIOME } from '../config';
+import { BIOME, GUN, H, W } from '../config';
+import { popText } from '../render/fx';
+import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
+import type { UpKind } from '../types';
 import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
@@ -30,8 +33,6 @@ const vrBtn = (): [string, Action][] => [[vrText(), 'vr']];
 /* in the headset: each hand fires its own cannon, or both follow one hand */
 const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
 const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
-/* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
-/* the instructions, inside the game (so they work full screen and in the headset) */
 /* the soundtrack's switch, where you can't miss it */
 const musText = () => `Music: ${S.music ? 'on' : 'off'}`;
 const musBtn = (): [string, Action][] => [[musText(), 'mus']];
@@ -40,9 +41,11 @@ const FLY = { auto: 'Auto-follow', lock: 'Lock on target', free: 'Free flight' }
 const flyText = () => `Dogfights: ${FLY[S.fly]}`,
   vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`;
 const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [vigText(), 'vig']] : []);
+/* the instructions, inside the game (so they work full screen and in the headset) */
 const howBtn = (): [string, Action][] => [['How to play', 'how']];
 /* this release's notes (not in the headset, which can't show the page's own dialogs) */
 const newsBtn = (): [string, Action][] => (vr.on ? [] : [["What's new", 'news']]);
+/* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
 const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
 
 const MT = $('#mt'),
@@ -52,7 +55,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  'new' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig';
+  `up-${UpKind}` | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -102,7 +105,7 @@ export function play() {
   cv.classList.add('play');
   resetHud();
   scr.focus({ preventScroll: true });
-  announce(`Sector ${G.sector}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of 5. ${G.bombs} nova.`);
+  announce(`Sector ${G.sector}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of ${maxShield()}. ${G.bombs} nova.`);
 }
 
 function newRun() {
@@ -153,13 +156,14 @@ export function titleMenu() {
 
 /** the headset controls, on the VR pause menu */
 const VR_KEYS =
-  ' Each trigger fires its cannon, grip fires the special. Thumbstick up switches special, down raises the deflector, sideways leans, click side-steps. A nova, B pause, X satellite, Y airstrike.';
+  ' Each trigger fires its cannon, grip fires the special. Thumbstick flicked left or right rolls, held over steers into forks, up switches special, down raises the deflector, click dodges. A nova, B pause, X satellite, Y airstrike.';
 export function pause() {
   if (mode !== 'play') return;
   setMode('pause');
   show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Options below apply straight away.'}`, [
     ['Resume', 'resume'],
-    ['Restart run', 'new'],
+    [G.dfOnly ? 'Restart dogfight mode' : 'Restart run', G.dfOnly ? 'dfm' : 'new'],
+    ['Main menu', 'title'],
     ...linkBtn(),
     ...flyBtns(),
     ...codeBtn(),
@@ -175,14 +179,16 @@ export function pause() {
 /** the boss is down: bank a shield and offer the next sector */
 export function clear() {
   setMode('clear');
-  G.shield = Math.min(5, G.shield + 1);
+  G.shield = Math.min(maxShield(), G.shield + 1);
   sectorCp();
+  /* pick one of three upgrades and go on (or just go on, once you have them all) */
+  const ups = offerUps();
   show(
     `Sector ${G.sector} clear`,
-    `Score ${G.score}. Shield restored to ${G.shield}. The next sector is faster, longer and meaner.`,
-    [[`Enter sector ${G.sector + 1}`, 'next'], ...vrBtn()],
+    `Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `Pick an upgrade to take into sector ${G.sector + 1}: it lasts the whole run.` : `Sector ${G.sector + 1} is faster, longer and meaner.`}`,
+    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${G.sector + 1}`, 'next'] as [string, Action]]), ...vrBtn()],
   );
-  announce(`Sector ${G.sector} clear. Score ${G.score}.`);
+  announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
   track('sector_clear', { sector: G.sector, score: G.score });
   tone(440, 880, 0.4, 'triangle', 0.12);
 }
@@ -195,8 +201,8 @@ export function over() {
   const cp = G.cp;
   show(
     'Run over',
-    `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
-    cp ? [['Retry from checkpoint', 'cp'], ['Run it again', 'new'], ...vrBtn()] : [['Run it again', 'new'], ...vrBtn()],
+    G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
+    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), ['Run it again', G.dfOnly ? 'dfm' : 'new'], ['Main menu', 'title'], ...vrBtn()],
   );
   announce(`Run over. Score ${G.score}.`);
   track('run_over', { sector: G.sector, score: G.score });
@@ -432,6 +438,11 @@ export function act(a: Action) {
   }
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
+  if (a === 'title') {
+    /* (your last checkpoint is kept, so the title screen offers to carry on from it) */
+    makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
+    return titleMenu();
+  }
   if (a === 'new') newRun();
   else if (a === 'dfm') newDogfight();
   else if (a === 'cont') {
@@ -444,6 +455,8 @@ export function act(a: Action) {
       saved.bombs ?? 1,
       saved.tier || 1,
     );
+    G.ammo = saved.ammo ?? G.ammo;
+    G.up = { ...saved.up };
     setSaved({});
     play();
   } else if (a === 'resume') play();
@@ -456,7 +469,13 @@ export function act(a: Action) {
       fromCp(c);
       play();
     } else newRun();
-  } else if (a === 'next') {
+  } else if (a === 'next' || a.startsWith('up-')) {
+    if (a !== 'next') {
+      const k = a.slice(3) as UpKind;
+      takeUp(k);
+      sectorCp();
+      popText(W / 2, H * 0.3, `${UPS[k].name} fitted`, GUN, 2);
+    }
     G.sector++;
     enter();
     play();

@@ -1,4 +1,4 @@
-/* The special-weapon revolver: on a swap, a four-chamber cylinder pops up above the special buttons and
+/* The special-weapon revolver: on a swap, a six-chamber cylinder pops up above the special buttons and
    turns, always the same way, until the chosen weapon sits at the top, then fades. Every chamber shows its
    ammunition, so you can see what's in the box. Visual only: the swap is already announced. */
 import { SPEC, SPECIALS } from '../config';
@@ -12,6 +12,8 @@ const ICON: Record<SpecialKind, string> = {
   seek: 'M12 3l3 5v9h-6V8zM9 14l-3 5M15 14l3 5',
   swarm: 'M4 17l3-7 3 7M10.5 13l3-7 3 7M17 17l3-7 3 7',
   laser: 'M2 12h20M5 7h14M5 17h14',
+  flame: 'M12 3c4 4 5 7 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3 0-6 1-9z',
+  cryo: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
   nuke: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 9l-3-6h6zM9.4 13.5l-6.4 2.6 3 5zM14.6 13.5l6.4 2.6-3 5z',
 };
 const STEP = 360 / SPECIALS.length;

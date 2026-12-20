@@ -4,20 +4,25 @@
 import './style.css';
 import { F, H, TYPES, W, WARDEN_BIG } from '../config';
 import { ctx, cv } from '../dom';
-import { BDEF, BORDER, look } from '../game/bossShape';
+import { BDEF, BORDER, bossHits, look } from '../game/bossShape';
+import { makeCarrier } from '../game/carrierShape';
+import { floor, GROUND } from '../game/groundShape';
+import { makeCars, PITCH } from '../game/trainShape';
+import { drawCarrier } from '../render/carrier';
+import { drawTrain } from '../render/train';
 import { EEL_LAG, EEL_N, EEL_POSE, eelAng, eelAt } from '../game/eel';
 import { bossDraw } from '../render/boss';
 import { setCam } from '../render/camera';
 import { sm, sm2, sm2x, smx } from '../render/canvas';
 import { drawObjects } from '../render/objects';
 import { setG } from '../state';
-import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game } from '../types';
+import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game, GroundType, V3 } from '../types';
 import { makeStage } from '../render3d/stage';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
 const G = {
-  L: { px: [], py: [], forks: [], secrets: [], zones: [], len: 1e9 },
+  L: { px: [], py: [], forks: [], secrets: [], zones: [{ z0: 0, b: 'field' }], len: 1e9 },
   en: [],
   bul: [],
   boss: null,
@@ -29,12 +34,24 @@ const G = {
   z: 0,
 } as unknown as Game;
 setG(G);
-setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
+/** the plain camera, at the origin looking straight down the track */
+const home = () => setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
+home();
+/** look at a place from a distance, round it by yaw and from above by tilt, while something is drawn */
+function from(at: V3, dist: number, yaw: number, tilt: number, draw: () => void) {
+  const cy = Math.cos(yaw),
+    sy = Math.sin(yaw),
+    cp = Math.cos(tilt),
+    sp = Math.sin(-tilt);
+  setCam({ x: at[0] - dist * cp * sy, y: at[1] - dist * sp, z: at[2] - dist * cp * cy, cy, sy, cp, sp, yaw, pitch: -tilt });
+  draw();
+  home();
+}
 
 /** the pose every still picture is drawn at */
 const STILL_T = 0.6;
 /** the cards that take a wide strip instead of a square */
-const WIDE = new Set(['worm', 'dragon', 'eel', 'warden']);
+const WIDE = new Set(['worm', 'dragon', 'eel', 'warden', 'train', 'carrier']);
 /** a still's file name, shared by the generator and the page */
 const stillName = (id: string, loop = 0, open = false, reach = false) =>
   `${id}${id in BDEF ? '-' + ['base', 'prime', 'omega'][loop] : ''}${open ? '-open' : ''}${reach ? '-reach' : ''}`;
@@ -65,6 +82,8 @@ const enemy = (type: EnemyType, d: number, extra: Partial<Enemy> = {}): Enemy =>
 });
 
 /** how far away each model sits: chosen so its outermost points reach FILL */
+/** how much fainter the 3D look draws each line of the most detailed models, so their glow doesn't run together */
+const dimOf = (id: string) => (BDEF[id as BossKind]?.mil || id === 'train' ? 0.55 : id === 'carrier' ? 0.65 : id in GROUND ? 0.75 : 1);
 const reach = (r: number) => (F * r) / FILL;
 
 type Draw = (t: number) => void;
@@ -182,6 +201,64 @@ for (const [id, r] of [
   };
 }
 {
+  /* a Screamer, banking as it weaves */
+  const e = enemy('drone', reach(3));
+  ENEMY.drone = (t) => {
+    e.t = t;
+    e.ang = Math.sin(t * 1.1) * 0.35;
+    e.hit = hitFx ? 0.1 : 0;
+    G.en = [e];
+    G.bul = [];
+    drawObjects();
+  };
+}
+{
+  /* a jumper in mid-leap, coming at you with his charges flashing */
+  const e = enemy('kami', reach(3.4), { oy: -0.9, km: { ph: 'fly', t: 0.5 } });
+  ENEMY.kami = (t) => {
+    e.t = t;
+    e.ox = Math.sin(t * 1.3) * 0.5;
+    e.hit = hitFx ? 0.1 : 0;
+    G.en = [e];
+    G.bul = [];
+    drawObjects();
+  };
+}
+/* the vehicles on a turntable, their turrets swinging */
+for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2]] as const) {
+  const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: 0 } });
+  ENEMY[id] = (t) => {
+    e.t = t;
+    e.hit = hitFx ? 0.1 : 0;
+    G.en = [e];
+    G.bul = [];
+    from([0, floor(60) + up, 60], reach(r), 0.62 + Math.sin(t * 0.5) * 0.9, 0.3, drawObjects);
+  };
+}
+{
+  /* the armoured train: its engine and the first cars behind it, from up alongside */
+  const cars = makeCars(8, false, () => 60).slice(0, 4);
+  ENEMY.train = (t) => {
+    for (const c of cars) for (const p of c.parts) p.hit = hitFx ? 0.1 : 0;
+    G.train = { ph: 'fight', t, z: 60, v: 30, adv: 0, sg: 0, surges: 0, side: 1, cars, q: [], boomT: 0, total: 1 };
+    from([0, -1, 60 - PITCH * 1.4], 84, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, drawTrain);
+    G.train = null;
+  };
+}
+{
+  /* the enemy carrier, out of its portal */
+  const at: V3 = [0, 0, 300],
+    cv = makeCarrier(at, 0.5, 8);
+  Object.assign(cv, { ph: 'fight', em: 1, p: at });
+  ENEMY.carrier = (t) => {
+    cv.yaw = 2.2 + Math.sin(t * 0.35) * 0.4;
+    for (const g of cv.guns) g.hit = hitFx ? 0.1 : 0;
+    G.cv = cv;
+    from(at, 165, 0, 0.16, drawCarrier);
+    G.cv = null;
+  };
+}
+{
   const b: Bullet = { x: 0, y: 0, z: 2.2, vx: -3, vy: 1.5, vz: -16, t: 0, hp: 1, hit: 0 };
   ENEMY.bul = (t) => {
     b.t = t;
@@ -202,11 +279,11 @@ const FRAME: Record<BossKind, [number, number]> = {
   kraken: [74, -38],
   vesper: [76, 0],
   gyre: [66, 0],
-  ironclad: [52, 0],
-  stormcrow: [50, 4],
-  juggernaut: [54, 0],
-  leviathan: [64, -6],
-  warmachine: [62, -6],
+  ironclad: [40, 0],
+  stormcrow: [32, 2],
+  juggernaut: [42, 0],
+  leviathan: [50, -4],
+  warmachine: [42, -4],
 };
 /** a boss in the given version (0 base, 1 Prime, 2 Omega) */
 function makeBoss(kind: BossKind, loop: number): Boss {
@@ -220,7 +297,7 @@ function makeBoss(kind: BossKind, loop: number): Boss {
     phase: 'fight',
     t: 0,
     d: 0,
-    z: reach(Math.max(loop ? 82 : 0, FRAME[kind][0]) * S),
+    z: reach(Math.max(loop && !def.mil ? 82 : 0, FRAME[kind][0]) * S),
     ox: 0,
     oy: -FRAME[kind][1] * S,
     bank: 0,
@@ -269,7 +346,11 @@ function drawBoss(c: BossCard, t: number) {
   G.en = [];
   G.bul = [];
   G.boss = B;
-  bossDraw();
+  /* (the military machines are seen from a little to one side and above, turning: head-on they're hard to read) */
+  if (B.def.mil) {
+    B.yaw = 0.7 + Math.sin(B.t * 0.45) * 0.4;
+    from([0, 0, B.z], B.z, 0, 0.2, bossDraw);
+  } else bossDraw();
   G.boss = null;
 }
 
@@ -367,7 +448,7 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     img,
     draw,
     /* the original enemies have hand-built models; the new ones and every boss are rebuilt from the 2D shapes */
-    draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw, kind ? () => look.core : undefined) : undefined,
+    draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw, kind ? () => look.core : undefined, dimOf(kind ?? id!)) : undefined,
     file,
     wide: el.classList.contains('wide'),
     name,
@@ -524,9 +605,11 @@ setStills(stills);
 const rows = document.querySelectorAll<HTMLTableRowElement>('#sectors tr');
 rows.forEach((tr, i) => {
   const n = i + 1,
-    def = BDEF[BORDER[(n - 1) % BORDER.length]];
-  tr.cells[4].textContent = String(Math.round((8 + n * 2) * Math.min(1, 7 / def.n)));
-  tr.cells[5].textContent = String(30 + n * 10);
+    kind = BORDER[(n - 1) % BORDER.length],
+    def = BDEF[kind];
+  const [each, core] = bossHits(kind, n);
+  tr.cells[4].textContent = `${def.n} × ${each}`;
+  tr.cells[5].textContent = String(core);
 });
 
 let last = performance.now(),
@@ -583,7 +666,7 @@ function renderStills() {
   hitFx = false;
   for (const id of Object.keys(ENEMY)) {
     shot(stillName(id), WIDE.has(id), () => ENEMY[id](STILL_T));
-    shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id]));
+    shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id], undefined, dimOf(id)));
   }
   for (const kind of BORDER)
     for (const loop of [0, 1, 2])
@@ -595,7 +678,7 @@ function renderStills() {
             shot3(
               stillName(kind, loop, open, reach),
               false,
-              recordedScene(stage, (t) => drawBoss(c, t), () => look.core),
+              recordedScene(stage, (t) => drawBoss(c, t), () => look.core, dimOf(kind)),
             );
         }
   if (!stage) out.error = 'no WebGL';

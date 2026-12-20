@@ -10,6 +10,8 @@ export interface Settings {
   /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
   autoPu: boolean;
   calm: boolean;
+  /** cannons fired without a break overheat and lock for two seconds */
+  heat: boolean;
   /** flash the barrel roll button to press whenever enemy fire is about to hit you */
   rollFlash: boolean;
   /** glow the edge of the screen that incoming fire will hit, yellow turning red as it closes in */
@@ -52,6 +54,7 @@ export const S: Settings = {
   auto: false,
   autoPu: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  heat: true,
   rollFlash: true,
   edgeGlow: true,
   dogfight: true,

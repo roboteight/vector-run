@@ -1,9 +1,10 @@
-/* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke) and the
+/* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke, and the Furnace and
+   Cryo lance taken from bosses: game/jets.ts) and the
    deflector shield the player toggles on to ride out a storm of fire. */
 import { openPack } from './drops';
 import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
-import { AMMO, FAR, GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
+import { FAR, GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -21,8 +22,11 @@ import { radio } from '../ui/radio';
 import { carrierTargets } from './carrier';
 import { cityTargets } from './city';
 import { trainTargets } from './train';
+import { chill, ignite, JET, sear, stepJet, under } from './jets';
+import { fused } from './fusion';
+import { magazine, rackful, recharge } from './upgrades';
 
-export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
+export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, flame: 0, cryo: 0, nuke: 0 });
 
 /** what missiles and the laser go after: enemies, boss armour and an exposed core */
 function foes(): OnScreen[] {
@@ -31,7 +35,7 @@ function foes(): OnScreen[] {
   );
 }
 
-/** what missiles go after first: what's in your way, a tall tower blocking the track, or a forcefield and its
+/** what missiles go after once no enemies are left: what's in your way, a tall tower blocking the track, or a forcefield and its
     pylons */
 function obstacles(): OnScreen[] {
   return allT().filter((t): t is OnScreen => live(t) && t.sx != null && (!!t.tw || !!t.gp || !!t.ff));
@@ -40,13 +44,14 @@ function obstacles(): OnScreen[] {
 function incoming(): OnScreen[] {
   return G.bul.filter((b): b is Bullet & OnScreen => live(b) && b.sx != null && !b.dec);
 }
-/** missiles' targets: first whatever blocks the track (a tower, a forcefield and its pylons), since that has to
-    be cleared to go on; then enemies; and with none left, the enemy fire coming at you (shot down in the air) */
+/** missiles' targets: enemies first; then whatever blocks the track (a tower, a forcefield and its pylons); and with
+    neither, the enemy fire coming at you (shot down in the air) */
 function missileTargets(): OnScreen[] {
-  const O = obstacles();
-  if (O.length) return O;
-  const F = foes();
-  return F.length ? F : incoming();
+  for (const list of [foes, obstacles]) {
+    const F = list();
+    if (F.length) return F;
+  }
+  return incoming();
 }
 
 /** deal damage to a target, respecting the boss's shielded core and its flash limit (towers and forcefields take
@@ -95,7 +100,7 @@ export function fireSpecial() {
     }
     return;
   }
-  if ((k === 'laser' && G.lz > 0) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
+  if (((k === 'laser' || k === 'flame' || k === 'cryo') && (G.lz > 0 || G.jet)) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
   G.sp[k]--;
   T.special(k);
   const F = missileTargets(),
@@ -115,6 +120,10 @@ export function fireSpecial() {
   } else if (k === 'laser') {
     G.lz = 2.5;
     tone(140, 420, 0.4, 'sawtooth', 0.08);
+  } else if (k === 'flame' || k === 'cryo') {
+    G.jet = { k, t: JET[k].t };
+    if (k === 'flame') crunch(0.4, 0.7, 900);
+    else tone(2200, 900, 0.5, 'sine', 0.07);
   } else {
     launch(0, null, 'nuke');
     tone(500, 80, 0.8, 'sawtooth', 0.07);
@@ -153,7 +162,7 @@ export function cycleSpecial(quiet = false): boolean {
 
 /** pick up a special weapon pickup */
 export function grantSpecial(k: SpecialKind) {
-  G.sp[k] += SPEC[k].per;
+  G.sp[k] += rackful(SPEC[k].per);
   if (!G.ssel || !G.sp[G.ssel]) G.ssel = k;
   announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. Press F to fire, Q to switch.`);
   const held = SPECIALS.filter((s) => G.sp[s] > 0).length;
@@ -296,7 +305,16 @@ export function stepSpecial(dt: number, on: boolean) {
         m.vx += ((dx / d) * sp - m.vx) * k;
         m.vy += ((dy / d) * sp - m.vy) * k;
         if (d < Math.max(10, m.o.sr * 0.8)) {
-          if (on) damage(m.o, m.kind === 'swarm' ? 1 : 4, m.x, m.y);
+          if (on) {
+            damage(m.o, m.kind === 'swarm' ? 1 : 4, m.x, m.y);
+            /* (a Firestorm: it bursts into flame, over anything close by too) */
+            if (fused('fire'))
+              for (const o of foes())
+                if (Math.hypot(o.sx - m.x, o.sy - m.y) < 70 + o.sr * 0.5) {
+                  ignite(o);
+                  damage(o, m.kind === 'swarm' ? 0.5 : 2);
+                }
+          }
           boom(m.x, m.y, m.kind === 'swarm' ? 8 : 16, GUN, false);
           m.gone = 1;
         }
@@ -315,16 +333,14 @@ export function stepSpecial(dt: number, on: boolean) {
   if (G.lz > 0) {
     G.lz = Math.max(0, G.lz - dt);
     const t = target();
-    if (on && t && t.type !== 'pu' && !(t.core && !coreOpen())) {
-      t.hp -= 9 * dt;
-      t.hit = 0.12;
-      if ((t.seg || t.core) && !((t.flc ?? 0) > 0)) {
-        t.fl = 0.16;
-        t.flc = 0.34;
+    if (on && fused('spear'))
+      for (const o of under(64)) {
+        sear(o, 9 * dt);
+        chill(o, dt * 4);
       }
-      if (t.hp <= 0) kill(t);
-    }
+    else if (on && t) sear(t, 9 * dt);
   }
+  stepJet(dt, on);
 
   /* the deflector drains in 4.5 seconds and recharges in 14 */
   if (G.df) {
@@ -336,14 +352,14 @@ export function stepSpecial(dt: number, on: boolean) {
       announce('Deflector drained.');
       tone(400, 120, 0.3, 'square', 0.05);
     }
-  } else G.de = Math.min(1, G.de + dt / 14);
+  } else G.de = Math.min(1, G.de + (dt * recharge()) / 14);
   G.dhit = Math.max(0, G.dhit - dt);
 }
 
 /* ---------- the "armed" cheat: a supply drop ----------
    Base drops an ammo chest by parachute onto the rail ahead. It lands, comes straight down the middle of the
-   track at you and opens as you fly through it, whatever you're aiming at: 1 nuke, 5 lasers, 50 seekers,
-   50 swarm missiles, and Mk IV cannons with plenty of shots. Marks the run as cheated, like "imboring". */
+   track at you and opens as you fly through it, whatever you're aiming at: 1 nuke, 5 lasers, 5 Furnace and 5 Cryo lance
+   bursts, 50 seekers, 50 swarm missiles, and Mk IV cannons with plenty of shots. Marks the run as cheated, like "imboring". */
 export const CHEST_SHOTS = 999;
 /** seconds of falling, then how fast it closes on you, and how far ahead it lands */
 export const CHEST_FALL = 1.4,
@@ -384,6 +400,7 @@ export function ammoChest() {
   G.chest = { t: 0, zw: riseAt() };
   if (G.tr) G.tr.cheat = true;
   radio(
+    'base',
     G.chest.zw == null ? 'Base to Guard Vector One, supply drop inbound.' : 'Base to Guard Vector One, supply chest coming up through the floor.',
     'An ammo chest, dead ahead on the rail. Fly through it.',
   );
@@ -399,6 +416,8 @@ export function stepChest(dt: number) {
   G.chest = null;
   G.sp.nuke += 1;
   G.sp.laser += 5;
+  G.sp.flame += 5;
+  G.sp.cryo += 5;
   G.sp.seek += 50;
   G.sp.swarm += 50;
   if (!G.ssel || !G.sp[G.ssel]) G.ssel = 'seek';
@@ -406,7 +425,7 @@ export function stepChest(dt: number) {
   G.chg = 0;
   G.ammo = Math.max(G.ammo, CHEST_SHOTS);
   popText(W / 2, H * 0.3, `Armed: ${TIER[4]!.name}, ammo chest`, GUN, 1.8);
-  announce(`Ammo chest picked up. ${TIER[4]!.name} with ${G.ammo} shots, 1 nuke, 5 lasers, 50 seekers and 50 swarm missiles.`);
+  announce(`Ammo chest picked up. ${TIER[4]!.name} with ${G.ammo} shots, 1 nuke, 5 lasers, 5 Furnace and 5 Cryo lance bursts, 50 seekers and 50 swarm missiles.`);
   tone(220, 880, 0.35, 'square', 0.06);
   crunch(0.2, 0.3, 1400);
   G.fx.push({ k: 'ring', x: W / 2, y: H / 2, r: 20, gr: 520, col: '#ffd23d', t: 0, life: 0.5 });
@@ -416,7 +435,7 @@ export function stepChest(dt: number) {
 
 /* ---------- the "armedtothecore" cheat: unlimited ammo of every kind ----------
    While it's on, every frame tops up the upgraded cannon's shots, every special weapon (seekers, swarm, laser,
-   nuke), novas, satellite strikes and boss airstrikes, and keeps the deflector charged. Typing it again turns it
+   Furnace, Cryo lance, nuke), novas, satellite strikes and boss airstrikes, and keeps the deflector charged. Typing it again turns it
    off. Marks the run as cheated, like the others. */
 export function armedToTheCore() {
   if (mode !== 'play') return;
@@ -430,7 +449,7 @@ export function armedToTheCore() {
 /** every frame while the cheat is on */
 export function stepLoaded() {
   if (!G.loaded) return;
-  if (G.tier > 1) G.ammo = Math.max(G.ammo, AMMO[G.tier]);
+  if (G.tier > 1) G.ammo = Math.max(G.ammo, magazine(G.tier));
   for (const k of SPECIALS) G.sp[k] = Math.max(G.sp[k], SPEC[k].per * 3);
   if (!G.ssel) G.ssel = SPECIALS[0];
   G.bombs = Math.max(G.bombs, 9);

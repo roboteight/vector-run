@@ -23,6 +23,7 @@ export function initOptions() {
     'auto',
     'autoPu',
     'calm',
+    'heat',
     'rollFlash',
     'edgeGlow',
     'dogfight',

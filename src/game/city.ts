@@ -1,19 +1,20 @@
 /* What goes on in a city and beside an expressway: traffic that keeps its lanes and stops at the lights; rooftop guns
    and enemy roadblocks; jumpers who throw themselves at you from a roof; and low air bridges you go over or duck under.
    Laid out in level/city.ts, drawn in render/city.ts. */
-import { H, W } from '../config';
+import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { covered, LANES, ROAD_X, roadSide, STREET } from '../level/city';
+import { covered, LANES, ROAD_X, roadSide, STREET, takeStreet } from '../level/city';
 import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Car, CarKind2, CityBit, Enemy, Span, V3 } from '../types';
+import type { Car, CarKind2, CityBit, Enemy, Hop, Span, V3 } from '../types';
 import { hint } from '../ui/hints';
 import { radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
+import { LIES, lights, TOPPLE } from './cityShape';
 import { hurt, shootAt } from './combat';
 
 const KINDS: CarKind2[] = ['sedan', 'sport', 'van', 'pickup', 'suv'];
@@ -26,12 +27,6 @@ export function cityTargets(): CityBit[] {
   const c = G.L.city,
     up = (o: CityBit) => !o.gone && o.sx != null;
   return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.roads.flatMap((r) => [...r.posts, ...r.bars])] : []), ...(G.traf?.cars ?? [])].filter(up);
-}
-
-/** the traffic lights: what the avenue sees (the side streets get the opposite) */
-export function lights(t: number): 'green' | 'amber' | 'red' {
-  const k = t % 15;
-  return k < 7 ? 'green' : k < 8.5 ? 'amber' : 'red';
 }
 
 /* ---------- traffic ---------- */
@@ -62,13 +57,13 @@ function traffic(dt: number) {
     if (b === 'city') {
       if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
       /* now and then one that flies, between you and the buildings */
-      const [main, other] = streetsAt(G.L, z);
+      const [main, ...others] = streetsAt(G.L, z);
       if (Math.random() < 0.16) T.cars.push(car('hover', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), -4 + Math.random() * 9, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
       T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main }));
-      /* (and the next street's, round a crossing) */
-      if (other != null) {
+      /* (and the next streets', round a crossing) */
+      for (const o of others) {
         const j = Math.floor(Math.random() * ln.length);
-        T.cars.push(car(any(), other + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: other }));
+        T.cars.push(car(any(), o + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: o }));
       }
     } else T.cars.push(car(any(), hopOff(G.L, z) + off + ln[i], LOW.road!, z, dir));
     /* and the side streets' own */
@@ -156,7 +151,7 @@ function guns(dt: number, on: boolean) {
     if (!on || G.boss || d < 24 || d > 150 || o.sx == null) return;
     if (o.kind !== 'post' && performance.now() - told > 30000) {
       told = performance.now();
-      radio('Base to Guard Vector One, guns on the rooftops!', 'Missile turrets and artillery either side. Pick them off.');
+      radio('copilot', 'Guns on the rooftops!', 'Missile turrets and artillery either side. Pick them off.');
     }
     if (o.q) {
       o.qt = (o.qt ?? 0) - dt;
@@ -191,7 +186,7 @@ function guns(dt: number, on: boolean) {
     for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
     if (on && !r.told && d < 190 && d > 40) {
       r.told = 1;
-      radio('Base to Guard Vector One, enemy roadblock on the street below!', 'Take out both gun posts to clear it.');
+      radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to clear it.');
       tone(300, 200, 0.25, 'square', 0.05);
     }
     if (!r.done && r.posts.every((p) => p.gone)) {
@@ -276,6 +271,72 @@ function bridges(dt: number, on: boolean) {
   }
 }
 
+/* ---------- crossing to another street ---------- */
+/** how long before a crossing its arrows show, and how long to hold your aim to one side to take it */
+const ASK = 3,
+  HOLD = 0.35;
+/** which way you're steering: the arrow keys (or A and D) held, or your aim out toward that side */
+const steering = () => {
+  const k = inp.keys,
+    d = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
+  return (d || (inp.rx > W * 0.72 ? 1 : inp.rx < W * 0.28 ? -1 : 0)) as -1 | 0 | 1;
+};
+/** the crossing that's asking you now, if any */
+export const askHop = (): Hop | null => (G.af || G.cave || G.boss || mode !== 'play' ? null : (G.L.hops?.find((h) => !h.set && h.told && G.z <= h.z) ?? null));
+function crossings(dt: number, on: boolean) {
+  for (const h of G.L.hops ?? []) {
+    /* (the rail swings across smoothly, however late you choose) */
+    if (h.s && h.on < 1) h.on = Math.min(1, h.on + dt / 0.8);
+    const f = h.fall;
+    if (f?.t != null && f.t < TOPPLE + 1) {
+      const was = f.t;
+      f.t += dt;
+      if (was < TOPPLE && f.t >= TOPPLE) {
+        blastAt(BX(h.z + h.len * LIES) - f.s * 6, Y(h.z) - 4, h.z + h.len * LIES, 12);
+        if (!S.calm) G.shake = Math.max(G.shake, 0.35);
+        crunch(1, 1.6, 400);
+        tone(70, 25, 1.1, 'sawtooth', 0.12);
+      }
+    }
+    /* still in this street when you get there: you fly straight into it */
+    if (on && f && !h.s && !f.hit && h.set && G.z > h.z + h.len * LIES - 9 && G.z < h.z + h.len * LIES + 9 && f.t != null) {
+      f.hit = 1;
+      boom(W / 2, H / 2, 60, '#ffb347', true);
+      crunch(1, 1.4, 500);
+      if (!S.calm) G.shake = Math.max(G.shake, 0.45);
+      announce('You crashed into the fallen tower.');
+      hurt();
+    }
+    if (h.set) continue;
+    if (G.z > h.z) {
+      /* past it: you've stayed in this street */
+      takeStreet(G.L, h, 0);
+      if (f?.t == null) h.fall = undefined;
+      continue;
+    }
+    if (!on || G.boss || G.z < h.z - G.v * ASK) continue;
+    if (!h.told) {
+      h.told = 1;
+      if (f) {
+        f.t = 0;
+        radio('copilot', 'Tower coming down across the street!', 'Aim left or right to cross over the roofs.');
+        tone(300, 90, 1.2, 'sawtooth', 0.07);
+      } else announce('Open roofs either side. Aim left or right to cross into the next street, or stay in this one.');
+      hint('hop', 'Aim left or right and hold to cross into the next street', 'Hold left or right on the screen to cross into the next street');
+      tone(520, 880, 0.12, 'triangle', 0.04);
+    }
+    const d = steering();
+    h.held = d && Math.sign(h.held ?? 0) !== -d ? (h.held ?? 0) + d * dt : d * dt;
+    if (d && Math.abs(h.held) >= HOLD) {
+      takeStreet(G.L, h, d);
+      const side = d < 0 ? 'left' : 'right';
+      popText(W / 2, H * 0.2, `Crossing ${side}`, GUN, 1.4);
+      announce(`Crossing over the roofs to the street on your ${side}.`);
+      tone(440, 990, 0.3, 'triangle', 0.07);
+    }
+  }
+}
+
 /* ---------- jumpers ---------- */
 /** how long a jump takes, and how long before the end he stops steering at you */
 const JUMP = 1.9,
@@ -337,11 +398,7 @@ export function stepCity(dt: number, on: boolean) {
     if (G.traf) G.traf.cars = [];
     return;
   }
-  for (const h of G.L.hops ?? [])
-    if (on && !h.told && G.z > h.z - G.v && G.z < h.z + h.len / 2) {
-      h.told = 1;
-      announce(`Crossing over the buildings to the next street, on the ${h.s < 0 ? 'left' : 'right'}.`);
-    }
+  crossings(dt, on);
   traffic(dt);
   guns(dt, on);
   bridges(dt, on);

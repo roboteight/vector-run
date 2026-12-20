@@ -369,7 +369,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
   }
   /* special weapon pickups (cyan diamonds) */
   for (let z = 260 + r() * 80; z < L.len - 80; z += Math.max(170, 300 - n * 16) + r() * 120)
-    L.waves.push({ z, type: 'pu', kind: pickSpecial(r()), offs: [[(r() - 0.5) * 8, (r() - 0.5) * 4]] });
+    L.waves.push({ z, type: 'pu', kind: pickSpecial(r(), n), offs: [[(r() - 0.5) * 8, (r() - 0.5) * 4]] });
   /* a neon worm every few hundred units; the newer creatures draw from their own stream (nw), so adding them
      left every older layout unchanged. From sector 2 about half the worms are dragons instead. */
   const nw = rng(seed + n * 7919 + 202);
@@ -504,7 +504,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
       if (L.train && z > L.train.z - 170 && z < L.train.open + 20 && zb === 'field') x = -railSide(L, z) * (Math.abs(x) + (crossing(L, z) ? 22 : 0));
       /* (bigger rocks take more shots to break) */
       L.deco.push({ z, x, y, r: rr, rock: 1, rk: 1, a: r() * 6, sp: 0, hp: Math.round(rr * 1.5), hit: 0 });
-      if (lr() < 0.25) L.deco[L.deco.length - 1].loot = lr() < 0.3 ? pickSpecial(lr()) : KINDS[Math.floor(lr() * 4)];
+      if (lr() < 0.25) L.deco[L.deco.length - 1].loot = lr() < 0.3 ? pickSpecial(lr(), n) : KINDS[Math.floor(lr() * 4)];
     } else
       L.deco.push({
         z,
@@ -639,7 +639,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
     L.deco = L.deco.filter((d) => d.rock || d.z < from - 10 || d.z > to + 10);
     for (let z = from, k = 0; z < to; z += v * 0.22, k++) L.deco.push({ z, x: Math.sin(k * 0.55) * 4.5, y: Math.cos(k * 0.4) * 2, r: 0.7, a: k, sp: 1.5, cr: 1, hp: 1, hit: 0 });
     [0.2, 0.55, 0.9].forEach((k, i) =>
-      L.waves.push({ z: from + (to - from) * k, type: 'pu', kind: i === 1 ? pickSpecial(br()) : KINDS[Math.floor(br() * KINDS.length)], offs: [[(i - 1) * 3, 0]] }),
+      L.waves.push({ z: from + (to - from) * k, type: 'pu', kind: i === 1 ? pickSpecial(br(), n) : KINDS[Math.floor(br() * KINDS.length)], offs: [[(i - 1) * 3, 0]] }),
     );
     L.waves.sort((a, b) => a.z - b.z);
   }

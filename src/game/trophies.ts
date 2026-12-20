@@ -66,7 +66,7 @@ export const TROPHIES: Def[] = [
     stat: 'soaks',
     need: 25,
   },
-  { id: 'arsenal', name: 'Full arsenal', goal: 'Fire all four special weapons in one run.', tier: 'silver' },
+  { id: 'arsenal', name: 'Full arsenal', goal: 'Fire four different special weapons in one run.', tier: 'silver' },
   { id: 'prime', name: 'Prime suspect', goal: 'Destroy a Prime boss, the second time round.', tier: 'gold' },
   { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 27 onward).', tier: 'gold' },
   { id: 'score', name: 'Six figures', goal: 'Score 100,000 points in one run.', tier: 'gold' },
@@ -178,7 +178,6 @@ const queue: Def[] = [];
 let showing = false;
 const CUP =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9 16h6l1 4H8z"/></svg>';
-export const cupSvg = () => CUP;
 
 function toast(d: Def) {
   announceTrophy(`Trophy unlocked: ${d.name}, ${TIER_NAME[d.tier]}.`);

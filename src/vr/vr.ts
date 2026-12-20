@@ -36,6 +36,10 @@ import { aimSide, FILLB, paintQueue } from '../render/world';
 import { P, S, THM } from '../settings';
 import { G, inp, mode } from '../state';
 import type { V2, V3 } from '../types';
+import { askHop } from '../game/city';
+import { hot } from '../game/heat';
+import { JET } from '../game/jets';
+import { maxShield } from '../game/upgrades';
 import { act, CALLOUTS, GUIDE, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
@@ -451,6 +455,9 @@ const used = { fire: false, swap: false };
 function tip() {
   if (G.cue) return 'Point up to climb over the building';
   if (G.cueB) return 'Low bridge: point up to go over, down to go under';
+  const hop = askHop();
+  if (hop) return hop.fall ? 'Tower falling! Point left or right to cross to another street' : 'Point left or right to cross to another street';
+  if (hot()) return 'Cannons overheated: cooling down';
   if (!G.ssel || !G.sp[G.ssel]) return '';
   if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
   if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push a thumbstick up to switch special';
@@ -548,8 +555,8 @@ function drawHud() {
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
     /* (in a dogfight: the bandits and carrier guns left) */
     air = G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
-    msg = (G.cue ? tip() : '') || radioText() || air || tip(),
-    key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.ammo}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
+    msg = (G.cue || askHop() || hot() ? tip() : '') || radioText() || air || tip(),
+    key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;
   /* left: flight data */
@@ -560,10 +567,10 @@ function drawHud() {
     row(x, w, 100, 'Sector', String(G.sector));
     row(x, w, 150, 'Score', G.score.toLocaleString());
     row(x, w, 200, 'Combo', G.combo > 1 ? `×${G.combo}` : '—', G.combo > 1 ? AMBER : '#ffffff');
-    row(x, w, 260, 'Shield', `${sh}/5`, sh <= 1 ? RED : '#ffffff');
-    bar(x, 30, 276, w - 60, sh / 5, sh <= 1 ? RED : GUN, 5);
+    row(x, w, 260, 'Shield', `${sh}/${maxShield()}`, sh <= 1 ? RED : '#ffffff');
+    bar(x, 30, 276, w - 60, sh / maxShield(), sh <= 1 ? RED : GUN, maxShield());
     row(x, w, 346, 'Nova', String(G.bombs));
-    row(x, w, 396, 'Cannon', `Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? ` · ${G.ammo}` : ''}`);
+    row(x, w, 396, 'Cannon', `Mk ${ROMAN[G.tier] ?? G.tier}${G.tier > 1 ? ` · ${G.ammo}` : ''}${hot() ? ' · hot' : (G.heat ?? 0) > 0.3 ? ` · heat ${Math.round(G.heat! * 10) * 10}%` : ''}`, hot() || (G.heat ?? 0) > 0.8 ? RED : '#ffffff');
     hudP.tex.needsUpdate = true;
   }
   /* right: weapons, and messages from base */
@@ -580,7 +587,7 @@ function drawHud() {
       x.strokeRect(22, 222, w - 44, cv.height - 244);
       x.font = `700 22px ${FONT}`;
       x.fillStyle = AMBER;
-      x.fillText(radioText() ? '◆ BASE' : air ? '◆ STATUS' : '◆ TIP', 36, 252);
+      x.fillText(radioText() ? '◆ ' + (document.querySelector('#h-radio small')?.textContent ?? 'Radio').toUpperCase() : air ? '◆ STATUS' : '◆ TIP', 36, 252);
       x.font = `600 28px ${FONT}`;
       x.fillStyle = '#fff3c4';
       wrap(x, msg, w - 80)
@@ -1149,6 +1156,38 @@ function buildObjects(gun: V3) {
       core.add(from, end, WHITE, 1.4 * fade);
     }
     glows.add(end, 2.5, gc, 0.8 * fade);
+  }
+  /* the Furnace's fire or the Cryo lance's beam, from each gun to where you aim; and the guns' glow as they heat up */
+  for (const h of hands.length ? hands : [null]) {
+    const from = (h && h.src && h.tip) || gun,
+      heat = G.heat ?? 0,
+      j = G.jet;
+    if (heat > 0.35) glows.add(from, 0.12 + heat * 0.14, rgb(heat > 0.8 ? '#ffd8b0' : '#ff5a2a'), heat);
+    if (!j) continue;
+    const J = JET[j.k],
+      c = rgb(J.col),
+      fade = Math.min(1, j.t / 0.25, (J.t - j.t) / 0.12 + 0.15),
+      far = j.k === 'flame' ? 45 : (target()?.cz ?? 60),
+      end = scr(inp.rx, inp.ry, far),
+      now = S.calm ? 0 : performance.now() / 1000;
+    if (j.k === 'cryo') {
+      halo.add(from, end, c, 1.6 * fade);
+      core.add(from, end, WHITE, 1.4 * fade);
+      glows.add(end, 2.2, c, 0.8 * fade);
+      continue;
+    }
+    for (let i = 0; i < 22; i++) {
+      const k = (i / 22 + now * 2.2) % 1,
+        a = i * 2.4,
+        w = 0.05 + (J.r * 0.75 * far * k * k) / F,
+        p = lerp(from, end, k);
+      glows.add([p[0] + Math.cos(a) * w * 0.6, p[1] + Math.sin(a) * w * 0.6, p[2]], 0.12 + w * 1.1, rgb(k < 0.25 ? '#fff0b0' : k < 0.6 ? '#ffb02e' : '#ff5a1a'), fade * (0.8 - k * 0.45));
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + now * 3,
+        w = (J.r * 0.7 * far) / F;
+      halo.add(from, [end[0] + Math.cos(a) * w, end[1] + Math.sin(a) * w, end[2]], c, 0.5 * fade);
+    }
   }
   /* each bolt flies from the gun in your hand to what it was fired at */
   for (const b of G.bo) {

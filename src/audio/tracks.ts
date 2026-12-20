@@ -1,4 +1,4 @@
-/* The soundtrack: recorded tracks (made in Suno), streamed from /music rather than built into the page.
+/* The soundtrack: recorded tracks (made with Gemini), streamed from /music rather than built into the page.
    Each group of three sectors has its own level track and a faster boss-rush track; dogfights have their own.
    Two players crossfade, so a track never stops before the next one starts. In a tunnel, hall or cave the music
    echoes and reverberates off the walls (audio/tunnel.ts) until you come out. If a track can't be played

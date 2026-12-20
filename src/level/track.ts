@@ -4,7 +4,6 @@ import { G } from '../state';
 import type { Biome, Fork, Level, V2, Wav } from '../types';
 
 export const sum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * Math.sin(w.f * z + w.p), 0);
-export const dsum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * w.f * Math.cos(w.f * z + w.p), 0);
 export const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** fork geometry: the chamber is LC long, each branch LB, the whole fork FL */
@@ -57,13 +56,14 @@ export function crossing(L: Level, z: number) {
     both are laid out */
 export const HOP = 52,
   HOP_RUN = 110;
-/** in a city the rail now and then crosses a row of buildings into the next street: how far across it has come */
+/** in a city you can now and then cross a row of buildings into the next street, left or right (Hop.s, once you've
+    chosen): how far across the rail has come */
 export function hopOff(L: Level, z: number) {
   let o = 0;
   for (const h of L.hops ?? []) {
     const u = (z - h.z) / h.len;
     if (u <= 0) break;
-    o += h.s * HOP * ease(Math.min(1, u));
+    o += h.s * h.on * HOP * ease(Math.min(1, u));
   }
   return o;
 }
@@ -71,18 +71,23 @@ export function hopOff(L: Level, z: number) {
 export function hopping(L: Level, z: number) {
   for (const h of L.hops ?? []) {
     const u = (z - h.z) / h.len;
-    if (u > 0 && u < 1) return ease(Math.min(1, u / 0.28, (1 - u) / 0.28));
+    if (u > 0 && u < 1) return Math.abs(h.s) * h.on * ease(Math.min(1, u / 0.28, (1 - u) / 0.28));
   }
   return 0;
 }
-/** the streets laid out here, by the middle of each (from the line BX): one, or both of them round a crossing */
+/** the crossing whose stretch of three streets this is in, if any */
+export const hopAt = (L: Level, z: number) => L.hops?.find((h) => z > h.z - HOP_RUN && z < h.z + h.len + HOP_RUN);
+/** the streets laid out here, by the middle of each (from the line BX), the one the rail follows first: just one, or
+    all three round a crossing */
 export function streetsAt(L: Level, z: number): number[] {
   let c = 0;
   for (const h of L.hops ?? []) {
     if (z <= h.z - HOP_RUN) break;
-    const b = c + h.s * HOP;
-    if (z < h.z + h.len + HOP_RUN) return z < h.z + h.len / 2 ? [c, b] : [b, c];
-    c = b;
+    if (z < h.z + h.len + HOP_RUN) {
+      const all = [c, c - HOP, c + HOP];
+      return h.s && z >= h.z + h.len / 2 ? [c + h.s * HOP, c, c - h.s * HOP] : all;
+    }
+    c += h.s * HOP;
   }
   return [c];
 }

@@ -15,7 +15,7 @@ import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
-import { airFoe, airHit, airOn, stepAir } from './airfight';
+import { airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
 import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { promptTidy } from './warCharge';
 import { spawnGround, stepGround } from './ground';
@@ -29,6 +29,10 @@ import { stepTowers } from './tower';
 import { bridgeAhead, stepCity, stepJumper } from './city';
 import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
+import { stepFusion } from './fusion';
+import { stepHeat } from './heat';
+import { pace } from './jets';
+import { recharge } from './upgrades';
 import { stepPacks } from './drops';
 import { alliesDue, clearY, climbOut, dogPos, openAt, roofAhead, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
@@ -151,18 +155,17 @@ export function spawnWave(w: Wave) {
     );
     if (dog && !w.boss) startDogfight(w.offs.length);
     else if (dog) {
-      radio('Base to Guard Vector One, enemy fighters looping round you!', 'Catch them as they swing past. Shoot them down.');
+      radio('copilot', 'Enemy fighters looping round us!', 'Catch them as they swing past. Shoot them down.');
       tone(880, 440, 0.35, 'square', 0.06);
-    }
-    else if (w.type === 'raider' && head) {
-      radio('Base to Guard Vector One, enemy fighters inbound, dead ahead!', "They're coming straight at you. Shoot them down.");
+    } else if (w.type === 'raider' && head) {
+      radio('copilot', 'Bandits inbound, dead ahead!', "They're coming straight at us. Shoot them down.");
       tone(880, 440, 0.35, 'square', 0.06);
     } else if (w.type === 'raider') {
-      radio('Base to Guard Vector One, enemy fighters on your six!', 'They will pull ahead and strafe you. Shoot them down.');
+      radio('copilot', 'Bandits on your six!', 'They will pull ahead and strafe you. Shoot them down.');
       tone(880, 440, 0.35, 'square', 0.06);
     }
     if (w.mini) {
-      radio('Base to Guard Vector One, a Warden holds the track ahead.', 'Heavy armour and wide spreads of plasma. Take it down.');
+      radio('copilot', 'A Warden holds the track ahead.', 'Heavy armour and wide spreads of plasma. Take it down.');
       tone(110, 70, 0.8, 'sawtooth', 0.1);
     }
   }
@@ -259,12 +262,22 @@ function crash(e: Enemy, into: string) {
   announce(`An enemy fighter crashed into ${into}.`);
 }
 
-function moveEnemies(dt: number, on: boolean) {
+function moveEnemies(dt0: number, on: boolean) {
   /* (a shot rock flashes for a moment) */
-  for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt);
-  closeUp(dt);
+  for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt0);
+  closeUp(dt0);
   const roof = roofAhead(200);
   for (const e of G.en) {
+    /* a chilled enemy lives in slow time, and a frozen one hardly moves at all; one alight burns down by itself */
+    const dt = dt0 * pace(e);
+    if (e.frz) e.frz = Math.max(0, e.frz - dt0);
+    if (e.burn && !e.gone) {
+      e.burn = Math.max(0, e.burn - dt0);
+      e.hp -= 1.6 * dt0;
+      if (e.hp <= 0 && live(e)) kill(e);
+      else e.hp = Math.max(e.hp, 0.01);
+      if (e.gone) continue;
+    }
     if ((e.type === 'raider' || e.type === 'drone') && !e.ap && !e.gone) {
       /* a tunnel or a hall ahead: enemy fighters never follow you under a roof. They break off and climb over it,
          but about one in three leaves it too late and hits the rock round the mouth */
@@ -535,7 +548,7 @@ function forks(on: boolean) {
               hit: 0,
             });
           /* the bonus path hides a special weapon */
-          G.en.push(makePu(f.zc + LC + 150, 0, 0, pickSpecial(Math.random())));
+          G.en.push(makePu(f.zc + LC + 150, 0, 0, pickSpecial(Math.random(), G.sector)));
         }
       }
     }
@@ -588,7 +601,6 @@ function magnet(dt: number) {
 }
 
 /* ---------- secret tunnels ---------- */
-/** cracked walls in the crevasse: a spoken hint as one comes up, and aiming at it as you reach it smashes in */
 /** which way to lean: only while a hidden path is coming up, toward the side you're steering (arrow keys or
     A and D held, or the reticle out toward that edge) */
 function leanWant() {
@@ -642,6 +654,7 @@ function forkDrift(dt: number): [number, number] {
   G.fkV = v;
   return v ? [0, G.fk] : [G.fk, 0];
 }
+/** cracked walls: a spoken hint as one comes up, and aiming at it as you reach it smashes in */
 function secrets(on: boolean) {
   if (!on || G.boss || G.cave) return;
   for (const s of G.L.secrets) {
@@ -659,7 +672,7 @@ function secrets(on: boolean) {
                 ? `A cracked hatch, ${side} wall.`
                 : `Cracked windows, ${side} wall.`,
         what = s.skip === 'warden' ? 'the Warden' : 'an ambush';
-      radio('Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
+      radio('base', 'Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
     }
     if (G.z >= s.z - 4) {
       /* aimed at the wall, or drifted over toward it */
@@ -749,7 +762,7 @@ function exitCave() {
   G.score += bonus;
   /* the treasure at the end: invincibility and a magnet side by side (fly between them to get both), then a
      special weapon */
-  G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random())));
+  G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random(), G.sector)));
   G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.35 });
   const skipped = s.skip === 'warden' ? 'Warden skipped' : 'Ambush skipped';
   popText(W / 2, H * 0.22, `Secret passage +${bonus}`, ECOL.pu, 2);
@@ -758,8 +771,7 @@ function exitCave() {
   tone(440, 1320, 0.4, 'triangle', 0.08);
 }
 
-/** dev only: ?cheat=unstoppable,armed,armedtothecore turns those cheats on as each run starts (names as typed in
-    play; an unknown one is reported in the console) */
+/** (dev only) the runs whose cheats from the link have been turned on, and whose dogfight has been staged */
 let cheated: object | null = null,
   staged: object | null = null;
 /** dev only: ?dogfight=raiders,drones stages a dogfight a couple of seconds into the run: those fighters, and a
@@ -786,6 +798,8 @@ function devDogfight() {
     startCarrier(Math.max(3, G.sector));
   }, 2500);
 }
+/** dev only: ?cheat=unstoppable,armed,armedtothecore turns those cheats on as each run starts (names as typed in
+    play; an unknown one is reported in the console) */
 function devCheats() {
   if (!import.meta.env.DEV || cheated === G || mode !== 'play' || !G.live) return;
   cheated = G;
@@ -878,9 +892,11 @@ export function update(dt: number, rdt: number) {
   }
   if (G.pw.mag > 0 && on) magnet(dt);
   stepSpecial(dt, on);
+  stepHeat(rdt);
+  if (on) stepFusion(dt);
   /* novas recharge: one every 25 seconds, up to 3 */
   if (on && G.bombs < 3) {
-    G.nc += dt / 25;
+    G.nc += (dt * recharge()) / 25;
     if (G.nc >= 1) {
       G.nc = 0;
       G.bombs++;
@@ -972,11 +988,13 @@ export function update(dt: number, rdt: number) {
       }
     }
     /* checkpoints and the boss wait while you are off the main track in a secret tunnel */
-    if (!G.cave && !air) checkpoints();
+    /* (Dogfight mode has none: your place in the main game stays as it was) */
+    if (!G.cave && !air && !G.dfOnly) checkpoints();
     /* a boss never turns up while you're climbing over something or about to meet a building or forcefield: it
        waits until you're clear */
     const clear = !air && !G.clFor && Math.abs(G.lift || 0) < 1 && !obstacleNear();
-    if (clear && !G.boss && !G.cave && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
+    if (clear && !G.boss && !G.cave && !G.dfOnly && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
+    if (G.dfOnly && !air && G.z >= G.L.len) railAgain();
     if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;
       startBoss();

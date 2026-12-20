@@ -95,7 +95,8 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       t.warned = 1;
       if (t.tall && t.fall == null) {
         radio(
-          'Base: tower blocking the track ahead!',
+          'copilot',
+          'Tower blocking the track ahead!',
           'Aim up to climb over it! It\'s armoured: only heavy fire brings it down.',
         );
         tone(300, 200, 0.3, 'square', 0.05);
@@ -110,7 +111,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       }
     }
     /* reaching it: anything standing higher than you are is a crash */
-    if (on && dz < 1.5 && dz > -t.d && !t.gone && (G.lift || 0) < need(t)) {
+    if (on && dz < 1.5 && dz > -t.d && !t.gone && G.boss?.wc?.ph !== 'flee' && (G.lift || 0) < need(t)) {
       topple(t, true);
       hurt();
     }

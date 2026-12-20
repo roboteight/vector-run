@@ -13,7 +13,10 @@ export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'e
 export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
-export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
+export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke';
+/** upgrades picked between sectors (game/upgrades.ts) and fused power-ups (game/fusion.ts) */
+export type UpKind = 'plate' | 'cool' | 'aim' | 'racks' | 'mags' | 'cap';
+export type FuseKind = 'storm' | 'fire' | 'spear';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
 export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
@@ -31,6 +34,21 @@ export type BossKind =
   | 'juggernaut'
   | 'leviathan'
   | 'warmachine';
+
+/** A place where you can cross over a row of buildings into the next street: s is the side you took (0: you stay in this
+    one), on how far the rail has swung to it (0 to 1), set once you've chosen or passed it. fall is a tower that comes down
+    across the avenue there: the side it stands on, seconds since it began to go, and whether you hit it */
+export interface Hop {
+  z: number;
+  len: number;
+  s: -1 | 0 | 1;
+  on: number;
+  set?: 1;
+  told?: 1;
+  /** seconds you've been holding your aim to one side */
+  held?: number;
+  fall?: { s: -1 | 1; t?: number; hit?: 1; seed: number };
+}
 
 /** Anything the reticle can lock on to and shoot. Screen position is filled in each frame by the renderer. */
 export interface Target {
@@ -71,6 +89,9 @@ export interface Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** seconds left alight, and how deep the chill is (game/jets.ts) */
+  burn?: number;
+  frz?: number;
   /** flying free in a dogfight, off the rail */
   ap?: AirPilot;
   /** a fighter getting clear of a tunnel ahead: climbing over it (t: seconds so far), or one that won't make it and
@@ -236,6 +257,8 @@ export interface Zone {
 /** a building: along z from its front, across from x0 to x1, its roof at `top` (from the rail), its style and decay.
     back: a second row; over: across the avenue, under your path; prop: something stands on its roof */
 export interface Block {
+  /** how many street crossings come before it */
+  k?: number;
   z: number;
   d: number;
   x0: number;
@@ -254,6 +277,8 @@ export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover';
 /** something to shoot in a city: a rooftop gun, a roadblock's gun post or barrier, a dish or tank, an air bridge, or
     a car. x across from the rail, y from its height. foe: it fires at you */
 export interface CityBit extends Target {
+  /** how many street crossings come before it */
+  k?: number;
   ct: 1;
   kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car';
   foe?: 1;
@@ -292,6 +317,8 @@ export interface Car extends CityBit {
   wreck?: 1;
 }
 export interface RoadBlock {
+  /** how many street crossings come before it */
+  k?: number;
   z: number;
   posts: CityBit[];
   bars: CityBit[];
@@ -366,7 +393,7 @@ export interface Level {
   city?: City | null;
   /** where the rail crosses over a row of city buildings into the next street: where it starts, how long it takes, which
       way it goes */
-  hops?: { z: number; len: number; s: -1 | 1; told?: 1 }[];
+  hops?: Hop[];
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -764,7 +791,8 @@ export interface Boss {
 }
 
 export interface Checkpoint {
-  sp?: Record<SpecialKind, number>;
+  sp?: Partial<Record<SpecialKind, number>>;
+  up?: Partial<Record<UpKind, number>>;
   seed: number;
   sector: number;
   score: number;
@@ -989,8 +1017,18 @@ export interface Game {
   sp: Record<SpecialKind, number>;
   ssel: SpecialKind | null;
   ms: Missile[];
-  /** laser seconds left */
+  /** laser seconds left; and a burst from the Furnace or the Cryo lance */
   lz: number;
+  jet?: { k: 'flame' | 'cryo'; t: number } | null;
+  /** cannon heat from 0 to 1, seconds locked, seconds since the last shot, and auto-fire letting them cool */
+  heat?: number;
+  lock?: number;
+  since?: number;
+  rest?: 0 | 1;
+  /** upgrades picked so far; the last power-up, while it can still fuse with the next; the fusion running */
+  up?: Partial<Record<UpKind, number>>;
+  last?: { k: PowerKind; t: number } | null;
+  fuse?: { k: FuseKind; t: number } | null;
   /** deflector shield: on, energy 0 to 1, and a short ripple when it soaks a hit */
   df: 0 | 1;
   de: number;
@@ -1114,6 +1152,7 @@ export interface Saved {
   bombs?: number;
   tier?: number;
   ammo?: number;
+  up?: Partial<Record<UpKind, number>>;
 }
 
 /** a gun on the enemy carrier: a gatling turret round its middle, or the heat-seeker turret underneath */

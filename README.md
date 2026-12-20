@@ -68,21 +68,22 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. `npm run check:levels` tests them over thousands of layouts.
 - Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open to collect it (one hit while it's still falling on its parachute bursts it open in mid-air, for a 150-point bonus); miss it and it goes past.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
-- Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke.
+- Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke, plus the Furnace and the Cryo lance, taken from bosses you beat (`src/game/jets.ts`). Missiles go for enemies first, then what's in your way.
+- Cannons overheat after ten seconds without a break (`src/game/heat.ts`, an option); two pickups that go together fuse (`src/game/fusion.ts`); one of three upgrades after each boss (`src/game/upgrades.ts`).
 - Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.
-- Four bosses (Bastion, Maw, Widow and Reaper) that retreat along the rail ahead of you. They return as Prime and Omega versions in later sectors.
+- Thirteen bosses, one a sector, that retreat along the rail ahead of you: eight neon creatures, then five military machines (four of which may also attack part-way through their sector). They return as Prime from sector 14 and Omega from sector 27.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate.
-- An original retro glory-metal soundtrack, generated live with Web Audio: galloping guitars and twin harmony leads, an anthem for each sector colour, and a faster, darker riff with double kick for bosses.
+- Four voices on the radio, each with its own kind of news (`src/ui/radio.ts`): the copilot (what's ahead and what's on your tail), Base (the mission), the Guard Leader (dogfights and friendlies) and the computer (your mech).
+- Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly (auto-follow, lock on target or free flight). Near the edge of the arena your craft follows its curve.
+- The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
+- Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street, left or right as you choose (`hops` in `src/level/track.ts`), towers that fall across the avenue, rooftop guns, roadblocks, air bridges, jumpers. Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.
+- Every sector: care package, hard stretch, main event, reward, plus two extras that change each sector (`src/level/rules.ts`).
+- Music: recorded tracks (made with Gemini) per group of three sectors (level and boss), a dogfight track and crossfades. In tunnels the music and every sound effect reverberate off the walls (`src/audio/tunnel.ts`).
 
 ## Accessibility
 
 - Fully playable by keyboard, with visible focus and real button names.
 - Separate on/off switches for sound effects and music, with a music volume slider.
-- Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly (auto-follow, lock on target or free flight). Near the edge of the arena your craft follows its curve.
-- The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
-- Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street (`hops` in `src/level/track.ts`), rooftop guns, roadblocks, air bridges, jumpers. Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.
-- Every sector: care package, hard stretch, main event, reward, plus two extras that change each sector (`src/level/rules.ts`).
-- Music: recorded tracks per group of three sectors (level and boss), a dogfight track and crossfades. In tunnels the music and every sound effect reverberate off the walls (`src/audio/tunnel.ts`).
 - Options for game speed (down to 55%), aim assist, auto-fire (at enemies, power-ups or both), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
 - Support for Windows high-contrast (forced colours) mode.
 - Screen-reader announcements for sector changes, hits, ammo and game over.

@@ -1,4 +1,4 @@
-/* Starting runs and sectors, and checkpoints (three gold gates per sector, and the start of the next sector once
+/* Starting runs and sectors, and checkpoints (three to six gold gates a sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
 import { airOff } from './airfight';
 import { BORDER } from './bossShape';
@@ -15,6 +15,7 @@ import type { Checkpoint } from '../types';
 import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
+import { maxShield } from './upgrades';
 
 const CP_KEY = 'vector-run-checkpoint';
 export const saveCp = (c: Checkpoint) => {
@@ -39,7 +40,6 @@ export const clearCp = () => {
     /* storage blocked */
   }
 };
-
 
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
@@ -197,6 +197,8 @@ export function enter() {
   if (G.tr) G.tr.hit = false;
   G.ms = [];
   G.lz = 0;
+  G.jet = null;
+  G.heat = G.lock = G.rest = 0;
   G.cave = null;
   G.sat = null;
   G.chest = null;
@@ -221,6 +223,7 @@ export const gear = () => ({
   score: G.score,
   bombs: G.bombs,
   sp: { ...G.sp },
+  up: { ...G.up },
   tier: G.tier,
   ammo: G.ammo,
   air: G.air,
@@ -254,13 +257,14 @@ export const cpName = (c: Checkpoint) =>
 /** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, plus 3 shields */
 export function fromCp(c: Checkpoint) {
   makeRun(c.seed, c.sector, c.score, 3, true, c.bombs ?? 1, c.tier || 1);
+  G.up = { ...c.up };
   G.ammo = c.ammo ?? G.ammo;
   G.air = c.air ?? 0;
   G.airK = c.airK ?? 0;
   G.sats = c.sats ?? 1;
   G.unstop = c.unstop;
   G.loaded = c.loaded;
-  if (G.unstop) G.shield = 5;
+  if (G.unstop) G.shield = maxShield();
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;

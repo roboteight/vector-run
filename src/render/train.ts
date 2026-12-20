@@ -1,11 +1,9 @@
 /* The armoured train and its railway. Each car is a solid model on a common underframe: gun and missile cars with
    sloped armour, louvres and pipe runs, a cannon car, flatbeds with their drones standing on the deck, and the engine
    with stacks, a wedge nose and its reactor at the back, behind the first car. The battle is in game/train.ts. */
-import { ECOL, F, FAR, H, NEAR, SP, W } from '../config';
+import { ECOL, F, FAR, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { BED, carPose, engineBare, MUZ, partYaw, TRAIN_COL } from '../game/train';
-import { Y } from '../level/track';
-import { railX } from '../level/rail';
+import { carPose, engineBare, MUZ, partYaw, TRAIN_COL } from '../game/trainShape';
 import { S } from '../settings';
 import { G } from '../state';
 import type { TrainCar, TrainPart, V3 } from '../types';
@@ -13,7 +11,6 @@ import { C, cs, toScr } from './camera';
 import { drawDrone } from './drone';
 import { rec } from './record';
 import { dets, louvres, piping, rotY, seams, Solid, type Det, type Look } from './solid';
-import { queue, type Line } from './world';
 
 const COL = TRAIN_COL,
   GUN = '#ffc35a',
@@ -266,25 +263,5 @@ export function drawTrain() {
     const d = c.z - G.z;
     if (d < -14 || d > FAR + 20) for (const q of c.parts) q.sx = null;
     else drawCar(c);
-  }
-}
-
-/** the railway: two rails on sleepers over a gravel bed, all along the stretch */
-export function queueRails() {
-  const r = G.L.train;
-  if (!r) return;
-  const k0 = Math.floor(Math.max(r.z - 150, C.z - 4) / SP),
-    k1 = Math.floor(Math.min(r.open, C.z + FAR) / SP);
-  for (let k = k0; k <= k1; k++) {
-    const z = k * SP,
-      at = (x: number, y: number, q: number) => cs(railX(q) + x, Y(q) + y, q),
-      lines: Line[] = [],
-      dz = z - C.z;
-    for (const s of [-1, 1]) {
-      lines.push([at(s * 2.3, BED, z), at(s * 2.3, BED, z + SP), 1]);
-      lines.push([at(s * 3.9, -4.98, z), at(s * 3.9, -4.98, z + SP), 0.4]);
-    }
-    if (dz < 150) for (let q = 0; q < SP; q += 2.5) lines.push([at(-3.2, BED - 0.15, z + q), at(3.2, BED - 0.15, z + q), 0.55]);
-    queue({ dz: dz + SP / 2 - 0.5, quads: [], lines, nodes: [], col: '#d9b38a' });
   }
 }

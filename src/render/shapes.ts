@@ -53,6 +53,21 @@ export const ICON: Record<PowerKind, () => void> = {
     poly([-0.55, -0.35, 0.55, -0.35]);
     poly([-0.55, 0.35, 0.55, 0.35]);
   },
+  /* the Furnace: a flame */
+  flame() {
+    poly([0, -0.85, 0.3, -0.35, 0.55, 0.1, 0.45, 0.6, 0, 0.82, -0.45, 0.6, -0.55, 0.1, -0.25, -0.2], 1);
+    poly([0, 0, 0.2, 0.35, 0, 0.65, -0.2, 0.35], 1);
+  },
+  /* the Cryo lance: a snowflake */
+  cryo() {
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3 + Math.PI / 2,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      poly([-c * 0.85, -s * 0.85, c * 0.85, s * 0.85]);
+      for (const k of [-1, 1]) poly([k * (c * 0.5 - s * 0.22) , k * (s * 0.5 + c * 0.22), k * c * 0.3, k * s * 0.3, k * (c * 0.5 + s * 0.22), k * (s * 0.5 - c * 0.22)]);
+    }
+  },
   /* invincibility: a five-pointed star */
   inv() {
     const p: number[] = [];

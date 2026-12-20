@@ -50,10 +50,10 @@ export function spawnGround(w: Wave) {
     });
   });
   if (type === 'jeep') {
-    radio('Base to Guard Vector One, gun jeeps coming up behind you!', 'They will pull ahead and open fire. Take them out.');
+    radio('copilot', 'Gun jeeps coming up behind you!', 'They will pull ahead and open fire. Take them out.');
     tone(300, 420, 0.3, 'sawtooth', 0.05);
   } else if (type === 'heavy') {
-    radio('Base to Guard Vector One, heavy tank on the road ahead!', 'Twin cannons and rockets. Keep dodging and keep firing.');
+    radio('copilot', 'Heavy tank on the road ahead!', 'Twin cannons and rockets. Keep dodging and keep firing.');
     tone(90, 60, 0.8, 'sawtooth', 0.1);
   } else announce(type === 'apc' ? 'Troop carrier ahead. It drops mines from its ramp.' : 'Light tank ahead.');
 }

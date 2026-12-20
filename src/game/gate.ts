@@ -188,7 +188,7 @@ export function stepGates(dt: number) {
     const d = g.z - G.z;
     if (mode === 'play' && !g.warned && d < WARN && d > 0) {
       g.warned = 1;
-      radio('Base: forcefield across the track ahead!', 'Shoot out its two generator pylons, or crack the glass until it breaks.');
+      radio('copilot', 'Forcefield across the track ahead!', 'Shoot out its two generator pylons, or crack the glass until it breaks.');
       tone(300, 200, 0.3, 'square', 0.05);
     }
     if (mode === 'play' && d < 1.5 && !g.gone) {

@@ -7,12 +7,13 @@ import { announce } from '../dom';
 import { popText } from '../render/fx';
 import { H, W } from '../config';
 import { G } from '../state';
+import { maxShield } from './upgrades';
 
 /** UNSTOPPABLE: the shield fills up and stays full for the rest of the run; nothing takes it down. Typing it
     again turns it off. Marks the run as cheated, like the others */
 function unstoppable() {
   G.unstop = !G.unstop;
-  if (G.unstop) G.shield = 5;
+  if (G.unstop) G.shield = maxShield();
   if (G.tr) G.tr.cheat = true;
   popText(W / 2, H * 0.3, G.unstop ? 'Unstoppable!' : 'Unstoppable off', '#7fffd4', 2.2);
   announce(G.unstop ? 'Unstoppable: your shield is full and nothing can take it down.' : 'Unstoppable off: your shield can be hit again.');

@@ -1,8 +1,7 @@
 import { tone } from '../audio/sfx';
-import { announce } from '../dom';
 import { X, Y } from '../level/track';
 import { G, mode } from '../state';
-import type { Flare } from '../types';
+import type { Bullet, Flare } from '../types';
 import { radio } from '../ui/radio';
 
 /** decoy flares: when a lot of enemy plasma is closing in, the mech fires a fan of flares on its own (no key to
@@ -17,20 +16,32 @@ export const FLARE_COL = '#ffe9b0',
   /** seconds before another salvo can go */
   FLARE_COOL = 3;
 
+/** off the rail, in a dogfight (worked out here, since the enemy viewer loads this file without the rest of the game) */
+const airOn = () => !!G.af && G.af.ph !== 'offer';
 /** where a flare is in the world */
 export const flarePos = (f: Flare): [number, number, number] => {
+  const a = airOn() ? G.af! : null;
+  if (a) {
+    /* (in a dogfight: out ahead of your craft, whichever way it points) */
+    const s = Math.sin(a.yaw),
+      c = Math.cos(a.yaw);
+    return [a.p[0] + s * f.rz + c * f.x, a.p[1] + Math.sin(a.pitch) * f.rz + f.y, a.p[2] + c * f.rz - s * f.x];
+  }
   const z = G.z + f.rz;
   return [X(z) + f.x, Y(z) + f.y, z];
 };
 
 /** shots near enough to be dangerous, and not already lured away */
-const threats = () => G.bul.filter((b) => !b.gone && !b.dec && b.z - G.z < 70).length;
+const threats = () => G.bul.filter((b) => !b.gone && !b.dec && away(b) < 70).length;
+/** how far off a shot is: down the track, or in a dogfight from any side */
+const away = (b: Bullet) => (airOn() ? Math.hypot(b.x - G.af!.p[0], b.y - G.af!.p[1], b.z - G.af!.p[2]) : b.z - G.z);
 
 function deploy() {
   G.flares = (G.flares ?? 0) - 1;
   G.flCool = FLARE_COOL;
-  const off = G.off || 0,
-    lift = G.lift || 0;
+  /* (in a dogfight your place already counts the side-step) */
+  const off = airOn() ? 0 : G.off || 0,
+    lift = airOn() ? 0 : G.lift || 0;
   /* fired out ahead into your view (they keep pace with you), so you can watch them hang, drift down and the
      enemy fire swerve into them */
   G.fl = Array.from({ length: 6 }, (_, i) => {
@@ -41,8 +52,7 @@ function deploy() {
   tone(900, 200, 0.35, 'sawtooth', 0.05);
   tone(1400, 400, 0.25, 'square', 0.03);
   const left = G.flares ? `${G.flares} salvo${G.flares > 1 ? 's' : ''} left` : 'none left this sector';
-  radio('Flares away!', `Their fire is chasing the flares. ${left[0].toUpperCase() + left.slice(1)}.`);
-  announce(`Flares deployed: incoming fire is drawn to them. ${left}.`);
+  radio('ship', 'Flares away!', `Their fire is chasing the flares. ${left[0].toUpperCase() + left.slice(1)}.`);
 }
 
 /** burn the flares, lure shots onto them, and fire a salvo when enough fire is coming in */
@@ -60,7 +70,7 @@ export function stepFlares(dt: number, on: boolean) {
   if (!G.fl.length) return;
   /* each shot coming in picks a flare and swerves after it, burning out when it gets there */
   G.bul.forEach((b, i) => {
-    if (b.gone || b.z - G.z > 90) return;
+    if (b.gone || away(b) > 90) return;
     const f = G.fl![i % G.fl!.length],
       [fx, fy, fz] = flarePos(f),
       dx = fx - b.x,

@@ -59,7 +59,7 @@ detectVR(() => {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() =>
   G && G.live
-    ? { seed: G.seed, sector: G.sector, score: G.score, shield: G.shield, bombs: G.bombs, tier: G.tier, ammo: G.ammo }
+    ? { seed: G.seed, sector: G.sector, score: G.score, shield: G.shield, bombs: G.bombs, tier: G.tier, ammo: G.ammo, up: G.up }
     : {},
 );
 if (hot?.ready) hot.ready(start);

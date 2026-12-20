@@ -12,6 +12,7 @@ import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Tower, V3 } from '../types';
+import { askHop } from '../game/city';
 import { heightOf, LOW_COL, TALL_COL } from '../game/tower';
 import { C, cs, toScr } from './camera';
 import { queue, type Line, type QItem } from './world';
@@ -154,12 +155,56 @@ export function queueTowers() {
 /** the climb cue on the flat view: an up arrow above the reticle's row, flashing twice a second (steady with
     Reduce motion) while a building is coming and you're not up yet */
 export function drawClimbCue() {
+  sideCue();
   /* (the rail's cue: not out in a dogfight) */
   if ((!G.cue && !G.cueB) || (G.af && G.af.ph !== 'offer')) return;
   if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.2) return;
   arrow(H * 0.26, 1, 'AIM UP');
   /* (a low bridge: over or under, whichever you like) */
   if (G.cueB && !G.cue) arrow(H * 0.7, -1, 'OR DOWN');
+}
+/** a crossing in a city: an arrow either side, each filling as you hold your aim over there; amber when a tower is
+    coming down and you have to */
+function sideCue() {
+  const h = askHop();
+  if (!h || (!S.calm && h.fall && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.5)) return;
+  for (const s of [-1, 1]) {
+    const x = W / 2 + s * W * 0.33,
+      y = H * 0.36,
+      k = Math.max(0, Math.min(1, ((h.held ?? 0) * s) / 0.35)),
+      col = h.fall ? TALL_COL : '#ffffff',
+      path = () => {
+        ctx.beginPath();
+        [[34, 0], [4, -28], [4, -11], [-28, -11], [-28, 11], [4, 11], [4, 28]].forEach(([u, v], i) => (i ? ctx.lineTo(x + u * s, y + v) : ctx.moveTo(x + u * s, y + v)));
+        ctx.closePath();
+      };
+    ctx.save();
+    ctx.lineJoin = 'round';
+    path();
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fill();
+    if (k > 0) {
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.75;
+      ctx.fillRect(s > 0 ? x - 28 : x + 28 - 62 * k, y - 28, 62 * k, 56);
+      ctx.restore();
+    }
+    path();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.font = "700 15px 'Chakra Petch', system-ui, sans-serif";
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    const t = s < 0 ? 'AIM LEFT' : 'AIM RIGHT';
+    ctx.strokeText(t, x, y + 48);
+    ctx.fillStyle = col;
+    ctx.fillText(t, x, y + 48);
+    ctx.restore();
+  }
 }
 function arrow(y: number, k: 1 | -1, text: string) {
   const x = W / 2;

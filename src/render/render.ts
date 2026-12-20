@@ -14,7 +14,7 @@ import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
-import { drawDeflector, drawLaser, drawMissiles } from './special';
+import { drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
 import { airScene, drawAirAllies } from './airfight';
@@ -152,6 +152,7 @@ export function render() {
     cockpit();
     drawBolts();
     drawLaser();
+    drawJet();
     drawMissiles();
   }
   drawDeflector();

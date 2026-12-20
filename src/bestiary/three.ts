@@ -1,6 +1,7 @@
 /* The viewer's Three.js scenes: the same enemies, in the same places and poses as the 2D cards. */
 import * as THREE from 'three';
 import { F, H } from '../config';
+import { shade } from '../settings';
 import { makeModel, makePlasma, pose, wormSpine } from '../render3d/enemies3d';
 import type { Stage } from '../render3d/stage';
 import { startRecording, stopRecording } from '../render/record';
@@ -8,12 +9,15 @@ import { buildRecorded, disposeRecorded } from '../render3d/recorded';
 
 /** a scene rebuilt every frame from the 2D drawing code's recorded shapes: the new enemies and every boss.
     draw2 draws the subject the 2D way; heart names the colour of a boss core, which glows */
-export function recordedScene(stage: Stage, draw2: (t: number) => void, heart?: () => string | undefined): Scene3 {
+export function recordedScene(stage: Stage, draw2: (t: number) => void, heart?: () => string | undefined, dim = 1): Scene3 {
   let last: THREE.Group | null = null;
   return (t) => {
     startRecording();
     draw2(t);
-    const g = buildRecorded(stopRecording(), heart?.());
+    /* (a machine covered in detail has so many lines that their glow runs together: dim makes each one fainter) */
+    const parts = stopRecording();
+    if (dim < 1) for (const p of parts) if (p.col[0] === '#' && p.col.length === 7) p.col = shade(p.col, dim);
+    const g = buildRecorded(parts, heart?.());
     if (last) disposeRecorded(last);
     last = g;
     stage.root.clear();

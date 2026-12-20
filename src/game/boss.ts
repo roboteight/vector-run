@@ -1,7 +1,8 @@
 /* Bosses: Bastion (from the boss-1 concept), Maw, Widow, Reaper, Hydra, Kraken, Vesper and Gyre in the first
-   eight sectors, then the military bosses (the Ironclad so far) from sector 9. Once every one has been met they
+   eight sectors, then the five military bosses in sectors 9 to 13. Once every one has been met they
    return bigger and nastier as Prime, then Omega. Each flies (or drives) backwards down the rail ahead of you. */
-import { H, TYPES, W } from '../config';
+import { GUN, H, PRIZE, PU, SPEC, TYPES, W } from '../config';
+import { maxShield } from './upgrades';
 import { announce } from '../dom';
 import { crunch, howl, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -13,10 +14,11 @@ import { WATER } from './eel';
 import { X, Y } from '../level/track';
 import { makePu, shootAt } from './combat';
 import { clear } from '../ui/menu';
-import { AIR_HULL, bLocal, BDEF, BORDER, bossLoop, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, bWorld, hydraNeck, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, WAR_STRIDE, WAR_WADE, warPhase, warFoot, warPos, warTurretAim, LEV_BAYS, LEV_TORP_Z } from './bossShape';
+import { bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, bWorld, hydraNeck, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, WAR_STRIDE, WAR_WADE, warPhase, warFoot, warPos, warTurretAim, LEV_BAYS, LEV_TORP_Z } from './bossShape';
 import { spawnWave } from './update';
 import { carrierAtBoss } from './carrier';
-import { stepCharge } from './warCharge';
+import { airOff } from './airfight';
+import { end, stepCharge } from './warCharge';
 import { T } from './trophies';
 
 export { BDEF, bWorld, look, segOff, segPos } from './bossShape';
@@ -32,15 +34,8 @@ export function startBoss(mid = false) {
   look.col = def.col;
   look.core = def.core;
   look.name = def.name + (loop === 1 ? ' Prime' : loop > 1 ? ' Omega' : '');
-  /* (a tough boss, the War Machine, has more armour on every piece and a stronger core) */
-  /* (and in its first, mid-sector attack a boss is half as strong again, since it only has to be driven off) */
-  /* (nearly every boss has a third to a half as much armour again as it first had, the Storm Crow a little less, since its
-     fighters and shells already soak up so many of your shots: Chris found them too easy, the Ironclad's first attack most
-     of all) */
-  const tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) *
-      /* (and tougher again if you turn up with the big cannons and a chest full of shots for them) */
-      (G.tier > 2 && G.ammo > 60 ? 1.6 : 1),
-    shp = Math.round((8 + n * 2) * Math.min(1, 7 / def.n) * tough);
+  /* (tougher if you turn up with the big cannons and a chest full of shots for them) */
+  const [shp, chp] = bossHits(kind, n, mid, G.tier > 2 && G.ammo > 60 ? 1.6 : 1);
   const segs: BossSeg[] = Array.from({ length: def.n }, (_, i) => ({
     seg: 1,
     i,
@@ -49,8 +44,7 @@ export function startBoss(mid = false) {
     hit: 0,
     sx: null,
   }));
-  const chp = Math.round((30 + n * 10) * tough),
-    core = { core: 1 as const, hp: chp, max: chp, hit: 0, sx: null };
+  const core = { core: 1 as const, hp: chp, max: chp, hit: 0, sx: null };
   const b: Boss = {
     kind,
     def,
@@ -82,7 +76,7 @@ export function startBoss(mid = false) {
   G.boss = b;
   G.en = G.en.filter((e) => e.type === 'pu');
   if (!mid) G.wi = G.L.waves.length;
-  G.shield = Math.min(5, G.shield + 1);
+  G.shield = Math.min(maxShield(), G.shield + 1);
   popText(W / 2, H * 0.16, (b.back ? 'It\'s back: ' : 'Warning: ') + look.name, look.col, 2.4);
   announce(
     b.back
@@ -846,8 +840,8 @@ export function bossStep(dt: number, rdt: number) {
     g.fl = Math.max(0, (g.fl || 0) - rdt);
     g.flc = (g.flc || 0) - rdt;
   }
-  /* the first, mid-sector attack: it presses harder as it weakens, calls in fighters when it's down to 60% (or after 25 seconds), and
-     once three quarters of its strength has gone (or the open stretch is running out) it breaks off, to come back
+  /* the first, mid-sector attack: it presses harder as it weakens, calls in fighters once a quarter of its strength has gone (or after 12
+     seconds), more at half, and once three quarters of its strength has gone (or the open stretch is running out) it breaks off, to come back
      at the end of the sector */
   if (b.phase === 'fight' && b.mid) {
     const left = (b.segs.reduce((s, g) => s + (g.gone ? 0 : g.hp), 0) + b.core.hp) / b.total;
@@ -1215,6 +1209,12 @@ export function bossStep(dt: number, rdt: number) {
 /** the "imboring" cheat: jump to this sector's boss */
 export function skipToBoss() {
   if (mode !== 'play' || G.boss) return;
+  /* (out of a hidden path, or off a dogfight, first) */
+  if (G.af) airOff();
+  if (G.cave) {
+    G.cave = null;
+    G.z = 0;
+  }
   G.z = Math.max(G.z, G.L.len);
   G.wi = G.L.waves.length;
   G.en = G.en.filter((e) => e.type === 'pu');
@@ -1227,6 +1227,8 @@ export function skipToBoss() {
 /** a boss's first, mid-sector attack is over: it turns and runs, to come back at the end of the sector */
 function breakAway(b: Boss) {
   b.phase = 'flee';
+  /* (a charge it had begun is off, and its prompt goes) */
+  if (b.wc) end(b);
   b.ft = 0;
   b.fside = b.ox < 0 ? -1 : 1;
   b.rip = [];
@@ -1284,5 +1286,12 @@ export function bossHit(o: Target) {
   b.dieT = 2.2;
   b.nextBoom = 0;
   G.bul = [];
-  announce(`${look.name} destroyed.`);
+  /* some bosses' weapons are yours once they're beaten */
+  const won = PRIZE[b.kind];
+  if (won) {
+    G.sp[won] += SPEC[won].per;
+    G.ssel = won;
+    popText(W / 2, H * 0.3, b.loop ? `${PU[won]} ×${SPEC[won].per}` : `You've taken its weapon: ${PU[won]}!`, GUN, 3);
+  }
+  announce(`${look.name} destroyed.${won ? ` You take its weapon, the ${PU[won]}: ${G.sp[won]} bursts. Press F to fire.` : ''}`);
 }

@@ -6,13 +6,15 @@ import { announce } from '../dom';
 import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
-import type { Ally, DogShip, Enemy, Target } from '../types';
+import type { Ally, DogShip, Enemy, Span, Target } from '../types';
 import { biomeAt, canFree, openSky } from '../level/track';
 import { roofAt } from '../level/city';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
 import { kill, live } from './combat';
 import { trainTargets } from './train';
+import { cityTargets } from './city';
+import { airOn } from './airfight';
 
 /** kills that earn a boss airstrike, and how many you can hold */
 export const AIR_KILLS = 40,
@@ -47,7 +49,7 @@ export function alliesDue() {
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
   while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();
   squadron('assist');
-  radio('Guard squadron to Guard Vector One, moving in to assist.', 'Three friendlies above you for a few seconds.');
+  radio('guard', 'Guard Vector One, moving in to assist.', 'Three friendlies above you for a few seconds.');
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -90,7 +92,7 @@ export function stepWing(dt: number) {
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
   if (w.mode === 'assist' && w.t < ARRIVE + STAY.assist && roofAhead(CLEAR) != null) {
     w.t = ARRIVE + STAY.assist + dt;
-    if (mode === 'play') radio("Guard squadron: we can't follow you in there.", 'Climbing over the top. See you in the open.');
+    if (mode === 'play') radio('guard', "We can't follow you in there.", 'Climbing over the top. See you in the open.');
   }
   const stay = STAY[w.mode],
     strike = w.mode === 'strike',
@@ -118,7 +120,7 @@ export function stepWing(dt: number) {
     }
   });
   if (w.t >= ARRIVE + stay && w.t - dt < ARRIVE + stay) {
-    if (strike) radio('Guard squadron: strike complete, breaking off.', 'Finish it, Guard Vector One.');
+    if (strike) radio('guard', 'Strike complete, breaking off.', 'Finish it, Guard Vector One.');
     else announce('Guard squadron breaking off. Good hunting.');
   }
   if (w.t > ARRIVE + stay + LEAVE) G.wing = null;
@@ -209,7 +211,7 @@ export function startDogfight(n: number) {
     tgt: null,
   }));
   G.dog = { t: 0, ships, snap: 3 + Math.random() * 2 };
-  radio('Base to Guard Vector One, bandits circling you!', 'Guard squadron is engaging. Help them shoot the raiders down.');
+  radio('copilot', 'Bandits circling us!', 'Guard squadron is engaging. Help them shoot the raiders down.');
   tone(880, 440, 0.35, 'square', 0.06);
 }
 
@@ -221,11 +223,11 @@ export function stepDog(dt: number) {
   const foes = G.en.filter((e) => e.dog && !e.gone);
   if (!foes.length && d.over == null) {
     d.over = d.t;
-    if (mode === 'play' && !G.cave) radio('Guard squadron: all bandits down.', 'Nice flying, Guard Vector One.');
+    if (mode === 'play' && !G.cave) radio('guard', 'All bandits down.', 'Nice flying, Guard Vector One.');
   } else if (d.over == null && roofAhead(CLEAR) != null) {
     /* a tunnel or a hall ahead: the friendlies climb away and leave any raiders still up to you */
     d.over = d.t;
-    if (mode === 'play' && !G.cave) radio("Guard squadron: we can't follow you in there.", 'The raiders are yours.');
+    if (mode === 'play' && !G.cave) radio('guard', "We can't follow you in there.", 'The raiders are yours.');
   }
   for (const s of d.ships) {
     if (s.down != null) {
@@ -326,10 +328,13 @@ export function callAirstrike() {
     announce(`No airstrike yet: ${AIR_KILLS - G.airK} more kills to earn one.`);
     return;
   }
-  if (G.wing) return;
+  if (G.wing) {
+    announce('Guard squadron is already with you.');
+    return;
+  }
   G.air--;
   squadron('strike');
-  radio('Guard squadron, cleared hot on the boss.', 'Airstrike inbound. Keep firing.');
+  radio('guard', 'Guard squadron, cleared hot on the boss.', 'Airstrike inbound. Keep firing.');
   tone(300, 900, 0.4, 'sawtooth', 0.06);
 }
 
@@ -338,13 +343,19 @@ export function callAirstrike() {
 export function callSatellite() {
   if (mode !== 'play') return;
   if (G.sat) return;
+  if (airOn()) {
+    /* (it sweeps the track, so it's no use out here: kept for the rail) */
+    popText(W / 2, H * 0.34, 'Satellite: on the rail only', ALLY, 1.4);
+    announce('The satellite strike only works on the rail. Save it.');
+    return;
+  }
   if (!G.sats) {
     announce('No satellite strike left this sector.');
     return;
   }
   G.sats--;
   G.sat = { t: 0, fx: 0 };
-  radio('Overwatch to Guard Vector One, satellite strike inbound.', 'Everything in your path is going down.');
+  radio('base', 'Base to Guard Vector One, satellite strike inbound.', 'Everything in your path is going down.');
   tone(1800, 1800, 0.08, 'square', 0.04);
   tone(1800, 1800, 0.08, 'square', 0.04, 0.25);
   tone(1800, 1800, 0.08, 'square', 0.04, 0.5);
@@ -403,5 +414,9 @@ export function stepSat(dt: number) {
       else o.gone = 1;
     }
   for (const b of G.bul) if (b.z < front + 4) b.gone = 1;
+  /* and whatever stands in your way: towers, forcefields, low bridges and the city's guns */
+  for (const t of G.L.towers) if (t.tall && !t.gone && t.z > G.z && t.z < front) kill(t);
+  for (const g of G.L.gates) if (!g.gone && g.z > G.z && g.z < front) kill(g);
+  for (const o of cityTargets()) if (o.z > G.z && o.z < front && (o.foe || o.kind === 'bar' || (o.kind === 'span' && (o as Span).low))) kill(o);
   if (s.t > SAT_LOCK + SAT_SWEEP + 0.5) G.sat = null;
 }

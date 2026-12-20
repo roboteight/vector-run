@@ -1,5 +1,5 @@
 /* Fixed numbers and palettes. The canvas is drawn in a 768×448 virtual space and scaled up to the screen. */
-import type { Biome, EnemyType, PowerKind, SpecialKind } from './types';
+import type { Biome, BossKind, EnemyType, PowerKind, SpecialKind } from './types';
 
 export const W = 768;
 export const H = 448;
@@ -45,20 +45,32 @@ export const PU: Record<PowerKind, string> = {
   seek: 'Seeker missiles',
   swarm: 'Swarm missiles',
   laser: 'Laser cannon',
+  flame: 'Furnace',
+  cryo: 'Cryo lance',
   nuke: 'Nuke',
 };
 /** special weapons: picked up as cyan diamonds, fired with F, switched with Q */
-export const SPECIALS: SpecialKind[] = ['seek', 'swarm', 'laser', 'nuke'];
+export const SPECIALS: SpecialKind[] = ['seek', 'swarm', 'laser', 'flame', 'cryo', 'nuke'];
 export const SPEC: Record<SpecialKind, { name: string; per: number; unit: string }> = {
   seek: { name: 'Seekers', per: 8, unit: 'pairs' },
   swarm: { name: 'Swarm', per: 3, unit: 'volleys' },
   laser: { name: 'Laser', per: 3, unit: 'bursts' },
+  flame: { name: 'Furnace', per: 3, unit: 'bursts' },
+  cryo: { name: 'Cryo', per: 3, unit: 'bursts' },
   nuke: { name: 'Nuke', per: 1, unit: 'warheads' },
 };
 export const isSpecial = (k: PowerKind): k is SpecialKind => (SPECIALS as string[]).includes(k);
-/** a random special: seekers and swarms are common, the nuke is rare */
-export const pickSpecial = (u: number): SpecialKind =>
-  u < 0.35 ? 'seek' : u < 0.65 ? 'swarm' : u < 0.9 ? 'laser' : 'nuke';
+/** guns taken from bosses: beat this one and its weapon is yours, and turns up as a pickup from the next sector on */
+export const PRIZE: Partial<Record<BossKind, 'flame' | 'cryo'>> = { maw: 'flame', reaper: 'cryo' };
+/** the sector whose boss holds each of them */
+const FROM = { flame: 2, cryo: 4 };
+/** a random special for sector n: seekers and swarms are common, the nuke is rare */
+export function pickSpecial(u: number, n: number): SpecialKind {
+  const odds: [SpecialKind, number][] = [['seek', 35], ['swarm', 30], ['laser', 25], ['flame', n > FROM.flame ? 22 : 0], ['cryo', n > FROM.cryo ? 22 : 0], ['nuke', 10]];
+  let at = u * odds.reduce((s, o) => s + o[1], 0);
+  for (const [k, w] of odds) if ((at -= w) < 0) return k;
+  return 'nuke';
+}
 export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = {
   grub: { hp: 1, pts: 100, r: 1.7 },
   wisp: { hp: 2, pts: 150, r: 1.8 },

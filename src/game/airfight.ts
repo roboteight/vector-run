@@ -1,7 +1,7 @@
-/* Dogfights off the rail. Whenever an enemy squadron comes in, in any sector (and the Dogfights option is on),
-   two buttons offer a dogfight while play carries on: Join Dog Fight (or aim up and hold it there) breaks off the
-   rail and climbs into a disc of open sky where everyone flies free; Stay on Rail (or just carrying on for a few
-   seconds) keeps you on the track. In a boss fight the boss waits on the rail until you're back. Your Guard squadron comes with you: each picks a bandit to chase, and the bandits
+/* Dogfights off the rail. When an enemy carrier comes through its portal (game/carrier.ts), the game holds still and two
+   buttons offer a dogfight: Join Dog Fight (or aim up and hold it there) breaks off the rail and climbs into a disc of
+   open sky where everyone flies free; Stay on Rail keeps you on the track. The War Machine's charge can also take you
+   off the rail, to circle it. Your Guard squadron comes with you: each picks a bandit to chase, and the bandits
    turn on them as well as on you. How you fly is an option: your craft follows the enemy and you just aim and shoot,
    as on the rail; or you steer with the reticle (the further from the middle, the harder the turn) until an enemy
    comes into view, then lock on and follow it as if on a rail; or you steer the whole time. Near the edge of the
@@ -23,7 +23,7 @@ import { radio } from '../ui/radio';
 import { vr } from '../vr/flag';
 import { hurt, rate } from './combat';
 import { ALLY } from './support';
-import { carrierPush, carrierStay, foeHp, openAhead } from './carrier';
+import { carrierPush, carrierStay, foeHp, openAhead, carrierQuit } from './carrier';
 import { bWorld } from './bossShape';
 import { over } from '../ui/menu';
 import { backPrompt, circleGuns } from './warCharge';
@@ -43,6 +43,8 @@ const OFFER_T = 7,
   BACK_T = 2.6;
 /** after this long the bandits left break off and run */
 const RUN_T = 90;
+/** a carrier leaves after this long in a dogfight, guns or no guns (seconds), so nobody is ever stuck circling it */
+const CARRIER_T = 180;
 
 /** (VR) how fast your craft and the view may turn, in radians a second, and how fast you slide round a target */
 const VR_TURN = 0.8,
@@ -73,7 +75,7 @@ const isFoe = (e: Enemy) => (e.type === 'raider' || e.type === 'drone') && !e.go
 
 /** an enemy squadron has come in: offer a dogfight */
 export function offerAirFight(quiet = false) {
-  if ((!S.dogfight && !quiet) || G.af || mode !== 'play') return;
+  if ((!S.dogfight && !quiet && !G.dfOnly) || G.af || mode !== 'play') return;
   /* (never from a tunnel or under any other roof) */
   if (!openAhead(20)) return;
   G.af = {
@@ -128,11 +130,11 @@ function offerOff() {
   if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   el.hidden = true;
 }
-/** the offer's two buttons */
 /** join the dogfight on offer (its button, aiming up, or Dogfight mode joining for you) */
 export function joinOffer() {
   if (G.af?.ph === 'offer') enter();
 }
+/** the offer's two buttons */
 export function initAirOffer() {
   $('#dfo-join').addEventListener('click', joinOffer);
   $('#dfo-stay').addEventListener('click', () => {
@@ -275,7 +277,7 @@ function enter() {
       });
   G.dog = null;
   G.afk = 1;
-  radio('Guard Vector One, breaking off the rail to engage!', f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.');
+  radio('guard', 'Guard Vector One, breaking off the rail to engage!', f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.');
   announce('Dogfight. You have broken off the rail into open sky.' + { free: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}.`, lock: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}. Your craft locks on to an enemy that comes into view and follows it. ${vr.on ? 'Hold the thumbstick over' : 'Hold your aim at the edge of the screen'} to break the lock.`, auto: ' Your craft follows the bandits: aim and shoot.' }[S.fly]);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
@@ -877,13 +879,14 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       /* (with a carrier, not over until it has gone through its portal; and the bandits don't run while it's
          there) */
       cv = G.cv && G.cv.ph !== 'gone';
+    if (f.t > CARRIER_T) carrierQuit();
     if (!cv && (!left || f.t > RUN_T)) {
       if (left) {
-        radio('Guard squadron: the bandits are running.', 'Back to the rail, Guard Vector One.');
+        radio('guard', 'The bandits are running.', 'Back to the rail, Guard Vector One.');
         for (const e of G.en) if (e.ap) e.gone = 1;
       } else {
         /* every bandit down: an All clear banner while you fly back to the rail */
-        radio('Guard squadron: all bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
+        radio('guard', 'All bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
         $('#h-clear').hidden = false;
         announce('All clear. Every bandit is down. Returning to the rail.');
         tone(660, 660, 0.18, 'triangle', 0.06);
@@ -931,10 +934,24 @@ function leave() {
   G.af = null;
   G.cv = null;
   /* (Dogfight mode: the next carrier is tougher) */
-  if (G.dfOnly) G.dfOnly++;
+  if (G.dfOnly) {
+    G.dfOnly++;
+    /* (and once you're well along the track, you come back down at its start, in the dark, where the sky is open) */
+    if (G.z > G.L.len * 0.4) railAgain();
+  }
   G.afk = 1;
   G.roll = 0;
   announce('Back on the rail.');
+}
+
+/** (Dogfight mode) back to the start of the track: it never runs out, and never reaches a boss */
+export function railAgain() {
+  G.z = 0;
+  G.wi = 0;
+  G.en = [];
+  G.bul = [];
+  G.packs = [];
+  G.afk = 1;
 }
 
 /** stop any dogfight (a run ends or restarts) */

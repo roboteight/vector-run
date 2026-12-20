@@ -11,8 +11,7 @@
 import { ECOL, H, KINDS, pickSpecial, TYPES, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { dY, railSide, X, Y } from '../level/track';
-import { railX } from '../level/rail';
+import { railSide, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { rotY } from '../render/solid';
 import { S } from '../settings';
@@ -21,59 +20,15 @@ import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
 import { makePu, shootAt } from './combat';
-import { aimAt } from './groundShape';
+import { PITCH, HALF, TRAIN_COL, carPose, partYaw, MUZ, passed, engineBare, makeCars } from './trainShape';
 import { T } from './trophies';
 
-/** from one car's middle to the next, and a car's half length */
-export const PITCH = 23;
-const HALF = 10.4;
-/** the railhead, from your rail */
-export const BED = -4.6;
-export const TRAIN_COL = '#ff8a4d';
-/** its cars from the engine back; a later sector's train has more of them */
-const ORDER: CarKind[] = ['gat', 'flat', 'msl', 'can', 'gat', 'flat', 'msl', 'can', 'gat', 'msl', 'flat', 'can'];
-/** how much of a part's strength is its armour plating */
-const PLATING = 0.45;
-/** where a flatbed's drones stand: only as many as fit */
-const BAYS = [-7.4, -1.4, 4.6];
-
-/** a car's place in the world, and which way it heads */
-export function carPose(c: TrainCar) {
-  const z = c.z,
-    h = Math.atan((railX(z + 8) - railX(z - 8)) / 16),
-    b: V3 = [railX(z), Y(z) + BED, z],
-    sl = dY(z),
-    r = c.roll ?? 0,
-    cr = Math.cos(r),
-    sr = Math.sin(r);
-  return {
-    h,
-    at: (p: V3): V3 => {
-      const q = rotY([p[0] * cr - p[1] * sr + (c.slide ?? 0), p[0] * sr + p[1] * cr, p[2]], h);
-      return [b[0] + q[0], b[1] + q[1] + q[2] * sl, b[2] + q[2]];
-    },
-  };
-}
-export function partYaw(c: TrainCar, p: TrainPart) {
-  const o = carPose(c);
-  return aimAt(o.at(p.p), o.h);
-}
-/** where a gun's barrel k ends, from its pivot and toward -z */
-export const MUZ: Record<'gat' | 'msl' | 'can', V3[]> = {
-  gat: [[-0.7, 1, -4.4], [0.7, 1, -4.4]],
-  msl: [[-0.9, 1.9, -3], [0.9, 1.9, -3], [-0.9, 0.9, -3], [0.9, 0.9, -3], [0, 1.9, -3], [0, 0.9, -3]],
-  can: [[0, 1.4, -10.5]],
-};
 const muzzle = (c: TrainCar, p: TrainPart, k: number): V3 => {
   const m = MUZ[p.kind as 'gat'],
     q = rotY(m[k % m.length], partYaw(c, p));
   return carPose(c).at([p.p[0] + q[0], p.p[1] + q[1], p.p[2] + q[2]]);
 };
 
-/** (overtaking it) a car you've already gone past */
-const passed = (c: TrainCar) => !!G.train?.pass && c.z < G.z + 8;
-/** can the engine's reactor be hit yet? Only with every car behind it wrecked (or passed, when you're overtaking) */
-export const engineBare = () => !!G.train && (!!G.train.bare || G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null || passed(c)));
 /** everything on it the reticle can lock on to */
 export const trainTargets = (): TrainPart[] => {
   const t = G.train;
@@ -84,30 +39,15 @@ export const trainTargets = (): TrainPart[] => {
 export const trainLeft = () => G.train?.cars.reduce((s, c) => s + c.parts.reduce((q, p) => q + (p.kind === 'drone' || p.gone || c.wreck != null || passed(c) ? 0 : Math.max(0, p.hp)), 0), 0) ?? 0;
 
 export function startTrain() {
-  const n = G.sector,
-    pass = !!G.L.train!.pass,
-    part = (kind: TrainPart['kind'], p: V3, hp: number): TrainPart => ({ tp: 1, kind, p, hp, max: hp, hit: 0, sx: null, ...(kind === 'drone' ? {} : { arm: hp * (1 - PLATING) }) }),
-    /* (its strength stops growing at sector 8: after that it only gets longer) */
-    m = Math.min(8, n),
-    /* (lighter armour on one you overtake: you've only moments at each car) */
-    k = pass ? 0.6 : 0.88,
-    gun = (18 + m * 4) * k,
-    make: Record<CarKind, () => TrainPart[]> = {
-      loco: () => [part('gat', [0, 9.4, 3], gun), part('eng', [0, 5.6, -10.6], (54 + m * 10) * k)],
-      gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun)],
-      msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun)],
-      can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k)],
-      flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 7.6, z], TYPES.drone.hp))],
-    },
-    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(8, 3 + Math.ceil(n / 2)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],
+  const pass = !!G.L.train!.pass,
     /* (one you overtake is far ahead; otherwise it comes up from behind) */
-    z0 = pass ? G.z + 235 + (kinds.length - 1) * PITCH : G.z - 30,
-    cars = kinds.map((kind, i): TrainCar => ({ kind, z: z0 - i * PITCH, parts: make[kind](), fireT: 1 + (i % 3) * 0.8, launchT: 2 }));
+    cars = makeCars(G.sector, pass, (k) => (pass ? G.z + 235 + (k - 1) * PITCH : G.z - 30)),
+    z0 = cars[0].z;
   G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
   G.train.total = trainLeft();
   const left = G.L.train!.side < 0 ? 'left' : 'right';
-  if (pass) radio(`Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Hit each car as you overtake, then the engine.');
-  else radio(`Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back, then hit the engine.');
+  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Hit each car as you overtake, then the engine.');
+  else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back, then hit the engine.');
   popText(W / 2, H * 0.16, 'Armoured train!', TRAIN_COL, 2.4);
   /* its horn */
   tone(311, 305, 1, 'sawtooth', 0.06);
@@ -157,7 +97,7 @@ function wreck(c: TrainCar, quiet = false) {
   G.score += 600;
   const [x, y] = c.parts[0].sx != null ? [c.parts[0].sx!, c.parts[0].sy!] : [W / 2, H * 0.3];
   popText(x, y - 40, `${NAME[c.kind]} wrecked +600`, '#fff3e6', 1.6);
-  G.en.push(makePu(Math.max(G.z + 30, Math.min(G.z + 110, c.z)), G.train!.side * 4, 1, Math.random() < 0.35 ? pickSpecial(Math.random()) : KINDS[Math.floor(Math.random() * 4)]));
+  G.en.push(makePu(Math.max(G.z + 30, Math.min(G.z + 110, c.z)), G.train!.side * 4, 1, Math.random() < 0.35 ? pickSpecial(Math.random(), G.sector) : KINDS[Math.floor(Math.random() * 4)]));
   const left = G.train!.cars.filter((q) => q.kind !== 'loco' && q.wreck == null && !passed(q)).length;
   if (left) announce(`${NAME[c.kind]} wrecked. ${left} left.`);
 }
@@ -253,7 +193,7 @@ export function stepTrain(dt: number, on: boolean) {
       if (t.ph === 'in' && t.z - (joined.length - 1) * PITCH - G.z < 150) t.ph = 'fight';
       if (t.z < G.z - 34) {
         /* overtaken */
-        radio('Base to Guard Vector One, you are past the train.', 'Good shooting. Carry on down the track.');
+        radio('base', 'Base to Guard Vector One, you are past the train.', 'Good shooting. Carry on down the track.');
         G.train = null;
         G.trainDone = 1;
         return;
@@ -276,7 +216,7 @@ export function stepTrain(dt: number, on: boolean) {
       t.ph = 'out';
       t.t = 0;
       t.q = [];
-      radio('Base to Guard Vector One, the train is getting away!', 'It has outrun you. Carry on down the track.');
+      radio('base', 'Base to Guard Vector One, the train is getting away!', 'It has outrun you. Carry on down the track.');
     }
   } else if (t.ph === 'out') t.z += (G.v + 12 + t.t * 40) * dt;
   else {

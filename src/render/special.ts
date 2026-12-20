@@ -4,6 +4,7 @@ import { ctx } from '../dom';
 import { S } from '../settings';
 import { G, inp } from '../state';
 import { glow } from './canvas';
+import { JET, nozzles } from '../game/jets';
 
 export function drawMissiles() {
   ctx.lineCap = 'round';
@@ -79,6 +80,95 @@ export function drawLaser() {
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = 0.8 * fade;
   ctx.drawImage(glow(GUN), tx - 36, ty - 36, 72, 72);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/** the Furnace's cone of flame or the Cryo lance's beam, from each cannon to the reticle; and the cannons' own glow as
+    they heat up */
+export function drawJet() {
+  const hot = G.heat ?? 0;
+  if (hot > 0.35) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const m of nozzles()) {
+      const r = 26 + 34 * hot;
+      ctx.globalAlpha = (hot - 0.35) * 1.1;
+      ctx.drawImage(glow(hot > 0.85 ? '#fff0d8' : hot > 0.6 ? '#ff8a3d' : '#ff4a2a'), m[0] - r, m[1] - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const j = G.jet;
+  if (!j) return;
+  const J = JET[j.k],
+    fade = Math.min(1, j.t / 0.25, (J.t - j.t) / 0.12 + 0.15),
+    now = S.calm ? 0 : performance.now() / 1000,
+    tx = inp.rx,
+    ty = inp.ry;
+  ctx.lineCap = 'round';
+  for (const [mx, my] of nozzles()) {
+    const dx = tx - mx,
+      dy = ty - my,
+      l = Math.hypot(dx, dy) || 1,
+      nx = -dy / l,
+      ny = dx / l;
+    if (j.k === 'flame') {
+      /* tongues of fire rolling up the cone, yellow at the nozzle to red at its ragged end */
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 26; i++) {
+        const k = (i / 26 + now * 2.2) % 1,
+          w = (J.r * 0.75) * k * k + 5,
+          o = Math.sin(i * 7.3 + now * 11) * w * 0.7,
+          x = mx + dx * k + nx * o,
+          y = my + dy * k + ny * o,
+          r = 10 + w * 0.95;
+        ctx.globalAlpha = fade * (0.75 - k * 0.45);
+        ctx.drawImage(glow(k < 0.25 ? '#fff0b0' : k < 0.6 ? '#ffb02e' : '#ff5a1a'), x - r, y - r, r * 2, r * 2);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      for (const s of [-1, -0.4, 0.4, 1]) {
+        ctx.globalAlpha = fade * 0.75;
+        ctx.strokeStyle = Math.abs(s) > 0.5 ? J.col : '#ffd23d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 9; i++) {
+          const k = i / 9,
+            o = s * (4 + J.r * 0.8 * k * k) + Math.sin(i * 2.1 + now * 16 + s * 3) * 7 * k;
+          ctx.lineTo(mx + dx * k + nx * o, my + dy * k + ny * o);
+        }
+        ctx.stroke();
+      }
+    } else {
+      for (const [w, c, a] of [[15, J.col, 0.2], [6, J.col, 0.65], [2.4, '#ffffff', 1]] as const) {
+        ctx.globalAlpha = a * fade;
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+      /* frost branching off the beam */
+      ctx.globalAlpha = 0.8 * fade;
+      ctx.strokeStyle = '#d8f8ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 1; i < 12; i++) {
+        const k = (i / 12 + now * 0.35) % 1,
+          x = mx + dx * k,
+          y = my + dy * k,
+          s = i % 2 ? 1 : -1,
+          b = 8 + (i % 4) * 4;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + ((dx / l) * 0.7 + nx * s) * b, y + ((dy / l) * 0.7 + ny * s) * b);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.6 * fade;
+  const r = j.k === 'flame' ? J.r : 40;
+  ctx.drawImage(glow(J.col), tx - r, ty - r, r * 2, r * 2);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 }

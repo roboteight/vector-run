@@ -1,12 +1,16 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
-import { engineBare, trainLeft } from '../game/train';
+import { trainLeft } from '../game/train';
+import { engineBare } from '../game/trainShape';
 import { airLeft } from '../game/airfight';
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { bossLeft, coreOpen, look } from '../game/boss';
 import { AIR_KILLS, AIR_MAX } from '../game/support';
 import { G } from '../state';
+import { FUSE, fused } from '../game/fusion';
+import { hot } from '../game/heat';
+import { maxShield } from '../game/upgrades';
 
 let hc: Record<string, unknown> = {};
 export const resetHud = () => (hc = {});
@@ -46,12 +50,14 @@ export function hud() {
     'pw',
     [
       G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${G.cv?.ph === 'fight' ? ` · ${G.cv.guns.filter((g) => !g.gone).length} carrier guns` : ''}` : '',
+      hot() ? 'Cannons overheated' : '',
+      G.fuse ? `${FUSE[G.fuse.k].name} ${Math.ceil(G.fuse.t)}` : '',
       G.unstop ? 'Unstoppable' : '',
       G.loaded ? 'Armed to the core' : '',
       G.pw.inv > 0 ? `Invincible ${Math.ceil(G.pw.inv)}` : '',
       G.pw.mag > 0 ? `Magnet ${Math.ceil(G.pw.mag)}` : '',
-      G.pw.spread > 0 ? `Spread ${Math.ceil(G.pw.spread)}` : '',
-      G.pw.rapid > 0 ? `Rapid ${Math.ceil(G.pw.rapid)}` : '',
+      G.pw.spread > 0 && !fused('storm') ? `Spread ${Math.ceil(G.pw.spread)}` : '',
+      G.pw.rapid > 0 && !fused('storm') ? `Rapid ${Math.ceil(G.pw.rapid)}` : '',
     ]
       .filter(Boolean)
       .join(' · '),
@@ -63,15 +69,17 @@ export function hud() {
   });
   hs('ammo', G.tier > 1 ? G.ammo : -1, (v) => (el.ammo.textContent = v < 0 ? '' : `${v} shots`));
   hs('chg', G.tier >= 4 ? -1 : G.chg, (v) => (el.chg.value = v < 0 ? 1 : v));
-  hs('sh', G.shield, (v) => {
+  hs('sh', G.shield + maxShield() * 100, (key) => {
+    const v = key % 100,
+      max = Math.floor(key / 100);
     el.shield.replaceChildren(
-      ...Array.from({ length: 5 }, (_, i) => {
+      ...Array.from({ length: max }, (_, i) => {
         const p = document.createElement('i');
         if (i < v) p.className = 'on';
         return p;
       }),
     );
-    el.shieldT.textContent = `Shield ${v} of 5`;
+    el.shieldT.textContent = `Shield ${v} of ${max}`;
   });
   hs('bm', G.bombs, (v) => {
     el.bomb.textContent = `Nova ×${v}`;
@@ -87,7 +95,7 @@ export function hud() {
   });
   /* the airstrike button fills as you earn the next one, and only works in a boss fight */
   const fight = !!G.boss && G.boss.phase === 'fight';
-  hs('air', G.air * 4 + (fight ? 2 : 0) + (G.wing?.mode === 'strike' ? 1 : 0), () => {
+  hs('air', G.air * 4 + (fight ? 2 : 0) + (G.wing?.mode === 'strike' ? 1 : 0) + G.airK * 100, () => {
     el.air.textContent = `Airstrike ×${G.air}`;
     el.air.disabled = !G.air || !fight || G.wing?.mode === 'strike';
     el.air.setAttribute(

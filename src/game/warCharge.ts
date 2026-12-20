@@ -56,7 +56,7 @@ export function stepCharge(b: Boss, dt: number) {
     b.wc = { ph: 'ask', t: 0, up: 0, dn: 0 };
     b.chg = 1;
     prompt(true);
-    radio('Base to Guard Vector One: the War Machine is charging!', 'Flee or fight. Decide now!');
+    radio('copilot', 'The War Machine is charging!', 'Flee or fight. Decide now!');
     announce(`The War Machine is charging! Flee or fight. ${vr.on ? 'Choose within six seconds: push a thumbstick down to flee, up to fight.' : 'Choose within four seconds: aim down to flee, aim up to fight.'}`);
     tone(160, 80, 0.6, 'sawtooth', 0.12);
     crunch(0.4, 0.6, 300);
@@ -92,7 +92,8 @@ export function stepCharge(b: Boss, dt: number) {
     const k = c.t / FLEE_T,
       e = Math.sin(Math.PI * Math.min(1, k)),
       back = (G.v + (vr.on ? FLEE_VR : FLEE_V)) * e * dt;
-    G.z = Math.max(G.L.len - 400, G.z - back);
+    /* (it's the same in its mid-sector attack as at the end of the sector: back from wherever you are) */
+    G.z -= back;
     b.d += back;
     if (c.t > FLEE_T) end(b);
   } else if (c.ph === 'crash') {
@@ -139,7 +140,8 @@ function choose(how: 'flee' | 'fight') {
     circleBoss();
   }
 }
-function end(b: Boss) {
+/** the charge is over (or broken off with the boss) */
+export function end(b: Boss) {
   b.wc = null;
   b.chg = 0;
   b.wcT = 26 + Math.random() * 8;

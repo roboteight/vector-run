@@ -1,4 +1,8 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { frozen, shatterIce } from './jets';
+import { fuse, fused } from './fusion';
+import { heatUp, hot, nearHot } from './heat';
+import { has, magazine, maxShield, rackful } from './upgrades';
 import { rollWarnOff } from '../ui/rollWarn';
 import { carrierGunDown, carrierTargets } from './carrier';
 import { trainPartDown, trainTargets } from './train';
@@ -6,7 +10,7 @@ import { isGround } from './groundShape';
 import { blastAt } from './blast';
 import { airDown } from './airfight';
 import type { TrainPart, CarrierGun } from '../types';
-import { AMMO, ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
+import { ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { X, Y } from '../level/track';
@@ -27,10 +31,10 @@ import { cityDown, cityTargets } from './city';
 import { openPack, packFalling } from './drops';
 import { fromScr } from '../render/camera';
 
-/** seconds between shots for each enemy type, shorter each sector */
 /** head hits for each long creature (body segments use TYPES): the head is the toughest part */
 export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
 
+/** seconds between shots for each enemy type, shorter each sector (99: it has its own way of attacking) */
 export const rate = (e: Enemy) =>
   ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, drone: 2.1, kami: 1e9, jeep: 99, apc: 99, tank: 99, heavy: 99, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
@@ -39,7 +43,6 @@ export const rate = (e: Enemy) =>
 export function shoot(e: Enemy, spread: number) {
   shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread);
 }
-/** fire enemy plasma from p at where the player will be in T seconds (aimed at their current side-step) */
 /** fire an enemy shot from p at where you'll be in T seconds; a rocket climbs `arc` units above the straight
     line on its way, a tracer is a gun round */
 export function shootAt(
@@ -90,7 +93,7 @@ export function hurt() {
   if (G.pw.inv > 0) return;
   /* the UNSTOPPABLE cheat: the hit glances off a full shield */
   if (G.unstop) {
-    G.shield = 5;
+    G.shield = maxShield();
     G.inv = 0.4;
     tone(1200, 700, 0.12, 'triangle', 0.05);
     return;
@@ -110,10 +113,10 @@ export function hurt() {
   if (G.tier > 1) {
     G.tier--;
     G.chg = 0;
-    G.ammo = AMMO[G.tier];
+    G.ammo = magazine(G.tier);
     lost = ` Cannons down to ${TIER[G.tier]!.name}.`;
   }
-  announce(`Hit. Shield ${G.shield} of 5.${lost}`);
+  announce(`Hit. Shield ${G.shield} of ${maxShield()}.${lost}`);
 }
 
 /** on screen this frame and not destroyed */
@@ -139,11 +142,13 @@ function reach(o: OnScreen, ax: number, ay: number, pad: number) {
     [x0, y0, x1, y1] = o.rc;
   return x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad;
 }
+/** how far off a target the reticle can be and still lock on: more with Aim assist, and with the Targeting upgrade */
+const padding = () => (S.assist ? 26 : 8) + 9 * has('aim');
 /** the nearest target under the reticle, or under another aim point */
 export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
   let t: OnScreen | null = null,
     bz = 1e9;
-  const pad = S.assist ? 26 : 8;
+  const pad = padding();
   for (const o of allT()) {
     if (!live(o)) continue;
     if (reach(o, ax, ay, pad) && o.cz < bz) {
@@ -157,8 +162,8 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
     with Auto-fire on; power-ups and care packages with Auto-fire at power-ups on. It never shoots crystals or scenery, which are
     yours to choose */
 export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
-  if (!S.auto && !S.autoPu) return null;
-  const pad = S.assist ? 26 : 8;
+  if ((!S.auto && !S.autoPu) || nearHot()) return null;
+  const pad = padding();
   return (
     allT().find(
       (o): o is OnScreen =>
@@ -186,6 +191,7 @@ function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
 let half = false;
 /** fire the cannons at the reticle; with only, fire that one cannon (0 left, 1 right) at its own aim point */
 export function fire(only?: number) {
+  if (hot()) return;
   const T = G.tier,
     sp = TIER[T]!,
     cd = sp.cd * (G.pw.rapid > 0 ? 0.5 : 1),
@@ -194,6 +200,8 @@ export function fire(only?: number) {
      whose cannons take turns, so two hands together match one trigger */
   if (one) inp.gCool[only] = T === 1 ? cd * 2 : cd;
   else inp.cool = cd;
+  /* (one cannon on its own is half the fire, so it heats half as fast) */
+  heatUp(one && T > 1 ? cd / 2 : cd);
   if (one) G.side = only;
   /* Mk I alternates cannons; upgraded guns fire both */
   const guns = one ? [only] : T === 1 ? [(G.side ^= 1)] : [0, 1],
@@ -240,7 +248,7 @@ export function fire(only?: number) {
   }
   tone(G.side ? 980 : 880, 200, 0.09, 'sawtooth', 0.03 + T * 0.006);
   if (T > 2) tone(1800, 600, 0.07, 'square', 0.015);
-  if (T > 1 && !(one && (half = !half))) {
+  if (T > 1 && !fused('storm') && !(one && (half = !half))) {
     G.ammo--;
     if (G.ammo === 5) {
       popText(W / 2, H * 0.3, 'Low ammo', ECOL.bul, 1.1);
@@ -262,16 +270,16 @@ function charge() {
   if (G.tier >= 4) {
     G.score += 50;
     /* (never cuts a bigger stock, like the ammo chest's, down to the usual cap) */
-    G.ammo = Math.max(G.ammo, Math.min(AMMO[4], G.ammo + 2));
+    G.ammo = Math.max(G.ammo, Math.min(magazine(4), G.ammo + 2));
     return;
   }
   /* crystals also top up an upgraded cannon's shots while it charges toward the next Mark */
-  if (G.tier > 1) G.ammo = Math.min(AMMO[G.tier], G.ammo + 1);
+  if (G.tier > 1) G.ammo = Math.max(G.ammo, Math.min(magazine(G.tier), G.ammo + 1));
   if (++G.chg < need(G.tier)) return;
   G.tier++;
   T.tier(G.tier);
   G.chg = 0;
-  G.ammo = AMMO[G.tier];
+  G.ammo = magazine(G.tier);
   const nm = TIER[G.tier]!.name;
   popText(W / 2, H * 0.3, nm, GUN);
   for (const g of G.mz)
@@ -313,7 +321,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
     return;
   }
   if (o && !o.gone) {
-    o.hp -= b.dmg || 1;
+    o.hp -= (b.dmg || 1) * (frozen(o as Enemy) ? 2 : 1);
     /* a crate still falling on its parachute bursts open at the first hit */
     if ((o as Pack).pk && packFalling(o as Pack)) o.hp = 0;
     o.hit = 0.12;
@@ -403,6 +411,7 @@ export function kill(o: Target) {
   T.score();
   if (o.type) {
     T.kill(o as Enemy);
+    if (frozen(o as Enemy)) shatterIce(o as OnScreen);
     airKill();
   }
   else if (o.cr) T.crystal();
@@ -470,7 +479,7 @@ export function kill(o: Target) {
           e.z,
           e.ox,
           e.oy,
-          Math.random() < 0.3 ? pickSpecial(Math.random()) : KINDS[Math.floor(Math.random() * 4)],
+          Math.random() < 0.3 ? pickSpecial(Math.random(), G.sector) : KINDS[Math.floor(Math.random() * 4)],
         ),
       );
   }
@@ -550,7 +559,7 @@ function wormDown(e: Enemy) {
   else if (e.type === 'eel') T.eel();
   else T.worm();
   tone(330, 990, 0.35, 'square', 0.06);
-  G.en.push(makePu(e.z, e.ox, e.oy, pickSpecial(Math.random())));
+  G.en.push(makePu(e.z, e.ox, e.oy, pickSpecial(Math.random(), G.sector)));
 }
 
 function grant(o: Enemy) {
@@ -558,11 +567,11 @@ function grant(o: Enemy) {
     sp = isSpecial(k),
     col = sp ? GUN : ECOL.pu;
   if (sp) grantSpecial(k);
-  else if (k === 'spread') G.pw.spread = 12;
-  else if (k === 'rapid') G.pw.rapid = 12;
+  else if (k === 'spread') G.pw.spread = Math.max(G.pw.spread, 12);
+  else if (k === 'rapid') G.pw.rapid = Math.max(G.pw.rapid, 12);
   else if (k === 'inv') G.pw.inv = INV_T;
   else if (k === 'mag') G.pw.mag = MAG_T;
-  else if (k === 'shield') G.shield = Math.min(5, G.shield + 1);
+  else if (k === 'shield') G.shield = Math.min(maxShield(), G.shield + 1);
   else G.bombs = Math.min(3, G.bombs + 1);
   const x = o.sx ?? W / 2,
     y = o.sy ?? H / 2;
@@ -570,12 +579,13 @@ function grant(o: Enemy) {
     { k: 'ring', x, y, r: 10, gr: 220, col, t: 0, life: 0.4 },
     { k: 'flash', x, y, r: 50, col, t: 0, life: 0.18 },
   );
-  popText(x, y - 24, sp ? `${PU[k]} ×${SPEC[k].per}` : PU[k], col);
+  popText(x, y - 24, sp ? `${PU[k]} ×${rackful(SPEC[k].per)}` : PU[k], col);
   tone(660, 1320, 0.18, 'triangle', 0.1);
   tone(990, 1980, 0.18, 'triangle', 0.08, 0.09);
   if (k === 'inv') announce(`Invincibility for ${INV_T} seconds: shots can't hurt you and you smash anything you fly into.`);
   else if (k === 'mag') announce(`Magnet for ${MAG_T} seconds: crystals and power-ups are pulled in to you.`);
   else if (!sp) announce(`${PU[k]} picked up.`);
+  fuse(k);
   if (k === 'nova') hint('nova', 'Press B to set off a Nova bomb', 'Tap Nova to set off a Nova bomb');
 }
 
@@ -605,7 +615,9 @@ export function nova() {
   }
   /* street guns, traffic and everything on the roofs */
   for (const t of cityTargets()) if (t.kind !== 'span') kill(t);
-  for (const p of trainTargets()) {
+  /* every gun on an armoured train or a carrier */
+  for (const p of [...trainTargets(), ...carrierTargets()]) {
+    if (!live(p)) continue;
     p.hp -= 6;
     p.hit = 0.2;
     if (p.hp <= 0) kill(p);
@@ -628,7 +640,6 @@ export function nova() {
   announce(`Nova. ${G.bombs} left.`);
 }
 
-/** no cooldown: a tap pops you to a side briefly, a held Shift keeps you there (see input) */
 /** how long a barrel roll takes, and how long before another */
 export const ROLL_T = 0.65,
   ROLL_COOL = 1.4,
@@ -648,6 +659,7 @@ export function barrelRoll(dir = 0) {
 /** while rolling: body segments can't hit you */
 export const rolling = () => !!G.brl;
 
+/** no cooldown: a tap pops you to a side briefly, a held Shift keeps you there (see input) */
 export function dodge(dir = 0) {
   if (mode !== 'play') return;
   const k = inp.keys;

@@ -11,7 +11,8 @@
    the sky is open, at random through every level; and all through a boss fight one comes along every few
    seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
    (Drawing: render/support.ts.) */
-import { AMMO, H, TIER, W } from '../config';
+import { magazine, maxShield } from './upgrades';
+import { H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { boom, popText } from '../render/fx';
@@ -35,7 +36,7 @@ const SIDE_AHEAD = 170,
 
 /** a roadside crate at z: first aid more likely when your shield is low; in a boss fight mostly ammo */
 function sideCrate(z: number, boss: boolean) {
-  const aidP = boss ? (G.shield <= 2 ? 0.5 : 0.1) : G.shield <= 2 ? 0.7 : G.shield >= 5 ? 0.2 : 0.45,
+  const aidP = boss ? (G.shield <= 2 ? 0.5 : 0.1) : G.shield <= 2 ? 0.7 : G.shield >= maxShield() ? 0.2 : 0.45,
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     side = Math.random() < 0.5 ? -1 : 1,
     /* off the rail, on the ground: further out on the open range and the lagoon, closer in a crevasse */
@@ -49,7 +50,7 @@ export const AID_COL = '#ff2d3d',
   AMMO_COL = '#ffd23d';
 
 function dropPack() {
-  const aidP = G.shield <= 2 ? 0.75 : G.shield >= 5 ? 0.15 : 0.5,
+  const aidP = G.shield <= 2 ? 0.75 : G.shield >= maxShield() ? 0.15 : 0.5,
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     p: Pack = { pk: 1, kind, t: 0, x: (Math.random() - 0.5) * 5, hp: PACK_HP, hit: 0 };
   /* under a roof, it comes up through the floor instead */
@@ -58,6 +59,7 @@ function dropPack() {
   G.packs.push(p);
   const what = kind === 'aid' ? 'first-aid kit' : 'ammo crate';
   radio(
+    'base',
     sky ? `Base to Guard Vector One, ${what} inbound!` : `Base to Guard Vector One, ${what} coming up through the floor!`,
     sky ? 'Heavy contacts ahead. Shoot the crate open before it slides past you.' : 'Heavy contacts ahead. Shoot it open before you pass it.',
   );
@@ -81,7 +83,7 @@ export function stepPacks(dt: number, on: boolean) {
   }
   /* in a boss fight, one every 8 to 11 seconds, and after 4 if your upgraded cannon is running out of ammo */
   if (on && G.boss && G.boss.phase !== 'die') {
-    const low = G.tier > 1 && G.ammo < AMMO[G.tier] * 0.25;
+    const low = G.tier > 1 && G.ammo < magazine(G.tier) * 0.25;
     G.sideT = Math.min((G.sideT ?? 5) - dt, low ? 4 : 99);
     if (G.sideT <= 0) {
       G.sideT = 8 + Math.random() * 3;
@@ -116,18 +118,18 @@ export function openPack(p: Pack) {
   let msg: string;
   if (p.kind === 'aid') {
     const was = G.shield;
-    G.shield = Math.min(5, G.shield + 2);
-    msg = G.shield > was ? `First aid: shield ${G.shield} of 5` : 'First aid: shield already full';
+    G.shield = Math.min(maxShield(), G.shield + 2);
+    msg = G.shield > was ? `First aid: shield ${G.shield} of ${maxShield()}` : 'First aid: shield already full';
     tone(440, 880, 0.3, 'triangle', 0.07);
     tone(660, 1320, 0.3, 'triangle', 0.05, 0.12);
   } else {
     if (G.tier === 1) {
       G.tier = 2;
       G.chg = 0;
-      G.ammo = AMMO[2];
+      G.ammo = magazine(2);
       msg = `Ammo: ${TIER[2]!.name} with ${G.ammo} shots`;
     } else {
-      G.ammo = Math.max(G.ammo, Math.round(AMMO[G.tier] * 1.5));
+      G.ammo = Math.max(G.ammo, Math.round(magazine(G.tier) * 1.5));
       msg = `Ammo: ${TIER[G.tier]!.name}, ${G.ammo} shots`;
     }
     tone(220, 880, 0.35, 'square', 0.06);

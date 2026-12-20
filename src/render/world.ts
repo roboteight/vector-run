@@ -15,7 +15,7 @@ import { boom } from './fx';
 import { BIT, ROCK } from './meshes';
 import { queueGates } from './gate';
 import { queueTowers } from './tower';
-import { queueRails } from './train';
+import { queueRails } from './rails';
 import { queueCity } from './city';
 
 interface Ring {
@@ -469,9 +469,10 @@ function queueTrack() {
     k1 = k0 + Math.ceil(FAR / SP),
     PB: Record<number, Ring> = {};
   let prev: Ring | null = null,
-    /* (the next street over, in a city, and which one the rail is following) */
-    next: Ring | null = null,
-    main: number | null = null;
+    /* (the other streets round a crossing in a city, where their middles are, and the one the rail is following) */
+    next: (Ring | null)[] = [],
+    main: number | null = null,
+    side: number[] = [];
   for (let k = k0; k <= k1; k++) {
     const z = k * SP;
     {
@@ -501,18 +502,26 @@ function queueTrack() {
       lv,
       fv,
     );
-    if (sts && main != null && sts[0] !== main) [prev, next] = [next, prev];
+    /* (each street joined to its own: the rail's, then the others, left to right) */
+    if (sts && main != null && sts[0] !== main) {
+      const all = [main, ...side],
+        rings = [prev, ...next];
+      prev = rings[all.indexOf(sts[0])] ?? null;
+      next = sts.slice(1).map((c) => rings[all.indexOf(c)] ?? null);
+    }
     main = sts ? sts[0] : null;
-    if (sts && sts[1] != null) {
-      const to: Ring = ring(pr.map(([u, v]) => cs(BX(z) + sts[1] + u, cy + v, z)), lv, fv);
-      if (next) {
+    side = sts ? sts.slice(1) : [];
+    next = side.map((c, i) => {
+      const to: Ring = ring(pr.map(([u, v]) => cs(BX(z) + c + u, cy + v, z)), lv, fv),
+        was = next[i];
+      if (was) {
         const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
-        for (let j = 0; j < 16; j++) if (fv[j] > 0.02) q.quads.push([[next.p[j], next.p[(j + 1) % 16], to.p[(j + 1) % 16], to.p[j]], 1]);
-        styleLines('city', 1, k, next, to.p, lv, q);
+        for (let j = 0; j < 16; j++) if (fv[j] > 0.02) q.quads.push([[was.p[j], was.p[(j + 1) % 16], to.p[(j + 1) % 16], to.p[j]], 1]);
+        styleLines('city', 1, k, was, to.p, lv, q);
         CQ.push(q);
       }
-      next = to;
-    } else next = null;
+      return to;
+    });
     if (prev) {
       const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
       for (let j = 0; j < 16; j++) {

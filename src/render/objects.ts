@@ -15,7 +15,7 @@ import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
 import { drawJelly, drawManta } from './cosmic';
 import { drawGround } from './ground';
-import { drawJumper } from './city';
+import { drawJumper } from './jumper';
 import { drawFighter, type FighterLook } from './fighter';
 
 export const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' };

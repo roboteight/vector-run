@@ -980,3 +980,13 @@ export function warTurretAim(b: Boss) {
 export const LEV_BAYS = [-34, -10];
 /** the torpedo compartment on its back (boss-local z) */
 export const LEV_TORP_Z = 5;
+
+/** how many hits a boss of sector n takes: each armour piece, and its core. A tough one has more of both, and a boss's
+    first, mid-sector attack is half as strong again, since it only has to be driven off. (Nearly every boss has a third
+    to a half as much armour again as it first had, the Storm Crow a little less, since its fighters and shells already
+    soak up so many of your shots.) */
+export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
+  const def = BDEF[kind],
+    tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / def.n) * tough), Math.round((30 + n * 10) * tough)];
+}

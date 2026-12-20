@@ -1,15 +1,16 @@
 /* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
-import { ECOL, F, FAR, H, NEAR, W } from '../config';
-import { lights } from '../game/city';
+import { F, FAR, H, NEAR, W } from '../config';
+import { LIES, lights, TOPPLE } from '../game/cityShape';
 import { ROAD_X, roadSide, STREET } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
 import { mixW, P, S, shade } from '../settings';
 import { G } from '../state';
-import type { Block, Car, CarKind2, CityBit, Enemy, Span, V3 } from '../types';
+import type { Block, Car, CarKind2, CityBit, Hop, Span, V3 } from '../types';
 import { C, cs, toScr } from './camera';
+import { hidden, near } from './hide';
 import { louvres, piping, seams, Solid } from './solid';
 import { queue, type Line, type QItem } from './world';
 
@@ -28,23 +29,6 @@ function tint(b: Block) {
   const a = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)),
     r = [154, 128, 108];
   return '#' + a.map((v, i) => Math.round(v * 0.85 * (1 - k * 0.85) + r[i] * k * 0.85).toString(16).padStart(2, '0')).join('');
-}
-
-/** the buildings near you this frame, boxed in world units, for telling what's hidden behind them */
-let near: { x0: number; x1: number; z0: number; z1: number; top: number }[] = [];
-function hidden(x: number, y: number, z: number) {
-  const dz = z - C.z;
-  if (dz < 1) return false;
-  for (const b of near) {
-    if (b.z0 >= z - 0.5 || b.z1 <= C.z) continue;
-    const t0 = Math.max(0, (b.z0 - C.z) / dz),
-      t1 = Math.min(1, (b.z1 - C.z) / dz);
-    for (const t of [t0, (t0 + t1) / 2, t1]) {
-      const px = C.x + (x - C.x) * t;
-      if (t < 0.995 && px > b.x0 && px < b.x1 && C.y + (y - C.y) * t < b.top) return true;
-    }
-  }
-  return false;
 }
 
 function block(b: Block) {
@@ -240,6 +224,58 @@ function bridge(s: Span) {
   queue(q);
 }
 
+/** the tower that comes down across the avenue at a crossing: standing on the row beside it, then over it goes, to lie
+    from one row to the other */
+function faller(h: Hop) {
+  const f = h.fall!,
+    D = 15,
+    LONG = 32,
+    WIDE = 11,
+    z0 = h.z + h.len * LIES - D / 2,
+    dz = z0 - C.z;
+  if (f.hit || dz > FAR || dz + D < -2) return;
+  const k = f.t == null ? 0 : Math.min(1, f.t / TOPPLE),
+    /* (a shudder first, then all at once; and a bounce as it lands) */
+    a = (Math.PI / 2) * (k < 1 ? Math.pow(k, 2.6) : 1 - 0.03 * Math.exp(-(f.t! - TOPPLE) * 5) * Math.abs(Math.sin((f.t! - TOPPLE) * 9))),
+    sn = Math.sin(a),
+    cs1 = Math.cos(a),
+    x0 = BX(z0 + D / 2),
+    y0 = Y(z0 + D / 2) - 8,
+    s = f.s,
+    /* u: away from the avenue, v: up the tower, as it stood */
+    P3 = (u: number, v: number, w: number): V3 => cs(x0 + s * (17 + u * cs1 - v * sn), y0 + u * sn + v * cs1, z0 + w),
+    col = f.t == null ? '#c9a06a' : AMBER,
+    q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#0d0a08', col },
+    L = q.lines,
+    quad = (p: V3[]) => q.quads.push([p, 1]),
+    camX = (C.x - x0) * s - 17,
+    camY = C.y - y0,
+    /* where you are in the tower's own terms, to tell which of its faces you see */
+    cu = camX * cs1 + camY * sn,
+    cv = -camX * sn + camY * cs1;
+  if (cu < 0) quad([P3(0, 0, 0), P3(0, LONG, 0), P3(0, LONG, D), P3(0, 0, D)]);
+  if (cu > WIDE) quad([P3(WIDE, 0, 0), P3(WIDE, LONG, 0), P3(WIDE, LONG, D), P3(WIDE, 0, D)]);
+  if (cv > LONG) quad([P3(0, LONG, 0), P3(WIDE, LONG, 0), P3(WIDE, LONG, D), P3(0, LONG, D)]);
+  if (dz > 0) quad([P3(0, 0, 0), P3(WIDE, 0, 0), P3(WIDE, LONG, 0), P3(0, LONG, 0)]);
+  for (const u of [0, WIDE]) L.push([P3(u, 0, 0), P3(u, LONG, 0), 1], [P3(u, LONG, 0), P3(u, LONG, D), 0.8], [P3(u, 0, D), P3(u, LONG, D), 0.5]);
+  L.push([P3(0, LONG, 0), P3(WIDE, LONG, 0), 1], [P3(0, LONG, D), P3(WIDE, LONG, D), 0.6], [P3(0, 0, 0), P3(WIDE, 0, 0), 1]);
+  const lit: Line[] = [];
+  for (let v = 3.2; v < LONG; v += 3.2) {
+    L.push([P3(0, v, 0), P3(WIDE, v, 0), 0.35]);
+    if (cu < 0 && dz < 130) L.push([P3(0, v, 0), P3(0, v, D), 0.3]);
+    for (let u = 1; u < WIDE - 1; u += 2.5) if (h01(f.seed + Math.round(u * 9), Math.round(v * 5)) > 0.55 + k * 0.4) lit.push([P3(u, v - 1.5, -0.05), P3(u + 1.4, v - 1.5, -0.05), 1]);
+  }
+  /* its foot tears open as it goes */
+  if (k > 0)
+    for (let i = 0; i < 7; i++) {
+      const u = h01(f.seed, i) * WIDE,
+        v = h01(f.seed + 1, i) * 9;
+      L.push([P3(u, v, -0.06), P3(u + 1.5, v + 1.8, -0.06), 1], [P3(u + 1.5, v + 1.8, -0.06), P3(u + 0.4, v + 3.4, -0.06), 1]);
+    }
+  queue(q);
+  if (lit.length) queue({ dz: dz - 0.02, quads: [], lines: lit, nodes: [], col: '#ffd9a0' });
+}
+
 /** street furniture: lamps, traffic lights and crossings at each corner, the side streets, and power lines */
 function street() {
   const c = G.L.city!,
@@ -331,7 +367,7 @@ function expressway() {
 }
 
 export function queueCity() {
-  near = [];
+  near.length = 0;
   if (!G.L.city) return;
   for (const t of G.L.towers) {
     if (t.z > C.z + FAR || t.z + t.d < C.z || (t.fall ?? 0) > 1) continue;
@@ -343,6 +379,7 @@ export function queueCity() {
     if (b.z + b.d > C.z - 4) block(b);
   }
   for (const s of G.L.city.spans) bridge(s);
+  for (const h of G.L.hops ?? []) if (h.fall) faller(h);
   if (G.L.city.blocks.length) street();
   expressway();
 }
@@ -461,43 +498,6 @@ function drawBit(o: CityBit) {
   m.paint();
 }
 /** a jumper: a lean robot strapped with charges; arms out and burning as he comes at you */
-export function drawJumper(e: Enemy) {
-  const wx = X(e.z) + e.ox,
-    wy = Y(e.z) + e.oy,
-    k = e.km,
-    fly = k?.ph === 'fly',
-    t = S.calm ? 0 : e.t,
-    sw = k?.ph === 'run' ? Math.sin(t * 14) : 0,
-    tilt = fly ? 1.1 : 0.1,
-    c = bone() ? '#ffffff' : ECOL.kami,
-    s = 1.15;
-  if (hidden(wx, wy + 1, e.z)) {
-    e.sx = null;
-    return;
-  }
-  /* (leaning into it: head toward you as he flies) */
-  const m = new Solid((p) => [wx + p[0] * s, wy + (p[1] * Math.cos(tilt) + p[2] * Math.sin(tilt)) * s, e.z + (p[2] * Math.cos(tilt) - p[1] * Math.sin(tilt)) * s], e.hit > 0);
-  m.block([-0.55, 0.55, -0.35, 0.35], 0, [-0.8, 0.8, -0.4, 0.4], 1.5, c, { dark: 0.12 }, { back: louvres(0.2, 0.8, 0.2, 0.8, 3), front: louvres(0.2, 0.8, 0.2, 0.8, 3) });
-  m.box([-0.35, 0.35, -0.35, 0.3], 1.65, 2.35, c, { lit: 0.5 });
-  m.lines([[[-0.3, 2.05, -0.38], [0.3, 2.05, -0.38]]], RED, 2.4, 1, 0.5);
-  for (const d of [-1, 1]) {
-    m.lines(
-      [
-        fly ? [[d * 0.8, 1.4, 0], [d * 1.7, 1.9, 0], [d * 2.5, 2.5, -0.2]] : [[d * 0.8, 1.4, 0], [d * 1.1, 0.7, sw * d * 0.6], [d * 0.9, 0.3, sw * d]],
-        [[d * 0.35, 0, 0], [d * 0.45, -0.9, fly ? 0.3 : sw * d * 0.7], [d * 0.45, -1.7, fly ? 0.7 : sw * d * -0.3]],
-      ],
-      c,
-      2.6,
-    );
-    /* the charges on his chest */
-    m.tube([d * 0.35, 0.3, -0.5], [d * 0.35, 1.2, -0.5], 0.2, 0.2, 6, '#ff5a3d', { lit: 0.6, bias: 0.5 });
-  }
-  const u = fly ? Math.min(1, k!.t / 1.9) : 0;
-  m.glow([0, 0.8, -0.6], 1.5 + u * 2.5, '#ff5a3d', S.calm ? 0.6 : 0.45 + 0.4 * Math.sin(e.t * (8 + u * 26)), 1);
-  if (fly) m.glow([0, -1.8, 0.6], 2, '#ffb347', 0.7);
-  m.paint();
-}
-
 /** cars, guns and roadblocks, far to near */
 export function drawCity() {
   const c = G.L.city;
