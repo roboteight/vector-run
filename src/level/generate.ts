@@ -1,11 +1,12 @@
 /* Procedural sectors: zones of landscape, tunnel forks, enemy waves, scenery and checkpoint flags. */
 import { BLW, KINDS, pickSpecial, SP } from '../config';
-import type { Biome, Deco, EnemyType, GroundType, Level, Pylon, Tower, V2, Wave } from '../types';
+import type { Biome, Deco, EnemyType, Extra, GroundType, Level, Pylon, Tower, V2, Wave } from '../types';
 import { rng } from './rng';
 import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
-import { type Battle, battleOf, battles, broken, carrierRoom, LIGHT, lulls, RULES, secondsOf, spdOf } from './rules';
+import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { buildCity, districts, isCity, roadSide, smallCity } from './city';
 
 /** how far the railway runs on after the train's battle, and after a train you overtake */
 const TRAIN_ON = 500,
@@ -16,19 +17,31 @@ const TRAIN_ON = 500,
 export function level(seed: number, n: number): Level {
   let best: Level | null = null,
     least = Infinity;
+  const ex = extrasOf(seed, n);
   for (let a = 0; a < 120; a++) {
-    const L = build(seed + a * 104729, n, battleOf(seed, n)),
-      bad = broken(L, n).length;
+    const s = seed + a * 104729,
+      L = build(s, n, battleOf(seed, n), ex);
+    let bad = broken(L, n).length;
     L.tries = a + 1;
-    if (!bad) return L;
+    /* (its cities go up once the rest is settled; they can add and clear a few enemies, so it's checked again) */
+    if (!bad) {
+      districts(L, s, n);
+      L.city = buildCity(L, s, n);
+      bad = broken(L, n).length;
+      if (!bad) return L;
+    }
     if (bad < least) {
       best = L;
       least = bad;
     }
   }
+  if (best!.city === undefined) {
+    districts(best!, seed, n);
+    best!.city = buildCity(best!, seed, n);
+  }
   return best!;
 }
-function build(seed: number, n: number, battle: Battle): Level {
+export function build(seed: number, n: number, battle: Battle, extras: Extra[]): Level {
   const r = rng(seed + n * 7919);
   const wav = (k: number) =>
     Array.from({ length: 3 }, () => {
@@ -65,27 +78,36 @@ function build(seed: number, n: number, battle: Battle): Level {
     towers: [],
     drops: [],
     carriers: [],
+    extras,
   };
+  const extra = (e: Extra) => extras.includes(e),
+    town = isCity(n);
   L.cw = r() * 6;
 
   /* landscape zones of 300–550 units, never the same type twice in a row; sector 1 opens in a tunnel */
+  const lands = [...BLW, ...(n > 1 ? (['road'] as Biome[]) : []), ...(n > 2 ? (['city'] as Biome[]) : [])];
+  /* a city sector: city all the way but for one tunnel beneath it (its forks are there) */
+  if (town) {
+    const at = Math.round(v * (battle === 'mid' ? 8 + r() * 2 : 12 + r() * 4));
+    L.zones.push({ z0: -60, b: 'city' }, { z0: at, b: 'tube' }, { z0: at + 340, b: 'city' });
+  } else
   for (let z = -60, prev: Biome | null = null; z < L.len + 4000;) {
     let b: Biome;
-    if (n === 1 && z < 0) b = 'tube';
+    if ((n === 1 || n === 3) && z < 0) b = 'tube';
     else
-      do b = BLW[Math.floor(r() * BLW.length)];
+      do b = lands[Math.floor(r() * lands.length)];
       while (b === prev);
     L.zones.push({ z0: z, b });
     prev = b;
     z += (300 + r() * 250) * Math.min(1.5, v / 36);
   }
   if (n === 2) L.zones[0].b = 'canyon';
-  /* two forks in a row per tunnel stretch: the zone is lengthened to fit them */
+  /* a fork per tunnel stretch (two in a row in sector 1, which is mostly tunnel): the zone is lengthened to fit */
   for (let i = 0; i < L.zones.length; i++) {
     const q = L.zones[i];
     if (q.b !== 'tube') continue;
     let zc = Math.max(110, Math.ceil((q.z0 + 70) / SP) * SP);
-    for (let f = 0; f < 2; f++, zc += FL + 70) {
+    for (let f = 0; f < (n < 3 ? 2 : 1); f++, zc += FL + 70) {
       /* (none in the last stretch, which is open ground for the boss: see below) */
       if (zc + FL + 230 >= L.len) break;
       const needZ = zc + FL + 30,
@@ -106,7 +128,7 @@ function build(seed: number, n: number, battle: Battle): Level {
   {
     const bd = BDEF[BORDER[(n - 1) % BORDER.length]],
       ground = bd.mil === 'ground',
-      OPEN: Biome[] = bd.sea ? ['lake'] : ground ? ['field'] : ['field', 'canyon', 'lake'],
+      OPEN: Biome[] = town ? ['city'] : bd.sea ? ['lake'] : ground ? ['field'] : ['field', 'canyon', 'lake'],
       shut = (b: Biome) => !OPEN.includes(b),
       or = rng(seed + n * 7919 + 808),
       start = L.len - 200;
@@ -117,7 +139,7 @@ function build(seed: number, n: number, battle: Battle): Level {
       const q = L.zones[j];
       if (!shut(q.b)) continue;
       const ok = OPEN.filter((b) => b !== L.zones[j - 1].b && b !== L.zones[j + 1]?.b);
-      q.b = bd.sea ? 'lake' : ground ? 'field' : ok[Math.floor(or() * ok.length)];
+      q.b = town ? 'city' : bd.sea ? 'lake' : ground ? 'field' : ok[Math.floor(or() * ok.length)];
     }
     if (bd.sea) {
       /* (a lagoon long enough for a dive, then land, and so on, for as long as the fight lasts) */
@@ -152,7 +174,7 @@ function build(seed: number, n: number, battle: Battle): Level {
     const sky: Biome[] = ['field', 'canyon', 'lake'],
       mr = rng(seed + n * 7919 + 909);
     for (const q of L.zones)
-      if (q.z0 >= a && q.z0 < open) q.b = midDef.mil === 'ground' ? 'field' : sky.includes(q.b) ? q.b : sky[Math.floor(mr() * 3)];
+      if (q.z0 >= a && q.z0 < open) q.b = town ? 'city' : midDef.mil === 'ground' ? 'field' : sky.includes(q.b) ? q.b : sky[Math.floor(mr() * 3)];
     if (midDef.wade) {
       /* (a walker's first fight crosses a lagoon too: range, lagoon, range) */
       const zs = L.zones.filter((q) => q.z0 < a || q.z0 >= open),
@@ -177,15 +199,27 @@ function build(seed: number, n: number, battle: Battle): Level {
       cross = (pass ? [14 + xr() * 3] : [19 + xr() * 5, 41 + xr() * 5]).map((s) => Math.round(trZ + v * s));
     L.train = { z: trZ, end: trEnd, open, side: rng(seed + n * 7919 + 1414)() < 0.5 ? -1 : 1, cross, clen: Math.round(v * 3.6), ...(pass ? { pass: 1 as const } : {}) };
   }
+  /* the hard stretch just before the main event, and no fork in the middle of it */
+  const show = battles(L)[0]?.z ?? Math.round(v * (n === 1 ? 34 : 38 + br() * 8)),
+    test = { z: Math.round(show - 25 - v * 2 - Math.min(170, v * 4.5)), end: Math.round(show - 25 - v * 2) },
+    testSkip: 'ambush' | 'warden' = battle || br() < 0.5 ? 'ambush' : 'warden';
+  L.forks = L.forks.filter((f) => f.zc > test.end + 30 || f.zc + LC + 60 < test.z);
   /* every sector has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
      after the forks, which lengthen their tunnels and push later stretches along, and never touches a tunnel.
      Next to another lagoon it simply makes one long lagoon */
   {
     const inSector = (i: number) => L.zones[i].z0 < L.len - 200 && !(L.mid && L.zones[i].z0 >= L.mid.z - 150 && L.zones[i].z0 < L.mid.open) && !(L.train && L.zones[i].z0 >= L.train.z - 170 && L.zones[i].z0 < L.train.open);
-    if (!L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
+    if (!town && !L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
       const lr = rng(seed + n * 7919 + 303),
         ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && L.zones[i].b !== 'tube');
       if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = 'lake';
+    }
+    /* and from sector 2, somewhere with traffic to look down on: a stretch of city, or an expressway beside you */
+    const want: Biome | null = smallCity(n) ? 'city' : n > 1 && !town ? 'road' : null;
+    if (want && !L.zones.some((q, i) => (q.b === 'city' || (want === 'road' && q.b === 'road')) && inSector(i))) {
+      const lr = rng(seed + n * 7919 + 1919),
+        ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && !['tube', 'lake'].includes(L.zones[i].b));
+      if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = want;
     }
   }
   L.biome = L.zones[0].b;
@@ -208,23 +242,39 @@ function build(seed: number, n: number, battle: Battle): Level {
       for (let t = 0; t < 6 && b > a; t++) {
         const z = Math.round((a + sr() * (b - a)) / SP) * SP;
         if (inFork(z, 70) || forkIn(z, z + 330)) continue;
-        cands.push({ z, side: sr() < 0.5 ? -1 : 1, surf: q.b });
+        cands.push({ z, side: q.b === 'road' ? (-roadSide(L, z) as -1 | 1) : sr() < 0.5 ? -1 : 1, surf: q.b });
         break;
       }
     });
     /* up to two a sector, well apart, the first one round a Warden and the second round an ambush */
-    const found: { z: number; side: -1 | 1; surf: Biome }[] = [];
+    const found: { z: number; side: -1 | 1; surf: Biome; main?: 1 }[] = [];
+    /* from sector 3, one that goes round the hard stretch before the main event, if there's a wall for it */
+    if (n > 2) {
+      const at: number[] = [];
+      for (let z = Math.ceil((test.z - 330) / SP) * SP; z <= test.z - 60; z += SP) {
+        const i = L.zones.findIndex((q) => q.z0 > z),
+          q = L.zones[(i < 0 ? L.zones.length : i) - 1];
+        if (z < 140 || z < q.z0 + 50 || (i > 0 && z > L.zones[i].z0 - 75) || inFork(z, 70) || forkIn(z, test.end + 30)) continue;
+        at.push(z);
+      }
+      if (at.length) {
+        const z = at[Math.floor(sr() * at.length)],
+          b = zoneAt(L, z);
+        found.push({ z, side: b === 'road' ? (-roadSide(L, z) as -1 | 1) : sr() < 0.5 ? -1 : 1, surf: b, main: 1 });
+      }
+    }
     for (const c of cands.sort(() => sr() - 0.5))
-      if (found.length < 2 && found.every((f) => Math.abs(f.z - c.z) > 460)) found.push(c);
+      if (found.length < (n === 1 ? 1 : 2) && found.every((f) => Math.abs(f.z - c.z) > 460)) found.push(c);
     found.sort((u, v) => u.z - v.z);
     found.forEach((f, i) => {
-      const skip = i === 0 || n === 1 ? 'warden' : 'ambush';
+      const skip = f.main ? testSkip : i === 0 || n === 1 ? 'warden' : 'ambush';
       /* the hard part starts a little past the wall, clear of any fork chamber */
       let hz = f.z + (skip === 'warden' ? 200 : 150);
       for (const fk of L.forks) if (hz > fk.zc - 50 && hz < fk.zc + LC + 40) hz = fk.zc + FL + 40;
-      const hEnd = hz + (skip === 'warden' ? 60 : 150);
+      if (f.main) hz = test.z;
+      const hEnd = f.main ? test.end : hz + (skip === 'warden' ? 60 : 150);
       if (hEnd > L.len - 130) return;
-      hard.push({ z: hz, end: hEnd, skip });
+      if (!f.main) hard.push({ z: hz, end: hEnd, skip });
       const c0 = L.len + 60000 + i * 3000,
         len = 650 + n * 30,
         rock = f.surf === 'canyon',
@@ -259,13 +309,26 @@ function build(seed: number, n: number, battle: Battle): Level {
       /* where you come out: just past the hard part, never inside a fork */
       let to = hEnd + 30;
       for (const fk of L.forks) if (to > fk.zc - 50 && to < fk.zc + FL + 20) to = fk.zc + FL + 30;
-      L.secrets.push({ ...f, skip, c0, len, waves, to: Math.min(to, L.len - 60) });
+      L.secrets.push({ z: f.z, side: f.side, surf: f.surf, skip, c0, len, waves, to: Math.min(to, L.len - 60) });
     });
     /* (no cracked wall to dive into, or to come up out of, in the middle of the mid-sector boss attack) */
     const m = L.mid;
     const tn = L.train;
-    if (tn) L.secrets = L.secrets.filter((s) => (s.z < tn.z - 200 || s.z > tn.open) && (s.to < tn.z - 200 || s.to > tn.end));
-    if (m) L.secrets = L.secrets.filter((s) => (s.z < m.z - 200 || s.z > m.open + 50) && (s.to < m.z - 200 || s.to > m.open + 50));
+    if (tn) L.secrets = L.secrets.filter((s) => (s.z < tn.z - 200 || s.z > tn.open) && (s.to < tn.z - 40 || s.to > tn.end));
+    /* (nor one that opens on, or comes out in, the hard stretch before the main event) */
+    if (n > 1) L.secrets = L.secrets.filter((s) => (s.z < test.z - 40 || s.z > test.end + 60) && (s.to < test.z - 165 || s.to > test.end + 20));
+    if (m) L.secrets = L.secrets.filter((s) => (s.z < m.z - 200 || s.z > m.open + 50) && (s.to < m.z - 40 || s.to > m.open + 50));
+  }
+
+  /* the hard stretch itself: an ambush into a battle; a Warden where there's time to bring it down. In sector 1 the
+     Warden is the main event (the one its hidden path goes round, if there is one) */
+  for (let i = hard.length - 1; i >= 0; i--) if (n > 1 && !L.secrets.some((s) => s.z < hard[i].z && s.to > hard[i].z)) hard.splice(i, 1);
+  if (n === 1) {
+    if (!hard.length) hard.push({ z: show, end: show + 60, skip: 'warden' });
+    L.test = { z: hard[0].z, end: hard[0].end };
+  } else {
+    hard.push({ ...test, skip: testSkip });
+    L.test = test;
   }
 
   /* dart ship formations draw from their own stream, so adding them left every other layout unchanged */
@@ -311,14 +374,21 @@ function build(seed: number, n: number, battle: Battle): Level {
      left every older layout unchanged. From sector 2 about half the worms are dragons instead. */
   const nw = rng(seed + n * 7919 + 202);
   for (let z = 180 + r() * 60; z < L.len - 120; z += 300 + r() * 140)
-    L.waves.push({ z, type: n > 1 && nw() < 0.5 ? 'dragon' : 'worm', offs: [[(r() - 0.5) * 6, (r() - 0.5) * 3]] });
+  {
+    const dr = n > 1 && nw() < (extra('dragons') ? 0.8 : 0.35),
+      x = (r() - 0.5) * 6,
+      y = (r() - 0.5) * 3;
+    L.waves.push({ z, type: dr ? 'dragon' : 'worm', offs: [[x, y]] });
+    /* (dragons as an extra: every other one brings its mate) */
+    if (dr && extra('dragons') && nw() < 0.5) L.waves.push({ z: z + 12, type: 'dragon', offs: [[-x, y + 3]] });
+  }
   /* every lagoon has a giant eel that leaps across the track, and a second one if the lagoon is long */
   L.zones.forEach((q, i) => {
     if (q.b !== 'lake') return;
     const end = Math.min(L.len - 120, L.zones[i + 1]?.z0 ?? L.len);
     if (q.z0 > end - 30) return;
     /* the first one always fits, even in a short lagoon; more if it is long */
-    for (let z = Math.min(q.z0 + 20 + nw() * 30, end - 30); z < end - 20; z += 230 + nw() * 60)
+    for (let z = Math.min(q.z0 + 20 + nw() * 30, end - 30); z < end - 20; z += (extra('eel') ? 230 : 460) + nw() * 60)
       L.waves.push({ z, type: 'eel', offs: [[nw() < 0.5 ? -1 : 1, 0]] });
   });
   /* lantern jellies drift up in lagoons and tunnels; glider rays sweep across the open range in pairs (sector 2 on) */
@@ -332,7 +402,7 @@ function build(seed: number, n: number, battle: Battle): Level {
         type: 'jelly',
         offs: Array.from({ length: c }, (_, i): V2 => [cx + (i - (c - 1) / 2) * 6, -2 + (nw() - 0.5) * 3]),
       });
-    } else if (n > 1 && zb === 'field') {
+    } else if (n > 1 && (zb === 'field' || zb === 'road')) {
       const sd = nw() < 0.5 ? -1 : 1;
       L.waves.push({
         z,
@@ -351,7 +421,7 @@ function build(seed: number, n: number, battle: Battle): Level {
   if (n > 1) {
     const rr = rng(seed + n * 7919 + 707),
       sky = (z: number) => {
-        for (let d = -200; d <= 60; d += 10) if (!['field', 'lake', 'canyon'].includes(zoneAt(L, z + d))) return false;
+        for (let d = -200; d <= 60; d += 10) if (!SKY.includes(zoneAt(L, z + d))) return false;
         return true;
       };
     const c = n > 3 ? 3 : 2,
@@ -414,7 +484,7 @@ function build(seed: number, n: number, battle: Battle): Level {
         const t = r() * 6.283;
         x = Math.cos(t) * 8.6;
         y = Math.sin(t) * 8.6;
-      } else if (zb === 'canyon') {
+      } else if (zb === 'canyon' || zb === 'city') {
         x = 0;
         y = -40;
       } else if (zb === 'hall') {
@@ -423,6 +493,11 @@ function build(seed: number, n: number, battle: Battle): Level {
       } else {
         x = (r() < 0.5 ? -1 : 1) * (12 + r() * 30);
         y = -5;
+        /* (off the expressway, down beside it) */
+        if (zb === 'road') {
+          x = -roadSide(L, z) * Math.abs(x);
+          y = -14;
+        }
       }
       const rr = 1.8 + r() * 1.6;
       /* (none on the railway) */
@@ -471,10 +546,10 @@ function build(seed: number, n: number, battle: Battle): Level {
      in the last stretch before one, so it has your full attention */
   {
     const gr = rng(seed + n * 7919 + 909),
-      want = n >= 4 ? 2 : n >= 2 ? 1 : 0,
+      want = n < 2 ? 0 : !extra('gates') ? 1 : n >= 4 ? 3 : 2,
       steady = (z: number) => {
         const b = zoneAt(L, z);
-        if (b === 'canyon') return false;
+        if (b === 'canyon' || b === 'road') return false;
         for (let d = -40; d <= 20; d += 10) if (zoneAt(L, z + d) !== b) return false;
         return true;
       },
@@ -483,6 +558,7 @@ function build(seed: number, n: number, battle: Battle): Level {
       if (
         z > v * RULES.warm + 170 &&
         !battles(L).some((b) => z > b.z - 170 && z < b.open) &&
+        !(z > L.test!.z - 60 && z < L.test!.end + 190) &&
         steady(z) &&
         !L.forks.some((f) => z > f.zc - 80 && z < f.zc + FL + 40) &&
         !L.secrets.some((q) => Math.abs(q.z - z) < 150)
@@ -505,8 +581,8 @@ function build(seed: number, n: number, battle: Battle): Level {
      open for a good while (if a tunnel follows sooner, they break off before it: see stepWing) */
   {
     const ar = rng(seed + n * 7919 + 505),
-      want = n >= 3 ? 2 : 1,
-      open = (z: number) => ['field', 'canyon', 'lake'].includes(zoneAt(L, z)),
+      want = extra('allies') ? (n >= 3 ? 3 : 2) : 1,
+      open = (z: number) => SKY.includes(zoneAt(L, z)),
       roomy = (z: number) => {
         for (let d = -30; d <= 260; d += 10) if (!open(z + d)) return false;
         return true;
@@ -553,6 +629,20 @@ function build(seed: number, n: number, battle: Battle): Level {
   }
   shape(L, n, v, hard);
   placeCarriers(L, seed, n, v);
+  /* the reward after the main event: a weaving run of crystals with power-ups along it, and nothing in your way */
+  const b0 = battles(L)[0],
+    from = n === 1 ? L.test.end + v * 1.5 : b0 ? b0.end + v * 0.8 : (L.carriers.find((z) => z > L.test!.end - v) ?? Infinity) + v * 8.5,
+    to = from + v * 3.8;
+  if (to < L.len - 60) {
+    L.reward = { z: from, end: to };
+    L.waves = L.waves.filter((w) => w.z < from - 15 || w.z > to + 15);
+    L.deco = L.deco.filter((d) => d.rock || d.z < from - 10 || d.z > to + 10);
+    for (let z = from, k = 0; z < to; z += v * 0.22, k++) L.deco.push({ z, x: Math.sin(k * 0.55) * 4.5, y: Math.cos(k * 0.4) * 2, r: 0.7, a: k, sp: 1.5, cr: 1, hp: 1, hit: 0 });
+    [0.2, 0.55, 0.9].forEach((k, i) =>
+      L.waves.push({ z: from + (to - from) * k, type: 'pu', kind: i === 1 ? pickSpecial(br()) : KINDS[Math.floor(br() * KINDS.length)], offs: [[(i - 1) * 3, 0]] }),
+    );
+    L.waves.sort((a, b) => a.z - b.z);
+  }
   return L;
 }
 
@@ -643,6 +733,11 @@ function placeCarriers(L: Level, seed: number, n: number, v: number) {
     spots: number[] = [];
   if (!want) return;
   for (let z = 300; z < L.len; z += 20) if (carrierRoom(L, z, v) && carrierRoom(L, z + 80, v)) spots.push(z);
+  /* (with no battle in the sector, the dogfight is the main event: one comes just after the hard stretch) */
+  if (!battles(L).length) {
+    const z = spots.find((z) => z > L.test!.end + v);
+    if (z != null && z < L.test!.end + v * 9) L.carriers.push(z);
+  }
   while (L.carriers.length < want) {
     const free = spots.filter((z) => L.carriers.every((c) => Math.abs(c - z) > v * 20));
     if (!free.length) break;
@@ -657,15 +752,16 @@ function placeCarriers(L: Level, seed: number, n: number, v: number) {
     a level is laid out as before */
 function placeGround(L: Level, seed: number, n: number) {
   const gr = rng(seed + n * 7919 + 1515),
-    want = Math.min(7, 2 + Math.ceil(n * 0.6)),
+    want = L.extras!.includes('ground') ? Math.min(7, 2 + Math.ceil(n * 0.6)) : Math.min(4, 1 + Math.ceil(n * 0.3)),
     pool: GroundType[] = n < 2 ? ['jeep', 'tank'] : n < 4 ? ['jeep', 'tank', 'apc'] : ['jeep', 'tank', 'apc', 'heavy'],
     /* (on is how far ahead the ground must run on) */
     ok = (z: number, on = 110) => {
       const b = zoneAt(L, z);
-      if (b !== 'field' && b !== 'hall' && b !== 'canyon') return false;
+      if (b !== 'field' && b !== 'hall' && b !== 'canyon' && b !== 'city') return false;
       for (let d = -20; d <= on; d += 10) if (zoneAt(L, z + d) !== b) return false;
       return (
-        !L.gates.some((g) => g.z > z - 30 && g.z < z + 100) &&
+        /* (one big threat at a time: no armour in a forcefield's run-up) */
+        !L.gates.some((g) => g.z > z - 30 && g.z < z + 240) &&
         !L.secrets.some((q) => z > q.to - 20 && z < q.to + 170) &&
         !(L.mid && z > L.mid.z - 200 && z < L.mid.open - 300) &&
         !(L.train && z > L.train.z - 200 && z < L.train.end + 120)
@@ -687,7 +783,7 @@ function placeGround(L: Level, seed: number, n: number) {
   for (const z of at.sort((a, b) => a - b)) {
     let type = pool[k++ % pool.length];
     /* (a heavy tank is too wide for a mountain pass) */
-    if (type === 'heavy' && zoneAt(L, z) === 'canyon') type = 'tank';
+    if (type === 'heavy' && ['canyon', 'city'].includes(zoneAt(L, z))) type = 'tank';
     const
       sd = gr() < 0.5 ? -1 : 1,
       x = 9 + gr() * 5;
@@ -718,11 +814,11 @@ function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: n
     /* how heavy the next 150 units are */
     load = (z: number) => L.waves.reduce((s, w) => s + (w.type !== 'pu' && w.z >= z && w.z < z + 150 ? (W8[w.type] ?? 1) : 0), 0),
     sky = (z: number) => {
-      for (let d = 0; d <= 90; d += 10) if (!['field', 'lake', 'canyon'].includes(zoneAt(L, z + d))) return false;
+      for (let d = 0; d <= 90; d += 10) if (!SKY.includes(zoneAt(L, z + d))) return false;
       return true;
     },
     spots: { z: number; s: number }[] = [];
-  for (const h of hard) spots.push({ z: h.z, s: 99 });
+  for (const h of hard) spots.push({ z: h.z, s: h.z === L.test?.z ? 999 : 99 });
   for (let z = 250; z < L.len - 260; z += 25) spots.push({ z, s: load(z) + dr() * 1.5 });
   spots.sort((a, b) => b.s - a.s);
   for (const sp of spots) {
@@ -751,14 +847,19 @@ function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: n
     From their own random stream, so everything else in a level is laid out as before */
 function placeTowers(L: Level, seed: number, n: number) {
   const tr = rng(seed + n * 7919 + 1111),
-    OPEN: Biome[] = ['field', 'lake'],
+    OPEN: Biome[] = ['field', 'lake', 'city'],
+    /* (as an extra they stand close together; otherwise only now and then) */
+    gap = L.extras!.includes('towers') ? 1 : 2.4,
     field = (z0: number, z1: number) => {
       for (let z = z0; z <= z1; z += 10) if (!OPEN.includes(zoneAt(L, z))) return false;
       return OPEN.includes(zoneAt(L, z1));
     },
-    tallP = Math.min(0.55, 0.25 + n * 0.05);
+    /* tall ones are rare: at most two a sector, well apart (Chris: fewer very tall buildings on the rail) */
+    tallP = Math.min(0.2, 0.08 + n * 0.012);
+  let lastTall = -Infinity,
+    talls = 0;
   for (let z = 200 + tr() * 60; z < L.len - 300; ) {
-    const tall = tr() < tallP,
+    const tall = tr() < tallP && talls < 2 && z - lastTall > spdOf(n) * 20,
       d = tall ? 10 + tr() * 5 : 10 + tr() * 8,
       ok =
         field(z - 60, z + d + 30) &&
@@ -772,17 +873,23 @@ function placeTowers(L: Level, seed: number, n: number) {
       z += 20;
       continue;
     }
-    const hw = tall ? 8 + tr() * 4 : 10 + tr() * 6,
+    const inTown = zoneAt(L, z) === 'city',
+      hw = (tall ? 8 + tr() * 4 : 10 + tr() * 6) * (inTown ? 0.8 : 1),
       x = (tr() - 0.5) * 4,
-      h = tall ? 26 + tr() * 14 : 6 + tr() * 3,
+      h = tall ? 20 + tr() * 8 : 6 + tr() * 3,
       /* (very tough, so climbing over is the better answer: bringing one down takes sustained heavy fire) */
       max = tall ? 60 + n * 6 : 0,
-      t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6) };
+      t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6), ...(inTown ? { dn: 15 } : {}) };
     L.towers.push(t);
+    if (tall) {
+      talls++;
+      lastTall = z;
+    }
     /* nothing waits inside it, and a tall one gets a clear run-up so you can shoot it */
     L.waves = L.waves.filter((w) => w.type === 'pu' || w.type === 'eel' || w.z < z - (tall ? 70 : 10) || w.z > z + d + 8);
     L.deco = L.deco.filter((q) => q.z < z - 4 || q.z > z + d + 4 || Math.abs(q.x - x) > hw + 5);
-    z += d + 80 + tr() * 70;
+    /* (in a city there's plenty else to fly round) */
+    z += d + (80 + tr() * 70) * gap * (inTown ? 1.8 : 1);
   }
 }
 

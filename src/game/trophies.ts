@@ -1,4 +1,4 @@
-/* Trophies: 24 accomplishments in bronze, silver, gold and platinum, kept in this browser.
+/* Trophies: accomplishments in bronze, silver, gold and platinum, kept in this browser.
    Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
 import { tone } from '../audio/sfx';
@@ -50,6 +50,10 @@ export const TROPHIES: Def[] = [
   { id: 'vesper', name: 'Lights out', goal: 'Destroy the Vesper.', tier: 'silver' },
   { id: 'gyre', name: 'Clockstopper', goal: 'Destroy the Gyre.', tier: 'silver' },
   { id: 'ironclad', name: 'Scrap metal', goal: 'Destroy the Ironclad.', tier: 'silver' },
+  { id: 'stormcrow', name: 'Wings clipped', goal: 'Destroy the Storm Crow.', tier: 'silver' },
+  { id: 'juggernaut', name: 'Stopped in its tracks', goal: 'Destroy the Juggernaut.', tier: 'silver' },
+  { id: 'leviathan', name: 'Sunk for good', goal: 'Destroy the Leviathan.', tier: 'gold' },
+  { id: 'warmachine', name: 'Bad dog', goal: 'Destroy the War Machine.', tier: 'gold' },
   { id: 'train', name: 'End of the line', goal: 'Destroy an armoured train before it gets away.', tier: 'silver' },
   { id: 'mk4', name: 'Storm gatling', goal: 'Charge your cannons all the way to Mk IV.', tier: 'silver' },
   { id: 'clean', name: 'Untouchable', goal: 'Clear a sector without losing a shield.', tier: 'silver' },
@@ -64,7 +68,7 @@ export const TROPHIES: Def[] = [
   },
   { id: 'arsenal', name: 'Full arsenal', goal: 'Fire all four special weapons in one run.', tier: 'silver' },
   { id: 'prime', name: 'Prime suspect', goal: 'Destroy a Prime boss, the second time round.', tier: 'gold' },
-  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 17 onward).', tier: 'gold' },
+  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 27 onward).', tier: 'gold' },
   { id: 'score', name: 'Six figures', goal: 'Score 100,000 points in one run.', tier: 'gold' },
   {
     id: 'iron',
@@ -110,7 +114,9 @@ function unlock(id: string) {
   if (S.got[id] || !counts()) return;
   S.got[id] = Date.now();
   save();
-  const d = TROPHIES.find((t) => t.id === id)!;
+  const d = TROPHIES.find((t) => t.id === id);
+  /* (nothing to show for one that isn't in the list: a boss without a trophy used to stop the game here) */
+  if (!d) return;
   toast(d);
   /* the platinum: everything else */
   if (id !== 'all' && TROPHIES.every((t) => t.id === 'all' || S.got[t.id])) unlock('all');

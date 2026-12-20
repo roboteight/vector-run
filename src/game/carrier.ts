@@ -113,7 +113,8 @@ export function carrierDue() {
     return;
   }
   const at = G.cvAt?.[0];
-  if (at == null || G.z < at) return;
+  /* (a hidden path is laid out far past the end of the sector: the carrier waits until you're back on the track) */
+  if (at == null || G.cave || G.z < at) return;
   if (!clearSky()) {
     G.cvAt![0] = G.z + 40;
     return;
@@ -165,6 +166,11 @@ export function foeHp(type: Enemy['type'], lvl: number) {
 export function stepCarrier(dt: number, on: boolean, air: boolean) {
   const c = G.cv;
   if (!c) return;
+  /* (gone, and you stayed on the rail: forget it, so the sector's next one can come) */
+  if (c.ph === 'gone' && !G.af) {
+    G.cv = null;
+    return;
+  }
   c.t += dt;
   for (let i = 0; i < c.tf.length; i++) c.tf[i] = Math.max(0, c.tf[i] - dt);
   for (const g of c.guns) {
@@ -193,6 +199,8 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
       /* (you're under a roof, or about to be: no dogfight from in there, so it leaves) */
       c.ph = 'leave';
       c.t = 0;
+      /* (you took a hidden path as it came: it tries again once you're out) */
+      if (G.cave) (G.cvAt ??= []).unshift(G.cave.s.to + 40);
     } else if (!G.boss && !G.af) {
       offerAirFight();
       /* (Dogfight mode: straight in, no question) */

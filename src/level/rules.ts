@@ -8,13 +8,19 @@
       it. The War Machine's sector is the exception: it always has both. (A train you overtake isn't a big battle.)
    3. The same shape every time: a light warm-up, a build-up, the big battle, a breather, then the run to the boss.
    4. A checkpoint at least every 30 s, and one just before and just after a big battle (never during it).
-   5. From sector 3, at least one each of: fork, forcefield, ground units, care package, enemy carrier.
-   6. At least three landscapes, and no more than half of it under a roof.
-   7. Never more than 8 s without an enemy, outside a breather. */
+   5. From sector 3, at least one each of: fork, forcefield, ground units, care package, enemy carrier, hidden path.
+   6. At least three landscapes, and no more than half of it under a roof. (The city sectors are the exception: city
+      for at least 60% of the way, one tunnel under it, and a crossing over the rooftops to another street.)
+   7. Never more than 8 s without an enemy, outside a breather.
+   8. Every sector has a main event: a Warden in sector 1, then the battle, the train to overtake or, in a city sector
+      with neither, the carrier's dogfight. A hard stretch (an ambush or a Warden) leads into it, with a care package
+      shortly before that; a run of crystals and power-ups follows it.
+   9. Two extras turn up more than usual (extrasOf), never the same pair twice running. */
 import { BDEF, BORDER } from '../game/bossShape';
-import type { Biome, EnemyType, Level } from '../types';
+import type { Biome, EnemyType, Extra, Level } from '../types';
+import { isCity, smallCity } from './city';
 import { rng } from './rng';
-import { FL, zoneAt } from './track';
+import { FL, OPEN_SKY, zoneAt } from './track';
 
 export const RULES = {
   /** seconds */
@@ -34,14 +40,16 @@ export const RULES = {
   battleShare: 0.5,
   roof: 0.5,
   landscapes: 3,
+  /** of a city sector that is city, at least */
+  city: 0.6,
   /** how many of each from sector 3 on */
   from: 3,
-  atLeast: { forks: 1, gates: 1, ground: 1, drops: 1, carriers: 1 },
+  atLeast: { forks: 1, gates: 1, ground: 1, drops: 1, carriers: 1, secrets: 1 },
 };
 
 /** your speed in sector n */
 export const spdOf = (n: number) => 30 * Math.min(2.2, 1 + (n - 1) * 0.1);
-export const SKY: Biome[] = ['field', 'canyon', 'lake'];
+export const SKY = OPEN_SKY;
 const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
 /** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
 export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
@@ -55,9 +63,29 @@ export function battleOf(seed: number, n: number): Battle {
   const k = ((n - 1) % BORDER.length) + 1,
     kind = BORDER[k - 1];
   if (kind === 'warmachine') return 'both';
+  /* (no railway through a city) */
+  if (isCity(n)) return BDEF[kind].mid ? 'mid' : null;
   if (k <= 8) return k % 2 ? 'pass' : 'train';
   if (rng(seed + n * 7919 + 1313)() < 0.45) return 'train';
   return BDEF[kind].mid ? 'mid' : 'pass';
+}
+/** the two things a sector has more of than usual */
+export function extrasOf(seed: number, n: number): Extra[] {
+  const all: Extra[] = ['gates', 'ground', 'towers', 'eel', 'dragons', 'allies'],
+    pick = (m: number, not: string): Extra[] => {
+      const r = rng(seed + m * 7919 + 1818),
+        can = all.filter((e) => !(isCity(m) && e === 'eel'));
+      for (;;) {
+        const a = can[Math.floor(r() * can.length)],
+          b = can[Math.floor(r() * can.length)],
+          two = [a, b].sort();
+        if (a !== b && two.join() !== not) return two;
+      }
+    };
+  let last = '',
+    out: Extra[] = [];
+  for (let m = 1; m <= n; m++) last = (out = pick(m, last)).join();
+  return out;
 }
 export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : RULES.plain);
 
@@ -110,20 +138,38 @@ export function broken(L: Level, n: number): string[] {
       ground: L.waves.filter((w) => GROUND_UNITS.includes(w.type)).length,
       drops: L.drops.length,
       carriers: L.carriers.length,
+      secrets: L.secrets.length,
     };
     for (const k of Object.keys(have) as (keyof typeof have)[]) if (have[k] < RULES.atLeast[k]) out.push(`5: no ${k}`);
   }
   const kinds = new Set<Biome>();
-  let roof = 0;
+  let roof = 0,
+    city = 0;
   L.zones.forEach((q, i) => {
     const a = Math.max(0, q.z0),
       e = Math.min(L.len, L.zones[i + 1]?.z0 ?? L.len);
     if (e <= a) return;
     kinds.add(q.b);
     if (ROOF.includes(q.b)) roof += e - a;
+    if (q.b === 'city') city += e - a;
   });
-  if (kinds.size < RULES.landscapes) out.push(`6: only ${kinds.size} landscapes`);
+  if (isCity(n)) {
+    if (city < L.len * RULES.city) out.push(`6: only ${Math.round((100 * city) / L.len)}% city`);
+  } else if (kinds.size < RULES.landscapes) out.push(`6: only ${kinds.size} landscapes`);
+  if (smallCity(n) && !isCity(n) && city < v * 4) out.push('6: no small city');
+  /* (checked once its streets are laid out) */
+  if (isCity(n) && L.hops && !L.hops.length) out.push('6: never crosses to another street');
   if (roof > L.len * RULES.roof) out.push(`6: ${Math.round((100 * roof) / L.len)}% under a roof`);
+  const t = L.test,
+    main = b[0]?.z ?? L.carriers.find((z) => t && z > t.end - v) ?? null;
+  if (!t) out.push('8: no hard stretch');
+  else {
+    const inside = foes.filter((w) => w.z >= t.z - 15 && w.z <= t.end + 35);
+    if (n > 1 && (main == null || main - t.end > v * 10)) out.push('8: hard stretch far from the main event');
+    if (inside.length < (n > 1 ? 4 : 1)) out.push('8: hard stretch is thin');
+    if (!L.drops.some((z) => z < t.z && z > t.z - 620)) out.push('8: no care package before the hard stretch');
+  }
+  if (!L.reward) out.push('8: nothing after the main event');
   const worst = lulls(L, v)[0];
   if (worst && worst.b - worst.a > v * RULES.lull) out.push(`7: ${s(worst.b - worst.a)} with no enemies`);
   return out;

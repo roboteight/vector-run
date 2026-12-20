@@ -450,6 +450,7 @@ const used = { fire: false, swap: false };
 /** a controls tip for the HUD's bottom line, until you've used what it describes */
 function tip() {
   if (G.cue) return 'Point up to climb over the building';
+  if (G.cueB) return 'Low bridge: point up to go over, down to go under';
   if (!G.ssel || !G.sp[G.ssel]) return '';
   if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
   if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push a thumbstick up to switch special';

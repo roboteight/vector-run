@@ -20,6 +20,7 @@ import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
 import { airScene, drawAirAllies } from './airfight';
 import { drawCarrier } from './carrier';
 import { drawTrain } from './train';
+import { drawCity } from './city';
 import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
 import { vr } from '../vr/flag';
@@ -118,6 +119,7 @@ export function render() {
     drawCarrier();
     world();
     drawSolid();
+    drawCity();
     dust();
     /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
        than it, and its solid armour must not hide them */
@@ -227,6 +229,7 @@ function renderVR() {
   backdrop();
   world();
   startRecording();
+  drawCity();
   drawCarrier();
   drawTrain();
   drawObjects();

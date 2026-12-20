@@ -1,5 +1,6 @@
 /* Synthesised sound effects. Browsers only allow audio after a user gesture, so the context is made lazily. */
 import { S } from '../settings';
+import { makeTunnel, type Tunnel } from './tunnel';
 
 export let AC: AudioContext | null = null;
 type WebkitWindow = Window & { webkitAudioContext?: typeof AudioContext };
@@ -17,6 +18,25 @@ export function ac(): AudioContext | null {
 /** The audio context only when sound effects are switched on. */
 export const au = () => (S.sound ? ac() : null);
 
+let bus: GainNode | null = null,
+  tun: Tunnel | null = null;
+/** where every sound goes: straight out, and in a tunnel round its walls as well */
+export function speakers(a: AudioContext) {
+  if (!bus) {
+    bus = a.createGain();
+    bus.connect(a.destination);
+    tun = makeTunnel(a);
+    bus.connect(tun.send);
+    tun.out.connect(a.destination);
+  }
+  return bus;
+}
+/** into or out of a tunnel */
+export function soundInside(a: AudioContext, inside: boolean) {
+  speakers(a);
+  tun!.send.gain.setTargetAtTime(inside ? 0.6 : 0, a.currentTime, 0.12);
+}
+
 /** A pitch sweep from f1 to f2 Hz over d seconds. */
 export function tone(f1: number, f2: number, d: number, type: OscillatorType, vol: number, delay = 0) {
   const a = au();
@@ -29,7 +49,7 @@ export function tone(f1: number, f2: number, d: number, type: OscillatorType, vo
   o.frequency.exponentialRampToValueAtTime(f2, t + d);
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + d);
-  o.connect(g).connect(a.destination);
+  o.connect(g).connect(speakers(a));
   o.start(t);
   o.stop(t + d);
 }
@@ -50,7 +70,7 @@ export function crunch(vol: number, len = 0.35, cut = 1400) {
   f.frequency.exponentialRampToValueAtTime(120, a.currentTime + len);
   g.gain.value = vol;
   s.buffer = b;
-  s.connect(f).connect(g).connect(a.destination);
+  s.connect(f).connect(g).connect(speakers(a));
   s.start();
 }
 

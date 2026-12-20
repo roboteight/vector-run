@@ -8,14 +8,14 @@ export interface Mesh3 {
   f: number[][];
 }
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | GroundType | 'pu';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | GroundType | 'pu';
 /** vehicles that drive on the open range and through grid halls (game/ground.ts) */
 export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'nuke';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under';
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
 export type BossKind =
   | 'bastion'
@@ -46,6 +46,9 @@ export interface Target {
   core?: 1;
   pole?: 1;
   cr?: 1;
+  /** something in a city (CityBit), and one that fires at you */
+  ct?: 1;
+  foe?: 1;
   /** a rock formation in the scenery: shoot it and it bursts */
   rk?: 1;
   /** a forcefield across the track (see Gate), or one of the generator pylons holding it up */
@@ -79,6 +82,8 @@ export interface Enemy extends Target {
   /** a ground vehicle: which way it's steering, pulling off (and how fast sideways), shots left in this burst and
       when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
   gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1 };
+  /** a jumper: waiting on a roof, or in the air (t seconds in), from where to where */
+  km?: { ph: 'wait' | 'run' | 'fly'; t: number; a?: V3; b?: V3; warned?: 1 };
   /** a mine let out of a troop carrier: where it came from, so it flies out to its place */
   pop?: { x: number; y: number };
   /** a drone going straight up off the train's flatbed, full size, instead of out of a bay */
@@ -220,10 +225,91 @@ export interface Wave {
   boss?: 1;
   fierce?: 1;
 }
+export type District = 'core' | 'homes' | 'works';
 export interface Zone {
   z0: number;
   b: Biome;
+  /** a stretch of city: what kind of district, and how run down it is (0 gleaming, 1 ruined) */
+  dt?: District;
+  dk?: number;
 }
+/** a building: along z from its front, across from x0 to x1, its roof at `top` (from the rail), its style and decay.
+    back: a second row; over: across the avenue, under your path; prop: something stands on its roof */
+export interface Block {
+  z: number;
+  d: number;
+  x0: number;
+  x1: number;
+  top: number;
+  st: number;
+  dk: number;
+  seed: number;
+  back?: 1;
+  over?: 1;
+  /** it stands between two streets, where your rail crosses from one to the other */
+  mid?: 1;
+  prop?: 1;
+}
+export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover';
+/** something to shoot in a city: a rooftop gun, a roadblock's gun post or barrier, a dish or tank, an air bridge, or
+    a car. x across from the rail, y from its height. foe: it fires at you */
+export interface CityBit extends Target {
+  ct: 1;
+  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car';
+  foe?: 1;
+  x: number;
+  y: number;
+  z: number;
+  max: number;
+  /** its clock, the shots left in this burst, when the next goes, and the muzzle flash */
+  t: number;
+  q?: number;
+  qt?: number;
+  mf?: number;
+}
+export interface Span extends Omit<CityBit, 't'> {
+  t?: number;
+  /** half its height, its depth, whether it's at your height, decay */
+  th: number;
+  d: number;
+  low: boolean;
+  dk: number;
+  seed: number;
+  /** seconds since it was brought down */
+  fall?: number;
+  warned?: 1;
+}
+/** a car: its model, speed, and which way it goes (along the road, or across on a side street) */
+export interface Car extends CityBit {
+  car: CarKind2;
+  v: number;
+  dir: -1 | 1;
+  want: number;
+  cross?: 1;
+  /** the middle of the street it's on */
+  cx: number;
+  col: number;
+  wreck?: 1;
+}
+export interface RoadBlock {
+  z: number;
+  posts: CityBit[];
+  bars: CityBit[];
+  told?: 1;
+  done?: 1 | 2;
+}
+export interface City {
+  blocks: Block[];
+  spans: Span[];
+  guns: CityBit[];
+  props: CityBit[];
+  roads: RoadBlock[];
+  /** the middle of each side street */
+  stops: number[];
+  wires: { z: number; y: number; n: number; dk: number }[];
+}
+/** what a sector is built round, and the two things that turn up in it more than usual (they change every sector) */
+export type Extra = 'gates' | 'ground' | 'towers' | 'eel' | 'dragons' | 'allies';
 export interface Fork {
   zc: number;
   /** 1: the branches split up and down (1 is up) instead of left and right (1 is right) */
@@ -272,6 +358,15 @@ export interface Level {
   drops: number[];
   /** where enemy carriers come through */
   carriers: number[];
+  /** the sector's two extras, the hard stretch before its main event, and the crystal run after it */
+  extras?: Extra[];
+  test?: { z: number; end: number };
+  reward?: { z: number; end: number };
+  /** its streets and buildings, if any of it is city (an expressway has only traffic) */
+  city?: City | null;
+  /** where the rail crosses over a row of city buildings into the next street: where it starts, how long it takes, which
+      way it goes */
+  hops?: { z: number; len: number; s: -1 | 1; told?: 1 }[];
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -368,6 +463,8 @@ export interface Pack extends Target {
     rail), z along the track from its front face. */
 export interface Tower extends Target {
   tw: 1;
+  /** (in a city) how much further down the street is than open ground */
+  dn?: number;
   z: number;
   /** how deep it runs along the track */
   d: number;
@@ -590,7 +687,7 @@ export interface Boss {
   back?: 1;
   /** (mid) how much of its strength has gone (0 to 1), which speeds up its fire, and that it has called for help */
   rage?: number;
-  raged?: 1;
+  raged?: 1 | 2;
   /** seconds since it broke off, and which way it turned */
   ft?: number;
   fside?: number;
@@ -776,6 +873,8 @@ export interface AirAlly {
 /** a dogfight off the rail: the offer (aim up to accept), flying out to the arena, the fight, then back to the rail.
     The arena is a disc of open sky: c its middle, R its radius, floor and ceil the heights you're held between */
 export interface AirFight {
+  /** it's over a city */
+  city?: boolean;
   /** circling the War Machine (from its charge), not a dogfight with bandits */
   wm?: 1;
   /** the way back to the rail has been offered (circling the War Machine) */
@@ -982,6 +1081,11 @@ export interface Game {
   flCool?: number;
   /** a building ahead needs climbing over and you're not up yet: the flashing arrow shows */
   cue?: boolean;
+  /** going round a low air bridge: over it or under; and the cue for one coming */
+  duck?: { s: Span; dir: -1 | 1 } | null;
+  cueB?: boolean;
+  /** the traffic in view, how far ahead it has been filled in, and the traffic lights' clock */
+  traf?: { cars: Car[]; z: number; t: number } | null;
   /** friendly fighters on the scene */
   wing?: Wing | null;
   dog?: Dog | null;

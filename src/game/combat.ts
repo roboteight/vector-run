@@ -13,7 +13,7 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
+import type { CityBit, Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -23,6 +23,7 @@ import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
 import { hitTower, topple } from './tower';
+import { cityDown, cityTargets } from './city';
 import { openPack, packFalling } from './drops';
 import { fromScr } from '../render/camera';
 
@@ -31,7 +32,7 @@ import { fromScr } from '../render/camera';
 export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
 
 export const rate = (e: Enemy) =>
-  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, drone: 2.1, jeep: 99, apc: 99, tank: 99, heavy: 99, pu: 99 })[e.type] *
+  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, drone: 2.1, kami: 1e9, jeep: 99, apc: 99, tank: 99, heavy: 99, pu: 99 })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
   (0.7 + Math.random() * 0.6);
 
@@ -129,6 +130,7 @@ export const allT = (): Target[] => [
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
   ...carrierTargets(),
   ...trainTargets(),
+  ...cityTargets(),
 ];
 /** is an aim point on a target: within its radius, or for a big one (a tower) inside its outline */
 function reach(o: OnScreen, ax: number, ay: number, pad: number) {
@@ -161,7 +163,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
-        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp)) &&
+        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -205,8 +207,9 @@ export function fire(only?: number) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
       for (const o of ts) {
         /* (a shot at a forcefield lands where you aim, cracking it there) */
-        const x = o && !o.ff && !o.tw ? o.sx : ax,
-          y = o && !o.ff && !o.tw ? o.sy : ay;
+        const big = o && (o.ff || o.tw || (o as Partial<CityBit>).kind === 'span'),
+          x = o && !big ? o.sx : ax,
+          y = o && !big ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -372,6 +375,7 @@ export function kill(o: Target) {
   if (o.pk) return openPack(o as Pack);
   if (o.cg) return carrierGunDown(o as CarrierGun);
   if (o.tp) return trainPartDown(o as TrainPart);
+  if (o.ct) return cityDown(o as CityBit);
   o.gone = 1;
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {
@@ -406,7 +410,7 @@ export function kill(o: Target) {
     /* a bandit in a dogfight: a proper fireball, however far off, and its burning wreck falls out of the sky */
     boom(o.sx!, o.sy!, Math.max(26, o.sr! * 1.5), '#ff9a3d', true);
     airDown(o as Enemy);
-  } else if (isGround(o.type)) {
+  } else if (isGround(o.type) || o.type === 'kami') {
     /* a vehicle goes up in a fireball, with bits of it flying */
     const e = o as Enemy;
     blastAt(X(e.z) + e.ox, Y(e.z) + e.oy, e.z, TYPES[e.type].r * 1.8);
@@ -592,6 +596,15 @@ export function nova() {
         g.hit = 0.2;
         if (g.hp <= 0) kill(g);
       }
+  /* and its core, if that's open (shielded, the blast washes round it as shots do) */
+  const core = G.boss?.phase === 'fight' && coreOpen() ? G.boss.core : null;
+  if (core && !core.gone && core.sx != null) {
+    core.hp -= 8;
+    core.hit = 0.25;
+    if (core.hp <= 0) kill(core);
+  }
+  /* street guns, traffic and everything on the roofs */
+  for (const t of cityTargets()) if (t.kind !== 'span') kill(t);
   for (const p of trainTargets()) {
     p.hp -= 6;
     p.hit = 0.2;

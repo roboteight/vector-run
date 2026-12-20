@@ -12,7 +12,7 @@
    - drums, one bar repeated: k kick, s snare, h hi-hat. */
 import { S } from '../settings';
 import { G, mode } from '../state';
-import { AC, ac } from './sfx';
+import { AC, ac, speakers } from './sfx';
 import { tracksFallback, tracksInit, tracksVolume } from './tracks';
 
 interface Tune {
@@ -138,7 +138,7 @@ export function muInit() {
     comp = a.createDynamicsCompressor();
   bus.gain.value = 0;
   bus.connect(comp);
-  comp.connect(a.destination);
+  comp.connect(speakers(a));
   const curve = driveCurve(9);
   /* rhythm guitar: drive into a waveshaper, then a cabinet-style filter stack, double-tracked left and right */
   const gIn = a.createGain(),

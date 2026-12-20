@@ -64,9 +64,9 @@ export function makeGate(z: number, b: Biome, n: number): Gate {
       [-hw, top],
     ];
   } else {
-    /* across the open range: a great pane from the ground up, between two towers */
-    hw = 26;
-    bot = -5;
+    /* across the open range (in a city, across the avenue from the street up): a great pane from the ground up, between two towers */
+    hw = b === 'city' ? 13 : 26;
+    bot = b === 'city' ? -20 : -5;
     top = 22;
     pv = 9;
     out = [

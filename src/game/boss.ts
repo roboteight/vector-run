@@ -34,7 +34,12 @@ export function startBoss(mid = false) {
   look.name = def.name + (loop === 1 ? ' Prime' : loop > 1 ? ' Omega' : '');
   /* (a tough boss, the War Machine, has more armour on every piece and a stronger core) */
   /* (and in its first, mid-sector attack a boss is half as strong again, since it only has to be driven off) */
-  const tough = (def.tough ?? 1) * (mid ? 1.5 : 1),
+  /* (nearly every boss has a third to a half as much armour again as it first had, the Storm Crow a little less, since its
+     fighters and shells already soak up so many of your shots: Chris found them too easy, the Ironclad's first attack most
+     of all) */
+  const tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) *
+      /* (and tougher again if you turn up with the big cannons and a chest full of shots for them) */
+      (G.tier > 2 && G.ammo > 60 ? 1.6 : 1),
     shp = Math.round((8 + n * 2) * Math.min(1, 7 / def.n) * tough);
   const segs: BossSeg[] = Array.from({ length: def.n }, (_, i) => ({
     seg: 1,
@@ -847,23 +852,29 @@ export function bossStep(dt: number, rdt: number) {
   if (b.phase === 'fight' && b.mid) {
     const left = (b.segs.reduce((s, g) => s + (g.gone ? 0 : g.hp), 0) + b.core.hp) / b.total;
     b.rage = 1 - left;
-    if ((left < 0.6 || b.t > 25) && !b.raged) {
+    if ((left < 0.75 || b.t > 12) && !b.raged) {
       b.raged = 1;
       popText(W / 2, H * 0.2, look.name + ' is enraged!', look.core, 2.2);
       announce(`${look.name} is enraged: it fires faster, and has called in fighters.`);
       tone(110, 440, 0.7, 'sawtooth', 0.07);
       spawnWave({ z: G.z, type: 'raider', offs: [[-7, 3], [0, 4.5], [7, 3]], boss: 1 });
     }
-    /* (from sector 3, with half its strength gone a carrier comes through, and the boss breaks off for it) */
-    if (!b.cvAsk && left < 0.5 && carrierAtBoss()) b.cvAsk = b.cvFlee = 1;
+    /* a second flight once it's well worn down */
+    if (left < 0.5 && b.raged === 1) {
+      b.raged = 2;
+      spawnWave({ z: G.z, type: 'raider', offs: [[-10, 3], [-3.5, 5], [3.5, 5], [10, 3]], boss: 1, fierce: 1 });
+    }
+    /* (from sector 3, with most of its strength gone, and not before you've had a proper fight, a carrier comes through, and the boss breaks off for it) */
+    if (!b.cvAsk && left < 0.35 && b.t > 18 && carrierAtBoss()) b.cvAsk = b.cvFlee = 1;
     if (b.cvFlee || left < 0.25 || (G.L.mid && G.z > G.L.mid.end - G.v * 2.5)) breakAway(b);
   }
   /* the Storm Crow calls in squadrons of fighters, head-on down the track: more of them, more often and quicker
      to fire in its second battle */
   if (b.phase === 'fight' && b.kind === 'stormcrow') {
     b.sqT = (b.sqT ?? (b.back ? 4 : 7)) - dt;
-    if (b.sqT <= 0) {
-      b.sqT = b.back ? 6 + Math.random() * 4 : 11 + Math.random() * 6;
+    /* (never with a squadron's worth still on you: they used to pile up without end, soaking up every shot) */
+    if (b.sqT <= 0 && G.en.filter((e) => e.type === 'raider' && !e.gone).length < 5) {
+      b.sqT = b.back ? 10 + Math.random() * 4 : 11 + Math.random() * 6;
       const n = b.back ? 4 + (Math.random() < 0.5 ? 1 : 0) : 3;
       spawnWave({
         z: G.z,
@@ -877,7 +888,8 @@ export function bossStep(dt: number, rdt: number) {
   if (b.phase === 'fight') {
     const alive = b.segs.filter((g) => !g.gone),
       bare = !alive.length,
-      w = (bare || b.t % 5.5 > 2.5) && !(b.kind === 'leviathan' && b.dv && b.dv !== 'up') ? 1 : 0;
+      /* (its core stays open for less of the time from the fourth sector) */
+      w = (bare || b.t % 5.5 > (G.sector > 3 ? 3 : 2.5)) && !(b.kind === 'leviathan' && b.dv && b.dv !== 'up') ? 1 : 0;
     b.open += (w - b.open) * Math.min(1, dt * 5);
     if (w && !b.wasOpen && b.core.sx != null) {
       popText(b.core.sx, b.core.sy! - b.core.sr! - 14, 'Core exposed', look.core);
@@ -894,7 +906,7 @@ export function bossStep(dt: number, rdt: number) {
     }
     b.fireT -= dt;
     if (b.fireT <= 0) {
-      b.fireT = Math.max(1.6, 2.8 - G.sector * 0.1) * (0.85 + Math.random() * 0.3);
+      b.fireT = Math.max(1.4, 2.6 - G.sector * 0.1) * (0.85 + Math.random() * 0.3);
       b.fireT *= Math.pow(0.88, b.loop) * (b.kind === 'reaper' ? 0.85 : 1) * (b.back ? 0.72 : b.mid ? 0.9 - 0.4 * (b.rage ?? 0) : 1);
       const rot = b.rot * b.def.spin,
         from = (g: BossSeg) => {
@@ -1037,18 +1049,27 @@ export function bossStep(dt: number, rdt: number) {
            and in between the flank guns fire tracer bursts from their barrels. Stripped of its armour, the big
            launcher at the back fires rockets instead */
         const pods = alive.filter((g) => g.i < 4),
-          guns = alive.filter((g) => g.i >= 4);
+          guns = alive.filter((g) => g.i >= 4),
+          /* (enraged, or back for its second battle) */
+          angry = !!(b.back || b.raged),
+          burst = (at: number, q: number) => {
+            for (const g of guns) for (let k = 0; k < q; k++) b.rip!.push({ at: at + k * 0.11 + (g.i - 4) * 0.05, i: g.i, k: k % 2, sp: q > 4 ? ((k - (q - 1) / 2) * 2.2) * (g.i % 2 ? 1 : -1) : 0 });
+          };
         b.rip = b.rip || [];
         if (bare) {
-          for (let k = 0; k < 4; k++) b.rip.push({ at: b.t + k * 0.22, i: -1, k, sp: (k - 1.5) * 6 });
+          for (let k = 0; k < 7; k++) b.rip.push({ at: b.t + k * 0.2, i: -1, k, sp: (k - 3) * 3.5 });
         } else if (b.emit++ % 2 === 0 && pods.length) {
           /* each pod empties all six of its tubes, one rocket from each, in turn; the pods take turns */
           pods.forEach((g, j) => {
-            for (let k = 0; k < 6; k++) b.rip!.push({ at: b.t + j * 0.55 + k * 0.09, i: g.i, k });
+            for (let k = 0; k < 6; k++) b.rip!.push({ at: b.t + j * 0.4 + k * 0.09, i: g.i, k, ...(angry ? { sp: (k - 2.5) * 3 } : {}) });
           });
-        } else
-          for (const g of guns)
-            for (let k = 0; k < 4; k++) b.rip.push({ at: b.t + k * 0.11 + (g.i - 4) * 0.05, i: g.i, k: k % 2 });
+          /* angry, its guns sweep across you while the rockets are still coming down */
+          if (angry) burst(b.t + 0.9, 6);
+        } else {
+          burst(b.t, angry ? 7 : 5);
+          /* and the big launcher at the back joins in */
+          if (angry) for (let k = 0; k < 2; k++) b.rip.push({ at: b.t + 0.8 + k * 0.25, i: -1, k, sp: (k - 0.5) * 6 });
+        }
         /* with both guns gone, the pods fire every volley */
         if (!guns.length && !bare) b.emit = 0;
       } else if (b.kind === 'maw' && (bare || b.open > 0.6)) {
@@ -1137,9 +1158,9 @@ export function bossStep(dt: number, rdt: number) {
       b.smk = b.smk.filter((s) => s.t < 1.6);
     }
     /* dart ships launch once half the armour is gone */
-    if (alive.length <= Math.floor(b.def.n / 2)) b.minT -= dt;
+    if (alive.length <= Math.ceil((b.def.n * 2) / 3)) b.minT -= dt;
     if (b.minT <= 0) {
-      b.minT = Math.max(8, 12 - G.sector * 0.4);
+      b.minT = Math.max(6.5, 11 - G.sector * 0.45);
       for (const s of [-1, 1])
         G.en.push({
           type: 'imp',
@@ -1227,15 +1248,15 @@ export function bossHit(o: Target) {
       got = 500;
     G.score += got;
     const kinds = [
-      'shield',
       'rapid',
       'shield',
+      'spread',
       'nova',
-      'shield',
-      'spread',
-      'shield',
       'rapid',
+      'shield',
       'spread',
+      'rapid',
+      'nova',
       'shield',
     ] as const;
     G.en.push(makePu(b.z - 2, b.ox + Math.cos(g.a) * 18, b.oy + Math.sin(g.a) * 12, kinds[g.i % 10]));

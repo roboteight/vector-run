@@ -53,7 +53,42 @@ export function crossing(L: Level, z: number) {
   }
   return 0;
 }
-export const X = (z: number) => sum(G.L.px, z) + forkOff(z, 0) + crossOff(G.L, z);
+/** how far it is from the middle of one city street to the middle of the next, and how far either side of a crossing
+    both are laid out */
+export const HOP = 52,
+  HOP_RUN = 110;
+/** in a city the rail now and then crosses a row of buildings into the next street: how far across it has come */
+export function hopOff(L: Level, z: number) {
+  let o = 0;
+  for (const h of L.hops ?? []) {
+    const u = (z - h.z) / h.len;
+    if (u <= 0) break;
+    o += h.s * HOP * ease(Math.min(1, u));
+  }
+  return o;
+}
+/** how far into a crossing this is: 1 all the while you're over the buildings, 0 in the street */
+export function hopping(L: Level, z: number) {
+  for (const h of L.hops ?? []) {
+    const u = (z - h.z) / h.len;
+    if (u > 0 && u < 1) return ease(Math.min(1, u / 0.28, (1 - u) / 0.28));
+  }
+  return 0;
+}
+/** the streets laid out here, by the middle of each (from the line BX): one, or both of them round a crossing */
+export function streetsAt(L: Level, z: number): number[] {
+  let c = 0;
+  for (const h of L.hops ?? []) {
+    if (z <= h.z - HOP_RUN) break;
+    const b = c + h.s * HOP;
+    if (z < h.z + h.len + HOP_RUN) return z < h.z + h.len / 2 ? [c, b] : [b, c];
+    c = b;
+  }
+  return [c];
+}
+/** the rail's line before any crossings between streets: what a city is laid out from */
+export const BX = (z: number) => sum(G.L.px, z) + forkOff(z, 0) + crossOff(G.L, z);
+export const X = (z: number) => BX(z) + hopOff(G.L, z);
 export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1) + dropOff(z);
 /** a hidden path through a building: a short stretch of its lit floor (SECRET_LOBBY), then the floor ramps down
     a level (SECRET_DROP over SECRET_RAMP) into a tunnel underground, where the rest of the path runs. Every hidden
@@ -88,15 +123,18 @@ export function zoneAt(L: Level, z: number): Biome {
 }
 export const biomeAt = (z: number) => zoneAt(G.L, z);
 /** how far below the rail the floor is (a tunnel's is lower, a grid hall's a little) */
+/** where the ground is much further down, with a street or an expressway to look down on */
+export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14 };
 export const floorAt = (z: number) => {
   const b = biomeAt(z);
-  return b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6;
+  return LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);
 };
 /** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the
     rail, lower than floorAt's -3.6, which is where things hover over it): where a ground boss's wheels touch */
 export const groundAt = (z: number) => (['field', 'lake'].includes(biomeAt(z)) ? -5 : floorAt(z));
 /** whether the sky is open over the track here (no tunnel, hall or underground roof) */
-export const openSky = (z: number) => ['field', 'lake', 'canyon'].includes(biomeAt(z));
+export const OPEN_SKY: Biome[] = ['field', 'lake', 'canyon', 'city', 'road'];
+export const openSky = (z: number) => OPEN_SKY.includes(biomeAt(z));
 
 /* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */
 export const CAN: V2[] = [

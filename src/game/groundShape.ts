@@ -23,7 +23,7 @@ export const GROUND: Record<GroundType, Spec> = {
 };
 export const isGround = (t?: EnemyType): t is GroundType => !!t && t in GROUND;
 /** the ground they drive on, from the rail */
-export const floor = (z: number) => ({ hall: -6, canyon: -6.2 })[biomeAt(z) as 'hall'] ?? -5;
+export const floor = (z: number) => ({ hall: -6, canyon: -6.2, city: -20, road: -14 })[biomeAt(z) as 'hall'] ?? -5;
 
 /** where it stands in the world and which way it heads */
 export function pose(e: Enemy) {

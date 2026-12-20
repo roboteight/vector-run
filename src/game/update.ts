@@ -24,7 +24,9 @@ import { startTrain, stepTrain } from './train';
 import { T } from './trophies';
 import { stepSpecial, stepChest, stepLoaded } from './special';
 import { stepGates } from './gate';
+import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
+import { bridgeAhead, stepCity, stepJumper } from './city';
 import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
 import { stepPacks } from './drops';
@@ -35,7 +37,7 @@ import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 function obstacleNear() {
   const a = G.z - 20,
     b = G.z + G.v * 3;
-  return G.L.towers.some((t) => !t.gone && t.z + t.d > a && t.z < b) || G.L.gates.some((g) => !g.gone && g.z > a && g.z < b);
+  return !!bridgeAhead(3) || G.L.towers.some((t) => !t.gone && t.z + t.d > a && t.z < b) || G.L.gates.some((g) => !g.gone && g.z > a && g.z < b);
 }
 
 /** spawn the waves coming into range */
@@ -59,6 +61,11 @@ function spawn() {
 export function spawnWave(w: Wave) {
   {
     if (isGround(w.type)) return spawnGround(w);
+    if (w.type === 'kami') {
+      const [x, y] = w.offs[0];
+      G.en.push({ type: 'kami', z: w.z, ox: x, oy: y, bx: x, by: y, hp: TYPES.kami.hp, t: 0, ph: 0, fire: 1e9, hold: 0, life: 0, hit: 0 });
+      return;
+    }
     if (w.type === 'pu') {
       G.en.push(makePu(w.z, w.offs[0][0], w.offs[0][1], w.kind!));
       return;
@@ -271,6 +278,9 @@ function moveEnemies(dt: number, on: boolean) {
     if (e.gv) {
       stepGround(e, dt, on);
       if (e.gone) continue;
+    } else if (e.type === 'kami') {
+      stepJumper(e, dt, on);
+      continue;
     } else if (e.ap) airFoe(e, dt);
     else if (e.type === 'pu') e.oy = e.by + Math.sin(e.t * 2.2) * 0.5;
     else if (e.type === 'grub') {
@@ -505,6 +515,12 @@ function forks(on: boolean) {
         tone(600, 900, 0.15, 'triangle', 0.07);
         if (f.s === f.rich) {
           T.bonus();
+          /* (it pays better because it's the harder way: from sector 3, hulks and darts are waiting in it) */
+          /* (not for a fork that's already behind you, as after a checkpoint) */
+          if (G.sector >= RULES.from && G.z < f.zc + 20) {
+            spawnWave({ z: f.zc + LC + 95, type: 'imp', offs: [[-3, 0], [3, 0], [0, 2]] });
+            spawnWave({ z: f.zc + LC + 125, type: 'orb', offs: [[0, 1]] });
+          }
           popText(W / 2, H * 0.2 + 22, 'Bonus path!', ECOL.pu, 1.6);
           for (let i = 0; i < 7; i++)
             L.deco.push({
@@ -637,7 +653,7 @@ function secrets(on: boolean) {
       const where =
           s.surf === 'canyon'
             ? `Cracked rock, ${side} wall.`
-            : s.surf === 'field' || s.surf === 'lake'
+            : ['field', 'lake', 'city', 'road'].includes(s.surf)
               ? `Cracked windows in the building on the ${side}.`
               : s.surf === 'tube'
                 ? `A cracked hatch, ${side} wall.`
@@ -921,6 +937,7 @@ export function update(dt: number, rdt: number) {
     stepChest(dt);
   }
   stepGates(dt);
+  if (!air) stepCity(dt, on);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
   stepFlares(dt, on);
@@ -958,7 +975,7 @@ export function update(dt: number, rdt: number) {
     if (!G.cave && !air) checkpoints();
     /* a boss never turns up while you're climbing over something or about to meet a building or forcefield: it
        waits until you're clear */
-    const clear = !air && !G.clFor && (G.lift || 0) < 1 && !obstacleNear();
+    const clear = !air && !G.clFor && Math.abs(G.lift || 0) < 1 && !obstacleNear();
     if (clear && !G.boss && !G.cave && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
     if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;

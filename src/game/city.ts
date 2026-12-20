@@ -1,0 +1,348 @@
+/* What goes on in a city and beside an expressway: traffic that keeps its lanes and stops at the lights; rooftop guns
+   and enemy roadblocks; jumpers who throw themselves at you from a roof; and low air bridges you go over or duck under.
+   Laid out in level/city.ts, drawn in render/city.ts. */
+import { H, W } from '../config';
+import { crunch, tone } from '../audio/sfx';
+import { announce } from '../dom';
+import { covered, LANES, ROAD_X, roadSide, STREET } from '../level/city';
+import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
+import { boom, popText } from '../render/fx';
+import { S } from '../settings';
+import { G, inp, mode } from '../state';
+import type { Car, CarKind2, CityBit, Enemy, Span, V3 } from '../types';
+import { hint } from '../ui/hints';
+import { radio } from '../ui/radio';
+import { rollNow } from '../ui/rollWarn';
+import { blastAt } from './blast';
+import { hurt, shootAt } from './combat';
+
+const KINDS: CarKind2[] = ['sedan', 'sport', 'van', 'pickup', 'suv'];
+/** how far ahead traffic goes */
+const AHEAD = 235;
+const SPEED: Record<CarKind2, number> = { sedan: 16, sport: 24, van: 13, pickup: 14, suv: 15, hover: 22 };
+
+/** everything here you can shoot that's on screen */
+export function cityTargets(): CityBit[] {
+  const c = G.L.city,
+    up = (o: CityBit) => !o.gone && o.sx != null;
+  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.roads.flatMap((r) => [...r.posts, ...r.bars])] : []), ...(G.traf?.cars ?? [])].filter(up);
+}
+
+/** the traffic lights: what the avenue sees (the side streets get the opposite) */
+export function lights(t: number): 'green' | 'amber' | 'red' {
+  const k = t % 15;
+  return k < 7 ? 'green' : k < 8.5 ? 'amber' : 'red';
+}
+
+/* ---------- traffic ---------- */
+function car(kind: CarKind2, x: number, y: number, z: number, dir: -1 | 1, more: Partial<Car> = {}): Car {
+  const v = SPEED[kind] * (0.85 + Math.random() * 0.3),
+    hp = { sedan: 2, sport: 2, van: 3, pickup: 3, suv: 4, hover: 2 }[kind];
+  return { ct: 1, kind: 'car', car: kind, x, y, z, v, want: v, dir, cx: 0, col: Math.floor(Math.random() * 6), hp, max: hp, hit: 0, t: Math.random() * 6, ...more };
+}
+const any = () => KINDS[Math.floor(Math.random() * KINDS.length)];
+function traffic(dt: number) {
+  const T = (G.traf ??= { cars: [], z: G.z + 10, t: 0 }),
+    c = G.L.city!;
+  T.t += dt;
+  /* (after a checkpoint or a hidden path, start again from here) */
+  if (T.z < G.z - 5 || T.z > G.z + AHEAD + 120) {
+    T.cars = [];
+    T.z = G.z + 10;
+  }
+  while (T.z < G.z + AHEAD) {
+    const z = T.z,
+      b = biomeAt(z);
+    T.z += b === 'road' ? 7 + Math.random() * 8 : 13 + Math.random() * 15;
+    if ((b !== 'city' && b !== 'road') || biomeAt(z + 30) !== b || biomeAt(z - 30) !== b) continue;
+    const ln = LANES[b],
+      i = Math.floor(Math.random() * ln.length),
+      dir = ln[i] > 0 ? 1 : -1,
+      off = b === 'road' ? ROAD_X * roadSide(G.L, z) : 0;
+    if (b === 'city') {
+      if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
+      /* now and then one that flies, between you and the buildings */
+      const [main, other] = streetsAt(G.L, z);
+      if (Math.random() < 0.16) T.cars.push(car('hover', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), -4 + Math.random() * 9, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
+      T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main }));
+      /* (and the next street's, round a crossing) */
+      if (other != null) {
+        const j = Math.floor(Math.random() * ln.length);
+        T.cars.push(car(any(), other + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: other }));
+      }
+    } else T.cars.push(car(any(), hopOff(G.L, z) + off + ln[i], LOW.road!, z, dir));
+    /* and the side streets' own */
+    const st = c.stops.find((s) => s > z && s <= T.z);
+    if (b === 'city' && st)
+      for (const d of [-1, 1] as const) {
+        const c = streetsAt(G.L, st)[0];
+        if (Math.random() < 0.8) T.cars.push(car(any(), c - d * (20 + Math.random() * 26), LOW.city!, st - d * 3.5, d, { cross: 1, cx: c }));
+      }
+  }
+  const light = lights(T.t),
+    foes = G.en.filter((e) => e.gv && !e.gone);
+  for (const a of T.cars) {
+    a.hit = Math.max(0, a.hit - dt);
+    a.t += dt;
+    const b = biomeAt(a.z);
+    if (a.z < G.z - 14 || a.z > G.z + AHEAD + 40 || (b !== 'city' && b !== 'road')) {
+      a.gone = 1;
+      continue;
+    }
+    /* (its street runs on out of sight behind the buildings) */
+    if (b === 'city' && !streetsAt(G.L, a.z).includes(a.cx)) {
+      a.gone = 1;
+      continue;
+    }
+    let go = SPEED[a.car];
+    if (a.cross) {
+      /* held at the kerb until the avenue's light is red (and it's clear to get right across) */
+      const x = a.x - a.cx,
+        to = 17.5 - Math.abs(x);
+      if (x * a.dir < 0 && to <= 0 && to > -7 && !(light === 'red' && T.t % 15 < 13)) go = 0;
+      a.v += (go - a.v) * Math.min(1, dt * 3);
+      a.x += a.v * a.dir * dt;
+      if (Math.abs(a.x - a.cx) > 62) a.gone = 1;
+      continue;
+    }
+    if (a.car !== 'hover') {
+      if (b === 'city') {
+        /* the light at the next corner, and any roadblock */
+        for (const s of c.stops) {
+          const d = (s - a.z) * a.dir - STREET / 2;
+          if (light !== 'green' && d > 2 && d < 13) go = 0;
+        }
+        /* (nor through a building that stands across the avenue) */
+        for (const t of G.L.towers) {
+          const d = ((a.dir > 0 ? t.z : t.z + t.d) - a.z) * a.dir;
+          if (d > -t.d && d < 9) go = 0;
+        }
+        for (const r of c.roads) {
+          const d = (r.z - a.z) * a.dir;
+          if (r.done !== 2 && d > 8 && d < 20) go = 0;
+        }
+      }
+      /* keep off the bumper in front */
+      for (const o of T.cars) {
+        if (o === a || o.gone || o.cross || o.dir !== a.dir || Math.abs(o.x - a.x) > 1) continue;
+        const d = (o.z - a.z) * a.dir;
+        if (d > 0 && d < 12) go = Math.min(go, o.v * (d < 8 ? 0.6 : 1));
+      }
+      /* armour goes straight through the traffic */
+      if (foes.some((e) => Math.abs(e.z - a.z) < 6 && Math.abs(e.ox + hopOff(G.L, e.z) - a.x) < 4)) {
+        a.gone = 1;
+        if (a.sx != null) boom(a.sx, a.sy!, Math.max(8, a.sr ?? 8), '#ff9a3d', false);
+        continue;
+      }
+    }
+    a.v += (go - a.v) * Math.min(1, dt * (go < a.v ? 5 : 1.4));
+    a.z += a.v * a.dir * dt;
+  }
+  T.cars = T.cars.filter((a) => !a.gone);
+}
+
+/* ---------- guns and roadblocks ---------- */
+const muzzle = (o: CityBit): V3 => [BX(o.z) + o.x, Y(o.z) + o.y + (o.kind === 'post' ? 2.4 : 2.6), o.z - 2];
+let told = -1e9;
+function guns(dt: number, on: boolean) {
+  const c = G.L.city!,
+    hurry = Math.max(0.55, 1 - G.sector * 0.035);
+  const one = (o: CityBit) => {
+    o.hit = Math.max(0, o.hit - dt);
+    o.mf = Math.max(0, (o.mf ?? 0) - dt);
+    if (o.gone || !o.foe) return;
+    const d = o.z - G.z;
+    /* (only one you can see fires at you) */
+    if (!on || G.boss || d < 24 || d > 150 || o.sx == null) return;
+    if (o.kind !== 'post' && performance.now() - told > 30000) {
+      told = performance.now();
+      radio('Base to Guard Vector One, guns on the rooftops!', 'Missile turrets and artillery either side. Pick them off.');
+    }
+    if (o.q) {
+      o.qt = (o.qt ?? 0) - dt;
+      if (o.qt <= 0) {
+        o.q--;
+        o.mf = 0.1;
+        if (o.kind === 'msl') {
+          shootAt(muzzle(o), (o.q ? 3 : -3) + (Math.random() - 0.5) * 4, 2.5, 1, { rk: true, arc: 5 });
+          o.qt = 0.35;
+        } else if (o.kind === 'art') {
+          shootAt(muzzle(o), 0, 1.7, 0.4);
+          crunch(0.16, 0.35, 600);
+        } else {
+          shootAt(muzzle(o), (Math.random() - 0.5) * 8, 1.6, 1.2, { tr: true });
+          o.qt = 0.12;
+        }
+      }
+    }
+    o.t -= dt;
+    if (o.t <= 0) {
+      o.q = { msl: 2, flak: 5, art: 1, post: 3 }[o.kind as 'msl'];
+      o.qt = 0;
+      o.t = { msl: 4.2, flak: 3.2, art: 3.4, post: 3 }[o.kind as 'msl'] * hurry * (0.85 + Math.random() * 0.3);
+    }
+  };
+  for (const o of c.guns) if (Math.abs(o.z - G.z) < 200) one(o);
+  for (const o of c.props) o.hit = Math.max(0, o.hit - dt);
+  for (const r of c.roads) {
+    const d = r.z - G.z;
+    if (Math.abs(d) > 230) continue;
+    r.posts.forEach(one);
+    for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
+    if (on && !r.told && d < 190 && d > 40) {
+      r.told = 1;
+      radio('Base to Guard Vector One, enemy roadblock on the street below!', 'Take out both gun posts to clear it.');
+      tone(300, 200, 0.25, 'square', 0.05);
+    }
+    if (!r.done && r.posts.every((p) => p.gone)) {
+      r.done = 2;
+      const pts = 500;
+      G.score += pts;
+      for (const b of r.bars)
+        if (!b.gone) {
+          b.gone = 1;
+          blastAt(BX(b.z) + b.x, Y(b.z) + b.y + 1, b.z, 3);
+        }
+      popText(W / 2, H * 0.28, `Roadblock cleared +${pts}`, '#fff3e6', 1.8);
+      announce(`Roadblock cleared. ${pts} points.`);
+      tone(660, 990, 0.2, 'triangle', 0.07);
+    } else if (!r.done && d < -10) r.done = 1;
+  }
+}
+/** something in the city has been shot to pieces */
+export function cityDown(o: CityBit) {
+  if (o.gone) return;
+  o.gone = 1;
+  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25 }[o.kind],
+    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5 }[o.kind];
+  G.score += pts;
+  popText(o.sx ?? W / 2, (o.sy ?? H / 2) - (o.kind === 'span' ? 10 : (o.sr ?? 8)) - 8, `+${pts}`, '#fff3e6');
+  blastAt(BX(o.z) + o.x, Y(o.z) + o.y + 1.2, o.z, size);
+  if (o.kind === 'span') {
+    (o as Span).fall = 0;
+    crunch(0.8, 1.1, 500);
+    announce('Bridge down.');
+  } else if (o.kind === 'tank') {
+    /* (a water tank, all over the roof) */
+    boom(o.sx ?? W / 2, o.sy ?? H / 2, Math.max(12, o.sr ?? 10), '#6ad7ff', false);
+  }
+}
+
+/* ---------- low air bridges ---------- */
+/** how far past its edge you pass */
+const GAP = 2.4;
+const low = (s: Span) => s.low && !s.gone;
+export function bridgeAhead(s: number) {
+  for (const b of G.L.city?.spans ?? []) {
+    const dz = b.z - G.z;
+    if (low(b) && dz > -b.d && dz < G.v * s) return b;
+  }
+  return null;
+}
+const aimed = (k: -1 | 1) => {
+  const hit = (y: number) => (k > 0 ? y < H / 3 : y > (H * 2) / 3);
+  return hit(inp.ry) || (inp.dual && (hit(inp.ay[0]) || hit(inp.ay[1])));
+};
+/** where a bridge has you: above it or below it (null: none) */
+export const duckLift = () => (G.duck ? G.duck.s.y + G.duck.dir * (G.duck.s.th + GAP) : null);
+function bridges(dt: number, on: boolean) {
+  for (const s of G.L.city!.spans) {
+    s.hit = Math.max(0, s.hit - dt);
+    if (s.fall != null) s.fall += dt;
+  }
+  const next = on ? bridgeAhead(2.6) : null;
+  if (next && G.duck?.s !== next) for (const k of [1, -1] as const) if (aimed(k)) G.duck = { s: next, dir: k };
+  if (G.duck && (G.duck.s.gone || G.duck.s.z + G.duck.s.d < G.z - 1)) G.duck = null;
+  G.cueB = !!next && !G.duck;
+  if (!on) return;
+  if (next && !next.warned) {
+    next.warned = 1;
+    announce('Low bridge ahead. Aim up to fly over it, or down to duck under it.');
+    hint('duck', 'Low bridge: aim up to go over it, or down to go under', 'Low bridge: tap high to go over it, or low to go under');
+    tone(520, 880, 0.12, 'triangle', 0.04);
+  }
+  for (const s of G.L.city!.spans) {
+    const dz = s.z - G.z;
+    if (low(s) && dz < 1.5 && dz > -s.d && Math.abs((G.lift || 0) - s.y) < s.th + 0.9) {
+      s.gone = 1;
+      s.fall = 0;
+      G.duck = null;
+      boom(W / 2, H / 2, 60, '#ffb347', true);
+      crunch(1, 1.2, 500);
+      if (!S.calm) G.shake = Math.max(G.shake, 0.45);
+      announce('You crashed into the bridge.');
+      hurt();
+    }
+  }
+}
+
+/* ---------- jumpers ---------- */
+/** how long a jump takes, and how long before the end he stops steering at you */
+const JUMP = 1.9,
+  LOCK = 0.62;
+/** a jumper on his roof; then, as you come, off the edge at you to blow himself up in your face. A side-step isn't
+    enough: barrel roll clear, or shoot him first */
+export function stepJumper(e: Enemy, dt: number, on: boolean) {
+  const k = (e.km ??= { ph: 'wait', t: 0 }),
+    dz = e.z - G.z;
+  k.t += dt;
+  if (k.ph === 'wait') {
+    e.oy = e.by + 1.6;
+    if (dz < 8) e.gone = 1;
+    /* (never with a bridge or a building to deal with as well) */
+    else if (on && !G.boss && dz < G.v * (JUMP + 0.7) && dz > G.v * 1.2 && !bridgeAhead(3.4) && !G.clFor) {
+      k.ph = 'run';
+      k.t = 0;
+      announce(`Jumper on the ${e.ox < 0 ? 'left' : 'right'}!`);
+      tone(1200, 1900, 0.14, 'square', 0.04);
+    }
+    return;
+  }
+  if (k.ph === 'run') {
+    e.ox -= Math.sign(e.bx) * 3.5 * dt;
+    e.oy = e.by + 1.6 + Math.abs(Math.sin(k.t * 14)) * 0.3;
+    if (k.t > 0.45) {
+      k.ph = 'fly';
+      k.t = 0;
+      k.a = [e.ox, e.oy, e.z - G.z];
+      k.b = [G.off || 0, G.lift || 0, 2.5];
+    }
+    return;
+  }
+  const u = Math.min(1, k.t / JUMP),
+    [ax, ay, az] = k.a!,
+    b = k.b!;
+  if (JUMP - k.t > LOCK) {
+    b[0] += ((G.off || 0) - b[0]) * Math.min(1, dt * 4);
+    b[1] += ((G.lift || 0) - b[1]) * Math.min(1, dt * 4);
+  } else if (!k.warned) {
+    k.warned = 1;
+    if (on) rollNow(e.bx < 0 ? 1 : -1, 'Jumper incoming');
+  }
+  e.ox = ax + (b[0] - ax) * u;
+  e.oy = ay + (b[1] - ay) * u + 4 * u * (1 - u) * 5;
+  e.z = G.z + az + (b[2] - az) * u;
+  if (u >= 1) {
+    e.gone = 1;
+    blastAt(X(e.z) + e.ox, Y(e.z) + e.oy, G.z + 5, 7);
+    if (on && G.inv <= 0 && Math.hypot((G.off || 0) - b[0], (G.lift || 0) - b[1]) < 4.2) hurt();
+  }
+}
+
+/** every frame */
+export function stepCity(dt: number, on: boolean) {
+  if (!G.L.city || G.cave || mode === 'over') {
+    G.duck = null;
+    G.cueB = false;
+    if (G.traf) G.traf.cars = [];
+    return;
+  }
+  for (const h of G.L.hops ?? [])
+    if (on && !h.told && G.z > h.z - G.v && G.z < h.z + h.len / 2) {
+      h.told = 1;
+      announce(`Crossing over the buildings to the next street, on the ${h.s < 0 ? 'left' : 'right'}.`);
+    }
+  traffic(dt);
+  guns(dt, on);
+  bridges(dt, on);
+}

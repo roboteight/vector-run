@@ -6,7 +6,8 @@ import { ctx } from '../dom';
 import { P, S } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
-import { C, cs, seg2 } from './camera';
+import { C, clipN, cs, seg2 } from './camera';
+import { airBlock } from './city';
 import { drawDrone } from './drone';
 import { drawFighter } from './fighter';
 import { RAIDER_LOOK } from './objects';
@@ -75,6 +76,58 @@ function grid() {
         }
       }
     ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** the city under you, far to near: a block to each square of the grid */
+function city() {
+  const f = G.af!,
+    y = f.ground,
+    L: { d: number; b: NonNullable<ReturnType<typeof airBlock>> }[] = [],
+    i0 = Math.floor((C.x - FAR) / 30),
+    j0 = Math.floor((C.z - FAR) / 30);
+  for (let i = i0; i <= i0 + 16; i++)
+    for (let j = j0; j <= j0 + 16; j++) {
+      const b = airBlock(i, j);
+      if (!b) continue;
+      const mx = (b.x0 + b.x1) / 2,
+        mz = (b.z0 + b.z1) / 2,
+        d = Math.hypot(mx - C.x, mz - C.z),
+        c = cs(mx, y, mz);
+      if (d < FAR && c[2] > -20 && Math.abs(c[0]) < c[2] * 1.1 + 45) L.push({ d, b });
+    }
+  L.sort((p, q) => q.d - p.d);
+  const pal = P(),
+    face = (pts: V3[]) => {
+      const c = clipN(pts.map((p) => cs(...p)));
+      if (c.length < 3) return;
+      ctx.beginPath();
+      c.forEach((v, i) => {
+        const px = W / 2 + (v[0] / v[2]) * F,
+          py = H / 2 - (v[1] / v[2]) * F;
+        if (i) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      });
+      ctx.closePath();
+      ctx.globalAlpha = 1;
+      ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.stroke();
+    };
+  let a = 1;
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#070a12';
+  for (const { d, b } of L) {
+    const { x0, x1, z0, z1, h } = b,
+      t = y + h;
+    a = Math.max(0.12, 0.85 * (1 - d / FAR));
+    ctx.strokeStyle = b.lit < 0.5 ? pal[0] : '#5fb8ff';
+    if (C.x < x0) face([[x0, y, z0], [x0, y, z1], [x0, t, z1], [x0, t, z0]]);
+    if (C.x > x1) face([[x1, y, z0], [x1, y, z1], [x1, t, z1], [x1, t, z0]]);
+    if (C.z < z0) face([[x0, y, z0], [x1, y, z0], [x1, t, z0], [x0, t, z0]]);
+    if (C.z > z1) face([[x0, y, z1], [x1, y, z1], [x1, t, z1], [x0, t, z1]]);
+    if (C.y > t) face([[x0, t, z0], [x1, t, z0], [x1, t, z1], [x0, t, z1]]);
   }
   ctx.globalAlpha = 1;
 }
@@ -163,6 +216,7 @@ function edge() {
 export function airScene() {
   sky();
   grid();
+  if (G.af!.city) city();
   edge();
 }
 

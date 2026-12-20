@@ -1,0 +1,284 @@
+/* Laying out a city: streets and blocks either side of your rail, which runs high over the main avenue; buildings of
+   every size in one of three districts (downtown, homes, works), each city in one state, from gleaming
+   to ruined; air bridges between them, some at your height; power lines; rooftop guns; and enemy roadblocks in the
+   street. Also where an expressway's lanes run. Everything here is worked out once the sector's layout is settled, from
+   its own random stream. Behaviour is in game/city.ts, drawing in render/city.ts. Positions are across from the rail's
+   centre line, heights from the rail. */
+import type { Block, City, CityBit, District, Level, RoadBlock, Span, Wave } from '../types';
+import { BORDER } from '../game/bossShape';
+import { rng } from './rng';
+import { HOP, HOP_RUN, hopOff, LOW, streetsAt, zoneAt } from './track';
+
+/** half the width of the avenue, to the buildings' fronts; and how far back they stand where a boss needs the room */
+export const FRONT = 15,
+  PLAZA = 38;
+/** how wide a side street is */
+export const STREET = 18;
+/** the sectors (of each 13) that are city nearly all the way, and how run down each is. A city is in one state all
+    through: pristine, worn or in ruins, never a mix (Chris) */
+const CITY: Record<number, number> = { 5: 0, 7: 0.42, 10: 0.95 };
+/** the other sectors sure to have a small city somewhere along the way (more of them may) */
+export const smallCity = (n: number) => [2, 4, 6, 8, 9, 11, 13].includes(((n - 1) % BORDER.length) + 1);
+export const isCity = (n: number) => ((n - 1) % BORDER.length) + 1 in CITY;
+
+/** an expressway runs beside the rail, on one side for the whole stretch: the middle of its lanes, from the rail */
+export const roadSide = (L: Level, z: number): -1 | 1 => {
+  let z0 = 0;
+  for (const q of L.zones) {
+    if (q.z0 > z) break;
+    z0 = q.z0;
+  }
+  return Math.abs(Math.round(z0)) % 2 ? 1 : -1;
+};
+export const ROAD_X = 25;
+/** lanes in a city avenue and on an expressway: across from the middle of the road; the right-hand ones go your way */
+export const LANES = { city: [-8, -3, 3, 8], road: [-11.5, -7, -2.8, 2.8, 7, 11.5] };
+
+/** give each stretch of city its district and its state of decay, splitting long ones so it changes as you go */
+export function districts(L: Level, seed: number, n: number) {
+  const r = rng(seed + n * 7919 + 2121),
+    k = ((n - 1) % BORDER.length) + 1,
+    loop = Math.floor((n - 1) / BORDER.length),
+    all = CITY[k],
+    out: Level['zones'] = [];
+  let last: District | null = null,
+    dk = 0;
+  L.zones.forEach((q, i) => {
+    if (q.b !== 'city') return void out.push(q);
+    /* (small cities: mostly one extreme or the other; second time round the sectors, the big ones swap) */
+    if (L.zones[i - 1]?.b !== 'city') dk = all == null ? [0, 0, 0.95, 0.95, 0.42][Math.floor(r() * 5)] : [0, 0.42, 0.95][([0, 0.42, 0.95].indexOf(all) + loop * 2) % 3];
+    const end = Math.min(L.zones[i + 1]?.z0 ?? Infinity, L.len + 12000);
+    for (let z = q.z0; z < end; ) {
+      const left = end - z,
+        len = left < 900 ? left : 420 + r() * 260,
+        pick: District[] = (['core', 'core', 'homes', 'works'] as District[]).filter((d) => d !== last),
+        /* (downtown where you come in, and where the boss is) */
+        dt: District = z > L.len - 900 && z < L.len ? 'core' : !out.some((o) => o.dt) ? 'core' : pick[Math.floor(r() * pick.length)];
+      out.push({ z0: Math.round(z), b: 'city', dt, dk });
+      last = dt;
+      z += len;
+    }
+  });
+  L.zones = out;
+}
+
+/** the highest roof near a point (so fighters swinging out wide clear the buildings), or -Infinity */
+export function roofAt(L: Level, x: number, z: number, pad = 6) {
+  let top = -Infinity;
+  x += hopOff(L, z);
+  for (const b of L.city?.blocks ?? []) {
+    if (b.z > z + pad + 10) break;
+    if (b.z + b.d < z - pad - 10 || x < b.x0 - pad || x > b.x1 + pad) continue;
+    top = Math.max(top, b.top);
+  }
+  return top;
+}
+
+/** lay out every city in a sector whose shape is settled */
+export function buildCity(L: Level, seed: number, n: number): City | null {
+  if (!L.zones.some((q) => q.b === 'city' || q.b === 'road')) return null;
+  const r = rng(seed + n * 7919 + 2222),
+    C: City = { blocks: [], spans: [], guns: [], props: [], roads: [], stops: [], wires: [] },
+    base = LOW.city!,
+    v = 30 * Math.min(2.2, 1 + (n - 1) * 0.1),
+    near = (z: number, a: number[], d: number) => a.some((q) => Math.abs(q - z) < d),
+    boss = (z: number) => z > L.len - 260 || (!!L.mid && z > L.mid.z - 200 && z < L.mid.open),
+    /* a stretch with nothing else in your way */
+    free = (z: number, a: number, b: number) =>
+      !boss(z) &&
+      z > v * 9 &&
+      !L.towers.some((t) => z > t.z - a && z < t.z + t.d + b) &&
+      !L.flags.some((f) => Math.abs(f.z - z) < 60) &&
+      !L.secrets.some((q) => Math.abs(q.z - z) < 90 || (z > q.to - 40 && z < q.to + 170)) &&
+      !L.gates.some((g) => Math.abs(g.z - z) < a) &&
+      !L.forks.some((f) => z > f.zc - 260 && z < f.zc + 260) &&
+      !(L.test && z > L.test.z - 30 && z < L.test.end + 20);
+  /* where the rail crosses a row of buildings into the next street: every so often, wherever nothing else is going on
+     (a building standing in the avenue there makes way) */
+  const hlen = Math.round(Math.max(215, v * 4.6));
+  L.hops = [];
+  for (let z = v * 10 + r() * v * 3; z < L.len - 270 - hlen; z += 5) {
+    const a = z - HOP_RUN,
+      b = z + hlen + HOP_RUN,
+      over = (p: number, q: number) => q > z - 25 && p < z + hlen + 25;
+    let ok = !boss(z) && !boss(z + hlen) && !(L.mid && b > L.mid.z - 200 && a < L.mid.open);
+    for (let q = a; ok && q <= b; q += 10) ok = zoneAt(L, q) === 'city';
+    if (
+      !ok ||
+      L.flags.some((f) => over(f.z, f.z)) ||
+      L.gates.some((g) => over(g.z - 60, g.z + 20)) ||
+      L.forks.some((f) => over(f.zc - 60, f.zc + 240)) ||
+      L.secrets.some((q) => (q.z > a - 80 && q.z < b + 60) || (q.to > z - 170 && q.to < z + hlen + 40)) ||
+      L.waves.some((w) => ['jeep', 'apc', 'tank', 'heavy'].includes(w.type) && over(w.z - 10, w.z + v * 2.5))
+    )
+      continue;
+    L.hops.push({ z: Math.round(z), len: hlen, s: r() < 0.5 ? -1 : 1 });
+    L.towers = L.towers.filter((t) => t.z + t.d < z - 70 || t.z > z + hlen + 70);
+    z += hlen + 2 * HOP_RUN + v * (3 + r() * 3);
+  }
+  let lastSpan = 0,
+    lastLow = 0,
+    lastGun = 0,
+    lastRoad = 0,
+    lastOver = 0;
+  L.zones.forEach((q, i) => {
+    if (q.b !== 'city') return;
+    const nx = L.zones[i + 1],
+      more = nx?.b === 'city',
+      end = Math.min(nx?.z0 ?? Infinity, L.len + 12000) - (more ? 0 : 45),
+      dt = q.dt ?? 'core',
+      dk = q.dk ?? 0;
+    let z = q.z0 + (L.zones[i - 1]?.b === 'city' ? 0 : 45);
+    while (z < end - 40) {
+      const len = Math.min(end - z - STREET, dt === 'homes' ? 52 + r() * 22 : 62 + r() * 34),
+        wide = boss(z) || boss(z + len),
+        f0 = wide ? PLAZA : FRONT,
+        /* the street you're over, and the one next to it round a crossing */
+        sts = streetsAt(L, z + len / 2),
+        two = sts.length > 1,
+        c0 = sts[0],
+        by = two || streetsAt(L, z - 60).length > 1 || streetsAt(L, z + len + 60).length > 1,
+        here: Block[] = [];
+      if (len < 24) break;
+      if (two) {
+        /* the row between the two streets: low where you cross it, standing tall either side of that */
+        const lo = Math.min(...sts) + FRONT,
+          hi = Math.max(...sts) - FRONT,
+          h = L.hops!.find((q) => z + len > q.z - HOP_RUN && z < q.z + q.len + HOP_RUN)!;
+        for (let a = z; a < z + len - 13; ) {
+          const d = Math.min(z + len - a, 15 + r() * 13),
+            low = a + d > h.z + h.len * 0.16 && a < h.z + h.len * 0.84,
+            top = low ? -10 + r() * 6 : dt === 'core' ? 4 + r() * 22 : -9 + r() * 8;
+          C.blocks.push({ z: a, d: d - 1.5, x0: lo + r() * 1.5, x1: hi - r() * 1.5, top, st: dt === 'works' || (low && dt === 'homes') ? 5 : Math.floor(r() * 4), dk, seed: Math.floor(r() * 1e6), mid: 1 });
+          a += d;
+        }
+      }
+      for (const s of [-1, 1]) {
+        /* (the middle of the street on this side) */
+        const c = two ? (s > 0 ? Math.max(...sts) : Math.min(...sts)) : c0;
+        const add = (x: number, w: number, za: number, d: number, top: number, st: number, back = false) => {
+          const b: Block = { z: za, d, x0: c + (s > 0 ? x : -x - w), x1: c + (s > 0 ? x + w : -x), top, st, dk, seed: Math.floor(r() * 1e6), ...(back ? { back: 1 as const } : {}) };
+          /* (room left for a building that hides a cracked wall) */
+          if (L.secrets.some((c) => c.surf === 'city' && c.side === s && za < c.z + 50 && za + d > c.z - 28)) return;
+          C.blocks.push(b);
+          if (!back) here.push(b);
+        };
+        if (dt === 'homes') {
+          /* rows of houses on a grid of lanes */
+          for (let x = f0, row = 0; row < (wide ? 2 : 3); row++, x += 17)
+            for (let a = z + 1; a + 11 < z + len; a += 15 + r() * 4) add(x + r() * 2, 9 + r() * 2.5, a, 10 + r() * 2.5, base + 5 + r() * 4.5, 4, row > 0);
+        } else {
+          for (let a = z; a < z + len - 13; ) {
+            const left = z + len - a,
+              d = Math.min(left, dt === 'works' ? 26 + r() * 16 : 16 + r() * 18),
+              w = dt === 'works' ? 18 + r() * 10 : 12 + r() * 10,
+              u = r(),
+              top = dt === 'works' ? base + 8 + r() * 9 : u < 0.3 ? base + 9 + r() * 8 : u < 0.72 ? -6 + r() * 22 : 18 + r() * 34;
+            add(f0 + r() * 2.5, w, a, d - 1.5, top, dt === 'works' ? 5 : Math.floor(r() * 4));
+            a += d + (r() < 0.25 ? 4 : 0);
+          }
+          /* a taller one behind, for the skyline */
+          for (const k of [0, 1]) if (r() < 0.8 && !by) add(f0 + 31 + k * 22 + r() * 8, 16 + r() * 8, z + r() * len * 0.4, 18 + r() * 16, (dt === 'works' ? -2 : 12) + r() * 48, Math.floor(r() * 4), true);
+        }
+      }
+      const mid = z + len / 2;
+      /* now and then the avenue runs underneath a whole row of buildings, and you fly over their roofs */
+      if (!wide && !by && mid - lastOver > 700 && r() < 0.45 && free(mid, 120, 100) && free(z, 60, 60)) {
+        lastOver = mid;
+        for (let a = z + 2; a < z + len - 14; a += 24) C.blocks.push({ z: a, d: Math.min(20, z + len - a), x0: c0 - FRONT + 1 + r() * 3, x1: c0 + FRONT - 1 - r() * 3, top: -8.5 + r() * 2.5, st: dt === 'homes' ? 5 : 0, dk, seed: Math.floor(r() * 1e6), over: 1 });
+      } else if (!wide && !two && dt !== 'homes') {
+        /* an air bridge from one side to the other: most are high enough to pass under; a low one is in your way,
+           so go over it or duck under */
+        const a = z + len * (0.3 + r() * 0.4),
+          low = n >= 4 && a - lastLow > v * 6 && r() < 0.65 && free(a, v * 2.7, v * 1.3);
+        /* (overhead ones only have to keep clear of anything you'd be climbing over) */
+        if (a - lastSpan > 60 && r() < 0.9 && (low || (!boss(a) && !L.towers.some((t) => a > t.z - 75 && a < t.z + t.d + 45)))) {
+          const y = low ? -0.5 + r() * 1.5 : 10.5 + r() * 7,
+            th = low ? 1.7 : 1.5 + r() * 0.8,
+            s: Span = { ct: 1, kind: 'span', x: 0, y, z: a, th, d: 5 + r() * 2, low, dk, seed: Math.floor(r() * 1e6), hp: 16 + n * 2, max: 16 + n * 2, hit: 0 };
+          C.spans.push(s);
+          lastSpan = a;
+          if (low) lastLow = a;
+          /* it joins a building on each side: the ones there are made tall enough */
+          for (const sd of [-1, 1]) {
+            let b = here.find((h) => Math.sign(h.x0 + h.x1 - 2 * c0) === sd && h.z <= a && h.z + h.d >= a + s.d);
+            if (!b) {
+              b = here.find((h) => Math.sign(h.x0 + h.x1 - 2 * c0) === sd && h.z < a + s.d && h.z + h.d > a);
+              if (b) {
+                const e = Math.max(b.z + b.d, a + s.d + 1);
+                b.z = Math.min(b.z, a - 1);
+                b.d = e - b.z;
+              }
+            }
+            if (b) b.top = Math.max(b.top, y + th + 4 + r() * 10);
+          }
+        }
+      }
+      /* power lines strung across between roofs, well over your head */
+      if (!wide && !two && r() < (dt === 'works' ? 0.7 : 0.45)) {
+        const a = z + len * r();
+        C.wires.push({ z: a, y: 12 + r() * 6, n: 2 + Math.floor(r() * 3), dk });
+      }
+      /* what's on the roofs: dishes, water tanks, and the guns */
+      for (const b of here) {
+        const cx = (b.x0 + b.x1) / 2,
+          cz = b.z + b.d / 2,
+          /* (its side of the street) */
+          sd = two ? Math.sign(cx - (Math.min(...sts) + HOP / 2)) : Math.sign(cx - c0),
+          front = sd > 0 ? b.x0 : b.x1;
+        if (
+          n >= 5 && b.st !== 4 && b.top > -14 && b.top < 9 && cz - lastGun > Math.max(70, 190 - n * 6) && cz < L.len - 260 && cz > v * 11 && !boss(cz) && r() < 0.8 &&
+          !near(cz, L.flags.map((f) => f.z), 70)
+        ) {
+          const kind = (['msl', 'flak', 'art'] as const)[Math.floor(r() * (n > 5 ? 3 : 2))],
+            hp = { msl: 7, flak: 5, art: 11 }[kind] + Math.floor(n / 2);
+          C.guns.push({ ct: 1, foe: 1, kind, x: (cx + front) / 2, y: b.top, z: cz, hp, max: hp, hit: 0, t: 1 + r() * 1.5 });
+          b.prop = 1;
+          lastGun = cz;
+        } else if (b.st !== 4 && b.top < 12 && r() < 0.5) {
+          b.prop = 1;
+          C.props.push({ ct: 1, kind: r() < 0.6 ? 'dish' : 'tank', x: cx, y: b.top, z: cz, hp: 2, max: 2, hit: 0, t: r() * 6 });
+        }
+      }
+      /* a roadblock across the avenue: two gun posts and the barriers between them */
+      if (!wide && !two && n >= 5 && mid - lastRoad > 560 && lastOver !== mid && r() < 0.6 && free(mid, 60, 60)) {
+        lastRoad = mid;
+        const hp = 6 + n,
+          post = (x: number): CityBit => ({ ct: 1, foe: 1, kind: 'post', x: c0 + x, y: base, z: mid, hp, max: hp, hit: 0, t: 0.6 + Math.abs(x) * 0.1 }),
+          bar = (x: number): CityBit => ({ ct: 1, kind: 'bar', x: c0 + x, y: base, z: mid - 4, hp: 3, max: 3, hit: 0, t: 0 }),
+          rb: RoadBlock = { z: mid, posts: [post(-6.5), post(6.5)], bars: [bar(-9), bar(-3), bar(3), bar(9)] };
+        C.roads.push(rb);
+      }
+      z += len;
+      if (z < end - 40) C.stops.push(z + STREET / 2);
+      z += STREET;
+    }
+  });
+  C.blocks.sort((a, b) => a.z - b.z);
+  C.guns.sort((a, b) => a.z - b.z);
+  /* nothing waits in your way just before a low bridge */
+  const lows = C.spans.filter((s) => s.low);
+  L.waves = L.waves.filter((w) => w.type === 'pu' || !lows.some((s) => w.z > s.z - 45 && w.z < s.z + 12));
+  L.deco = L.deco.filter((d) => !lows.some((s) => d.z > s.z - 3 && d.z < s.z + s.d + 3));
+  /* jumpers: they wait on a roof about your height, then throw themselves at you */
+  if (n >= 5) {
+    let last = v * 14;
+    const jump: Wave[] = [];
+    for (const b of C.blocks) {
+      if (b.back || b.over || b.mid || b.prop || b.st === 4 || b.top < -13 || b.top > 11 || b.z - last < Math.max(150, 330 - n * 12) || b.z > L.len - 260 || !free(b.z, 60, 40) || r() < 0.4) continue;
+      /* (never round a crossing between streets) */
+      if (streetsAt(L, b.z - v * 3).length > 1 || streetsAt(L, b.z).length > 1 || streetsAt(L, b.z + 60).length > 1) continue;
+      const c = hopOff(L, b.z),
+        sd = Math.sign(b.x0 + b.x1 - 2 * c);
+      if (lows.some((s) => Math.abs(s.z - b.z) < v * 2.5)) continue;
+      jump.push({ z: b.z + Math.min(6, b.d / 2), type: 'kami', offs: [[(sd > 0 ? b.x0 + 2 : b.x1 - 2) - c, b.top]] });
+      b.prop = 1;
+      last = b.z;
+    }
+    L.waves = L.waves.concat(jump).sort((a, b) => a.z - b.z);
+  }
+  return C;
+}
+/** is this spot on the avenue underneath a row of buildings? */
+export const covered = (L: Level, z: number) => !!L.city?.blocks.some((b) => b.over && z > b.z - 5 && z < b.z + b.d + 5);
+export const cityAt = (L: Level, z: number) => zoneAt(L, z) === 'city';

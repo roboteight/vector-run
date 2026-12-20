@@ -5,7 +5,7 @@ import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
-import { biomeAt, CAN, canX, ease, FD, forkAt, LC, X, Y } from '../level/track';
+import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, LC, OPEN_SKY, streetsAt, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
 import type { Biome, Secret, Fork, V2, V3 } from '../types';
@@ -16,6 +16,7 @@ import { BIT, ROCK } from './meshes';
 import { queueGates } from './gate';
 import { queueTowers } from './tower';
 import { queueRails } from './train';
+import { queueCity } from './city';
 
 interface Ring {
   p: V3[];
@@ -129,6 +130,10 @@ const F16: V2[] = [
   [-24, -5],
   [-12, -5],
 ];
+/** a city avenue, far below: lanes out to the kerbs */
+const C16: V2[] = F16.map(([u, v], j) => (v === -5 ? [[0, 5.5, 11, 13.5, 14.5, 0, 0, 0, 0, 0, 0, 0, -14.5, -13.5, -11, -5.5][j], -20] : [u, v]));
+/** beside an expressway: open ground, further down */
+const R16: V2[] = F16.map(([u, v]) => [u, v === -5 ? -14 : v]);
 const ONES = Array(16).fill(1) as number[],
   FLOOR = Array.from({ length: 16 }, (_, j) => (j < 4 || j > 11 ? 1 : 0)),
   CANV = Array.from({ length: 16 }, (_, j) => (j === 7 || j === 8 ? 0 : 1));
@@ -140,6 +145,8 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   canyon: { lv: CANV, fv: CANV, long: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] },
   /* water: ripple lines across the surface and nothing running lengthwise, so it reads as liquid, not ground */
   lake: { lv: FLOOR, fv: Array(16).fill(0), long: [] },
+  city: { lv: FLOOR, fv: FLOOR, long: [0, 2, 4, 12, 14] },
+  road: { lv: FLOOR, fv: Array(16).fill(0), long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
   /* secret tunnels: solid rock all round, ridges along every other joint */
   cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
   /* a building's hidden floor: window bands along both walls, the floor's edges and the ceiling's light track */
@@ -171,6 +178,8 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'tube') return T16;
   if (b === 'hall') return H16;
   if (b === 'field') return F16;
+  if (b === 'city') return C16;
+  if (b === 'road') return R16;
   if (b === 'lake') return lakeProf(k);
   if (b === 'cave') return caveProf(k);
   if (b === 'bldg') return BLDG;
@@ -208,8 +217,12 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     }
   } else if (st === 'hall') {
     for (let j = 0; j < 16; j++) if (k % 2 === 0 || j < 2 || j > 13) seg(j);
-  } else if (st === 'field') {
+  } else if (st === 'field' || st === 'road') {
     for (let j = 0; j < 16; j++) seg(j);
+  } else if (st === 'city') {
+    /* the road: lane dashes, and a faint seam now and then */
+    if (k % 2 === 0) for (const j of [1, 15]) L.push([A.p[j], B[j], w * 0.9]);
+    if (k % 4 === 0) for (const j of [0, 1, 2, 3, 12, 13, 14, 15]) L.push([B[j], B[(j + 1) % 16], w * 0.22]);
   } else if (st === 'cave') {
     /* rough rock: every ring, jagged facets between them, stalactites from the roof and the odd glinting crystal */
     for (let j = 0; j < 16; j++) {
@@ -455,7 +468,10 @@ function queueTrack() {
   const k0 = Math.floor(C.z / SP),
     k1 = k0 + Math.ceil(FAR / SP),
     PB: Record<number, Ring> = {};
-  let prev: Ring | null = null;
+  let prev: Ring | null = null,
+    /* (the next street over, in a city, and which one the rail is following) */
+    next: Ring | null = null,
+    main: number | null = null;
   for (let k = k0; k <= k1; k++) {
     const z = k * SP;
     {
@@ -466,7 +482,9 @@ function queueTrack() {
       }
     }
     const m = mixAt(z),
-      cx = X(z),
+      /* (a city's floor keeps to its streets while the rail crosses from one to the next) */
+      sts = m.b0 === 'city' && m.b1 === 'city' ? streetsAt(G.L, z) : null,
+      cx = sts ? BX(z) + sts[0] : X(z),
       cy = Y(z),
       A = prof16(m.b0, k, z),
       Bp = m.t > 0 ? prof16(m.b1, k, z) : A,
@@ -483,6 +501,18 @@ function queueTrack() {
       lv,
       fv,
     );
+    if (sts && main != null && sts[0] !== main) [prev, next] = [next, prev];
+    main = sts ? sts[0] : null;
+    if (sts && sts[1] != null) {
+      const to: Ring = ring(pr.map(([u, v]) => cs(BX(z) + sts[1] + u, cy + v, z)), lv, fv);
+      if (next) {
+        const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
+        for (let j = 0; j < 16; j++) if (fv[j] > 0.02) q.quads.push([[next.p[j], next.p[(j + 1) % 16], to.p[(j + 1) % 16], to.p[j]], 1]);
+        styleLines('city', 1, k, next, to.p, lv, q);
+        CQ.push(q);
+      }
+      next = to;
+    } else next = null;
     if (prev) {
       const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
       for (let j = 0; j < 16; j++) {
@@ -672,7 +702,7 @@ function queueSecrets() {
   for (const s of G.L.secrets) {
     const dz0 = s.z - C.z;
     if (dz0 < -SP * 6 || dz0 > FAR + 60 || biomeAt(s.z) !== s.surf) continue;
-    if (s.surf === 'field' || s.surf === 'lake') {
+    if (['field', 'lake', 'city', 'road'].includes(s.surf)) {
       queueBuilding(s, t);
       continue;
     }
@@ -711,36 +741,38 @@ function queueBuilding(s: Secret, t: number) {
   const sd = s.side,
     bx = X(s.z),
     by = Y(s.z) - 5,
-    x0 = 30,
-    x1 = 50,
+    x0 = s.surf === 'city' ? 15 : 30,
+    x1 = x0 + 20,
     top = 34,
+    /* (down to the street, in a city) */
+    bot = groundAt(s.z) + 5,
     zA = s.z - 24,
     zB = s.z + 46,
     P3 = (x: number, y: number, z: number) => cs(bx + sd * x, by + y, z),
     q: QItem = { dz: zA - C.z, quads: [], lines: [], nodes: [], fill: '#060a12', col: '#7fd8ff' };
   /* the solid block: the face toward the track, the end toward you and the roof */
   q.quads.push(
-    [[P3(x0, 0, zA), P3(x0, top, zA), P3(x0, top, zB), P3(x0, 0, zB)], 1],
-    [[P3(x0, 0, zA), P3(x1, 0, zA), P3(x1, top, zA), P3(x0, top, zA)], 1],
+    [[P3(x0, bot, zA), P3(x0, top, zA), P3(x0, top, zB), P3(x0, bot, zB)], 1],
+    [[P3(x0, bot, zA), P3(x1, bot, zA), P3(x1, top, zA), P3(x0, top, zA)], 1],
     [[P3(x0, top, zA), P3(x1, top, zA), P3(x1, top, zB), P3(x0, top, zB)], 1],
   );
   const L = q.lines;
   /* outline */
   L.push(
-    [P3(x0, 0, zA), P3(x0, top, zA), 1],
-    [P3(x1, 0, zA), P3(x1, top, zA), 1],
+    [P3(x0, bot, zA), P3(x0, top, zA), 1],
+    [P3(x1, bot, zA), P3(x1, top, zA), 1],
     [P3(x0, top, zA), P3(x1, top, zA), 1],
     [P3(x0, top, zA), P3(x0, top, zB), 1],
     [P3(x1, top, zA), P3(x1, top, zB), 0.7],
-    [P3(x0, 0, zA), P3(x0, 0, zB), 1],
-    [P3(x0, 0, zB), P3(x0, top, zB), 1],
+    [P3(x0, bot, zA), P3(x0, bot, zB), 1],
+    [P3(x0, bot, zB), P3(x0, top, zB), 1],
   );
   /* window bands: a line at each floor, mullions every 7 units along the face and every 5 across the end */
-  for (let y = 4; y < top; y += 4) {
+  for (let y = 4 + bot; y < top; y += 4) {
     L.push([P3(x0, y, zA), P3(x0, y, zB), 0.45], [P3(x0, y, zA), P3(x1, y, zA), 0.45]);
   }
-  for (let z = zA + 7; z < zB; z += 7) L.push([P3(x0, 0, z), P3(x0, top, z), 0.3]);
-  for (let x = x0 + 5; x < x1; x += 5) L.push([P3(x, 0, zA), P3(x, top, zA), 0.3]);
+  for (let z = zA + 7; z < zB; z += 7) L.push([P3(x0, bot, z), P3(x0, top, z), 0.3]);
+  for (let x = x0 + 5; x < x1; x += 5) L.push([P3(x, bot, zA), P3(x, top, zA), 0.3]);
   /* a few lit windows */
   if (zA - C.z < 140)
     for (let y = 6; y < top; y += 4)
@@ -838,6 +870,7 @@ export function world() {
   queueGates();
   queueTowers();
   queueRails();
+  queueCity();
 }
 
 /** horizon hills, seen across the open range */
@@ -879,13 +912,13 @@ export function backdrop() {
   for (let z = C.z - 10; z < C.z + FAR; z += 10) {
     const m = mixAt(z);
     for (const b of [m.b0, m.b1]) {
-      if ((b === 'field' || b === 'lake') && !tc) tf = 1;
+      if (['field', 'lake', 'city', 'road'].includes(b) && !tc) tf = 1;
       if (b === 'canyon' && !tf) tc = 1;
     }
     if (tf || tc) break;
   }
   const mh = mixAt(C.z + 30),
-    open = (b: Biome) => b === 'field' || b === 'canyon' || b === 'lake',
+    open = (b: Biome) => OPEN_SKY.includes(b),
     th = 1 - ((open(mh.b0) ? 1 - mh.t : 0) + (open(mh.b1) ? mh.t : 0));
   const k = G.sk || (G.sk = { f: tf, c: tc, h: th });
   k.f += (tf - k.f) * 0.05;

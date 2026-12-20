@@ -19,6 +19,7 @@ import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
 import { radio } from '../ui/radio';
 import { carrierTargets } from './carrier';
+import { cityTargets } from './city';
 import { trainTargets } from './train';
 
 export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, nuke: 0 });
@@ -26,7 +27,7 @@ export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 
 /** what missiles and the laser go after: enemies, boss armour and an exposed core */
 function foes(): OnScreen[] {
   return allT().filter(
-    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || (!!t.core && coreOpen())),
+    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || !!t.foe || (!!t.core && coreOpen())),
   );
 }
 
@@ -227,6 +228,8 @@ function detonate() {
       t.hit = 0.25;
       if (t.hp <= 0.01) kill(t);
     }
+  /* and everything in the streets and on the roofs (the bridges too) */
+  for (const t of cityTargets()) if (live(t)) kill(t);
   /* and it hits every carrier gun in view hard */
   for (const g of [...carrierTargets(), ...trainTargets()]) if (live(g)) damage(g, 14);
   if (G.boss && G.boss.phase === 'fight') {

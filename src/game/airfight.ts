@@ -13,7 +13,7 @@
 import { F, H, W } from '../config';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce, $ } from '../dom';
-import { dX, groundAt, X, Y } from '../level/track';
+import { biomeAt, dX, groundAt, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
@@ -201,6 +201,7 @@ function enter() {
   f.t = 0;
   f.z0 = z0;
   f.ground = Y(z0) + groundAt(z0);
+  f.city = [0, 60, 120].some((d) => biomeAt(z0 + d) === 'city');
   f.floor = f.ground + FLOOR;
   f.ceil = f.ground + CEIL;
   f.c = [X(z0) + Math.sin(yaw) * 170, f.ground + 70, z0 + Math.cos(yaw) * 170];

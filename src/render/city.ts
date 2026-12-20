@@ -1,0 +1,534 @@
+/* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
+   paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
+   it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
+import { ECOL, F, FAR, H, NEAR, W } from '../config';
+import { lights } from '../game/city';
+import { ROAD_X, roadSide, STREET } from '../level/city';
+import { hsh } from '../level/rng';
+import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
+import { mixW, P, S, shade } from '../settings';
+import { G } from '../state';
+import type { Block, Car, CarKind2, CityBit, Enemy, Span, V3 } from '../types';
+import { C, cs, toScr } from './camera';
+import { louvres, piping, seams, Solid } from './solid';
+import { queue, type Line, type QItem } from './world';
+
+const h01 = (a: number, b: number) => hsh(a, b) + 0.5;
+const AMBER = '#ffb347',
+  RED = '#ff3b4d',
+  GUNCOL = '#ff6a5c';
+/** neon accents: signs, roof edges */
+const NEON = ['#2ee8ff', '#ff4fd8', '#a17bff', '#ffe14d', '#4dffb0'];
+const bone = () => S.pal === 'bone';
+/** a building's line colour: the sector's and cool neons where it's kept up, going to rust and ash as it decays */
+function tint(b: Block) {
+  if (bone()) return '#e9e2d6';
+  const base = [P()[0], '#5fb8ff', P()[0], '#8f8bff', '#54d6e8'][b.seed % 5],
+    k = b.dk;
+  const a = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16)),
+    r = [154, 128, 108];
+  return '#' + a.map((v, i) => Math.round(v * 0.85 * (1 - k * 0.85) + r[i] * k * 0.85).toString(16).padStart(2, '0')).join('');
+}
+
+/** the buildings near you this frame, boxed in world units, for telling what's hidden behind them */
+let near: { x0: number; x1: number; z0: number; z1: number; top: number }[] = [];
+function hidden(x: number, y: number, z: number) {
+  const dz = z - C.z;
+  if (dz < 1) return false;
+  for (const b of near) {
+    if (b.z0 >= z - 0.5 || b.z1 <= C.z) continue;
+    const t0 = Math.max(0, (b.z0 - C.z) / dz),
+      t1 = Math.min(1, (b.z1 - C.z) / dz);
+    for (const t of [t0, (t0 + t1) / 2, t1]) {
+      const px = C.x + (x - C.x) * t;
+      if (t < 0.995 && px > b.x0 && px < b.x1 && C.y + (y - C.y) * t < b.top) return true;
+    }
+  }
+  return false;
+}
+
+function block(b: Block) {
+  const dz = b.z - C.z;
+  if (dz > FAR || dz + b.d < -2) return;
+  const base = LOW.city! - 0.5,
+    ax = BX(b.z),
+    ay = Y(b.z),
+    ex = BX(b.z + b.d),
+    ey = Y(b.z + b.d),
+    h = b.top - base,
+    camX = C.x - ax,
+    camY = C.y - ay,
+    sd = b.over || camX < (b.x0 + b.x1) / 2 ? 1 : -1,
+    /* its face to the avenue, and its far side */
+    xi = sd > 0 ? b.x0 : b.x1,
+    xo = sd > 0 ? b.x1 : b.x0,
+    /* the worst of them lean */
+    lean = b.dk > 0.6 && !b.over && !b.mid && b.seed % 4 === 0 ? -sd * (1 + (b.seed % 3)) * Math.min(1, h / 30) : 0,
+    P3 = (x: number, y: number, u: number): V3 => cs(ax + (ex - ax) * u + x + (lean * (y - base)) / h, ay + (ey - ay) * u + y, b.z + b.d * u),
+    col = tint(b),
+    q: QItem = { dz, quads: [], lines: [], nodes: [], fill: bone() ? '#14120f' : shade(col, 0.075), col },
+    L = q.lines,
+    beside = sd > 0 ? camX < xi : camX > xi,
+    house = b.st === 4,
+    /* broken tops: how far down each corner has crumbled */
+    worn = b.dk > 0.45 && !house,
+    cr = (i: number) => (worn ? Math.max(0, h01(b.seed, i) - (1.15 - b.dk)) * h * 0.55 : 0),
+    tI = b.top - cr(1),
+    tO = b.top - cr(2),
+    tB = b.top - cr(3),
+    jag = (y0: number, y1: number, s: number) => (worn ? [0.3, 0.55, 0.78].map((k, i) => [k, y0 + (y1 - y0) * k - h01(b.seed + s, i) * b.dk * Math.min(6, h * 0.2)] as const) : []);
+  near.push({ x0: ax + b.x0, x1: ax + b.x1, z0: b.z, z1: b.z + b.d, top: ay + b.top - (worn ? 3 : 0) });
+  /* faces: the end toward you, the side to the avenue, the roof if you're above it */
+  const front: V3[] = [P3(xi, base, 0), P3(xo, base, 0), P3(xo, tO, 0), ...jag(tO, tI, 5).map(([k, y]) => P3(xo + (xi - xo) * k, y, 0)), P3(xi, tI, 0)],
+    side: V3[] = [P3(xi, base, 0), P3(xi, base, 1), P3(xi, tB, 1), ...jag(tB, tI, 9).map(([k, y]) => P3(xi, y, 1 - k)), P3(xi, tI, 0)];
+  if (camY > b.top - 1) q.quads.push([[P3(xi, tI, 0), P3(xo, tO, 0), P3(xo, tO, 1), P3(xi, tB, 1)], 1]);
+  if (beside) q.quads.push([side, 1]);
+  if (dz > 0) q.quads.push([front, 1]);
+  const run = (pl: V3[], from: number, w: number) => {
+    for (let i = from; i < pl.length; i++) L.push([pl[i - 1], pl[i], w]);
+  };
+  const far = dz > 120;
+  if (dz > 0) run(front, 2, 1);
+  if (dz > 0) L.push([front[0], front[front.length - 1], 1]);
+  if (beside) {
+    run(side, 2, 0.8);
+    if (!far) L.push([P3(xi, base, 0), P3(xi, base, 1), 0.5]);
+  }
+  if (house) {
+    /* a pitched roof */
+    const rh = b.top + 2.6,
+      m = (xi + xo) / 2;
+    q.quads.push([[P3(xi, b.top, 0), P3(m, rh, 0), P3(m, rh, 1), P3(xi, b.top, 1)], 1]);
+    if (camX * sd > m * sd || camY > rh) q.quads.push([[P3(xo, b.top, 0), P3(m, rh, 0), P3(m, rh, 1), P3(xo, b.top, 1)], 1]);
+    if (dz > 0) q.quads.push([[P3(xi, b.top, 0), P3(m, rh, 0), P3(xo, b.top, 0)], 1]);
+    L.push([P3(xi, b.top, 0), P3(m, rh, 0), 1], [P3(m, rh, 0), P3(xo, b.top, 0), 1], [P3(m, rh, 0), P3(m, rh, 1), 0.9], [P3(xi, b.top, 1), P3(m, rh, 1), 0.5]);
+  } else if (camY > b.top) L.push([P3(xo, tO, 0), P3(xo, tO, 1), 0.6], [P3(xo, tO, 1), P3(xi, tB, 1), 0.6]);
+  const lit: Line[] = [],
+    warm = b.seed % 3 ? '#ffd9a0' : '#bfefff';
+  if (!b.back && !far) {
+    /* floors, mullions or bracing, by its style */
+    const step = house ? 3 : b.st === 1 ? 2.8 : 4,
+      nr = dz < 70,
+      top = Math.min(tI, tB);
+    for (let y = base + step; y < top - 0.5; y += step * (nr ? 1 : 2)) {
+      if (beside) L.push([P3(xi, y, 0), P3(xi, y, 1), b.st === 1 ? 0.5 : 0.28]);
+      if (dz > 0 && y < Math.min(tI, tO)) L.push([P3(xi, y, 0), P3(xo, y, 0), b.st === 1 ? 0.5 : 0.28]);
+    }
+    if (nr && b.st === 0) for (const u of [0.25, 0.5, 0.75]) if (beside) L.push([P3(xi, base, u), P3(xi, top, u), 0.25]);
+    if (b.st === 2 && beside) for (let y = base + 2; y + 9 < top; y += 9) L.push([P3(xi, y, 0), P3(xi, y + 9, 1), 0.45], [P3(xi, y, 1), P3(xi, y + 9, 0), 0.45]);
+    /* windows: lit where someone's home, fewer and fewer as it goes to ruin */
+    const chance = 0.46 * (1 - b.dk) + 0.04,
+      n = Math.max(2, Math.round(b.d / 4)),
+      m = Math.max(2, Math.round(Math.abs(xo - xi) / 4));
+    for (let y = base + step * 0.6, j = 0; y < top - 1; y += step, j++) {
+      if (beside) for (let i = 0; i < n; i++) if (h01(b.seed + i * 13, j) < chance) lit.push([P3(xi - sd * 0.06, y, (i + 0.25) / n), P3(xi - sd * 0.06, y, (i + 0.75) / n), 1]);
+      if (dz > 0 && y < Math.min(tI, tO) - 1) for (let i = 0; i < m; i++) if (h01(b.seed + i * 17 + 5, j) < chance) lit.push([P3(xi + ((xo - xi) * (i + 0.25)) / m, y, -0.004), P3(xi + ((xo - xi) * (i + 0.75)) / m, y, -0.004), 1]);
+    }
+  } else if (b.back && dz < 170) for (let i = 0; i < 9; i++) if (h01(b.seed, i + 40) > b.dk * 0.8) lit.push([P3(xi, base + h * (0.35 + h01(b.seed, i) * 0.6), h01(b.seed, i + 20) * 0.9), P3(xi, base + h * (0.35 + h01(b.seed, i) * 0.6), h01(b.seed, i + 20) * 0.9 + 0.08), 1]);
+  /* cracks and holes */
+  if (b.dk > 0.3 && !b.back && dz < 100 && beside)
+    for (let i = 0; i < Math.floor(b.dk * 6); i++) {
+      let u = h01(b.seed + 1, i),
+        y = base + h * h01(b.seed + 2, i);
+      for (let s = 0; s < 4; s++) {
+        const u2 = Math.max(0, Math.min(1, u + (h01(b.seed + 3, i * 9 + s) - 0.4) * 0.22)),
+          y2 = Math.max(base, y - h01(b.seed + 4, i * 9 + s) * 3.5);
+        if (Math.max(y, y2) < Math.min(tI, tB)) L.push([P3(xi - sd * 0.05, y, u), P3(xi - sd * 0.05, y2, u2), 0.9]);
+        u = u2;
+        y = y2;
+      }
+    }
+  queue(q);
+  if (lit.length) queue({ dz: dz - 0.02, quads: [], lines: lit, nodes: [], col: bone() ? '#fff3dc' : warm });
+  if (b.back || far) return;
+  /* a fire burning in the worst */
+  if (b.dk > 0.65 && b.seed % 3 === 0 && beside) {
+    const now = S.calm ? 1 : performance.now() / 1000,
+      fl: Line[] = [];
+    for (let i = 0; i < 3; i++) {
+      const u = 0.2 + h01(b.seed, i + 60) * 0.6,
+        y = base + h * (0.3 + h01(b.seed, i + 70) * 0.45),
+        k = 1.4 + (S.calm ? 0.4 : 0.8 * Math.sin(now * 8 + i * 2));
+      fl.push([P3(xi - sd * 0.1, y, u - 0.03), P3(xi - sd * 0.1, y + k, u), 1], [P3(xi - sd * 0.1, y + k, u), P3(xi - sd * 0.1, y, u + 0.03), 1]);
+    }
+    queue({ dz: dz - 0.03, quads: [], lines: fl, nodes: [], col: '#ff6a2a' });
+  }
+  /* a neon sign hung out over the street, or a billboard on the wall */
+  if (!house && !b.over && b.seed % 5 < 2 && h > 12 && b.dk < 0.8) {
+    const c2 = bone() ? '#ffffff' : NEON[b.seed % NEON.length],
+      y0 = base + h * 0.35,
+      dead = b.dk > 0.5 && b.seed % 2 === 0,
+      w = dead ? 0.3 : 1,
+      sq: QItem = { dz: dz - 0.05, quads: [], lines: [], nodes: [], fill: '#05060a', col: c2 };
+    if (b.seed % 5 === 0) {
+      const a = xi - sd * 0.3,
+        z = xi - sd * 2.9,
+        u = 0.12,
+        hh = Math.min(10, h * 0.45);
+      sq.quads.push([[P3(a, y0, u), P3(z, y0, u), P3(z, y0 + hh, u), P3(a, y0 + hh, u)], 1]);
+      sq.lines.push([P3(a, y0, u), P3(z, y0, u), w], [P3(z, y0, u), P3(z, y0 + hh, u), w], [P3(z, y0 + hh, u), P3(a, y0 + hh, u), w], [P3(a, y0 + hh, u), P3(a, y0, u), w]);
+      for (let i = 0; i < 4; i++) {
+        const y = y0 + hh * (0.12 + i * 0.22),
+          g = hh * 0.15,
+          l = a - sd * 0.6,
+          r = z + sd * 0.6;
+        sq.lines.push([P3(l, y, u), P3(r, y + g * (b.seed % 2 ? 1 : 0), u), w], [P3(l, y + g, u), P3(r, y + g, u), w], [P3(i % 2 ? l : r, y, u), P3(i % 2 ? l : r, y + g, u), w]);
+      }
+    } else if (beside) {
+      const a = xi - sd * 0.25,
+        hh = Math.min(6, h * 0.3);
+      sq.quads.push([[P3(a, y0, 0.15), P3(a, y0, 0.85), P3(a, y0 + hh, 0.85), P3(a, y0 + hh, 0.15)], 1]);
+      sq.lines.push([P3(a, y0, 0.15), P3(a, y0, 0.85), w], [P3(a, y0, 0.85), P3(a, y0 + hh, 0.85), w], [P3(a, y0 + hh, 0.85), P3(a, y0 + hh, 0.15), w], [P3(a, y0 + hh, 0.15), P3(a, y0, 0.15), w]);
+      for (let i = 0; i < 3; i++) sq.lines.push([P3(a, y0 + hh * (0.25 + i * 0.25), 0.22), P3(a, y0 + hh * (0.25 + i * 0.25), 0.35 + h01(b.seed, i + 80) * 0.42), w * 0.8]);
+    }
+    queue(sq);
+  }
+  /* a mast with a red light on the tall ones */
+  if (b.top > 20 && b.seed % 2) {
+    const m = (xi + xo) / 2;
+    queue({ dz: dz - 0.01, quads: [], lines: [[P3(m, b.top, 0.5), P3(m, b.top + 6, 0.5), 0.9], [P3(m - 0.5, b.top + 6, 0.5), P3(m + 0.5, b.top + 6, 0.5), 1], [P3(m, b.top + 5.5, 0.5), P3(m, b.top + 6.5, 0.5), 1]], nodes: [], col: RED });
+  }
+}
+
+/** an air bridge: overhead ones in the buildings' own lines, low ones in hazard amber with chevrons */
+function bridge(s: Span) {
+  s.sx = null;
+  s.rc = null;
+  const dz = s.z - C.z;
+  if (dz > FAR || dz + s.d < -1 || (s.fall ?? 0) > 1.3) return;
+  const x = X(s.z),
+    /* (brought down, its middle drops away) */
+    drop = s.fall != null ? s.fall * s.fall * 18 : 0,
+    y = Y(s.z) + s.y,
+    col = s.hit > 0 ? '#ffffff' : s.low ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
+    q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#070a12', col },
+    P3 = (u: number, v: number, w: number) => cs(x + u, y + v - drop * (1 - (u / 17) ** 2), s.z + w),
+    us = [-16, -10.7, -5.3, 0, 5.3, 10.7, 16],
+    t = s.th;
+  for (let i = 1; i < us.length; i++) {
+    const a = us[i - 1],
+      b = us[i];
+    if (C.y > y + t) q.quads.push([[P3(a, t, 0), P3(b, t, 0), P3(b, t, s.d), P3(a, t, s.d)], 1]);
+    if (C.y < y - t) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, -t, s.d), P3(a, -t, s.d)], 1]);
+    if (dz > 0) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, t, 0), P3(a, t, 0)], 1]);
+    q.lines.push([P3(a, t, 0), P3(b, t, 0), 1], [P3(a, -t, 0), P3(b, -t, 0), 1], [P3(b, -t, 0), P3(b, t, 0), 0.6]);
+    if (C.y < y - t) q.lines.push([P3(a, -t, s.d), P3(b, -t, s.d), 0.7], [P3(b, -t, 0), P3(b, -t, s.d), 0.4]);
+    if (C.y > y + t) q.lines.push([P3(a, t, s.d), P3(b, t, s.d), 0.7]);
+    if (s.low) {
+      /* chevrons, pointing out to either side of the danger */
+      const m = (a + b) / 2;
+      for (const k of [-1.2, 0.6]) q.lines.push([P3(m + k - 0.6, -t * 0.7, -0.05), P3(m + k + 0.6, 0, -0.05), 0.9], [P3(m + k + 0.6, 0, -0.05), P3(m + k - 0.6, t * 0.7, -0.05), 0.9]);
+    } else if (h01(s.seed, i) > s.dk * 0.8) q.lines.push([P3(a + 1, 0, -0.05), P3(b - 1, 0, -0.05), 0.8]);
+  }
+  if (s.low && !s.gone) {
+    const k = 1 - s.hp / s.max;
+    for (let i = 0; i < Math.floor(k * 8); i++) {
+      const u = (h01(s.seed, i) - 0.5) * 26;
+      q.lines.push([P3(u, t, -0.06), P3(u + 1.2, 0, -0.06), 1], [P3(u + 1.2, 0, -0.06), P3(u - 0.4, -t, -0.06), 1]);
+    }
+    const c = P3(0, 0, 0);
+    if (c[2] > NEAR * 2) {
+      const k2 = F / c[2],
+        px = W / 2 + c[0] * k2,
+        py = H / 2 - c[1] * k2;
+      s.rc = [px - 15 * k2, py - t * k2, px + 15 * k2, py + t * k2];
+      [s.sx, s.sy] = toScr(px, py);
+      s.sr = Math.max(8, t * k2);
+      s.cz = c[2];
+    }
+  }
+  queue(q);
+}
+
+/** street furniture: lamps, traffic lights and crossings at each corner, the side streets, and power lines */
+function street() {
+  const c = G.L.city!,
+    base = LOW.city!,
+    lamp: QItem = { dz: FAR - 1, quads: [], lines: [], nodes: [], col: bone() ? '#fff3dc' : '#8fd8ff' };
+  const at = (x: number, y: number, z: number) => cs(BX(z) + x, Y(z) + y, z);
+  for (let z = Math.ceil((C.z - 4) / 32) * 32; z < C.z + 170; z += 32) {
+    if (biomeAt(z) !== 'city' || c.stops.some((s) => Math.abs(s - z) < 13)) continue;
+    const dark = c.blocks.length && (G.L.zones.filter((q) => q.z0 <= z).pop()?.dk ?? 0) > 0.5,
+      l: Line[] = [];
+    for (const [c0, s] of streetsAt(G.L, z).flatMap((c) => [[c, -1], [c, 1]])) {
+      /* (where things have gone to pieces, half the lamps are out or down) */
+      if (dark && h01(z, s) < 0.5) continue;
+      l.push([at(c0 + s * 13.6, base, z), at(c0 + s * 13.6, base + 6, z), 0.7], [at(c0 + s * 13.6, base + 6, z), at(c0 + s * 11, base + 6.5, z), 0.8], [at(c0 + s * 11.6, base + 6.3, z), at(c0 + s * 10.6, base + 6.3, z), 1]);
+    }
+    if (l.length) queue({ ...lamp, dz: z - C.z, lines: l });
+  }
+  const state = lights(G.traf?.t ?? 0);
+  for (const s of c.stops) {
+    const dz = s - C.z;
+    if (dz < -12 || dz > FAR) continue;
+    const sts = streetsAt(G.L, s);
+    for (const c0 of sts) {
+      const out1 = (sd: number) => (sts.some((o) => (o - c0) * sd > 0) ? 37 : 70),
+        h = STREET / 2 - 1.5,
+        q: QItem = { dz: dz + h, quads: [], lines: [], nodes: [], col: bone() ? '#b8b0a4' : P()[1] };
+      for (const sd of [-1, 1]) {
+        for (const e of [-h, h]) q.lines.push([at(c0 + sd * 14.5, base, s + e), at(c0 + sd * out1(sd), base, s + e), 0.7]);
+        for (let x = 18; x < out1(sd) - 4; x += 8) q.lines.push([at(c0 + sd * x, base, s), at(c0 + sd * (x + 4), base, s), 0.5]);
+      }
+      /* zebra crossings */
+      if (dz < 130) for (const e of [-h - 1, h + 1]) for (let x = -12; x <= 12; x += 3) q.lines.push([at(c0 + x, base, s + e - 1.2), at(c0 + x, base, s + e + 1.2), 0.8]);
+      queue(q);
+      if (dz > 160) continue;
+      /* a mast each side with an arm out over the lanes, three lamps on it */
+      const pole: Line[] = [],
+        on: Line[] = [],
+        out: Line[] = [];
+      for (const sd of [-1, 1]) {
+        const z = s + sd * (h + 1);
+        pole.push([at(c0 + sd * 13.4, base, z), at(c0 + sd * 13.4, base + 7, z), 0.9], [at(c0 + sd * 13.4, base + 7, z), at(c0 + sd * 3.5, base + 7, z), 0.9]);
+        for (const x of [4.5, 9]) {
+          pole.push([at(c0 + sd * x - 0.6, base + 7, z), at(c0 + sd * x - 0.6, base + 4.2, z), 0.8], [at(c0 + sd * x + 0.6, base + 7, z), at(c0 + sd * x + 0.6, base + 4.2, z), 0.8], [at(c0 + sd * x - 0.6, base + 4.2, z), at(c0 + sd * x + 0.6, base + 4.2, z), 0.8]);
+          (['red', 'amber', 'green'] as const).forEach((k, i) => {
+            const y = base + 6.5 - i * 0.85;
+            (k === state ? on : out).push([at(c0 + sd * x - 0.35, y, z - 0.1), at(c0 + sd * x + 0.35, y, z - 0.1), k === state ? 1 : 0.3], [at(c0 + sd * x, y - 0.3, z - 0.1), at(c0 + sd * x, y + 0.3, z - 0.1), k === state ? 1 : 0.3]);
+          });
+        }
+      }
+      queue({ dz: dz - h, quads: [], lines: [...pole, ...out], nodes: [], col: '#8b97ab' });
+      queue({ dz: dz - h - 0.02, quads: [], lines: on, nodes: [], col: { red: '#ff3b4d', amber: '#ffc83d', green: '#3dff8a' }[state] });
+    }
+  }
+  for (const w of c.wires) {
+    const dz = w.z - C.z;
+    if (dz < 0 || dz > 190) continue;
+    const l: Line[] = [];
+    for (let i = 0; i < w.n; i++) {
+      let p: V3 | null = null;
+      /* (some hang broken where the place is falling down) */
+      const cut = w.dk > 0.6 && i === 0;
+      for (let k = 0; k <= 8; k++) {
+        const u = k / 8,
+          v = at(streetsAt(G.L, w.z)[0] - 17 + 34 * u, w.y + i * 0.9 - Math.sin(u * Math.PI) * (2.6 + i * 0.3), w.z + i * 0.7);
+        if (p && !(cut && k === 5)) l.push([p, v, 0.6]);
+        p = v;
+      }
+    }
+    queue({ dz, quads: [], lines: l, nodes: [], col: '#9fb4cc' });
+  }
+}
+
+/** the expressway beside the rail: a dark deck with bright kerbs and lane dashes, lamp masts down the middle */
+function expressway() {
+  const base = LOW.road!,
+    st = 10;
+  for (let z = Math.floor(C.z / st) * st; z < C.z + FAR; z += st) {
+    if (biomeAt(z) !== 'road' || biomeAt(z + st) !== 'road') continue;
+    const sd = roadSide(G.L, z),
+      at = (x: number, y: number, u: number) => cs(X(z + u) + sd * ROAD_X + x, Y(z + u) + base + y, z + u),
+      dz = z + st / 2 - C.z - 0.1,
+      q: QItem = { dz, quads: [[[at(-14, 0.1, 0), at(14, 0.1, 0), at(14, 0.1, st), at(-14, 0.1, st)], 1]], lines: [], nodes: [], fill: '#07080d', col: bone() ? '#d8d0c4' : '#7f9cc8' };
+    for (const x of [-14, 14]) q.lines.push([at(x, 0.1, 0), at(x, 0.1, st), 1], [at(x, 1.1, 0), at(x, 1.1, st), 0.8]);
+    q.lines.push([at(-0.4, 0.1, 0), at(-0.4, 0.1, st), 0.9], [at(0.4, 0.1, 0), at(0.4, 0.1, st), 0.9]);
+    for (const x of [-9.2, -4.9, 4.9, 9.2]) q.lines.push([at(x, 0.1, 1), at(x, 0.1, 6), 0.6]);
+    if (z % 40 === 0 && dz < 150) q.lines.push([at(0, 0, 0), at(0, 7, 0), 0.7], [at(-2.4, 7.4, 0), at(0, 7, 0), 0.9], [at(0, 7, 0), at(2.4, 7.4, 0), 0.9]);
+    queue(q);
+  }
+}
+
+export function queueCity() {
+  near = [];
+  if (!G.L.city) return;
+  for (const t of G.L.towers) {
+    if (t.z > C.z + FAR || t.z + t.d < C.z || (t.fall ?? 0) > 1) continue;
+    const x = X(t.z) + t.x;
+    near.push({ x0: x - t.hw, x1: x + t.hw, z0: t.z, z1: t.z + t.d, top: Y(t.z) - 5 + t.h });
+  }
+  for (const b of G.L.city.blocks) {
+    if (b.z > C.z + FAR) break;
+    if (b.z + b.d > C.z - 4) block(b);
+  }
+  for (const s of G.L.city.spans) bridge(s);
+  if (G.L.city.blocks.length) street();
+  expressway();
+}
+
+/* ---------- solid models ---------- */
+/** where it is on screen, so you can aim at it */
+function mark(o: CityBit | Car, r: number, up: number) {
+  o.sx = null;
+  const x = BX(o.z) + o.x,
+    y = Y(o.z) + o.y + up,
+    c = cs(x, y, o.z);
+  if (c[2] < 4 || c[2] > FAR || hidden(x, y, o.z)) return null;
+  const px = W / 2 + (c[0] / c[2]) * F;
+  if (px < -140 || px > W + 140) return null;
+  [o.sx, o.sy] = toScr(px, H / 2 - (c[1] / c[2]) * F);
+  o.sr = Math.max(5, (r * F) / c[2]);
+  o.cz = c[2];
+  return c[2];
+}
+const CARCOL = ['#58c8ff', '#ff5fae', '#ffd25a', '#8dff9a', '#b69bff', '#ff8a4d'];
+/** body: width, length, sill, waist; cabin: from, to (along), roof, how far it tapers */
+const BODY: Record<CarKind2, { w: number; l: number; y0: number; y1: number; c0: number; c1: number; top: number; nose: number; tail: number }> = {
+  sedan: { w: 1.3, l: 3, y0: 0.45, y1: 1.25, c0: -1.7, c1: 1, top: 2, nose: 0.35, tail: 0.15 },
+  sport: { w: 1.4, l: 3, y0: 0.3, y1: 0.95, c0: -1.6, c1: 0.5, top: 1.45, nose: 0.55, tail: -0.15 },
+  van: { w: 1.4, l: 3.2, y0: 0.5, y1: 1.5, c0: -3, c1: 1.8, top: 2.7, nose: 0.5, tail: 0 },
+  pickup: { w: 1.45, l: 3.4, y0: 0.7, y1: 1.55, c0: -0.4, c1: 1.6, top: 2.6, nose: 0.15, tail: 0 },
+  suv: { w: 1.5, l: 3.2, y0: 0.75, y1: 1.7, c0: -2.9, c1: 1.2, top: 2.75, nose: 0.15, tail: 0 },
+  hover: { w: 1.3, l: 3, y0: 0.5, y1: 1.2, c0: -1.5, c1: 1.4, top: 2, nose: 0.6, tail: 0.3 },
+};
+function drawCar(a: Car, cz: number) {
+  const b = BODY[a.car],
+    col = bone() ? '#efe7da' : CARCOL[a.col],
+    wx = BX(a.z) + a.x,
+    wy = Y(a.z) + a.y + (a.car === 'hover' && !S.calm ? Math.sin(a.t * 2) * 0.15 : 0),
+    /* which way it faces: along the road either way, or across it */
+    m = new Solid(a.cross ? (p) => [wx + p[2] * a.dir, wy + p[1], a.z - p[0] * a.dir] : (p) => [wx + p[0] * a.dir, wy + p[1], a.z + p[2] * a.dir], a.hit > 0),
+    w = b.w,
+    l = b.l;
+  if (cz > 130) {
+    m.box([-w, w, -l, l], b.y0, (b.y1 + b.top) / 2, col, { lit: 0.4 });
+    return m.paint();
+  }
+  const det = cz < 60;
+  /* sill to waist, pinched in at the nose; a light bar at each end */
+  m.block([-w, w, -l, l], b.y0, [-w * 0.94, w * 0.94, -l + b.tail * 0.5, l - b.nose], b.y1, col, { dark: 0.09 }, det ? { left: seams(0.36, 0.62), right: seams(0.36, 0.62), back: louvres(0.3, 0.7, 0.1, 0.35, 1) } : {});
+  if (a.car === 'pickup') {
+    /* an open bed behind a short cab */
+    m.box([-w * 0.94, w * 0.94, -l + 0.1, -l + 0.3], b.y1, b.y1 + 0.45, col);
+    for (const s of [-1, 1]) m.box([s > 0 ? w * 0.8 : -w * 0.94, s > 0 ? w * 0.94 : -w * 0.8, -l + 0.2, b.c0], b.y1, b.y1 + 0.45, col);
+  }
+  /* the cabin: one wrap of dark glass */
+  m.block([-w * 0.88, w * 0.88, b.c0, b.c1], b.y1, [-w * 0.68, w * 0.68, b.c0 + (a.car === 'van' || a.car === 'suv' ? 0.25 : 0.9), b.c1 - (a.car === 'sport' ? 1.2 : 0.8)], b.top, mixW(col, 0.35), { dark: 0.05, lit: 0.12, edge: mixW(col, 0.3), bias: 0.6 }, det && (a.car === 'van' || a.car === 'suv') ? { left: seams(0.35, 0.65), right: seams(0.35, 0.65) } : {});
+  if (a.car === 'sport') m.lines([[[-w, b.y1 + 0.6, -l + 0.3], [w, b.y1 + 0.6, -l + 0.3]], [[-w * 0.7, b.y1, -l + 0.4], [-w * 0.7, b.y1 + 0.6, -l + 0.3]], [[w * 0.7, b.y1, -l + 0.4], [w * 0.7, b.y1 + 0.6, -l + 0.3]]], col, 1.3);
+  if (a.car === 'suv' && det) for (const s of [-1, 1]) m.lines([[[s * w * 0.6, b.top + 0.12, b.c0 + 0.4], [s * w * 0.6, b.top + 0.12, b.c1 - 1]]], col, 1);
+  m.lines([[[-w * 0.85, b.y1 - 0.2, -l - 0.03], [w * 0.85, b.y1 - 0.2, -l - 0.03]]], '#ff3344', 2, 1, 0.5);
+  m.lines([[[-w * 0.8, b.y0 + 0.35, l + 0.03], [w * 0.8, b.y0 + 0.35, l + 0.03]]], '#eaf6ff', 2, 1, 0.5);
+  if (a.car === 'hover') {
+    for (const s of [-1, 1]) for (const z of [-l * 0.6, l * 0.6]) m.glow([s * w, 0.3, z], 1.2, '#4de8ff', 0.6);
+  } else if (det)
+    for (const s of [-1, 1])
+      for (const z of [-l * 0.62, l * 0.62]) m.tube([s * (w - 0.25), 0.55, z], [s * (w + 0.05), 0.55, z], 0.55, 0.55, 7, col, { dark: 0.05, lit: 0.1, lw: 0.8 });
+  else for (const s of [-1, 1]) for (const z of [-l * 0.62, l * 0.62]) m.lines([[[s * w, 0, z - 0.5], [s * w, 0, z + 0.5]]], col, 1.6);
+  m.paint();
+}
+function drawBit(o: CityBit) {
+  const wx = BX(o.z) + o.x,
+    wy = Y(o.z) + o.y,
+    sd = Math.sign(wx - X(o.z)) || 1,
+    /* guns turn on you */
+    an = Math.atan2(C.x - wx, C.z - o.z),
+    ca = Math.cos(an),
+    sa = Math.sin(an),
+    m = new Solid((p) => [wx + p[0], wy + p[1], o.z + p[2]], o.hit > 0),
+    up = Math.atan2(C.y - wy - 2, Math.hypot(C.x - wx, C.z - o.z)),
+    /* (a turret's frame: z toward you) */
+    t = m.sub((p) => {
+      const y = p[1] * Math.cos(up) + p[2] * Math.sin(up),
+        z = p[2] * Math.cos(up) - p[1] * Math.sin(up);
+      return [p[0] * ca + z * sa, 2 + y, -p[0] * sa + z * ca];
+    }),
+    c = bone() ? '#ffffff' : GUNCOL,
+    mf = o.mf ?? 0;
+  if (o.kind === 'bar') m.block([-1.4, 1.4, -0.5, 0.5], 0, [-1.3, 1.3, -0.2, 0.2], 1.3, AMBER, {}, { back: seams(0.25, 0.5, 0.75) });
+  else if (o.kind === 'dish') {
+    m.tube([0, 0, 0], [0, 1.6, 0], 0.25, 0.2, 6, '#9fd8ff');
+    const r = 2.1,
+      n: V3 = [-sd * 0.55, 0.6, -0.58],
+      rim = Array.from({ length: 12 }, (_, i): V3 => {
+        const k = (i / 12) * 6.283;
+        return [Math.cos(k) * r * 0.8 - n[0] * 0.9 + -sd * 0.4, 2.4 + Math.sin(k) * r * 0.8, Math.cos(k) * r * 0.4 * -sd - 0.6];
+      });
+    m.face(rim, [sd * 0.8, 2, 1], '#9fd8ff', { two: true, lit: 0.25 });
+    m.lines([...[0, 4, 8].map((i): V3[] => [rim[i], [-sd * 1.5, 2.9, -1.6]]), [rim[0], rim[6]], [rim[3], rim[9]]], '#9fd8ff', 0.8);
+  } else if (o.kind === 'tank') {
+    for (const x of [-1.2, 1.2]) for (const z of [-1.2, 1.2]) m.lines([[[x, 0, z], [x * 0.9, 1.6, z * 0.9]]], '#86b9d8', 1.2);
+    m.tube([0, 1.6, 0], [0, 4.2, 0], 1.7, 1.7, 9, '#86b9d8', {});
+    m.tube([0, 4.2, 0], [0, 5.2, 0], 1.75, 0.1, 9, '#86b9d8', { lit: 0.5 });
+  } else {
+    /* a gun: an armoured drum, and its weapon on top, turning to follow you */
+    m.block([-2, 2, -2, 2], 0, [-1.5, 1.5, -1.5, 1.5], 1.4, c, { dark: 0.08 }, { back: louvres(0.15, 0.85, 0.25, 0.75, 3), left: piping(0.4), right: piping(0.4) });
+    t.box([-1, 1, -1.2, 0.8], -0.7, 0.9, c, { bias: 0.8 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 3), right: louvres(0.2, 0.8, 0.2, 0.8, 3) });
+    if (o.kind === 'msl') {
+      for (const s of [-1, 1]) {
+        t.box([s > 0 ? 1.05 : -2.4, s > 0 ? 2.4 : -1.05, -1, 1.6], -0.6, 0.9, c, { bias: 1 }, { front: louvres(0.1, 0.9, 0.1, 0.9, 2) });
+        for (const x of [1.4, 2.05]) for (const y of [-0.2, 0.5]) t.tube([s * x, y, 1.5], [s * x, y, 2], 0.24, 0.05, 5, '#ffd25a', { bias: 1.5 });
+      }
+    } else if (o.kind === 'art') {
+      t.tube([0, 0.2, 0.6], [0, 0.2, 5.4 - mf * 8], 0.5, 0.36, 8, c, { lit: 0.5, bias: 1.4 });
+      t.tube([0, 0.2, 4.9 - mf * 8], [0, 0.2, 5.8 - mf * 8], 0.62, 0.62, 8, c, { lit: 0.5, bias: 1.8 });
+    } else for (const s of [-0.45, 0.45]) t.tube([s, 0.1, 0.6], [s, 0.1, 3.4], 0.2, 0.15, 6, c, { lit: 0.5, bias: 1.4 });
+    if (o.kind === 'post') m.lines([[[-3, 0, -1.8], [-2.6, 1.2, -2], [2.6, 1.2, -2], [3, 0, -1.8]]], AMBER, 1.4);
+    if (mf > 0) t.glow([0, 0.2, 5], 2.6, '#ffe14d', mf * 9, 2);
+    /* a warning lamp, so you can pick it out on a roof */
+    m.glow([0, 4, 0], 1.1, RED, S.calm ? 0.8 : 0.5 + 0.4 * Math.sin(performance.now() / 220));
+  }
+  m.paint();
+}
+/** a jumper: a lean robot strapped with charges; arms out and burning as he comes at you */
+export function drawJumper(e: Enemy) {
+  const wx = X(e.z) + e.ox,
+    wy = Y(e.z) + e.oy,
+    k = e.km,
+    fly = k?.ph === 'fly',
+    t = S.calm ? 0 : e.t,
+    sw = k?.ph === 'run' ? Math.sin(t * 14) : 0,
+    tilt = fly ? 1.1 : 0.1,
+    c = bone() ? '#ffffff' : ECOL.kami,
+    s = 1.15;
+  if (hidden(wx, wy + 1, e.z)) {
+    e.sx = null;
+    return;
+  }
+  /* (leaning into it: head toward you as he flies) */
+  const m = new Solid((p) => [wx + p[0] * s, wy + (p[1] * Math.cos(tilt) + p[2] * Math.sin(tilt)) * s, e.z + (p[2] * Math.cos(tilt) - p[1] * Math.sin(tilt)) * s], e.hit > 0);
+  m.block([-0.55, 0.55, -0.35, 0.35], 0, [-0.8, 0.8, -0.4, 0.4], 1.5, c, { dark: 0.12 }, { back: louvres(0.2, 0.8, 0.2, 0.8, 3), front: louvres(0.2, 0.8, 0.2, 0.8, 3) });
+  m.box([-0.35, 0.35, -0.35, 0.3], 1.65, 2.35, c, { lit: 0.5 });
+  m.lines([[[-0.3, 2.05, -0.38], [0.3, 2.05, -0.38]]], RED, 2.4, 1, 0.5);
+  for (const d of [-1, 1]) {
+    m.lines(
+      [
+        fly ? [[d * 0.8, 1.4, 0], [d * 1.7, 1.9, 0], [d * 2.5, 2.5, -0.2]] : [[d * 0.8, 1.4, 0], [d * 1.1, 0.7, sw * d * 0.6], [d * 0.9, 0.3, sw * d]],
+        [[d * 0.35, 0, 0], [d * 0.45, -0.9, fly ? 0.3 : sw * d * 0.7], [d * 0.45, -1.7, fly ? 0.7 : sw * d * -0.3]],
+      ],
+      c,
+      2.6,
+    );
+    /* the charges on his chest */
+    m.tube([d * 0.35, 0.3, -0.5], [d * 0.35, 1.2, -0.5], 0.2, 0.2, 6, '#ff5a3d', { lit: 0.6, bias: 0.5 });
+  }
+  const u = fly ? Math.min(1, k!.t / 1.9) : 0;
+  m.glow([0, 0.8, -0.6], 1.5 + u * 2.5, '#ff5a3d', S.calm ? 0.6 : 0.45 + 0.4 * Math.sin(e.t * (8 + u * 26)), 1);
+  if (fly) m.glow([0, -1.8, 0.6], 2, '#ffb347', 0.7);
+  m.paint();
+}
+
+/** cars, guns and roadblocks, far to near */
+export function drawCity() {
+  const c = G.L.city;
+  if (!c) return;
+  const L: [number, () => void][] = [];
+  for (const a of G.traf?.cars ?? []) {
+    const d = a.gone ? null : mark(a, 2.6, 1);
+    if (d) L.push([d, () => drawCar(a, d)]);
+  }
+  const bit = (o: CityBit, r: number, up: number) => {
+    if (o.gone || o.z < C.z + 3 || o.z > C.z + 190) return void (o.sx = null);
+    const d = mark(o, r, up);
+    if (d) L.push([d, () => drawBit(o)]);
+  };
+  for (const o of c.guns) bit(o, 3, 2);
+  for (const o of c.props) bit(o, 2.2, 2.4);
+  for (const r of c.roads) {
+    r.posts.forEach((o) => bit(o, 3, 1.8));
+    r.bars.forEach((o) => bit(o, 1.6, 0.7));
+  }
+  L.sort((a, b) => b[0] - a[0]);
+  for (const [, f] of L) f();
+}
+
+/* ---------- from a dogfight ---------- */
+/** the city under a dogfight: one building to each cell of the ground grid (30 across), low enough to fly over, with
+    towers only out past the edge of the combat area. Null for a street or a square */
+export function airBlock(i: number, j: number) {
+  if (i % 4 === 0 || j % 5 === 0 || h01(i * 3, j * 7) < 0.12) return null;
+  const f = G.af!,
+    out = Math.hypot(i * 30 + 15 - f.c[0], j * 30 + 15 - f.c[2]) > f.R + 25,
+    r = h01(i, j);
+  return { x0: i * 30 + 4 + r * 3, x1: i * 30 + 27 - r * 4, z0: j * 30 + 4 + r * 2, z1: j * 30 + 26, h: out ? 18 + h01(j, i) * 52 : 3 + h01(j, i) * 7.5, lit: r };
+}

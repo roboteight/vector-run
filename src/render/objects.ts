@@ -15,6 +15,7 @@ import { polyPart, rec } from './record';
 import { ICON, poly } from './shapes';
 import { drawJelly, drawManta } from './cosmic';
 import { drawGround } from './ground';
+import { drawJumper } from './city';
 import { drawFighter, type FighterLook } from './fighter';
 
 export const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' };
@@ -415,6 +416,7 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.type === 'jelly') return drawJelly(w, o.t, o.ph, o.hit > 0);
   if (o.type === 'manta') return drawManta(w, o.t, o.side ?? 1, o.hit > 0);
   if (o.gv) return drawGround(o);
+  if (o.type === 'kami') return drawJumper(o);
   drawMesh(o, w, k, c);
 }
 

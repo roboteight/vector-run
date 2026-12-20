@@ -80,7 +80,9 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Separate on/off switches for sound effects and music, with a music volume slider.
 - Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly (auto-follow, lock on target or free flight). Near the edge of the arena your craft follows its curve.
 - The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
-- Music: recorded tracks per group of three sectors (level and boss), a dogfight track, crossfades, and a ringing echo in tunnels.
+- Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street (`hops` in `src/level/track.ts`), rooftop guns, roadblocks, air bridges, jumpers. Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.
+- Every sector: care package, hard stretch, main event, reward, plus two extras that change each sector (`src/level/rules.ts`).
+- Music: recorded tracks per group of three sectors (level and boss), a dogfight track and crossfades. In tunnels the music and every sound effect reverberate off the walls (`src/audio/tunnel.ts`).
 - Options for game speed (down to 55%), aim assist, auto-fire (at enemies, power-ups or both), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
 - Support for Windows high-contrast (forced colours) mode.
 - Screen-reader announcements for sector changes, hits, ammo and game over.

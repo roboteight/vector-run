@@ -210,6 +210,13 @@ export function stepRollWarn(dt: number) {
   }
 }
 
+/** say so at once, for something that isn't a shot (a jumper) */
+export function rollNow(dir: number, what: string) {
+  if (G.brl || (G.brlCool ?? 0) > 0 || G.pw.inv > 0) return;
+  flashDir = dir;
+  flashT = 0.6;
+  show(dir, what);
+}
 function show(dir: number, what: string) {
   const el = $('#h-roll'),
     side = dir < 0 ? 'left' : 'right',

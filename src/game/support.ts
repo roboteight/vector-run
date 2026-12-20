@@ -7,7 +7,8 @@ import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
 import type { Ally, DogShip, Enemy, Target } from '../types';
-import { biomeAt, canFree } from '../level/track';
+import { biomeAt, canFree, openSky } from '../level/track';
+import { roofAt } from '../level/city';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
 import { kill, live } from './combat';
@@ -155,8 +156,7 @@ function fireAlly(s: Ally, strike: boolean) {
 
 /** open ground, where raiders circle you instead of strafing down a tunnel */
 export const openAt = (z: number) => {
-  const b = biomeAt(z);
-  return b === 'field' || b === 'lake' || b === 'canyon';
+  return openSky(z);
 };
 /** how fast raiders circle (radians a second) */
 const ORBIT = 0.42;
@@ -180,9 +180,12 @@ export function dogPos(e: Enemy, lag = 0) {
     /* (between mountains the loop narrows, and climbs over the walls wherever it swings out past them; looking a
        little way ahead round the loop, so it's up in time) */
     can = [0, 40].some((d) => biomeAt(G.z + dz + d) === 'canyon'),
-    w = 56 * v * k * (can ? 0.6 : 1),
+    /* (and between buildings it stays over the avenue, high enough for any roof it swings out over) */
+    town = [0, 40].some((d) => biomeAt(G.z + dz + d) === 'city'),
+    w = 56 * v * k * (town ? 0.3 : can ? 0.6 : 1),
     x = Math.sin(th) * w;
   let y = e.by + 5 * k + Math.sin(th * 2) * 5 * k;
+  if (town) y = Math.max(y, Math.min(40, 6 + Math.max(roofAt(G.L, x, G.z + dz), roofAt(G.L, x, G.z + dz + 25))));
   if (can) y = Math.max(clearY(x, y), clearY(Math.sin(th + dir * 0.2) * w, y));
   return {
     x,

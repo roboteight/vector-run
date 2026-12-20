@@ -3,6 +3,7 @@
    armour is already on the road ahead and you catch it up. Each holds its place ahead for a while, keeping to its own
    lane and steering round towers, its turret turned on you, then pulls off to the side. Drawn by render/ground.ts. */
 import { biomeAt } from '../level/track';
+import { covered } from '../level/city';
 import { G } from '../state';
 import { rotY } from '../render/solid';
 import type { Biome, Enemy, GroundType, V3, Wave } from '../types';
@@ -13,9 +14,9 @@ import { radio } from '../ui/radio';
 import { shootAt } from './combat';
 import { floor, GROUND, pose, turretYaw } from './groundShape';
 
-const DRIVE = ['field', 'hall', 'canyon'];
+const DRIVE = ['field', 'hall', 'canyon', 'city'];
 /** how far from the middle they keep, between walls */
-const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6 };
+const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9 };
 
 function muzzle(e: Enemy, k: number): V3 {
   const s = GROUND[e.type as GroundType],
@@ -80,7 +81,7 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
   if (
     !g.leave &&
     d > 0 &&
-    (e.life > s.stay || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
+    (e.life > s.stay || (b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
   )
     g.leave = 1;
   const was = e.ox;

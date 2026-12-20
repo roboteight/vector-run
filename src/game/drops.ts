@@ -39,7 +39,7 @@ function sideCrate(z: number, boss: boolean) {
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     side = Math.random() < 0.5 ? -1 : 1,
     /* off the rail, on the ground: further out on the open range and the lagoon, closer in a crevasse */
-    x = side * (biomeAt(z) === 'canyon' ? 4.5 + Math.random() * 1.5 : 7 + Math.random() * 4);
+    x = side * (biomeAt(z) === 'canyon' || biomeAt(z) === 'road' ? 4.5 + Math.random() * 1.5 : 7 + Math.random() * 4);
   G.packs.push({ pk: 1, kind, t: 0, x, gz: z, hp: PACK_HP, hit: 0 });
 }
 

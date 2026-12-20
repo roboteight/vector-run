@@ -7,6 +7,7 @@ import { P, S } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
 import { C, cs } from '../render/camera';
+import { airBlock } from '../render/city';
 
 /** what it draws with: the VR scene's batches of lines, faces and glows (vr/vr.ts) */
 export interface Brush {
@@ -57,6 +58,26 @@ export function buildArena(b: Brush) {
         if (k > 0.02) b.line(o, cs(a + dx, y, c + dz), grid, k);
       }
     }
+  /* over a city: a block to each square of the grid */
+  if (f.city)
+    for (let i = Math.floor(C.x / STEP) - 7; i <= Math.floor(C.x / STEP) + 7; i++)
+      for (let j = Math.floor(C.z / STEP) - 7; j <= Math.floor(C.z / STEP) + 7; j++) {
+        const q = airBlock(i, j);
+        if (!q) continue;
+        const k = 1 - Math.hypot((q.x0 + q.x1) / 2 - C.x, (q.z0 + q.z1) / 2 - C.z) / (STEP * 8);
+        if (k < 0.05) continue;
+        const at = [[q.x0, q.z0], [q.x1, q.z0], [q.x1, q.z1], [q.x0, q.z1]],
+          lo = at.map(([x, z]) => cs(x, y, z)),
+          hi = at.map(([x, z]) => cs(x, y + q.h, z)),
+          c = q.lit < 0.5 ? grid : b.rgb('#5fb8ff');
+        for (let n = 0; n < 4; n++) {
+          const m = (n + 1) % 4;
+          b.poly([lo[n], lo[m], hi[m], hi[n]], rock, 1);
+          b.line(hi[n], hi[m], c, k);
+          b.line(lo[n], hi[n], c, k * 0.8);
+        }
+        b.poly(hi, rock, 1);
+      }
   /* mountains past the edge, solid, so nothing shows through them */
   const m = Math.round(f.R / 4.2),
     rM = f.R + 70,

@@ -9,7 +9,7 @@
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { biomeAt, crossing } from '../level/track';
+import { crossing, hopping, openSky } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, inp, mode } from '../state';
@@ -17,6 +17,7 @@ import type { Tower } from '../types';
 import { radio } from '../ui/radio';
 import { hint } from '../ui/hints';
 import { hurt } from './combat';
+import { duckLift } from './city';
 
 /** how high you climb to cross over the armoured train (its tallest gun is about 8 above your rail) */
 const CROSS_UP = 16;
@@ -35,14 +36,13 @@ export const FALL_T = 1.6;
 export function heightOf(t: Tower) {
   if (t.fall == null) return t.h;
   const k = Math.min(1, t.fall / FALL_T);
-  return t.h + (RUBBLE - t.h) * k * k;
+  return t.h + (RUBBLE - (t.dn ?? 0) - t.h) * k * k;
 }
 /** how high above the rail you must be to pass over it (the rail is 5 above the ground), with a little room */
 const need = (t: Tower) => heightOf(t) - 5 + 1.2;
 
 /** room to climb: open sky here and a little ahead (never in a tunnel, a hall or underground) */
-const OPEN = new Set(['field', 'lake', 'canyon']);
-const room = () => OPEN.has(biomeAt(G.z)) && OPEN.has(biomeAt(G.z + 25));
+const room = () => openSky(G.z) && openSky(G.z + 25);
 
 /** aiming into the top third of the view (either hand's aim when each fires its own cannon in VR) */
 const aimUp = () => inp.ry < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[1] < H / 3));
@@ -76,10 +76,13 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       if (!t.gone && dz > -t.d && dz < G.clFor.z - G.z + G.v * 2.5) tall = Math.max(tall, need(t));
     }
   /* crossing over the armoured train to its other side: up over its roof (a low hop if there's only railway) */
-  const over = crossing(G.L, G.z) * (G.train ? CROSS_UP : 5),
-    want = Math.max(over, G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0);
+  /* (and over the roofs, where the rail crosses to the next street) */
+  const over = Math.max(crossing(G.L, G.z) * (G.train ? CROSS_UP : 5), hopping(G.L, G.z) * 4.5),
+    up = Math.max(over, G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0),
+    /* (over or under an air bridge: below the rail, if you ducked) */
+    want = up > 0 ? up : (duckLift() ?? 0);
   /* up fast, down a little gentler */
-  G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (want > (G.lift || 0) ? 6 : 3));
+  G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (Math.abs(want) > Math.abs(G.lift || 0) ? 6 : 3));
   /* the cue: a building coming within 2.5 seconds and you're not high enough yet */
   const cueT = on ? lowAhead(2.5) : null;
   G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;

@@ -73,6 +73,19 @@ Ground bosses (Ironclad, Juggernaut) are too big for valleys: their boss stretch
 - **Carrier collisions (2026-12-19):** while you steer, two bumps throw you clear and the third is a crash; Unstoppable and Invincibility only bounce.
 - **Still to do:** balance (carrier gun hit points, launch rate, heat-seeker speed), the carrier's look in more detail and from close up (a hull push-out keeps you from flying through it), its bestiary card, final-battle dogfights at chosen bosses, touch-testing the buttons, and whether Dogfight mode should skip the sector-end boss.
 
+## Cities and the sector plan (built 2026-12-19)
+
+- Built: cities, expressways, civilian cars (sedan, sports car, minivan, pickup, SUV, flying), rooftop guns, roadblocks,
+  low bridges, jumpers, decay, dogfights over a city, the sector plan (rules 5, 8 and 9 in `src/level/rules.ts`),
+  real tunnel reverberation, novas hurting an open core.
+- Sectors 5 and 7 have no train now: their main event is the carrier's dogfight.
+- Each city is in one state all through. Small cities in most other sectors (`smallCity`). The rail crosses rooftops into
+  the next street in the big ones. Very tall towers: two a sector at most.
+- Bosses toughened: armour, fire rate, fewer shields dropped, first attacks longer (`startBoss` and `bossStep`).
+- Dev links: `?city=1` (sector 5), `&hop=1` just before a crossing, `&sector=7` worn, `&sector=10` ruined, with Storm Crow.
+- To judge in play: how hard the guns, jumpers and low bridges are; how strong the tunnel sound is (`tracksTick` and
+  `soundInside`); the city in a real headset.
+
 ## Music (2026-12-18)
 
 - **Chris's Suno tracks** replace the synthesised score (src/audio/tracks.ts; files in public/music, about 69 MB, streamed rather than cached offline): a level track and a faster boss track per group of three sectors (8 groups, sectors 25 on go round again), and a dogfight track. Two decks crossfade, so a track never stops before the next starts; pausing fades and resumes in place. In tunnels, halls, caves, underpasses and buildings the music rings and echoes as if down a tube until you come out. The synth score plays only if a track fails. Catalogue of every track and every in-game line: the "Vector Run soundtrack and script" artifact (https://claude.ai/artifact/MxwCng7opbpbqJWAVaC2YA).

@@ -24,8 +24,9 @@ function draw(t: Tower, now: number) {
   t.rc = null;
   if (dz < -t.d - 4 || dz > FAR) return;
   const bx = X(t.z) + t.x,
-    by = Y(t.z) - 5,
-    h = heightOf(t),
+    dn = t.dn ?? 0,
+    by = Y(t.z) - 5 - dn,
+    h = heightOf(t) + dn,
     x0 = -t.hw,
     x1 = t.hw,
     zA = t.z,
@@ -154,23 +155,21 @@ export function queueTowers() {
     Reduce motion) while a building is coming and you're not up yet */
 export function drawClimbCue() {
   /* (the rail's cue: not out in a dogfight) */
-  if (!G.cue || (G.af && G.af.ph !== 'offer')) return;
+  if ((!G.cue && !G.cueB) || (G.af && G.af.ph !== 'offer')) return;
   if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.2) return;
-  const x = W / 2,
-    y = H * 0.26;
+  arrow(H * 0.26, 1, 'AIM UP');
+  /* (a low bridge: over or under, whichever you like) */
+  if (G.cueB && !G.cue) arrow(H * 0.7, -1, 'OR DOWN');
+}
+function arrow(y: number, k: 1 | -1, text: string) {
+  const x = W / 2;
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(x, y - 30);
-  ctx.lineTo(x + 26, y - 4);
-  ctx.lineTo(x + 10, y - 4);
-  ctx.lineTo(x + 10, y + 24);
-  ctx.lineTo(x - 10, y + 24);
-  ctx.lineTo(x - 10, y - 4);
-  ctx.lineTo(x - 26, y - 4);
+  [[0, -30], [26, -4], [10, -4], [10, 24], [-10, 24], [-10, -4], [-26, -4]].forEach(([u, v], i) => (i ? ctx.lineTo(x + u, y + v * k) : ctx.moveTo(x, y + v * k)));
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -179,7 +178,7 @@ export function drawClimbCue() {
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 4;
-  ctx.strokeText('AIM UP', x, y + 44);
-  ctx.fillText('AIM UP', x, y + 44);
+  ctx.strokeText(text, x, k > 0 ? y + 44 : y - 34);
+  ctx.fillText(text, x, k > 0 ? y + 44 : y - 34);
   ctx.restore();
 }

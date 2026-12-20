@@ -65,6 +65,7 @@ export function makeRun(
   const devSector = import.meta.env.DEV && sector === 1 ? Number(devParam('sector')) : 0;
   if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);
   else if (import.meta.env.DEV && sector === 1 && devParam('train')) sector = 2;
+  else if (import.meta.env.DEV && sector === 1 && devParam('city')) sector = 5;
   clearHint();
   hideRevolver();
   setG({
@@ -134,6 +135,16 @@ export function makeRun(
     const i = G.L.waves.findIndex((w) => w.z > G.z + 30);
     G.wi = i < 0 ? G.L.waves.length : i;
   }
+  /* dev only: ?city=1 starts a city sector (5; or &sector=7 or 10) at the beginning of its streets */
+  if (import.meta.env.DEV && devParam('city')) {
+    /* (&hop=1: just before the rail first crosses to another street) */
+    const q = G.L.zones.find((q) => q.b === 'city' && q.z0 < G.L.len),
+      hop = devParam('hop') ? G.L.hops?.[0] : null;
+    if (hop || (q && q.z0 > 60)) {
+      G.z = hop ? hop.z - G.v * 3 : q!.z0 - 60;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    }
+  }
   if (bi >= 0) {
     /* (&mid=1: just before a mid-sector attack instead) */
     const m = G.L.mid && devParam('mid') ? G.L.mid.z - G.v * 4 : 0;
@@ -178,6 +189,9 @@ export function enter() {
   G.fk = 0;
   G.fkHeld = 0;
   G.clFor = null;
+  G.traf = null;
+  G.duck = null;
+  G.cueB = false;
   G.lift = 0;
   G.dy = 0;
   if (G.tr) G.tr.hit = false;
