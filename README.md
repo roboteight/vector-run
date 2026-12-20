@@ -21,6 +21,7 @@ npm run format     # Prettier
 | Folder | What's in it |
 |---|---|
 | `index.html` | The landing page (front page); its script and styles are in `src/site/` |
+| `worker/music.js` | Runs on Cloudflare for `/music/*` only: sends songs in pieces when a player asks (Safari needs it) |
 | `soundtrack.html` | The soundtrack page, served at /soundtrack: every song with a player; its script and styles are in `src/site/` |
 | `play.html` | The game page, served at /play: the game screen, HUD, menus, how-to-play and options |
 | `src/main.ts` | Entry point and frame loop |
