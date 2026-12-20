@@ -3,7 +3,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 /* each page builds into one self-contained HTML file in dist/: the game (play.html, served at /play) first, which
    empties dist/; then the enemy viewer (`--mode bestiary`), the landing page (`--mode site`, index.html, the
-   front page) and the VR edition of the game (`--mode vr`: play.html built again, written as dist/vr.html, served at
+   front page), the soundtrack page (`--mode soundtrack`, served at /soundtrack) and the VR edition of the game (`--mode vr`: play.html built again, written as dist/vr.html, served at
    /vr) next to it. Only the VR edition carries the VR
    renderer and Three.js, so the ordinary game stays small. The 3D cannons the ordinary game draws (`--mode guns3d`,
    render/guns3d.ts with Three.js) build into dist/guns3d.js, a separate file the game fetches only once the first
@@ -24,6 +24,7 @@ const PAGE: Record<string, string> = {
   production: 'play.html',
   bestiary: 'bestiary.html',
   site: 'index.html',
+  soundtrack: 'soundtrack.html',
   vr: 'play.html',
 };
 

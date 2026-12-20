@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --mode bestiary && vite build --mode site && vite build --mode vr && vite build --mode guns3d && node scripts/stamp-sw.mjs",
+    "build": "tsc --noEmit && vite build && vite build --mode bestiary && vite build --mode site && vite build --mode soundtrack && vite build --mode vr && vite build --mode guns3d && node scripts/stamp-sw.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,css}\"",
