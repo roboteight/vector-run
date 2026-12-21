@@ -59,6 +59,15 @@ a:focus-visible,
   outline-offset: 4px;
   border-radius: 2px;
 }
+/* A button's cut corners (its clip-path) would cut off an outline drawn outside it, so its outline goes inside: dark on
+   the filled cyan button, bright on the see-through one. */
+.btn:focus-visible {
+  outline: 3px solid #001418;
+  outline-offset: -7px;
+}
+.btn-ghost:focus-visible {
+  outline-color: var(--cyan-hi);
+}
 kbd {
   font: 0.85em 'Share Tech Mono', ui-monospace, monospace;
   border: 1px solid #ffffff40;
@@ -1014,6 +1023,10 @@ kbd {
   .btn {
     border: 2px solid ButtonText;
     clip-path: none;
+  }
+  .btn:focus-visible {
+    outline-color: Highlight;
+    outline-offset: 4px;
   }
   .art::before,
   .art::after {
