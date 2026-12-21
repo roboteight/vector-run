@@ -119,6 +119,10 @@ kbd {
   stroke-width: 1.6;
   filter: drop-shadow(0 0 4px var(--cyan));
 }
+/* Play now sits at the top right on every page, whatever else is in the header */
+.nav > .btn {
+  margin-left: auto;
+}
 .nav ul {
   display: flex;
   gap: clamp(12px, 2vw, 28px);
