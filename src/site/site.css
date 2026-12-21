@@ -96,10 +96,11 @@ kbd {
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: clamp(12px, 2vw, 24px);
   padding: 12px clamp(16px, 4vw, 40px);
   background: linear-gradient(#000000e6, #000000a0 70%, transparent);
   backdrop-filter: blur(6px);
+  white-space: nowrap; /* names and links in the header never stack on two lines */
 }
 .brand {
   display: flex;
@@ -141,7 +142,7 @@ kbd {
   color: var(--ink);
 }
 @media (max-width: 760px) {
-  .nav ul {
+  .nav nav {
     display: none;
   }
   .brand {
