@@ -44,7 +44,7 @@ import { askHop } from '../game/city';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
-import { act, CALLOUTS, GUIDE, menuNow, pause, vrRelabel, type Action } from '../ui/menu';
+import { act, CALLOUTS, GUIDE, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
 import { buildArena, type Brush } from './arena';
@@ -375,6 +375,8 @@ function drawMenu() {
   let y = 190;
   /* the instructions: the controller picture, light on the dark panel, then the controls in smaller type */
   const guide = menuNow.title === GUIDE,
+    /* (the options are a long list: shorter buttons, closer together) */
+    many = btns.length > 14,
     pic = guide ? ctrlPic() : null;
   if (pic) {
     const w = inner * 0.5,
@@ -421,7 +423,7 @@ function drawMenu() {
   const bw = menuCols > 1 ? (inner - 20) / 2 : inner;
   btns.forEach(([label, a], i) => {
     const c = i % menuCols,
-      r = { a, x: pad + c * (bw + 20), y, w: bw, h: 84 };
+      r = { a, x: pad + c * (bw + 20), y, w: bw, h: many ? 66 : 84 };
     menuRects.push(r);
     if (menuCols > 1)
       for (let px = 32; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - 44); px--);
@@ -437,8 +439,8 @@ function drawMenu() {
       x.stroke();
       x.fillStyle = '#ffffff';
     }
-    x.fillText(label, r.x + (menuCols > 1 ? 22 : 32), r.y + (menuCols > 1 ? 53 : 56));
-    if (c === menuCols - 1 || i === btns.length - 1) y += r.h + 18;
+    x.fillText(label, r.x + (menuCols > 1 ? 22 : 32), r.y + (many ? 44 : menuCols > 1 ? 53 : 56));
+    if (c === menuCols - 1 || i === btns.length - 1) y += r.h + (many ? 8 : 18);
   });
   x.font = `400 30px ${FONT}`;
   x.fillStyle = '#b4c8d2';
@@ -1543,7 +1545,7 @@ function pollInput(): V3 {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
       if (press(5) && kb.open) closeKeyboard();
-      else if (press(5) && menuNow.title === GUIDE) act('back');
+      else if (press(5) && (menuNow.title === GUIDE || menuNow.title === OPTIONS)) act('back');
       else if (press(5) && mode === 'pause') act('resume');
     }
     const sx = gp.axes[2] ?? 0,

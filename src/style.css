@@ -1201,6 +1201,13 @@ select {
   font-size: 12px;
   color: #b5928d;
 }
+/* the options, in the same scrolling list: room round each control for its focus outline */
+.optbox {
+  max-height: min(46vh, 340px);
+}
+.optbox .note {
+  margin: 0 0 8px;
+}
 @media (forced-colors: active) {
   /* keep the picture's own dark panel and colours, or the light lines could vanish on a light system colour */
   .guide .ctrl {

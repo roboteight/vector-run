@@ -15,6 +15,7 @@ import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
 import { openNews } from './news';
+import { homeOptions, OPTS, stepOption, takeOptions, type OptKey } from './options';
 import { setLinked, vr } from '../vr/flag';
 
 /* the VR renderer, loaded as soon as the browser says it can do VR, so that pressing Enter VR can start the
@@ -43,13 +44,9 @@ const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
 /* the soundtrack's switch, where you can't miss it */
 const musText = () => `Music: ${S.music ? 'on' : 'off'}`;
 const musBtn = (): [string, Action][] => [[musText(), 'mus']];
-/* in the headset, where the page's options are out of reach: how you fly in dogfights, and the darkened edges */
-const FLY = { auto: 'Auto-follow', free: 'Free flight' } as const;
-const flyText = () => `Dogfights: ${FLY[S.pilot]}`,
-  chaseText = () => `Chase assist: ${S.chase ? 'on' : 'off'}`,
-  vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`,
-  spinText = () => `Barrel rolls: ${S.rolls === 'true' ? 'True' : 'Simulated'}`;
-const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [chaseText(), 'chase'], [vigText(), 'vig'], [spinText(), 'spin']] : []);
+/* every option, inside the game (so they work full screen and in the headset); and one option as its own button */
+const optsBtn = (): [string, Action][] => [['Options', 'opts']];
+const optBtn = (k: OptKey): [string, Action] => [OPTS[k].label(), `opt-${k}`];
 /* the instructions, inside the game (so they work full screen and in the headset) */
 const howBtn = (): [string, Action][] => [['How to play', 'how']];
 /* this release's notes (not in the headset, which can't show the page's own dialogs) */
@@ -64,7 +61,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig' | 'spin' | 'chase';
+  `up-${UpKind}` | `opt-${OptKey}` | 'opts' | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -76,16 +73,19 @@ export function vrRelabel() {
   for (const x of menuNow.btns) if (x[1] === 'vr') x[0] = l;
   vrTop();
   menuNow.v++;
+  /* (the options look different in the headset) */
+  if (menuNow.title === OPTIONS && !menu.hidden) options();
 }
 
-/** a screen opened from a menu (the instructions, the trophies): it closes back to that menu */
-const sub = () => MT.textContent === GUIDE || MT.textContent === 'Trophies';
+/** a screen opened from a menu (the instructions, the options, the trophies): it closes back to that menu */
+const sub = () => [GUIDE, OPTIONS, 'Trophies'].includes(MT.textContent!);
 function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement) {
+  if (title !== OPTIONS || vr.on) homeOptions();
   MT.textContent = title;
   /* the close button, top right, on those screens */
   const mx = $<HTMLButtonElement>('#mx');
   mx.hidden = !sub();
-  mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : 'the trophies'}`);
+  mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : title === OPTIONS ? 'the options' : 'the trophies'}`);
   /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
   MT.classList.toggle('logo', title === 'Vector Run');
   MP.textContent = text;
@@ -109,6 +109,7 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
 }
 
 export function play() {
+  homeOptions();
   setMode('play');
   menu.hidden = true;
   hudEl.hidden = false;
@@ -156,7 +157,7 @@ export function titleMenu() {
         : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
       'cpl',
     ]);
-  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...howBtn(), ...newsBtn(), ...musBtn(), ...fsBtn());
+  b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...optsBtn(), ...howBtn(), ...newsBtn(), ...musBtn(), ...fsBtn());
   show(
     'Vector Run',
     `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
@@ -170,12 +171,13 @@ const VR_KEYS =
 export function pause() {
   if (mode !== 'play') return;
   setMode('pause');
-  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Options below apply straight away.'}`, [
+  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
     ['Resume', 'resume'],
     [G.dfOnly ? 'Restart dogfight mode' : 'Restart run', G.dfOnly ? 'dfm' : 'new'],
     ['Main menu', 'title'],
+    ...optsBtn(),
+    optBtn('rolls'),
     ...linkBtn(),
-    ...flyBtns(),
     ...codeBtn(),
     ...vrBtn(),
     ...howBtn(),
@@ -265,10 +267,27 @@ function trophyRoom() {
   );
 }
 
+export const OPTIONS = 'Options';
+/** the options, in the game's own screen: the page's form, or in the headset a button for each */
+function options() {
+  if (vr.on)
+    return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
+      ...(Object.keys(OPTS) as OptKey[]).map(optBtn),
+      ['Back', 'back'],
+    ]);
+  const box = document.createElement('div');
+  box.className = 'troom guide optbox';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', OPTIONS);
+  box.append(...takeOptions());
+  show(OPTIONS, 'Scroll for more. ✕, Back, Escape or a click outside returns.', [['Back', 'back']], box);
+  box.querySelector<HTMLElement>('select')!.focus({ preventScroll: true });
+}
+
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll (True or Simulated: pause menu), hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight the left thumbstick flies your craft (click it to boost, hold the click to brake) and your hands only aim; the pause menu can have it follow enemies for you instead.";
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll (True or Simulated: pause menu), hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight the left thumbstick flies your craft (click it to boost, hold the click to brake) and your hands only aim; Options in the pause menu can have it follow enemies for you instead.";
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -403,6 +422,7 @@ export function act(a: Action) {
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
   if (a === 'how') return guide();
+  if (a === 'opts') return options();
   if (a === 'news') return openNews();
   if (a === 'vr') return vrPress();
   /* (the VR view opens its own keyboard for this) */
@@ -415,18 +435,10 @@ export function act(a: Action) {
     for (const x of menuNow.btns) if (x[1] === 'link') x[0] = l;
     return announce(l);
   }
-  if (a === 'fly' || a === 'vig' || a === 'spin' || a === 'chase') {
-    /* (these buttons are only in the headset) */
-    if (a === 'fly') S.pilot = S.pilot === 'free' ? 'auto' : 'free';
-    else if (a === 'chase') S.chase = !S.chase;
-    else if (a === 'vig') S.vig = !S.vig;
-    else S.rolls = S.rolls === 'true' ? 'sim' : 'true';
-    save();
-    $<HTMLInputElement>('#o-vig').checked = S.vig;
-    $<HTMLSelectElement>('#o-rolls').value = S.rolls;
-    $<HTMLSelectElement>('#o-fly').value = S.pilot;
-    $<HTMLInputElement>('#o-chase').checked = S.chase;
-    const l = a === 'fly' ? flyText() : a === 'chase' ? chaseText() : a === 'vig' ? vigText() : spinText(),
+  if (a.startsWith('opt-')) {
+    const k = a.slice(4) as OptKey;
+    stepOption(k);
+    const l = OPTS[k].label(),
       b = MB.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);
     if (b) b.textContent = l;
     for (const x of menuNow.btns) if (x[1] === a) x[0] = l;
@@ -444,7 +456,14 @@ export function act(a: Action) {
     return announce(l);
   }
   if (a === 'trophies') return trophyRoom();
-  if (a === 'back') return mode === 'pause' ? (setMode('play'), pause()) : titleMenu();
+  if (a === 'back') {
+    const from = menuNow.title;
+    if (mode === 'pause') (setMode('play'), pause());
+    else titleMenu();
+    /* (back on the button that opened it) */
+    if (from === OPTIONS) MB.querySelector<HTMLElement>('[data-a="opts"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (a === 'title') {
     /* (your last checkpoint is kept, so the title screen offers to carry on from it) */
     makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
@@ -514,8 +533,8 @@ menu.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key !== 'Tab') return;
-  /* the trap cycles the buttons and, in the trophy room, the scrollable list */
-  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #mb button')],
+  /* the trap cycles the buttons, the scrollable list and the options (a set of radio buttons is one stop) */
+  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #ml select, #ml input:not([type="radio"]:not(:checked)), #mb button')],
     i = bs.indexOf(document.activeElement as HTMLElement);
   e.preventDefault();
   bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
