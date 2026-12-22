@@ -10,14 +10,15 @@ import { target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { setCam, wsOf } from './camera';
-import { ENTER_T, RISE_T } from '../game/update';
+import { diveView } from '../game/dive';
+import { RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
-import { arena, arenaFit, backdrop, drawSolid, hills, world } from './world';
+import { arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies } from './airfight';
 import { drawCarrier } from './carrier';
@@ -56,14 +57,14 @@ export function render() {
     low = 1 - rt * rt * (3 - 2 * rt),
     /* (crossing over the train you look down at it a little) */
     pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5 - (G.train ? 0.2 * crossing(G.L, z) : 0)),
-    /* breaking into a hidden path: start turned toward the side you came through and swing back to centre */
-    et = G.enter ? Math.min(1, G.enter.t / ENTER_T) : 1,
-    side = calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
+    /* breaking into a hidden path: over to the hole in the wall, and round into the tunnel */
+    dive = diveView(),
+    [mx, my] = G.dive ? mouthOf(G.dive.s) : [0, 0],
     turn = circleView(),
-    ya = a + side * 0.35 + turn.yaw;
+    ya = a + dive.yaw + turn.yaw;
   setCam({
-    x: X(z) + (G.dx || 0) + side * 3 + turn.x,
-    y: Y(z) - low * 11 + (G.lift || 0) + (G.dy || 0) + turn.y,
+    x: X(z) + (G.dx || 0) * (1 - dive.over) + mx * dive.over * 0.86 + dive.x + turn.x,
+    y: Y(z) - low * 11 + ((G.lift || 0) + (G.dy || 0)) * (1 - dive.over) + my * dive.over + turn.y,
     z,
     cy: Math.cos(ya),
     sy: Math.sin(ya),
@@ -102,7 +103,7 @@ export function render() {
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(W / 2 + G.shx, H / 2 + G.shy);
-  ctx.rotate(G.roll + (G.droll || 0) + circleView().roll);
+  ctx.rotate(G.roll + (G.droll || 0) + circleView().roll + diveView().roll);
   ctx.translate(-W / 2, -H / 2);
   if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
@@ -136,17 +137,9 @@ export function render() {
     drawChest();
   }
   ctx.restore();
-  /* the dip to dark as you leave the rail for a dogfight, or rejoin it */
+  /* the dip to dark as you leave the rail for a dogfight, or rejoin it, or go through the wall into a hidden path */
   if (G.afk) {
     ctx.globalAlpha = Math.min(1, G.afk);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 1;
-  }
-  /* the dip to dark as you break into a hidden path */
-  if (G.enter) {
-    const k = G.enter.t / ENTER_T;
-    ctx.globalAlpha = Math.max(0, 0.9 * (1 - k / 0.55));
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;

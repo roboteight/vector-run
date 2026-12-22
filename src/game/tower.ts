@@ -86,7 +86,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (Math.abs(want) > Math.abs(G.lift || 0) ? 6 : 3));
   /* the cue: a building coming within SEE seconds and you're not high enough yet */
-  const cueT = on && !G.turn ? lowAhead(SEE) : null;
+  const cueT = on && !G.turn && !G.dive ? lowAhead(SEE) : null;
   G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;
   for (const t of G.L.towers) {
     t.hit = Math.max(0, t.hit - dt);

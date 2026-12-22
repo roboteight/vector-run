@@ -18,7 +18,7 @@ const OUT = 1.3,
 
 /** where you'd rejoin the street, or null if you can't come round here */
 function rejoin(r: RoadBlock): number | null {
-  if ((r.rounds ?? 0) >= ROUNDS || G.boss || G.train || G.af || G.cave || G.turn || G.dfOnly || (G.cv && G.cv.ph !== 'gone')) return null;
+  if ((r.rounds ?? 0) >= ROUNDS || G.boss || G.train || G.af || G.cave || G.dive || G.turn || G.dfOnly || (G.cv && G.cv.ph !== 'gone')) return null;
   /* (never back across a crossing, a forcefield or a fork you've already dealt with) */
   let to = Math.max(20, r.z - G.v * 5.5);
   for (const h of G.L.hops ?? []) if (h.z < r.z) to = Math.max(to, h.z + h.len + 5);

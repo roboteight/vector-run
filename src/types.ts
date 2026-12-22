@@ -626,6 +626,8 @@ export interface Secret {
   done?: 1 | 2;
   /** the hint has been spoken */
   told?: 1;
+  /** seconds you've been aiming at it, within reach */
+  aim?: number;
   /** the tunnel itself: a stretch of track of its own past the end of the level, from c0 for len units, with
       its own enemy waves; you come out on the main track at to */
   c0: number;
@@ -1210,6 +1212,8 @@ export interface Game {
   dfOnly?: number;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
   afk?: number;
+  /** banking over to a cracked wall to smash into a hidden path: seconds so far of len, and along the track from z0 to z1 */
+  dive?: { s: Secret; t: number; len: number; z0: number; z1: number } | null;
   /** coming round again for a roadblock (game/circle.ts): seconds, which way, where you rejoin, and once you're back */
   turn?: { t: number; side: number; to: number; r: RoadBlock; back?: 1 } | null;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */

@@ -744,6 +744,13 @@ function holeLines(q: QItem, a: V3, b: V3, c: V3, d: V3) {
   q.lines.push([a, b, 0.8], [d, c, 0.8], [a, d, 0.6], [b, c, 0.6], [lerp3(a, b, 0.5), lerp3(lerp3(a, b, 0.5), lerp3(d, c, 0.5), 0.2), 0.7]);
 }
 
+/** the middle of a hidden path's way in: how far across from the rail, and up */
+export function mouthOf(s: Secret): [number, number] {
+  if (['field', 'lake', 'city', 'road'].includes(s.surf)) return [s.side * (s.surf === 'city' ? 15 : 30), 0.5];
+  const k = Math.round(s.z / SP) + 1,
+    p = prof16(s.surf, k, k * SP)[SECRET_J[s.side][1]];
+  return [p[0], p[1]];
+}
 /** hidden paths: a few cracked, glinting panels low in a wall; once smashed, a dark jagged hole */
 function queueSecrets() {
   const t = S.calm ? 0 : performance.now() / 1000;

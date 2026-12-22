@@ -26,7 +26,7 @@ import { spawnWave } from './update';
 /** is it open sky from here to d units on, with you out in it (not in a tunnel, hall, secret passage or just coming
     out of one)? No dogfight ever starts without this */
 export function openAhead(d: number) {
-  if (G.cave || G.enter || G.rise) return false;
+  if (G.cave || G.enter || G.rise || G.dive) return false;
   for (let z = G.z - 20; z <= G.z + d; z += 20) if (!openSky(z)) return false;
   return true;
 }

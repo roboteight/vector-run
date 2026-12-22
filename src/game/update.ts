@@ -1,4 +1,5 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
 import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W, WARDEN_BIG } from '../config';
@@ -195,8 +196,6 @@ function closeUp(dt: number) {
 
 /** seconds to climb out of the ground after a hidden path */
 export const RISE_T = 1.4;
-/** how long the swing into a hidden path takes */
-export const ENTER_T = 0.7;
 /** how many hits the Warden takes */
 const wardenHp = () => 22 + G.sector * 6;
 /** seconds the Warden holds the track before it gives up and climbs away */
@@ -617,7 +616,7 @@ function magnet(dt: number) {
 /* ---------- secret tunnels ---------- */
 /** a hidden path or a sideways fork close enough to steer for (side: where the hidden path is; 0 for a fork) */
 export function leanable(): { side: number } | null {
-  if (mode !== 'play' || G.boss || G.cave || G.af) return null;
+  if (mode !== 'play' || G.boss || G.cave || G.af || G.dive) return null;
   const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 170);
   if (s) return { side: s.side };
   const r = slideNow();
@@ -681,8 +680,8 @@ function forkDrift(dt: number): [number, number] {
   return v ? [0, G.fk] : [G.fk, 0];
 }
 /** cracked walls: a spoken hint as one comes up, and aiming at it as you reach it smashes in */
-function secrets(on: boolean) {
-  if (!on || G.boss || G.cave) return;
+function secrets(on: boolean, dt: number) {
+  if (!on || G.boss || G.cave || G.dive) return;
   for (const s of G.L.secrets) {
     if (s.done) continue;
     const ahead = s.z - G.z,
@@ -700,17 +699,25 @@ function secrets(on: boolean) {
         what = s.skip === 'warden' ? 'the Warden' : 'an ambush';
       radio('base', 'Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
     }
-    if (G.z >= s.z - 4) {
-      /* aimed at the wall, or drifted over toward it */
+    const last = G.z >= s.z - 4;
+    if (last || G.z >= s.z - diveRoom()) {
+      /* aimed at the wall (for a moment, or right as you reach it), or drifted over toward it */
       const aimed = (s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7) || (G.lean ?? 0) * s.side > 0.5;
-      s.done = aimed ? 2 : 1;
-      /* the call from base is over whether you took the path or flew past it */
-      radioOff();
-      if (aimed) enterCave(s);
+      s.aim = aimed ? (s.aim ?? 0) + dt : 0;
+      if (aimed && (last || s.aim > 0.2)) {
+        radioOff();
+        startDive(s);
+        return;
+      }
+      if (last) {
+        /* (the call from base is over once you've flown past, too) */
+        s.done = 1;
+        radioOff();
+      }
     }
   }
 }
-/** smash through: you are carried to the tunnel's own stretch of track, past the end of the level */
+/** through the wall: in the dark, you are carried to the tunnel's own stretch of track, past the end of the level */
 function enterCave(s: Secret) {
   G.cave = { s, wi: 0 };
   G.dog = null;
@@ -718,31 +725,8 @@ function enterCave(s: Secret) {
   G.en = [];
   G.bul = [];
   const rock = s.surf === 'canyon',
-    col = rock ? '#ffe9c4' : '#c8f6ff',
     what = s.skip === 'warden' ? 'the Warden' : 'the ambush';
-  /* a clean cut: a quick dip to dark, then the view swings in from the side you broke through, with a
-     spray of debris streaming past that side instead of a screen-filling flash */
   G.enter = { t: 0, side: s.side, rock };
-  for (let i = 0; i < 18; i++)
-    G.fx.push({
-      k: 'shard',
-      x: s.side < 0 ? W * (0.05 + Math.random() * 0.25) : W * (0.7 + Math.random() * 0.25),
-      y: H * (0.35 + Math.random() * 0.45),
-      vx: -s.side * (60 + Math.random() * 160) + s.side * 420,
-      vy: (Math.random() - 0.6) * 200,
-      g: 300,
-      drag: 0.97,
-      a: Math.random() * 6,
-      va: (Math.random() - 0.5) * 12,
-      l: 4 + Math.random() * 8,
-      col,
-      t: 0,
-      life: 0.8,
-    });
-  /* rock crunches; glass and metal shatter higher */
-  crunch(0.6, 1.1, rock ? 500 : 2600);
-  tone(90, 40, 0.6, 'sawtooth', 0.12);
-  if (!rock) tone(2400, 900, 0.35, 'triangle', 0.06);
   popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Going underground!', rock ? ECOL.pu : GUN, 1.8);
   announce(
     rock
@@ -807,7 +791,7 @@ function devDogfight() {
   const q = devParam('dogfight');
   if (q == null || staged === G || mode !== 'play' || !G.live) return;
   /* (it needs open sky: skips straight along to the first long stretch of it) */
-  if (G.boss || G.cave || G.enter || G.rise) return;
+  if (G.boss || G.cave || G.enter || G.rise || G.dive) return;
   if (!openAhead(700)) {
     let z = G.z,
       from = z;
@@ -860,7 +844,10 @@ export function update(dt: number, rdt: number) {
   const air = airOn();
   if (!air && on && !G.boss) carrierDue();
   stepCarrier(dt, on, air);
-  if (!air) G.z += G.v * dt;
+  if (G.dive) {
+    const s = G.dive.s;
+    if (stepDive(dt)) enterCave(s);
+  } else if (!air) G.z += G.v * dt;
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
   if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
@@ -981,7 +968,7 @@ export function update(dt: number, rdt: number) {
   G.shy = (Math.random() - 0.5) * sh;
   stepAir(dt, rdt, on);
   if (!G.cave && !air) forks(on);
-  if (!air) secrets(on);
+  if (!air) secrets(on, dt);
   if (on) {
     alliesDue();
     stepSat(dt);

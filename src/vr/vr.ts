@@ -823,7 +823,7 @@ function drawGuide() {
     street or valley, or lean clear of a rockslide. Flashing twice a second, steady with Reduce motion */
 const drawnCue = ['', '', ''];
 function drawCues(play: boolean) {
-  const out = play && !(G.af && G.af.ph !== 'offer') && !G.turn,
+  const out = play && !(G.af && G.af.ph !== 'offer') && !G.turn && !G.dive,
     h = out ? askHop() : null,
     r = out && !h ? slideNow() : null,
     lit = S.calm || Math.sin((performance.now() / 1000) * Math.PI * 4) > -0.4,

@@ -222,6 +222,7 @@ export function enter() {
   G.chest = null;
   G.rise = null;
   G.enter = null;
+  G.dive = null;
   G.lean = 0;
   G.brl = null;
   G.brlCool = 0;

@@ -158,7 +158,7 @@ export function queueTowers() {
 export function drawClimbCue() {
   sideCue();
   /* (the rail's cue: not out in a dogfight) */
-  if ((!G.cue && !G.cueB) || (G.af && G.af.ph !== 'offer')) return;
+  if ((!G.cue && !G.cueB) || G.dive || (G.af && G.af.ph !== 'offer')) return;
   if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.2) return;
   arrow(H * 0.26, 1, 'AIM UP');
   /* (a low bridge: over or under, whichever you like) */
