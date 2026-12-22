@@ -1,6 +1,7 @@
 /* Whether the browser can show the game in a VR headset, and whether it is doing so now. Kept apart from the VR
    renderer (vr/vr.ts), which pulls in Three.js and is only built into the VR edition. */
 import type { Part } from '../render/record';
+import type { V3 } from '../types';
 
 export const vr = {
   /** the browser offers immersive VR (a headset's own browser, or a desktop browser with a headset attached) */
@@ -12,6 +13,8 @@ export const vr = {
   /** steering in a dogfight from a thumbstick: right and down are positive, -1 to 1 (it drives Free flight and
       Lock on target; in the headset the reticle only aims) */
   steer: [0, 0] as [number, number],
+  /** where the hand firing a special holds its muzzle, in camera space */
+  muzzle: null as V3 | null,
   /** game messages to show at your left, newest last, and when each one goes (performance.now) */
   notes: [] as { txt: string; col: string; until: number }[],
   /** both cannons follow one hand, as on a flat screen, instead of each hand firing its own (saved) */

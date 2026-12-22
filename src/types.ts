@@ -171,6 +171,9 @@ export interface Missile {
   o: OnScreen | null;
   trail: V2[];
   gone?: 1;
+  /** in a dogfight it flies through the arena, not across the screen: where it is, its velocity, where it has been, and
+      what it's after (which may be behind you) */
+  air?: { p: V3; v: V3; tr: V3[]; o: Target | null };
 }
 
 /** a decoy flare: across and up from the rail, how far ahead of you, its drift, and how long it's burned */

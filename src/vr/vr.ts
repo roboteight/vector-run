@@ -1256,6 +1256,19 @@ function buildObjects(gun: V3) {
   const nk = rgb('#ffd23d');
   for (const m of G.ms) {
     if (m.gone) continue;
+    if (m.air) {
+      /* (in a dogfight: out in the arena, wherever you're looking) */
+      const p = m.air.tr.map((q) => cs(...q)),
+        at = cs(...m.air.p),
+        s = m.kind === 'swarm' ? 0.6 : 1,
+        /* (it stays easy to see a long way off) */
+        far = Math.max(1, Math.hypot(...at) / 45);
+      for (let i = 1; i < p.length; i++) halo.add(p[i - 1], p[i], gc, (i / p.length) * s);
+      if (p.length) core.add(p[Math.max(0, p.length - 4)], at, WHITE, 1);
+      glows.add(at, 2.2 * s * far, gc, 1);
+      glows.add(at, 0.8 * s * far, WHITE, 1);
+      continue;
+    }
     const small = m.kind === 'swarm',
       nuke = m.kind === 'nuke',
       c = nuke ? nk : gc,
@@ -1559,7 +1572,9 @@ function pollInput(): V3 {
         /* the special goes where the hand you squeezed points */
         aimH = i;
         aimWith(h);
+        vr.muzzle = h.tip;
         fireSpecial();
+        vr.muzzle = null;
       }
       if (press(3)) {
         /* (one controller, steering: its click rolls, the way you're steering) */

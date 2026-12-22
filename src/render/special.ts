@@ -3,12 +3,31 @@ import { GUN, H, W } from '../config';
 import { ctx } from '../dom';
 import { S } from '../settings';
 import { G, inp } from '../state';
+import type { Missile, V2, V3 } from '../types';
+import { cs, pj, toScr } from './camera';
 import { glow } from './canvas';
 import { JET, nozzles } from '../game/jets';
 
+/** (a missile flying through a dogfight) where it and its trail are on the screen now, if they're in front of you */
+function onScreen(m: Missile) {
+  const a = m.air!,
+    at = (p: V3): V2 | null => {
+      const c = cs(...p);
+      return c[2] < 1 ? null : toScr(...pj(c));
+    },
+    h = at(a.p);
+  if (!h) return false;
+  m.trail = a.tr.map(at).filter((q): q is V2 => !!q);
+  const q = m.trail[m.trail.length - 2] ?? h;
+  [m.x, m.y] = h;
+  m.vx = h[0] - q[0];
+  m.vy = h[1] - q[1];
+  return true;
+}
 export function drawMissiles() {
   ctx.lineCap = 'round';
   for (const m of G.ms) {
+    if (m.air && !onScreen(m)) continue;
     const tr = m.trail,
       small = m.kind === 'swarm',
       nuke = m.kind === 'nuke',

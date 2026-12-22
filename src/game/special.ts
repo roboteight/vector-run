@@ -4,13 +4,16 @@
 import { openPack } from './drops';
 import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
-import { FAR, GUN, H, PU, SPEC, SPECIALS, TIER, W } from '../config';
+import { FAR, GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
-import { G, mode } from '../state';
-import type { Bullet, Gate, Missile, OnScreen, SpecialKind, Tower } from '../types';
+import { G, inp, mode } from '../state';
+import type { Bullet, CarrierGun, Enemy, Gate, Missile, OnScreen, SpecialKind, Target, Tower, V3 } from '../types';
+import { cs, pj, toScr, wsOf } from '../render/camera';
+import { vr } from '../vr/flag';
+import { cvWorld } from './carrierShape';
 import { coreOpen } from './boss';
 import { hitGate } from './gate';
 import { hitTower } from './tower';
@@ -98,6 +101,76 @@ function launch(i: number, o: OnScreen | null, kind: Missile['kind']) {
   });
 }
 
+/* ---------- missiles in a dogfight ---------- */
+/** they fly through the arena itself there: you and what you're after both turn, so steering them across the screen loses
+    them (circling the War Machine you face it all the time, and the screen will do) */
+const inAir = () => airOn() && G.af!.ph === 'fight' && !G.af!.wm;
+const airSpot = (o: Target): V3 | null => {
+  const p = (o as Enemy).ap;
+  return p ? [p.x, p.y, p.z] : o.cg && G.cv ? cvWorld(G.cv, (o as CarrierGun).l) : null;
+};
+/** every bandit and carrier gun, in view or not */
+const airFoes = (): Target[] => [...G.en.filter((e) => e.ap && !e.gone && e.type !== 'pu'), ...carrierTargets().filter((g) => !g.gone)];
+const apart = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** what they go for, best first: whatever's nearest the reticle, then the nearest out of view */
+function airPicks(): Target[] {
+  const t = target(),
+    me = G.af!.p,
+    all = airFoes(),
+    seen = all.filter(live).sort((u, v) => Math.hypot(u.sx - inp.rx, u.sy - inp.ry) - Math.hypot(v.sx - inp.rx, v.sy - inp.ry)),
+    rest = all.filter((o) => !live(o)).sort((u, v) => apart(airSpot(u)!, me) - apart(airSpot(v)!, me));
+  return [...(t && all.includes(t) ? [t] : []), ...seen.filter((o) => o !== t), ...rest];
+}
+function launchAir(i: number, o: Target | null, kind: Missile['kind']) {
+  const small = kind === 'swarm',
+    s = i ? 1 : -1,
+    /* (from the hand that fired it in VR, or from your cannons) */
+    from = vr.muzzle ?? ([s * 2.4, -1.5, 5] as V3),
+    a = wsOf(from),
+    spread = small ? 0.9 : 0.35,
+    b = wsOf([from[0] + s * spread * (small ? Math.random() : 1), from[1] + (Math.random() - (small ? 0.3 : 0)) * spread, from[2] + 1]),
+    sp = 90 + (G.af!.boost ? 60 : 0);
+  G.ms.push({
+    kind, x: W / 2, y: H / 2, vx: 0, vy: 0, t: 0, life: small ? 4.5 : 5.5, o: null, trail: [],
+    air: { p: a, v: [(b[0] - a[0]) * sp, (b[1] - a[1]) * sp, (b[2] - a[2]) * sp], tr: [], o },
+  });
+}
+function stepAirMissile(m: Missile, dt: number, on: boolean) {
+  const a = m.air!,
+    small = m.kind === 'swarm';
+  a.tr.push([...a.p]);
+  if (a.tr.length > (small ? 10 : 16)) a.tr.shift();
+  if (!inAir() || m.t > m.life) {
+    m.gone = 1;
+    return;
+  }
+  if (a.o && (a.o.gone || !airSpot(a.o))) a.o = null;
+  a.o ??= airFoes().sort((u, v) => apart(airSpot(u)!, a.p) - apart(airSpot(v)!, a.p))[0] ?? null;
+  const to = a.o && airSpot(a.o),
+    /* (it picks up speed as it goes, and turns harder the longer it's out) */
+    sp = Math.min(260, 100 + m.t * 220);
+  if (to) {
+    const d = apart(to, a.p) || 1,
+      k = Math.min(1, dt * (3 + m.t * 6));
+    for (let i = 0; i < 3; i++) a.v[i] += (((to[i] - a.p[i]) / d) * sp - a.v[i]) * k;
+    if (d < (a.o!.cg ? 6 : TYPES[(a.o as Enemy).type].r) + 2 + sp * dt) {
+      m.gone = 1;
+      if (!on) return;
+      /* (one out of view goes up off the side of the screen) */
+      const c = cs(...to),
+        [x, y] = c[2] > 1 ? toScr(...pj(c)) : [-400, H / 2],
+        o = a.o as OnScreen,
+        lost = o.sx == null;
+      if (lost) Object.assign(o, { sx: x, sy: y, sr: 10, cz: Math.max(1, c[2]) });
+      damage(o, small ? 1 : 4, x, y);
+      if (lost && !o.gone) (o as Target).sx = null;
+      boom(x, y, small ? 8 : 16, GUN, false);
+      return;
+    }
+  }
+  for (let i = 0; i < 3; i++) a.p[i] += a.v[i] * dt;
+}
+
 /** fire the selected special weapon */
 export function fireSpecial() {
   if (mode !== 'play') return;
@@ -118,7 +191,14 @@ export function fireSpecial() {
   T.special(k);
   const F = missileTargets(),
     t = target();
-  if (k === 'seek') {
+  if (inAir() && (k === 'seek' || k === 'swarm')) {
+    const P = airPicks(),
+      n = k === 'seek' ? 2 : 16;
+    /* (a pair of seekers for the first two; the swarm is shared among the first five) */
+    for (let j = 0; j < n; j++) launchAir(j % 2, P.length ? P[j % Math.min(P.length, k === 'seek' ? 2 : 5)] : null, k);
+    tone(k === 'seek' ? 300 : 700, k === 'seek' ? 900 : 1500, 0.28, k === 'seek' ? 'sawtooth' : 'square', 0.05);
+    crunch(0.25, 0.25, 2500);
+  } else if (k === 'seek') {
     /* a pair of seekers: the locked target first, then whatever is nearest the reticle */
     const near = [...F].sort((u, v) => Math.hypot(u.sx - W / 2, u.sy - H / 2) - Math.hypot(v.sx - W / 2, v.sy - H / 2));
     const first = t && F.includes(t) ? t : near[0] || null;
@@ -294,6 +374,10 @@ export function stepSpecial(dt: number, on: boolean) {
   /* missiles steer toward their target and pick a new one if it is destroyed */
   for (const m of G.ms) {
     m.t += dt;
+    if (m.air) {
+      stepAirMissile(m, dt, on);
+      continue;
+    }
     m.trail.push([m.x, m.y]);
     if (m.trail.length > (m.kind === 'swarm' ? 8 : 14)) m.trail.shift();
     if (m.kind === 'nuke') {
