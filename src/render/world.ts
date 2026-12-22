@@ -1,6 +1,7 @@
 /* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
+import { guide } from '../game/convoy';
 import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
@@ -576,6 +577,24 @@ function queueTrack() {
   }
 }
 
+/** arrows down the track in the distance, pointing the way: they light up one after another, away from you (all steady
+    with Reduce motion) */
+function queueGuide() {
+  const g = guide();
+  if (g <= 0) return;
+  for (let i = 0; i < 3; i++) {
+    const z = G.z + 105 + i * 24,
+      dz = z - C.z,
+      on = S.calm ? 1 : Math.floor((performance.now() / 260) % 5) === i ? 1 : 0.28,
+      lines: Line[] = [];
+    if (dz < 2 || dz > FAR) continue;
+    for (const [w, back] of [[8, 0], [5.4, -4]]) {
+      const p = (x: number, y: number, d: number) => cs(X(z + d) + x, Y(z) + 7 + y, z + d);
+      lines.push([p(-w, -3.4, back), p(0, 2.6, back + 9), on * g], [p(0, 2.6, back + 9), p(w, -3.4, back), on * g]);
+    }
+    CQ.push({ dz, quads: [], lines, nodes: [], col: '#ffffff' });
+  }
+}
 /** gold checkpoint gates: a ring with a pennant; passed ones dim */
 function queueFlags() {
   for (const f of G.L.flags) {
@@ -894,6 +913,7 @@ export function world() {
   queueSecrets();
   queueExits();
   queueFlags();
+  queueGuide();
   queueDeco();
   queuePoles();
   queueGates();

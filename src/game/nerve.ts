@@ -22,7 +22,7 @@ export const AGGRESSION = [
 ];
 export const aggression = (n = G.sector) => AGGRESSION[Math.max(1, Math.min(LAST, n)) - 1];
 
-const steady = (e: Enemy) => e.type === 'pu' || !!e.big || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
+const steady = (e: Enemy) => e.type === 'pu' || e.gv?.con != null || !!e.big || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
 let toldAt = -1e9;
 
 function run(e: Enemy) {

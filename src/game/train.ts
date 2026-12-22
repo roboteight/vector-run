@@ -3,7 +3,7 @@
    car has something to knock out: gatling turrets and missile launchers, a heavy cannon with a gatling behind it, or a flatbed with two or three
    drones parked on it and the hut that launches them (when they're gone, they're gone). Guns, huts and the reactor
    sit behind armour plates, which have to be shot off first. A wrecked car at the back
-   comes off and falls behind, bringing the next one closer. With every car wrecked, the engine's reactor is bare:
+   comes off and falls behind, bringing the next one closer. With every car wrecked and the engine's own guns gone, its reactor is bare:
    destroy that and the whole train goes up. Now and then you pull ahead of it, moving up alongside car by car, then it
    draws away again. Part-way through, your rail crosses right over it: you climb over its roof and come down on its
    other side. In some sectors you catch up with one from behind instead and overtake it: shoot what you can off
@@ -20,7 +20,7 @@ import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
 import { makePu, shootAt } from './combat';
-import { PITCH, HALF, TRAIN_COL, carPose, partYaw, MUZ, passed, engineBare, makeCars } from './trainShape';
+import { PITCH, HALF, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars } from './trainShape';
 import { T } from './trophies';
 
 const muzzle = (c: TrainCar, p: TrainPart, k: number): V3 => {
@@ -46,8 +46,8 @@ export function startTrain() {
   G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
   G.train.total = trainLeft();
   const left = G.L.train!.side < 0 ? 'left' : 'right';
-  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Hit each car as you overtake, then the engine.');
-  else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back, then hit the engine.');
+  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Hit each car as you overtake. Then the engine: guns first, then its reactor.');
+  else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   popText(W / 2, H * 0.16, 'Armoured train!', TRAIN_COL, 2.4);
   /* its horn */
   tone(311, 305, 1, 'sawtooth', 0.06);
@@ -110,7 +110,8 @@ function passSpeed(t: Train, n: number, dt: number) {
   /* (once level with the engine you stay with it, though the car behind it may draw a little ahead again) */
   if (t.held == null && t.cars.some((c) => c.kind !== 'loco' && c.wreck == null && !passed(c))) return 13 + Math.sin(t.t * 0.9) * 5;
   t.held = (t.held ?? 0) + dt;
-  return t.held < 7 ? Math.max(-10, Math.min(14, (lead - 44) * 0.8)) : 26;
+  /* (long enough to take its guns off and then its reactor, unless the railway runs out first) */
+  return t.held < 15 && G.z < G.L.train!.end - G.v * 4 ? Math.max(-10, Math.min(14, (lead - 44) * 0.8)) : 26;
 }
 /** in the main battle: a while at its tail, then you gain on it and move up alongside (further the second time), hold
     there, and it draws ahead again */
@@ -206,6 +207,11 @@ export function stepTrain(dt: number, on: boolean) {
     }
     t.v += (G.v + rel - t.v) * Math.min(1, dt * 6);
     t.z += t.v * dt;
+    if (t.ph === 'fight' && !t.alone && engineAlone() && !engineBare()) {
+      t.alone = 1;
+      popText(W / 2, H * 0.2, 'Take out the engine\'s guns!', TRAIN_COL, 2.2);
+      announce('Only the engine is left. Shoot off its guns to expose the reactor.');
+    }
     if (engineBare() && !t.bare) {
       t.bare = 1;
       popText(W / 2, H * 0.2, 'Engine exposed!', ECOL.pu, 2.2);
@@ -284,7 +290,7 @@ export function stepTrain(dt: number, on: boolean) {
   }
   t.q = t.q.filter((q) => !q.done);
   /* the nearest cars with fight left in them take turns: four of them, or three on one you overtake */
-  const hurry = Math.max(0.5, (t.pass ? 1 : 0.92) - G.sector * 0.05);
+  const hurry = Math.max(0.42, (t.pass ? 0.9 : 0.82) - G.sector * 0.05);
   for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, t.pass ? 3 : 4)) {
     if (c.kind === 'flat') {
       launch(c, dt);
@@ -292,7 +298,7 @@ export function stepTrain(dt: number, on: boolean) {
     }
     c.fireT -= dt;
     if (c.fireT > 0) continue;
-    c.fireT = (c.kind === 'can' ? 3 : c.kind === 'msl' ? 3.6 : 2.8) * hurry * (0.85 + Math.random() * 0.3);
+    c.fireT = (c.kind === 'can' ? 3 : c.kind === 'msl' ? 3.6 : c.kind === 'loco' ? 1.9 : 2.8) * hurry * (0.85 + Math.random() * 0.3);
     for (const [j, p] of c.parts.filter((q) => !q.gone && q.kind !== 'eng').entries()) {
       if (p.kind === 'gat') for (let i = 0; i < 6; i++) t.q.push({ at: t.t + j * 0.5 + i * 0.09, c, p, k: i, sp: (i - 2.5) * 1.8 * (j ? -1 : 1) });
       else if (p.kind === 'msl') for (let i = 0; i < 3; i++) t.q.push({ at: t.t + j * 0.6 + i * 0.16, c, p, k: i, sp: (Math.random() - 0.5) * 16 });

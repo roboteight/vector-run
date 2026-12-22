@@ -1,6 +1,7 @@
 /* What goes on in a city and beside an expressway: traffic that keeps its lanes and stops at the lights; rooftop guns
    and enemy roadblocks; jumpers who throw themselves at you from a roof; and low air bridges you go over or duck under.
    Laid out in level/city.ts, drawn in render/city.ts. */
+import { comeRound } from './circle';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -190,7 +191,7 @@ function guns(dt: number, on: boolean) {
     for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
     if (on && !r.told && d < 190 && d > 40) {
       r.told = 1;
-      radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to clear it.');
+      radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to let the traffic through.');
       tone(300, 200, 0.25, 'square', 0.05);
     }
     if (!r.done && r.posts.every((p) => p.gone)) {
@@ -203,9 +204,13 @@ function guns(dt: number, on: boolean) {
           blastAt(BX(b.z) + b.x, Y(b.z) + b.y + 1, b.z, 3);
         }
       popText(W / 2, H * 0.28, `Roadblock cleared +${pts}`, '#fff3e6', 1.8);
-      announce(`Roadblock cleared. ${pts} points.`);
+      announce(`Roadblock cleared. The traffic is moving again. ${pts} points.`);
       tone(660, 990, 0.2, 'triangle', 0.07);
-    } else if (!r.done && d < -10) r.done = 1;
+    } else if (!r.done && d < -6 && on && !G.turn && !comeRound(r)) {
+      /* (out of passes) */
+      r.done = 1;
+      if (r.told) announce('You left the roadblock standing. The traffic is stuck behind it.');
+    }
   }
 }
 /** something in the city has been shot to pieces */

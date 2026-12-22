@@ -10,7 +10,7 @@ export interface Mesh3 {
 
 export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | GroundType | 'pu';
 /** vehicles that drive on the open range and through grid halls (game/ground.ts) */
-export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy';
+export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke';
@@ -110,7 +110,9 @@ export interface Enemy extends Target {
   type: EnemyType;
   /** a ground vehicle: which way it's steering, pulling off (and how fast sideways), shots left in this burst and
       when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
-  gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1 };
+  gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1;
+    /** in a convoy: its row, from the back; and whether it got away */
+    con?: number; lost?: 1 };
   /** a jumper: waiting on a roof, or in the air (t seconds in), from where to where */
   km?: { ph: 'wait' | 'run' | 'fly'; t: number; a?: V3; b?: V3; warned?: 1 };
   /** a mine let out of a troop carrier: where it came from, so it flies out to its place */
@@ -359,7 +361,15 @@ export interface RoadBlock {
   posts: CityBit[];
   bars: CityBit[];
   told?: 1;
+  /** 1: you left it standing; 2: cleared */
   done?: 1 | 2;
+  /** how many times you've come round again for it (game/circle.ts) */
+  rounds?: number;
+}
+export interface WireEnd {
+  x: number;
+  roof: number;
+  y: number;
 }
 export interface City {
   blocks: Block[];
@@ -371,7 +381,9 @@ export interface City {
   stops: number[];
   /** the traffic lights there, made as you come to them, by place */
   lights: Map<string, CityBit>;
-  wires: { z: number; y: number; n: number; dk: number }[];
+  /** power lines across the avenue: at each end (left, then right) a roof, how far across from the middle of the street it
+      is, and the mast on it that holds them */
+  wires: { z: number; n: number; dk: number; ends: [WireEnd, WireEnd] }[];
 }
 /** what a sector is built round, and the two things that turn up in it more than usual (they change every sector) */
 export type Extra = 'gates' | 'ground' | 'towers' | 'eel' | 'dragons' | 'allies';
@@ -433,6 +445,8 @@ export interface Level {
       way it goes */
   hops?: Hop[];
   slides?: Slide[];
+  /** where you catch up with a supply convoy, and where it gets away */
+  convoy?: { z: number; end: number; done?: 1 };
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -493,6 +507,8 @@ export interface Train {
   near?: number;
   /** its reactor has been announced as exposed */
   bare?: 1;
+  /** only the engine is left to fight (said once) */
+  alone?: 1;
   ph: 'in' | 'fight' | 'out' | 'dead';
   t: number;
   /** the engine's place along the track */
@@ -1194,6 +1210,10 @@ export interface Game {
   dfOnly?: number;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
   afk?: number;
+  /** coming round again for a roadblock (game/circle.ts): seconds, which way, where you rejoin, and once you're back */
+  turn?: { t: number; side: number; to: number; r: RoadBlock; back?: 1 } | null;
+  /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */
+  con?: { t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */
   air: number;
   airK: number;

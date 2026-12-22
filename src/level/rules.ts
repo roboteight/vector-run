@@ -102,6 +102,7 @@ export function carrierRoom(L: Level, z: number, v: number) {
   if (battles(L).some((b) => z + v * CARRIER_T > b.z && z < b.end + v * RULES.breather)) return false;
   if (L.forks.some((f) => f.zc + FL > z - 20 && f.zc < z + on)) return false;
   if (L.hops?.some((h) => h.valley && z + v * 4 > h.z - v * 3 && z - 20 < h.z + h.len + 30)) return false;
+  if (L.convoy && z + v * 4 > L.convoy.z - 20 && z - 20 < L.convoy.end + 110) return false;
   for (let d = -20; d <= on; d += 20) if (!SKY.includes(zoneAt(L, z + d))) return false;
   return true;
 }

@@ -315,6 +315,8 @@ let menuP: Panel,
   /** the choice panel (join a dogfight, flee or fight), the turn and evade arrow, and game messages at your left */
   askP: Panel,
   guideP: Panel,
+  /** the big arrows out in front: aim up, left and right */
+  cueP: Panel[],
   noteP: Panel,
   /** the buttons as drawn on the menu canvas, for pointing at */
   menuRects: { a: string; x: number; y: number; w: number; h: number }[] = [],
@@ -815,6 +817,71 @@ function drawGuide() {
     x.fillText(sub, cx, 234);
   }
   guideP.tex.needsUpdate = true;
+}
+
+/** the big arrows the flat view draws over the track (render/tower.ts): climb over what's coming, cross to the next
+    street or valley, or lean clear of a rockslide. Flashing twice a second, steady with Reduce motion */
+const drawnCue = ['', '', ''];
+function drawCues(play: boolean) {
+  const out = play && !(G.af && G.af.ph !== 'offer') && !G.turn,
+    h = out ? askHop() : null,
+    r = out && !h ? slideNow() : null,
+    lit = S.calm || Math.sin((performance.now() / 1000) * Math.PI * 4) > -0.4,
+    bridge = !!G.cueB && !G.cue,
+    side = (s: number) =>
+      h
+        ? { text: s < 0 ? 'POINT LEFT' : 'POINT RIGHT', col: h.fall ? '#ffb347' : '#ffffff', k: ((h.held ?? 0) * s) / 0.35, flash: !!h.fall }
+        : r && -r.s === s
+          ? { text: s < 0 ? 'LEAN LEFT' : 'LEAN RIGHT', col: '#ffb347', k: (G.lean || 0) * s, flash: true }
+          : null,
+    all = [out && (G.cue || bridge) ? { text: bridge ? 'UP OR DOWN' : 'POINT UP', col: '#ffffff', k: 0, flash: true } : null, side(-1), side(1)];
+  all.forEach((c, i) => {
+    const p = cueP[i];
+    p.mesh.visible = !!c && (lit || !c.flash);
+    if (!c) return;
+    const k = Math.round(Math.max(0, Math.min(1, c.k)) * 10) / 10,
+      key = `${c.text}|${c.col}|${k}`;
+    if (key === drawnCue[i]) return;
+    drawnCue[i] = key;
+    const { x, cv } = p,
+      w = cv.width,
+      turn = i === 0 ? -Math.PI / 2 : i === 1 ? Math.PI : 0,
+      path = () => {
+        x.beginPath();
+        [[90, 0], [12, -76], [12, -32], [-80, -32], [-80, 32], [12, 32], [12, 76]].forEach(([u, v], j) => (j ? x.lineTo(u, v) : x.moveTo(u, v)));
+        x.closePath();
+      };
+    x.clearRect(0, 0, w, cv.height);
+    x.save();
+    x.translate(w / 2, 110);
+    x.rotate(turn);
+    x.lineJoin = 'round';
+    path();
+    x.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    x.fill();
+    if (k) {
+      x.save();
+      x.clip();
+      x.fillStyle = c.col;
+      x.globalAlpha = 0.75;
+      x.fillRect(-80, -76, 170 * k, 152);
+      x.restore();
+    }
+    path();
+    x.strokeStyle = c.col;
+    x.lineWidth = 10;
+    x.stroke();
+    x.restore();
+    x.textAlign = 'center';
+    x.font = `700 46px ${FONT}`;
+    x.lineWidth = 9;
+    x.lineJoin = 'round';
+    x.strokeStyle = '#000000';
+    x.strokeText(c.text, w / 2, 258);
+    x.fillStyle = c.col;
+    x.fillText(c.text, w / 2, 258);
+    p.tex.needsUpdate = true;
+  });
 }
 
 /** game messages, at your upper left as on the flat screen: the last three, a few seconds each */
@@ -1795,6 +1862,7 @@ function frame(t: number) {
   cursor.visible = false;
   const ask = askNow();
   askP.mesh.visible = !!ask;
+  drawCues(mode === 'play' && !ask);
   guideP.mesh.visible = noteP.mesh.visible = false;
   if (ask) {
     const p = pickAsk(hands[aimH], ask),
@@ -1862,6 +1930,13 @@ function setup() {
   askP.mesh.position.set(0, 0.3, -2.3);
   guideP = panel(0.64, 0.4, 400, 250);
   guideP.mesh.position.set(0.95, 0.02, -2);
+  cueP = [[0, 0.62], [-0.8, 0.42], [0.8, 0.42]].map(([px, py]) => {
+    const p = panel(0.78, 0.56, 400, 286);
+    p.mesh.position.set(px, py, -2.1);
+    p.mesh.visible = false;
+    rig.add(p.mesh);
+    return p;
+  });
   noteP = panel(0.9, 0.36, 640, 256);
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);

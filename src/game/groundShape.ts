@@ -1,6 +1,6 @@
 /* The ground vehicles' sizes, gun positions and pose: shared by the game (ground.ts) and the drawing (render/ground.ts).
    Kept free of the rest of the game, so the enemy viewer page can draw them without it. */
-import { biomeAt, dX, dY, X, Y } from '../level/track';
+import { biomeAt, dX, dY, floorOf, X, Y } from '../level/track';
 import { rotY } from '../render/solid';
 import { G } from '../state';
 import type { Enemy, EnemyType, GroundType, V3 } from '../types';
@@ -20,10 +20,11 @@ export const GROUND: Record<GroundType, Spec> = {
   apc: { h: 3, w: 2.9, stay: 13, hold: 40, piv: [0, 4.6, 1], muz: [[0, 0.5, -3.2]] },
   tank: { h: 2.7, w: 3.2, stay: 14, hold: 42, piv: [0, 3.1, 0.4], muz: [[0, 0.9, -7.4]] },
   heavy: { h: 4.4, w: 5, stay: 20, hold: 56, piv: [0, 5, 1], muz: [[-1.3, 1.5, -11.5], [1.3, 1.5, -11.5], [-3.9, 2.4, -1.5], [3.9, 2.4, -1.5]] },
+  truck: { h: 3, w: 2.7, stay: 14, hold: 42, piv: [0, 5, 3], muz: [[0, 0, 0]] },
 };
 export const isGround = (t?: EnemyType): t is GroundType => !!t && t in GROUND;
 /** the ground they drive on, from the rail */
-export const floor = (z: number) => ({ hall: -6, canyon: -6.2, city: -20, road: -14 })[biomeAt(z) as 'hall'] ?? -5;
+export const floor = (z: number) => floorOf(biomeAt(z));
 
 /** where it stands in the world and which way it heads */
 export function pose(e: Enemy) {

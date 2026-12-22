@@ -123,6 +123,21 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string) => vo
     t.lines([[[-1.2, 1.6, 1.7], [-1.4, 4.2, 2]]], col, 0.8);
     flash(t, [0, 0.9, -7.7], e.gv!.mf ?? 0, 3);
   },
+  /* a supply truck: six wheels, a cab, and a canvas-topped bed stacked with lit crates you see from behind */
+  truck(m, _t, e, col) {
+    const run = S.calm ? 0 : e.t * 12;
+    for (const s of [-1, 1]) for (const z of [-3.6, -1.4, 4]) wheel(m, s * 1.9, 1, z, 1, col, run, 0.6);
+    m.block([-2, 2, -5, 5.6], 1.1, [-2, 2, -5, 5.6], 1.8, col, { dark: 0.08 }, { left: piping(0.5), right: piping(0.5) });
+    m.block([-2.1, 2.1, 2.6, 5.7], 1.8, [-1.8, 1.8, 2.8, 4.9], 4.6, col, { lit: 0.35 }, { left: seams(0.5), right: seams(0.5), top: louvres(0.2, 0.8, 0.2, 0.8, 3) });
+    /* the load, then the canvas over it on its hoops, open at the back */
+    for (const [x, y] of [[-0.95, 1.8], [0.95, 1.8], [0, 3.1]]) m.box([x - 0.8, x + 0.8, -4.6, -1], y, y + 1.2, '#ffd23d', { dark: 0.2, lit: 0.45, bias: 0.5 }, { back: dets(seams(0.5), louvres(0.1, 0.9, 0.4, 0.6, 1)) });
+    const hoop = (z: number): V3[] => [[-2.2, 1.8, z], [-2.2, 4.2, z], [-1.3, 5.3, z], [1.3, 5.3, z], [2.2, 4.2, z], [2.2, 1.8, z]];
+    const a = hoop(-5),
+      b = hoop(2.2);
+    for (let i = 0; i < 5; i++) m.face([a[i], a[i + 1], b[i + 1], b[i]], [0, 3, -1.4], col, { dark: 0.12, lit: 0.26, bias: 0.8 });
+    m.lines([a, hoop(-2.6), hoop(-0.2), b], col, 1.1);
+    for (const s of [-1, 1]) m.glow([s * 1.7, 1.5, -5.1], 0.6, '#ff3b30', 0.8, 1);
+  },
   heavy(m, t, e, col) {
     const run = S.calm ? 0 : e.t * 6,
       rc = S.calm ? 0 : (e.gv!.rec ?? 0) * 1.4,

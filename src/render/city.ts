@@ -3,7 +3,7 @@
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
 import { F, FAR, H, NEAR, W } from '../config';
 import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
-import { ROAD_X, roadSide, STREET } from '../level/city';
+import { jagged, ROAD_X, roadSide, ruin, STREET } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
 import { mixW, P, S, shade } from '../settings';
@@ -39,7 +39,7 @@ function block(b: Block) {
     ay = Y(b.z),
     ex = BX(b.z + b.d),
     ey = Y(b.z + b.d),
-    h = b.top - base,
+    { h, worn, lean: tilt, tI, tO, tB } = ruin(b),
     camX = C.x - ax,
     camY = C.y - ay,
     sd = b.over || camX < (b.x0 + b.x1) / 2 ? 1 : -1,
@@ -47,20 +47,15 @@ function block(b: Block) {
     xi = sd > 0 ? b.x0 : b.x1,
     xo = sd > 0 ? b.x1 : b.x0,
     /* the worst of them lean */
-    lean = b.dk > 0.6 && !b.over && !b.mid && b.seed % 4 === 0 ? -sd * (1 + (b.seed % 3)) * Math.min(1, h / 30) : 0,
+    lean = sd * tilt,
     P3 = (x: number, y: number, u: number): V3 => cs(ax + (ex - ax) * u + x + (lean * (y - base)) / h, ay + (ey - ay) * u + y, b.z + b.d * u),
     col = tint(b),
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: bone() ? '#14120f' : shade(col, 0.075), col },
     L = q.lines,
     beside = sd > 0 ? camX < xi : camX > xi,
     house = b.st === 4,
-    /* broken tops: how far down each corner has crumbled */
-    worn = b.dk > 0.45 && !house,
-    cr = (i: number) => (worn ? Math.max(0, h01(b.seed, i) - (1.15 - b.dk)) * h * 0.55 : 0),
-    tI = b.top - cr(1),
-    tO = b.top - cr(2),
-    tB = b.top - cr(3),
-    jag = (y0: number, y1: number, s: number) => (worn ? [0.3, 0.55, 0.78].map((k, i) => [k, y0 + (y1 - y0) * k - h01(b.seed + s, i) * b.dk * Math.min(6, h * 0.2)] as const) : []);
+    /* (broken tops) */
+    jag = (y0: number, y1: number, s: number) => jagged(b, y0, y1, s);
   near.push({ x0: ax + b.x0, x1: ax + b.x1, z0: b.z, z1: b.z + b.d, top: ay + b.top - (worn ? 3 : 0) });
   /* faces: the end toward you, the side to the avenue, the roof if you're above it */
   const front: V3[] = [P3(xi, base, 0), P3(xo, base, 0), P3(xo, tO, 0), ...jag(tO, tI, 5).map(([k, y]) => P3(xo + (xi - xo) * k, y, 0)), P3(xi, tI, 0)],
@@ -349,15 +344,27 @@ function street() {
   for (const w of c.wires) {
     const dz = w.z - C.z;
     if (dz < 0 || dz > 190) continue;
-    const l: Line[] = [];
+    const l: Line[] = [],
+      c0 = streetsAt(G.L, w.z)[0],
+      [a, b] = w.ends;
+    /* a mast on each roof, with a crossarm for the lines */
+    for (const e of w.ends) l.push([at(c0 + e.x, e.roof, w.z), at(c0 + e.x, e.y + 0.4, w.z), 0.9], [at(c0 + e.x, e.y, w.z - 0.4), at(c0 + e.x, e.y, w.z + w.n * 0.7), 0.9]);
     for (let i = 0; i < w.n; i++) {
+      const z = w.z + i * 0.7;
+      /* (where the place is falling down one has snapped, and hangs down the front of the building at each end) */
+      if (w.dk > 0.6 && i === 0) {
+        for (const e of w.ends) {
+          const s = Math.sign(e.x),
+            to = e.x - s * 2.2;
+          l.push([at(c0 + e.x, e.y, z), at(c0 + to, e.y - 1, z), 0.6], [at(c0 + to, e.y - 1, z), at(c0 + to - s * 0.4, e.roof - 6, z), 0.6]);
+        }
+        continue;
+      }
       let p: V3 | null = null;
-      /* (some hang broken where the place is falling down) */
-      const cut = w.dk > 0.6 && i === 0;
       for (let k = 0; k <= 8; k++) {
         const u = k / 8,
-          v = at(streetsAt(G.L, w.z)[0] - 17 + 34 * u, w.y + i * 0.9 - Math.sin(u * Math.PI) * (2.6 + i * 0.3), w.z + i * 0.7);
-        if (p && !(cut && k === 5)) l.push([p, v, 0.6]);
+          v = at(c0 + a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * (2.6 + i * 0.3), z);
+        if (p) l.push([p, v, 0.6]);
         p = v;
       }
     }

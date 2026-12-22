@@ -1,6 +1,7 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
-import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '../config';
+import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W, WARDEN_BIG } from '../config';
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -28,6 +29,8 @@ import { stepGates } from './gate';
 import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
 import { bridgeAhead, stepCity, stepJumper } from './city';
+import { stepCircle } from './circle';
+import { stepConvoy } from './convoy';
 import { flee, nerve } from './nerve';
 import { slideNow, stepSlides } from './slide';
 import { aimSide } from '../render/world';
@@ -70,7 +73,7 @@ export function spawnWave(w: Wave) {
     if (isGround(w.type)) return spawnGround(w);
     if (w.type === 'kami') {
       const [x, y] = w.offs[0];
-      G.en.push({ type: 'kami', z: w.z, ox: x, oy: y, bx: x, by: y, hp: TYPES.kami.hp, t: 0, ph: 0, fire: 1e9, hold: 0, life: 0, hit: 0 });
+      G.en.push({ type: 'kami', z: w.z, ox: x, oy: y, bx: x, by: y, hp: flierHp('kami'), t: 0, ph: 0, fire: 1e9, hold: 0, life: 0, hit: 0 });
       return;
     }
     if (w.type === 'pu') {
@@ -97,7 +100,7 @@ export function spawnWave(w: Wave) {
           oy: eel ? WATER - 8 : by,
           bx,
           by,
-          hp: i ? TYPES[w.type].hp : head,
+          hp: i ? flierHp(w.type) : Math.round(head * toughness(G.sector)),
           t,
           ph: 0,
           fire: eel ? 1.2 : 2 + Math.random() * 2,
@@ -125,7 +128,7 @@ export function spawnWave(w: Wave) {
         oy: o[1],
         bx: o[0],
         by: o[1],
-        hp: TYPES[w.type].hp,
+        hp: flierHp(w.type),
         t: w.to ? st : Math.random() * 6,
         ph: i * 1.3,
         /* crystals wait a little before their first shot (fierce fighters hardly wait at all) */
@@ -825,7 +828,7 @@ function devDogfight() {
     for (let i = 0; i < d; i++) {
       const ox = (i % 2 ? 1 : -1) * (8 + i * 3),
         oy = 5 + i;
-      G.en.push({ type: 'drone', z: G.z + 70 + i * 6, ox, oy, fx: ox, fy: oy, bx: ox, by: oy, hold: 50 + i * 6, hp: TYPES.drone.hp, t: 0, ph: i * 1.4, fire: 3, life: 1, hit: 0 });
+      G.en.push({ type: 'drone', z: G.z + 70 + i * 6, ox, oy, fx: ox, fy: oy, bx: ox, by: oy, hold: 50 + i * 6, hp: flierHp('drone'), t: 0, ph: i * 1.4, fire: 3, life: 1, hit: 0 });
     }
     /* (and a carrier comes, to start the dogfight) */
     startCarrier(Math.max(3, G.sector));
@@ -987,6 +990,8 @@ export function update(dt: number, rdt: number) {
   stepGates(dt);
   if (!air) stepCity(dt, on);
   if (!air) stepSlides(dt, on);
+  if (!air) stepConvoy(dt, on);
+  if (on) stepCircle(rdt);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
   stepFlares(dt, on);

@@ -145,6 +145,11 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?convoy=1 starts just before the supply convoy; ?road=1 (&city sector) just before the first roadblock */
+  if (import.meta.env.DEV && ((devParam('convoy') && G.L.convoy) || (devParam('road') && G.L.city?.roads[0]))) {
+    G.z = devParam('convoy') ? G.L.convoy!.z - G.v * 2 : G.L.city!.roads[0].z - G.v * 6;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
   /* dev only: ?slide=1 starts just before the first rockslide */
   if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
     G.z = G.L.slides[0].z - G.v * 6;
@@ -222,6 +227,8 @@ export function enter() {
   G.brlCool = 0;
   G.wing = null;
   G.dog = null;
+  G.con = null;
+  G.turn = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
   G.sats = Math.max(1, G.sats);
   radioOff();

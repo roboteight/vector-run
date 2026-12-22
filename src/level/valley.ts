@@ -6,7 +6,9 @@
    Rockslides: boulders come down one wall and block that side of the way (game/slide.ts). */
 import type { Hop, Level } from '../types';
 import { rng } from './rng';
-import { battles, broken, spdOf } from './rules';
+import { fights } from './battleRoom';
+import { onConvoy } from './convoy';
+import { broken, spdOf } from './rules';
 import { FL, zoneAt } from './track';
 
 /** how far either side of a crossing the valleys next door are laid out */
@@ -22,7 +24,6 @@ const rock = (L: Level, a: number, b: number) => {
   for (let q = a - 30; q <= b + 30; q += 5) if (zoneAt(L, q) !== 'canyon') return false;
   return true;
 };
-const fights = (L: Level, a: number, b: number) => battles(L).some((q) => b > q.z - 170 && a < q.open) || (!!L.train && b > L.train.z - 170 && a < L.train.open);
 
 /** pick where the crossings go: called once the landscapes, battles and forks are settled */
 export function reserveValleys(L: Level, seed: number, n: number): Hop[] {
@@ -68,6 +69,7 @@ export function settleValleys(L: Level, seed: number, n: number) {
     if (
       rock(L, z - 40, z + 40) &&
       !fights(L, z - 40, z + 40) &&
+      !onConvoy(L, z - 40, z + 40) &&
       !L.hops?.some((h) => z > h.z - v * 4 - 40 && z < h.z + h.len + RUN + 60) &&
       !L.gates.some((g) => Math.abs(g.z - z) < 170) &&
       !L.towers.some((t) => z > t.z - 90 && z < t.z + t.d + 60) &&

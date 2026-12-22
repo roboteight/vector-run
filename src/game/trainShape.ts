@@ -51,8 +51,11 @@ export const MUZ: Record<'gat' | 'msl' | 'can', V3[]> = {
 };
 /** (overtaking it) a car you've already gone past */
 export const passed = (c: TrainCar) => !!G.train?.pass && c.z < G.z + 8;
-/** can the engine's reactor be hit yet? Only with every car behind it wrecked (or passed, when you're overtaking) */
-export const engineBare = () => !!G.train && (!!G.train.bare || G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null || passed(c)));
+/** is the engine the only car left to fight? (every car behind it wrecked or, when you're overtaking, passed) */
+export const engineAlone = () => !!G.train && G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null || passed(c));
+/** can the engine's reactor be hit yet? Only once it's alone, and its own guns are gone as well */
+export const engineBare = () =>
+  !!G.train && (!!G.train.bare || (engineAlone() && G.train.cars.every((c) => c.kind !== 'loco' || c.parts.every((p) => p.gone || p.kind === 'eng'))));
 /** a train's cars for sector n, the engine at z0 and the rest behind it */
 export function makeCars(n: number, pass: boolean, z0: (cars: number) => number): TrainCar[] {
   const part = (kind: TrainPart['kind'], p: V3, hp: number): TrainPart => ({ tp: 1, kind, p, hp, max: hp, hit: 0, sx: null, ...(kind === 'drone' ? {} : { arm: hp * (1 - PLATING) }) }),
@@ -64,7 +67,8 @@ export function makeCars(n: number, pass: boolean, z0: (cars: number) => number)
     /* a second row of guns between the main ones (not on one you overtake: there isn't time) */
     more = (kind: 'gat' | 'msl', p: V3) => (pass ? [] : [part(kind, p, gun * 0.7)]),
     make: Record<CarKind, () => TrainPart[]> = {
-      loco: () => [part('gat', [0, 9.4, 3], gun), ...more('msl', [0, 11.2, -7]), part('eng', [0, 5.6, -10.6], (54 + m * 10) * k)],
+      /* (the hardest car by far: bringing it down finishes the whole train) */
+      loco: () => [part('gat', [0, 9.4, 3], gun), part('msl', [0, 11.2, -7], gun * 0.7), part('eng', [0, 5.6, -10.6], (54 + m * 10) * (pass ? 1.1 : 1.6))],
       gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun), ...more('msl', [0, 8.6, 0])],
       msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun), ...more('gat', [0, 8.4, 0])],
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],

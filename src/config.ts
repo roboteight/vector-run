@@ -29,6 +29,7 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   apc: '#c9dc5c',
   tank: '#ff9f43',
   heavy: '#ff6f4d',
+  truck: '#e0a45c',
   kami: '#f4ff4d',
   pu: '#ffd23d',
   bul: '#ff8a2a',
@@ -87,6 +88,7 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   apc: { hp: 10, pts: 500, r: 3.9 },
   tank: { hp: 8, pts: 400, r: 3.9 },
   heavy: { hp: 24, pts: 1200, r: 6 },
+  truck: { hp: 6, pts: 300, r: 3.9 },
   kami: { hp: 2, pts: 350, r: 2.6 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };

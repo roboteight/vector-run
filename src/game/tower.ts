@@ -29,6 +29,8 @@ export const CLIMB = 9,
 /** colours: a tall tower is a target (hazard amber), a low building is just in the way (steel) */
 export const TALL_COL = '#ffb347',
   LOW_COL = '#9fb4cc';
+/** how many seconds ahead a building is warned of, and can be climbed for */
+const SEE = 3.5;
 /** seconds a collapse takes */
 export const FALL_T = 1.6;
 
@@ -60,11 +62,11 @@ function lowAhead(s: number) {
 export function stepTowers(dt: number, rdt: number, on: boolean) {
   /* aiming up with a building coming climbs for it, and the climb holds until you're past it, however you
      aim in the meantime (so you can aim up early, then back down to shoot); one close behind it is climbed too */
-  const next = lowAhead(2.5);
+  const next = lowAhead(SEE);
   if (on && aimUp() && next) G.clFor = next;
   const f = G.clFor;
   if (f && f.z - G.z < -f.d - 1) {
-    const then = lowAhead(2.5);
+    const then = lowAhead(SEE);
     G.clFor = then && then !== f ? then : null;
   }
   /* high enough for the building you're climbing for, and for any close behind it (a low wall with a tall tower
@@ -83,15 +85,15 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
     want = up > 0 ? up : (duckLift() ?? 0);
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (Math.abs(want) > Math.abs(G.lift || 0) ? 6 : 3));
-  /* the cue: a building coming within 2.5 seconds and you're not high enough yet */
-  const cueT = on ? lowAhead(2.5) : null;
+  /* the cue: a building coming within SEE seconds and you're not high enough yet */
+  const cueT = on && !G.turn ? lowAhead(SEE) : null;
   G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;
   for (const t of G.L.towers) {
     t.hit = Math.max(0, t.hit - dt);
     if (t.fall != null) t.fall += dt;
     const dz = t.z - G.z;
     if (mode !== 'play' || dz < -t.d - 2) continue;
-    if (!t.warned && dz < (t.tall ? 260 : G.v * 2.5) && dz > 0) {
+    if (!t.warned && dz < (t.tall ? Math.max(260, G.v * SEE) : G.v * SEE) && dz > 0) {
       t.warned = 1;
       if (t.tall && t.fall == null) {
         radio(

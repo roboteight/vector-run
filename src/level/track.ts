@@ -131,6 +131,8 @@ export const biomeAt = (z: number) => zoneAt(G.L, z);
 /** how far below the rail the floor is (a tunnel's is lower, a grid hall's a little) */
 /** where the ground is much further down, with a street or an expressway to look down on */
 export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14 };
+/** how far below the rail vehicles drive on each kind of ground */
+export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, city: -20, road: -14 })[b as 'hall'] ?? -5;
 export const floorAt = (z: number) => {
   const b = biomeAt(z);
   return LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);

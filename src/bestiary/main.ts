@@ -225,7 +225,7 @@ for (const [id, r] of [
   };
 }
 /* the vehicles on a turntable, their turrets swinging */
-for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2]] as const) {
+for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2], ['truck', 6.6, 1.4]] as const) {
   const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: 0 } });
   ENEMY[id] = (t) => {
     e.t = t;

@@ -4,7 +4,7 @@
 import { openPack } from './drops';
 import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
-import { FAR, GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
+import { GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -18,7 +18,7 @@ import { coreOpen } from './boss';
 import { hitGate } from './gate';
 import { hitTower } from './tower';
 import { airOn } from './airfight';
-import { airBlast, allT, kill, live, target } from './combat';
+import { airBlast, allT, claimAll, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
@@ -299,16 +299,7 @@ function detonate() {
      sight takes NUKE_GATE() of its strength, glass and pylons alike, so early on it comes straight down and later
      ones are left cracked, a few shots from breaking */
   for (const d of G.L.deco) if (d.rk && live(d)) kill(d);
-  /* and it claims every power-up in sight for you, those the rocks just dropped included, and bursts open any
-     supply crate in view */
-  for (const e of G.en)
-    if (e.type === 'pu' && !e.gone && e.z > G.z && e.z - G.z < FAR) {
-      /* (those the blast just shook loose, or still too far off to be on screen, are pulled in from the middle) */
-      e.sx ??= W / 2;
-      e.sy ??= H / 2;
-      e.sr ??= 20;
-      kill(e);
-    }
+  /* and bursts open any supply crate in view */
   for (const p of G.packs) if (live(p) && p.open == null) openPack(p);
   const pow = NUKE_GATE();
   for (const g of G.L.gates)
@@ -351,6 +342,7 @@ function detonate() {
       if (c.hp <= 0) kill(c);
     }
   }
+  claimAll();
   /* one big flash, then expanding rings */
   G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 420, col: '#ffffff', t: 0, life: 0.55 });
   for (let i = 0; i < 4; i++)

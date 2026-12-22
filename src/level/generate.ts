@@ -6,6 +6,7 @@ import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from '.
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { buildCity, districts, isCity, roadSide, smallCity } from './city';
 
@@ -27,6 +28,7 @@ export function level(seed: number, n: number): Level {
     /* (its cities go up once the rest is settled; they can add and clear a few enemies, so it's checked again) */
     if (!bad) {
       settleValleys(L, s, n);
+      settleConvoy(L, n);
       districts(L, s, n);
       L.city = buildCity(L, s, n);
       bad = broken(L, n).length;
@@ -39,6 +41,7 @@ export function level(seed: number, n: number): Level {
   }
   if (best!.city === undefined) {
     settleValleys(best!, seed, n);
+    settleConvoy(best!, n);
     districts(best!, seed, n);
     best!.city = buildCity(best!, seed, n);
   }
@@ -242,6 +245,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
     }
   }
   if (!town) L.hops = reserveValleys(L, seed, n);
+  L.convoy = reserveConvoy(L, seed, n);
   L.biome = L.zones[0].b;
   const hard: { z: number; end: number; skip: 'warden' | 'ambush' }[] = [];
   /* hidden paths: cracked panels in a wall you can smash through. Each one is a stretch of track of its own,
@@ -256,7 +260,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
        that hard part before the boss */
     const forkIn = (z0: number, z1: number) => L.forks.some((fk) => z1 > fk.zc - 50 && z0 < fk.zc + FL + 20);
     /* (nor in a wall that drops away for a crossing between valleys, or coming out into one) */
-    const vale = (z: number, on: number) => inValley(L, z - 90, z + 90, v) || inValley(L, z + on, z + on, v);
+    const vale = (z: number, on: number) => inValley(L, z - 90, z + 90, v) || inValley(L, z + on, z + on, v) || onConvoy(L, z + on, z + on);
     L.zones.forEach((q, i) => {
       if (q.b === 'cave' || q.b === 'bldg') return;
       const a = Math.max(q.z0 + 50, 140),
@@ -582,6 +586,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
         !battles(L).some((b) => z > b.z - 170 && z < b.open) &&
         !(z > L.test!.z - 60 && z < L.test!.end + 190) &&
         steady(z) &&
+        !onConvoy(L, z - 20, z + 20) &&
         !L.forks.some((f) => z > f.zc - 80 && z < f.zc + FL + 40) &&
         !L.secrets.some((q) => Math.abs(q.z - z) < 150)
       )
@@ -784,6 +789,7 @@ function placeGround(L: Level, seed: number, n: number) {
       return (
         /* (one big threat at a time: no armour in a forcefield's run-up) */
         !L.gates.some((g) => g.z > z - 30 && g.z < z + 240) &&
+        !onConvoy(L, z - 40, z + 60) &&
         !inValley(L, z - 10, z + spdOf(n) * 2.5, spdOf(n)) &&
         !L.secrets.some((q) => z > q.to - 20 && z < q.to + 170) &&
         !(L.mid && z > L.mid.z - 200 && z < L.mid.open - 300) &&
@@ -874,6 +880,7 @@ function placeTowers(L: Level, seed: number, n: number) {
     /* (as an extra they stand close together; otherwise only now and then) */
     gap = L.extras!.includes('towers') ? 1 : 2.4,
     field = (z0: number, z1: number) => {
+      if (onConvoy(L, z0, z1)) return false;
       for (let z = z0; z <= z1; z += 10) if (!OPEN.includes(zoneAt(L, z))) return false;
       return OPEN.includes(zoneAt(L, z1));
     },

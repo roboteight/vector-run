@@ -71,7 +71,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke, plus the Furnace and the Cryo lance, taken from bosses you beat (`src/game/jets.ts`). Missiles go for enemies first, then what's in your way.
 - Cannons overheat after ten seconds without a break (`src/game/heat.ts`, an option); two pickups that go together fuse (`src/game/fusion.ts`); one of three upgrades after each boss (`src/game/upgrades.ts`).
-- Power-ups: spread, rapid, shield and nova bomb. Novas also recharge, one every 25 seconds up to 3.
+- Power-ups: spread, rapid, shield and nova bomb. A nova or nuke collects every power-up in view. Novas also recharge, one every 25 seconds up to 3.
 - Thirteen bosses, one a sector, that retreat along the rail ahead of you: eight neon creatures, then five military machines (four of which may also attack part-way through their sector). They return as Prime from sector 14 and Omega from sector 27.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate.
 - Four voices on the radio, each with its own kind of news (`src/ui/radio.ts`): the copilot (what's ahead and what's on your tail), Base (the mission), the Guard Leader (dogfights and friendlies) and the computer (your mech).
@@ -79,6 +79,8 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - A radar (`src/render/radar.ts`, an option): on the rail it shows enemies and squadrons on their way a few seconds early (`src/game/inbound.ts`); in a dogfight, everyone in the arena. Also in VR.
 - The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
 - Crevasses (`src/level/valley.ts`, `src/game/slide.ts`): crossings over a low ridge into the next valley (they share `hops` with the city streets), and rockslides you lean away from or shoot apart. Dev links: `?sector=2&slide=1`, `?sector=11&valley=1`.
+- Supply convoys (`src/level/convoy.ts` picks the road before anything else is laid out, `src/game/convoy.ts` runs it). Dev link: `?sector=10&convoy=1`.
+- Coming round again (`src/game/circle.ts`): a missed roadblock banks you away and jumps you back up the street in the dark. Dev link: `?sector=10&road=1`.
 - Aggression (`src/game/nerve.ts`): one number per sector, 1 to 27, in the `AGGRESSION` table, sets how many damaged enemies run instead of fighting on.
 - Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street, left or right as you choose (`hops` in `src/level/track.ts`), towers that fall across the avenue, rooftop guns, roadblocks, jumpers, and traffic lights and skybridges you can shoot down (a damaged one may swing down across your path). Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.
 - Every sector: care package, hard stretch, main event, reward, plus two extras that change each sector (`src/level/rules.ts`).

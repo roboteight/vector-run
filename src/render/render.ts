@@ -1,5 +1,6 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { circleView } from '../game/circle';
 import { ECOL, F, GUN, H, PAL, W } from '../config';
 import { ctx, cv } from '../dom';
 import { crossing, dX, dY, X, Y } from '../level/track';
@@ -58,10 +59,11 @@ export function render() {
     /* breaking into a hidden path: start turned toward the side you came through and swing back to centre */
     et = G.enter ? Math.min(1, G.enter.t / ENTER_T) : 1,
     side = calm || !G.enter ? 0 : (1 - et * et * (3 - 2 * et)) * G.enter.side,
-    ya = a + side * 0.35;
+    turn = circleView(),
+    ya = a + side * 0.35 + turn.yaw;
   setCam({
-    x: X(z) + (G.dx || 0) + side * 3,
-    y: Y(z) - low * 11 + (G.lift || 0) + (G.dy || 0),
+    x: X(z) + (G.dx || 0) + side * 3 + turn.x,
+    y: Y(z) - low * 11 + (G.lift || 0) + (G.dy || 0) + turn.y,
     z,
     cy: Math.cos(ya),
     sy: Math.sin(ya),
@@ -100,7 +102,7 @@ export function render() {
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(W / 2 + G.shx, H / 2 + G.shy);
-  ctx.rotate(G.roll + (G.droll || 0));
+  ctx.rotate(G.roll + (G.droll || 0) + circleView().roll);
   ctx.translate(-W / 2, -H / 2);
   if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */

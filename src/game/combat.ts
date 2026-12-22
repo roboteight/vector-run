@@ -13,7 +13,7 @@ import { blastAt } from './blast';
 import { airDown, airOn, blast } from './airfight';
 import { cvWorld } from './carrierShape';
 import type { TrainPart, CarrierGun } from '../types';
-import { ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
+import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { X, Y } from '../level/track';
@@ -68,7 +68,7 @@ export const rate = (e: Enemy) =>
     jeep: 99,
     apc: 99,
     tank: 99,
-    heavy: 99,
+    heavy: 99, truck: 9,
     pu: 99,
   })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
@@ -677,7 +677,20 @@ export function airBlast(gun: number, hull: number, reach: number) {
   }
 }
 
-/** wipes out every enemy and shot on screen and hits the boss's armour hard */
+/** a nova or nuke claims every power-up in sight for you, those the blast just shook loose included (in a dogfight, all
+    of them, whichever way you're facing) */
+export function claimAll() {
+  for (const e of [...G.en])
+    if (e.type === 'pu' && !e.gone && (e.wp || (e.z > G.z && e.z - G.z < FAR))) {
+      /* (those not drawn yet, or out of view, are pulled in from the middle) */
+      e.sx ??= W / 2;
+      e.sy ??= H / 2;
+      e.sr ??= 20;
+      kill(e);
+    }
+}
+
+/** wipes out every enemy and shot on screen, hits the boss's armour hard and collects every power-up in view */
 export function nova() {
   if (mode !== 'play' || G.bombs < 1 || G.af?.ph === 'offer') return;
   G.bombs--;
@@ -709,6 +722,7 @@ export function nova() {
       p.hit = 0.2;
       if (p.hp <= 0) kill(p);
     }
+  claimAll();
   for (let i = 0; i < 3; i++)
     G.fx.push({
       k: 'ring',
