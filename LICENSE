@@ -1,4 +1,4 @@
-MIT License
+MIT License (code only: see the end of this file)
 
 Copyright (c) 2026 Chris Simari
 
@@ -19,3 +19,22 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+What this license covers
+
+The MIT License above covers the source code only. It does not cover the music
+or the artwork, which are:
+
+    Copyright (c) 2026 Chris Simari. All rights reserved.
+
+  - Music: everything in public/music/
+  - Artwork: everything in art/, public/enemies/, public/guns/ and
+    public/promo/, and the icons in public/
+
+They are here so the game can be built and played. You may not reuse, share or
+sell them, on their own or in another work, without written permission.
+
+public/controls/ is Meta's artwork, under Meta's terms: see
+public/controls/NOTICE.txt.

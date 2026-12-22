@@ -230,6 +230,7 @@ function show(dir: number, what: string) {
   el.querySelector('small')!.textContent = what;
   el.querySelector('b')!.textContent = `${dir < 0 ? '⟲' : ''} Roll ${side} ${dir < 0 ? '' : '⟳'}`.trim();
   el.querySelector('kbd')!.textContent = key;
+  el.querySelector('kbd')!.hidden = !vr.on && !S.letters;
   el.hidden = false;
   el.classList.remove('on');
   void el.offsetWidth;

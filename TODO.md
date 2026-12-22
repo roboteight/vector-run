@@ -39,6 +39,6 @@ What's left, as of 2026-12-19. Finished work and how it was decided is in the gi
 
 ## Decided
 
-- The code is MIT licensed for now (the plan is to sell the game for $0.99 on the Meta store once it's ready). The
+- The code is MIT licensed; the music and artwork are all rights reserved (the plan is to sell the game for $0.99 on the Meta store once it's ready). The
   concept art stays out of the repo.
 - Every What's new keeps the "early version" and VR beta notes until everything has been tested.

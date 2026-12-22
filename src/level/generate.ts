@@ -194,9 +194,12 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
     L.zones.push({ z0: a, b: 'field' }, { z0: open, b: after });
     L.zones.sort((u, v) => u.z0 - v.z0);
     L.forks = L.forks.filter((f) => f.zc < a - 250 || f.zc > open + 40);
-    /* your rail crosses over the train: twice in a battle, once as you overtake one (while you're alongside) */
+    /* your rail crosses over the train: two or three times in a battle, at uneven intervals but never less than twelve seconds
+       apart, and once as you overtake one (while you're alongside) */
     const xr = rng(seed + n * 7919 + 1717),
-      cross = (pass ? [14 + xr() * 3] : [19 + xr() * 5, 41 + xr() * 5]).map((s) => Math.round(trZ + v * s));
+      at = [pass ? 14 + xr() * 3 : 13 + xr() * 9];
+    if (!pass) for (let s = at[0] + 12 + xr() * 12; s < 54; s += 12 + xr() * 12) at.push(s);
+    const cross = at.map((s) => Math.round(trZ + v * s));
     L.train = { z: trZ, end: trEnd, open, side: rng(seed + n * 7919 + 1414)() < 0.5 ? -1 : 1, cross, clen: Math.round(v * 3.6), ...(pass ? { pass: 1 as const } : {}) };
   }
   /* the hard stretch just before the main event, and no fork in the middle of it */

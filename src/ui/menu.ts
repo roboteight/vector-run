@@ -61,7 +61,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | `opt-${OptKey}` | 'opts' | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
+  `up-${UpKind}` | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -119,6 +119,15 @@ export function play() {
   announce(`Sector ${G.sector}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of ${maxShield()}. ${G.bombs} nova.`);
 }
 
+/** a new run replaces your saved checkpoint: past the first sector, ask first */
+function askNew() {
+  const c = loadCp();
+  if (!c || !(c.sector > 1)) return newRun();
+  show('Start a new run?', `It replaces your saved checkpoint: ${cpName(c)}${c.start ? '' : ` in sector ${c.sector}`}.`, [
+    ['Keep my checkpoint', 'back'],
+    ['Start a new run', 'new!'],
+  ]);
+}
 function newRun() {
   track('run_start', { sector: 1 });
   clearCp();
@@ -208,17 +217,25 @@ export function clear() {
 export function over() {
   setMode('over');
   G.live = false;
-  const nb = G.score > best;
+  /* (a run with cheats earns no best score, as it earns no trophies) */
+  const nb = G.score > best && !G.tr?.cheat;
   if (nb) setBest(G.score);
-  const cp = G.cp;
-  show(
-    'Run over',
-    G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
-    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), ['Run it again', G.dfOnly ? 'dfm' : 'new'], ['Main menu', 'title'], ...vrBtn()],
-  );
+  overNb = nb;
+  overMenu();
   announce(`Run over. Score ${G.score}.`);
   track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
+}
+let overNb = false;
+function overMenu() {
+  const nb = overNb,
+    note = G.tr?.cheat ? ' Cheats were used, so it doesn\'t count as a best score.' : '',
+    cp = G.cp;
+  show(
+    'Run over',
+    G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
+    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), ['Run it again', G.dfOnly ? 'dfm' : 'new'], ['Main menu', 'title'], ...vrBtn()],
+  );
 }
 
 /** the VR headset buttons (the icon at the top of the page, and the one in Options): start or end VR, or explain how to
@@ -459,6 +476,7 @@ export function act(a: Action) {
   if (a === 'back') {
     const from = menuNow.title;
     if (mode === 'pause') (setMode('play'), pause());
+    else if (mode === 'over') overMenu();
     else titleMenu();
     /* (back on the button that opened it) */
     if (from === OPTIONS) MB.querySelector<HTMLElement>('[data-a="opts"]')?.focus({ preventScroll: true });
@@ -469,7 +487,8 @@ export function act(a: Action) {
     makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
     return titleMenu();
   }
-  if (a === 'new') newRun();
+  if (a === 'new') askNew();
+  else if (a === 'new!') newRun();
   else if (a === 'dfm') newDogfight();
   else if (a === 'cont') {
     makeRun(
@@ -520,6 +539,12 @@ MB.addEventListener('click', (e) => {
 menu.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && sub()) {
     /* Escape leaves the trophy room or the instructions first */
+    e.preventDefault();
+    e.stopPropagation();
+    act('back');
+    return;
+  }
+  if (e.key === 'Escape' && MB.querySelector('[data-a="new!"]')) {
     e.preventDefault();
     e.stopPropagation();
     act('back');

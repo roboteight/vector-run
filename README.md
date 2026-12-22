@@ -64,7 +64,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Decoy flares: when four or more shots are closing in, the mech fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
 - Ground units (gun jeeps, troop carriers, light and heavy tanks) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
 - VR dogfights and the War Machine's charge (src/vr/arena.ts, vr.ts): choices on a panel, left-stick steering, level horizon, eased turns and darkened edges.
-- Train crossings: your track bends over the railway (level/track.ts `crossOff`), twice in a battle and once when overtaking.
+- Train crossings: your track bends over the railway (level/track.ts `crossOff`), two or three times in a battle and once when overtaking.
 - What's new: release notes in a modal, shown once per release (text and `data-release` in play.html, src/ui/news.ts).
 - Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. `npm run check:levels` tests them over thousands of layouts.
 - Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open to collect it (one hit while it's still falling on its parachute bursts it open in mid-air, for a 150-point bonus); miss it and it goes past.
@@ -99,6 +99,6 @@ Tested by keyboard in Chrome. Screen readers, zoom and reflow, touch devices and
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT. The music and artwork aren't: they're all rights reserved. [LICENSE](LICENSE) lists what's covered.
 
-The exception is the controller picture in `public/controls/`, which is Meta's controller line art. It's used under Meta's own terms, to show the VR controls (see `public/controls/NOTICE.txt`), and the MIT license doesn't cover it.
+The controller picture in `public/controls/` is Meta's controller line art, used under Meta's own terms to show the VR controls (see `public/controls/NOTICE.txt`).

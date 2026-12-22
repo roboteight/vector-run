@@ -2,6 +2,7 @@
    Each shows once per browser. The wording follows how you last played: keys or touch.
    Screen readers already hear the controls in the pickup announcement, so the hint itself is visual only. */
 import { $ } from '../dom';
+import { S } from '../settings';
 
 const KEY = 'vector-run-hints';
 let seen: string[] = [];
@@ -27,7 +28,7 @@ export function hint(id: string, keys: string, tap: string) {
     /* storage blocked */
   }
   el ??= $('#h-hint');
-  el.textContent = touch ? tap : keys;
+  el.textContent = touch || !S.letters ? tap : keys;
   el.hidden = false;
   clearTimeout(timer);
   timer = window.setTimeout(() => (el!.hidden = true), 5000);

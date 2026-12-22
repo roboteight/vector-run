@@ -3,6 +3,7 @@
    Leaving it in the middle of a run pauses, since the screen jumps size under you. Browsers that can't put a page
    element full screen (iPhone Safari) never see the controls. */
 import { $, announce } from '../dom';
+import { S } from '../settings';
 import { mode } from '../state';
 
 type FsDoc = Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void; webkitFullscreenEnabled?: boolean };
@@ -38,7 +39,7 @@ export function initFullscreen(onLeaveInPlay: () => void) {
     const on = isFs();
     opt.setAttribute('aria-pressed', String(on));
     for (const b of document.querySelectorAll<HTMLButtonElement>('#mb [data-a="fs"]')) b.textContent = on ? 'Exit full screen' : 'Full screen';
-    announce(on ? 'Full screen. Press G or Escape to leave.' : 'Full screen off.');
+    announce(on ? `Full screen. Press ${S.letters ? 'G or ' : ''}Escape to leave.` : 'Full screen off.');
     if (on) $('#screen').focus({ preventScroll: true });
     else if (mode === 'play') onLeaveInPlay();
   };
@@ -46,7 +47,7 @@ export function initFullscreen(onLeaveInPlay: () => void) {
   document.addEventListener('webkitfullscreenchange', sync);
   /* G works everywhere on the page, menus included, but not while typing in a field */
   addEventListener('keydown', (e) => {
-    if ((e.key !== 'g' && e.key !== 'G') || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key !== 'g' && e.key !== 'G') || !S.letters || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.target as Element).closest?.('input, select, textarea')) return;
     e.preventDefault();
     toggleFs();

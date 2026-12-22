@@ -1293,5 +1293,5 @@ export function bossHit(o: Target) {
     G.ssel = won;
     popText(W / 2, H * 0.3, b.loop ? `${PU[won]} ×${SPEC[won].per}` : `You've taken its weapon: ${PU[won]}!`, GUN, 3);
   }
-  announce(`${look.name} destroyed.${won ? ` You take its weapon, the ${PU[won]}: ${G.sp[won]} bursts. Press F to fire.` : ''}`);
+  announce(`${look.name} destroyed.${won ? ` You take its weapon, the ${PU[won]}: ${G.sp[won]} bursts. ${PS.letters ? 'Press F' : 'Use the Special button'} to fire.` : ''}`);
 }

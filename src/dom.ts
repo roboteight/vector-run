@@ -14,12 +14,19 @@ const say = document.createElement('div');
 say.className = 'vh';
 say.setAttribute('aria-live', 'polite');
 document.body.append(say);
-let sayT: number | undefined;
-/** Speak a short message through the polite live region (cleared first so repeats are read again). */
+let sayQ: string[] = [],
+  sayT: number | undefined;
+/** Speak a short message through the polite live region (cleared first so repeats are read again). Several at the same
+    moment are joined, so none is lost. */
 export function announce(t: string) {
-  clearTimeout(sayT);
+  if (!sayQ.includes(t)) sayQ.push(t);
+  if (sayT != null) return;
   say.textContent = '';
-  sayT = window.setTimeout(() => (say.textContent = t), 40);
+  sayT = window.setTimeout(() => {
+    say.textContent = sayQ.join(' ');
+    sayQ = [];
+    sayT = undefined;
+  }, 40);
 }
 
 /* trophies get their own live region, so a game message straight after can't wipe one out */

@@ -47,6 +47,8 @@ function midCode(c: string) {
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (mode !== 'play' || (e.target as Element).closest?.('#opts') || e.metaKey || e.ctrlKey || e.altKey) return;
+    /* (Letter shortcuts off: every one of these has a button) */
+    if (!S.letters && e.key.length === 1 && e.key !== ' ') return;
     if (e.key.length === 1) {
       CB = (CB + e.key.toLowerCase()).slice(-CODE_MAX);
       const code = Object.keys(CODES).find((c) => CB.endsWith(c));
@@ -79,7 +81,10 @@ export function initInput() {
       inp.keys[MAP[e.key]] = true;
       e.preventDefault();
     } else if (isFire(e.key)) {
-      if ((e.target as Element).id === 'bomb') return;
+      /* Space presses whichever button has the focus, as anywhere else. (Not one you were already holding to fire, nor in
+         the first moment of the dogfight offer, whose button takes the focus while you may still be tapping Space) */
+      const btn = e.key === ' ' && (e.target as Element).closest?.('button');
+      if (btn && !e.repeat && !(G.af?.ph === 'offer' && G.af.t < 0.7)) return;
       inp.kFire = true;
       e.preventDefault();
     } else if ((e.key === 'm' || e.key === 'M') && !CB.endsWith('im') && !CB.endsWith('arm')) {
@@ -188,7 +193,7 @@ export function initInput() {
     scr.focus({ preventScroll: true });
   });
   {
-    /* tap to boost, press and hold to brake; from a keyboard or a screen reader, which can't hold it, it boosts */
+    /* tap to boost, press and hold to brake; a screen reader's click, which can't be held, boosts */
     const b = $('#boost');
     b.addEventListener('pointerdown', (e) => {
       b.setPointerCapture(e.pointerId);
@@ -196,6 +201,19 @@ export function initInput() {
     });
     for (const t of ['pointerup', 'pointercancel'] as const) b.addEventListener(t, () => thrust(false));
     b.addEventListener('contextmenu', (e) => e.preventDefault());
+    /* (Space and Enter can be tapped or held on it too) */
+    const isPress = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
+    b.addEventListener('keydown', (e) => {
+      if (!isPress(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) thrust(true);
+    });
+    b.addEventListener('keyup', (e) => {
+      if (!isPress(e)) return;
+      e.preventDefault();
+      thrust(false);
+    });
     b.addEventListener('click', (e) => {
       if (!e.detail) boost();
       scr.focus({ preventScroll: true });

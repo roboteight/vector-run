@@ -10,6 +10,8 @@ export interface Settings {
   /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
   autoPu: boolean;
   calm: boolean;
+  /** letter keys work as shortcuts; off, only the arrows, Space, Shift and Escape do, and everything else has its button */
+  letters: boolean;
   /** cannons fired without a break overheat and lock for two seconds */
   heat: boolean;
   /** flash the barrel roll button to press whenever enemy fire is about to hit you */
@@ -63,6 +65,7 @@ export const S: Settings = {
   auto: false,
   autoPu: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  letters: true,
   heat: true,
   rollFlash: true,
   edgeGlow: true,

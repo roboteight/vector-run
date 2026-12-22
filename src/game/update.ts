@@ -788,8 +788,9 @@ let cheated: object | null = null,
 /** dev only: ?dogfight=raiders,drones stages a dogfight a couple of seconds into the run: those fighters, and a
     carrier through its portal (offered as usual) */
 function devDogfight() {
+  if (!import.meta.env.DEV) return;
   const q = devParam('dogfight');
-  if (!import.meta.env.DEV || q == null || staged === G || mode !== 'play' || !G.live) return;
+  if (q == null || staged === G || mode !== 'play' || !G.live) return;
   /* (it needs open sky: skips straight along to the first long stretch of it) */
   if (G.boss || G.cave || G.enter || G.rise) return;
   if (!openAhead(700)) {

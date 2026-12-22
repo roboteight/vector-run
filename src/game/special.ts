@@ -257,7 +257,7 @@ export function cycleSpecial(quiet = false): boolean {
 export function grantSpecial(k: SpecialKind) {
   G.sp[k] += rackful(SPEC[k].per);
   if (!G.ssel || !G.sp[G.ssel]) G.ssel = k;
-  announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. Press F to fire, Q to switch.`);
+  announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. ${S.letters ? 'Press F to fire, Q to switch.' : 'Use the Special button to fire, Swap to switch.'}`);
   const held = SPECIALS.filter((s) => G.sp[s] > 0).length;
   /* first time with this weapon: how to fire it; once you hold two kinds: how to switch */
   if (!hinted('sp-' + k)) hint('sp-' + k, `Press F to fire ${SPEC[k].name}`, `Tap Special to fire ${SPEC[k].name}`);
