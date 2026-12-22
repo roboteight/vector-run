@@ -10,12 +10,14 @@ import { G } from '../state';
 import type { Enemy } from '../types';
 
 /** the last sector with its own setting: any after it are as bold */
-export const LAST = 25;
+export const LAST = 27;
 /** aggression by sector, 0 (all run) to 1 (none do). Sector 1 first: tune any of them by hand */
 export const AGGRESSION = [
-  0.35, 0.38, 0.42, 0.45, 0.5, 0.52, 0.55, 0.58,
-  0.6, 0.63, 0.66, 0.68, 0.7, 0.72, 0.75, 0.78,
-  0.8, 0.82, 0.85, 0.87, 0.9, 0.92, 0.94, 0.96,
+  /* the 13 bosses' first round */
+  0.35, 0.38, 0.41, 0.44, 0.47, 0.5, 0.52, 0.55, 0.58, 0.6, 0.63, 0.65, 0.68,
+  /* their second */
+  0.7, 0.72, 0.74, 0.77, 0.79, 0.81, 0.84, 0.86, 0.88, 0.9, 0.92, 0.94, 0.96,
+  /* and the last sector of all */
   1,
 ];
 export const aggression = (n = G.sector) => AGGRESSION[Math.max(1, Math.min(LAST, n)) - 1];
