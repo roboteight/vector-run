@@ -56,8 +56,8 @@ export function crossing(L: Level, z: number) {
     both are laid out */
 export const HOP = 52,
   HOP_RUN = 110;
-/** in a city you can now and then cross a row of buildings into the next street, left or right (Hop.s, once you've
-    chosen): how far across the rail has come */
+/** in a city you can now and then cross a row of buildings into the next street, and in a crevasse a low ridge into the
+    next valley, left or right (Hop.s, once you've chosen): how far across the rail has come */
 export function hopOff(L: Level, z: number) {
   let o = 0;
   for (const h of L.hops ?? []) {
@@ -76,14 +76,15 @@ export function hopping(L: Level, z: number) {
   return 0;
 }
 /** the crossing whose stretch of three streets this is in, if any */
-export const hopAt = (L: Level, z: number) => L.hops?.find((h) => z > h.z - HOP_RUN && z < h.z + h.len + HOP_RUN);
+export const hopAt = (L: Level, z: number) => L.hops?.find((h) => z > h.z - (h.run ?? HOP_RUN) && z < h.z + h.len + (h.run ?? HOP_RUN));
 /** the streets laid out here, by the middle of each (from the line BX), the one the rail follows first: just one, or
     all three round a crossing */
 export function streetsAt(L: Level, z: number): number[] {
   let c = 0;
   for (const h of L.hops ?? []) {
-    if (z <= h.z - HOP_RUN) break;
-    if (z < h.z + h.len + HOP_RUN) {
+    const run = h.run ?? HOP_RUN;
+    if (z <= h.z - run) break;
+    if (z < h.z + h.len + run) {
       const all = [c, c - HOP, c + HOP];
       return h.s && z >= h.z + h.len / 2 ? [c + h.s * HOP, c, c - h.s * HOP] : all;
     }

@@ -48,6 +48,10 @@ export interface Hop {
   /** seconds you've been holding your aim to one side */
   held?: number;
   fall?: { s: -1 | 1; t?: number; hit?: 1; seed: number };
+  /** over a low ridge into the next valley, rather than over the roofs into the next street; and how far either side of it
+      the neighbours are laid out, if not HOP_RUN */
+  valley?: 1;
+  run?: number;
 }
 
 /** Anything the reticle can lock on to and shoot. Screen position is filled in each frame by the renderer. */
@@ -89,6 +93,8 @@ export interface Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** its nerve (game/nerve.ts): its full strength, the strength it runs at (0: never), and once it does, for how long */
+  nv?: { hp: number; at?: number; t?: number; life?: number };
   /** seconds left alight, and how deep the chill is (game/jets.ts) */
   burn?: number;
   frz?: number;
@@ -223,6 +229,20 @@ export interface Deco extends Target {
   rock?: 1;
   /** a power-up hidden inside this rock, which pops out when it's shot apart */
   loot?: PowerKind;
+  /** a boulder from a rockslide: amber, so it stands out from the wall behind it */
+  sl?: 1;
+  /** a boulder still coming down in a rockslide: from where to where, and how long after the others it starts */
+  roll?: { from: V2; to: V2; at: number };
+  /** and once you're level with it */
+  past?: 1;
+}
+/** a rockslide in a crevasse: where, which wall it comes down, and once it has started, seconds since and its boulders */
+export interface Slide {
+  z: number;
+  s: -1 | 1;
+  seed: number;
+  t?: number;
+  rocks?: Deco[];
 }
 
 export interface Pylon extends Target {
@@ -412,6 +432,7 @@ export interface Level {
   /** where the rail crosses over a row of city buildings into the next street: where it starts, how long it takes, which
       way it goes */
   hops?: Hop[];
+  slides?: Slide[];
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -897,7 +918,7 @@ export interface AirPilot {
   pitch: number;
   bank: number;
   spd: number;
-  mode?: 'loop' | 'run' | 'break';
+  mode?: 'loop' | 'run' | 'break' | 'flee';
   /** seconds left in this mode */
   mt?: number;
   /** the loop's middle, radius and direction, or where it breaks away to */

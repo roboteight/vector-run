@@ -13,6 +13,7 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { Tower, V3 } from '../types';
 import { askHop } from '../game/city';
+import { slideNow } from '../game/slide';
 import { heightOf, LOW_COL, TALL_COL } from '../game/tower';
 import { C, cs, toScr } from './camera';
 import { queue, type Line, type QItem } from './world';
@@ -166,13 +167,18 @@ export function drawClimbCue() {
 /** a crossing in a city: an arrow either side, each filling as you hold your aim over there; amber when a tower is
     coming down and you have to */
 function sideCue() {
-  const h = askHop();
+  const h = askHop(),
+    r = h ? null : slideNow();
+  if (!h && r && (S.calm || Math.sin((performance.now() / 1000) * Math.PI * 4) > -0.5)) sideArrow(-r.s, Math.max(0, (G.lean || 0) * -r.s), TALL_COL, r.s < 0 ? 'LEAN RIGHT' : 'LEAN LEFT');
   if (!h || (!S.calm && h.fall && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.5)) return;
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1]) sideArrow(s, ((h.held ?? 0) * s) / 0.35, h.fall ? TALL_COL : '#ffffff', s < 0 ? 'AIM LEFT' : 'AIM RIGHT');
+}
+/** a big arrow at one side, filled this far (0 to 1) */
+function sideArrow(s: number, fill: number, col: string, t: string) {
+  {
     const x = W / 2 + s * W * 0.33,
       y = H * 0.36,
-      k = Math.max(0, Math.min(1, ((h.held ?? 0) * s) / 0.35)),
-      col = h.fall ? TALL_COL : '#ffffff',
+      k = Math.max(0, Math.min(1, fill)),
       path = () => {
         ctx.beginPath();
         [[34, 0], [4, -28], [4, -11], [-28, -11], [-28, 11], [4, 11], [4, 28]].forEach(([u, v], i) => (i ? ctx.lineTo(x + u * s, y + v) : ctx.moveTo(x + u * s, y + v)));
@@ -199,7 +205,6 @@ function sideCue() {
     ctx.textAlign = 'center';
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-    const t = s < 0 ? 'AIM LEFT' : 'AIM RIGHT';
     ctx.strokeText(t, x, y + 48);
     ctx.fillStyle = col;
     ctx.fillText(t, x, y + 48);

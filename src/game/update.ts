@@ -4,7 +4,7 @@ import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '.
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
+import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, hopAt, LC, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
@@ -28,6 +28,8 @@ import { stepGates } from './gate';
 import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
 import { bridgeAhead, stepCity, stepJumper } from './city';
+import { flee, nerve } from './nerve';
+import { slideNow, stepSlides } from './slide';
 import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
 import { stepFusion } from './fusion';
@@ -207,7 +209,7 @@ function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
   e.dog = undefined;
   e.life = 99;
   /* (so the friendlies don't call it a win) */
-  if (hit !== 'wall' && G.dog && G.dog.over == null) G.dog.over = G.dog.t;
+  if (hit !== 'wall' && !G.en.some((o) => o !== e && o.dog && !o.gone) && G.dog && G.dog.over == null) G.dog.over = G.dog.t;
 }
 function stepEscape(e: Enemy, dt: number, roof: number | null) {
   const q = e.esc!;
@@ -218,7 +220,7 @@ function stepEscape(e: Enemy, dt: number, roof: number | null) {
     e.ang = -s * Math.min(1.1, q.t * 3);
     e.ox += s * (14 + q.t * 30) * dt;
     e.z += (G.v + 8) * dt;
-    if (biomeAt(e.z) !== 'canyon') q.hit = undefined;
+    if (biomeAt(e.z) !== 'canyon' || hopAt(G.L, e.z)) q.hit = undefined;
     else if (Math.abs(e.ox) > canFree(e.oy)) crash(e, 'the mountainside');
     return;
   }
@@ -284,11 +286,18 @@ function moveEnemies(dt0: number, on: boolean) {
          but about one in three leaves it too late and hits the rock round the mouth */
       if (!e.esc && roof != null) breakOff(e, Math.random() < 0.35 && e.z - G.z > 10 ? 'mouth' : undefined);
       /* and between mountains, now and then one misjudges its turn and flies into the wall */
-      else if (!e.esc && e.type === 'raider' && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && Math.random() < dt * 0.12)
+      else if (!e.esc && e.type === 'raider' && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && !hopAt(G.L, e.z + 60) && Math.random() < dt * 0.12)
         breakOff(e, 'wall');
     }
     e.t += dt;
     e.hit = Math.max(0, e.hit - dt);
+    /* lost its nerve: fighters break off and climb away, the rest make off down the track */
+    const away = nerve(e);
+    if (away && !e.gv && !e.ap && !e.esc) {
+      if (e.type === 'raider' || (e.type === 'drone' && e.life > 1)) breakOff(e);
+      else flee(e, dt);
+      if (e.gone) continue;
+    }
     if (e.gv) {
       stepGround(e, dt, on);
       if (e.gone) continue;
@@ -468,7 +477,7 @@ function moveEnemies(dt0: number, on: boolean) {
       }
     }
     const d = e.z - G.z;
-    if (on && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
+    if (on && !away && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
         if (e.big)
@@ -608,6 +617,8 @@ export function leanable(): { side: number } | null {
   if (mode !== 'play' || G.boss || G.cave || G.af) return null;
   const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 170);
   if (s) return { side: s.side };
+  const r = slideNow();
+  if (r) return { side: -r.s };
   return G.L.forks.some((f) => !f.v && !f.s && f.zc - G.z > -2 && f.zc - G.z < 160) ? { side: 0 } : null;
 }
 /** which way to lean: only while a hidden path is coming up, toward the side you're steering (arrow keys or
@@ -615,7 +626,8 @@ export function leanable(): { side: number } | null {
 function leanWant() {
   if (mode !== 'play' || G.boss || G.cave) return 0;
   const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
-  if (!s) return 0;
+  /* (a rockslide: over to whichever side you steer, all the way) */
+  if (!s) return slideNow() ? steerSide() : 0;
   /* gently at first, then fully as the wall comes up */
   /* (more from the start in VR, where a slight drift is hard to notice) */
   const lo = vr.on ? 0.65 : 0.35,
@@ -974,6 +986,7 @@ export function update(dt: number, rdt: number) {
   }
   stepGates(dt);
   if (!air) stepCity(dt, on);
+  if (!air) stepSlides(dt, on);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
   stepFlares(dt, on);

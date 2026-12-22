@@ -145,6 +145,19 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?slide=1 starts just before the first rockslide */
+  if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
+    G.z = G.L.slides[0].z - G.v * 6;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
+  /* dev only: ?valley=1 starts just before the first crossing between valleys (try &sector=2) */
+  if (import.meta.env.DEV && devParam('valley')) {
+    const h = G.L.hops?.find((q) => q.valley);
+    if (h) {
+      G.z = h.z - G.v * 4;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    }
+  }
   if (bi >= 0) {
     /* (&mid=1: just before a mid-sector attack instead) */
     const m = G.L.mid && devParam('mid') ? G.L.mid.z - G.v * 4 : 0;

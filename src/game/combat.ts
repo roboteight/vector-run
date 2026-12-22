@@ -1,4 +1,5 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { spook } from './nerve';
 import { frozen, shatterIce } from './jets';
 import { fuse, fused } from './fusion';
 import { heatUp, hot, nearHot } from './heat';
@@ -464,6 +465,7 @@ export function kill(o: Target) {
   T.score();
   if (o.type) {
     T.kill(o as Enemy);
+    spook(o as Enemy);
     if (frozen(o as Enemy)) shatterIce(o as OnScreen);
     airKill();
   } else if (o.cr) T.crystal();

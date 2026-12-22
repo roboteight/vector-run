@@ -363,8 +363,10 @@ function crossings(dt: number, on: boolean) {
         f.t = 0;
         radio('copilot', 'Tower coming down across the street!', 'Aim left or right to cross over the roofs.');
         tone(300, 90, 1.2, 'sawtooth', 0.07);
-      } else announce('Open roofs either side. Aim left or right to cross into the next street, or stay in this one.');
-      hint('hop', 'Aim left or right and hold to cross into the next street', 'Hold left or right on the screen to cross into the next street');
+      } else if (h.valley) announce('Low ridges either side. Aim left or right to cross into the next valley, or stay in this one.');
+      else announce('Open roofs either side. Aim left or right to cross into the next street, or stay in this one.');
+      if (h.valley) hint('vale', 'Aim left or right and hold to cross into the next valley', 'Hold left or right on the screen to cross into the next valley');
+      else hint('hop', 'Aim left or right and hold to cross into the next street', 'Hold left or right on the screen to cross into the next street');
       tone(520, 880, 0.12, 'triangle', 0.04);
     }
     const d = steering();
@@ -373,7 +375,7 @@ function crossings(dt: number, on: boolean) {
       takeStreet(G.L, h, d);
       const side = d < 0 ? 'left' : 'right';
       popText(W / 2, H * 0.2, `Crossing ${side}`, GUN, 1.4);
-      announce(`Crossing over the roofs to the street on your ${side}.`);
+      announce(h.valley ? `Crossing over the ridge to the valley on your ${side}.` : `Crossing over the roofs to the street on your ${side}.`);
       tone(440, 990, 0.3, 'triangle', 0.07);
     }
   }
@@ -434,13 +436,15 @@ export function stepJumper(e: Enemy, dt: number, on: boolean) {
 
 /** every frame */
 export function stepCity(dt: number, on: boolean) {
-  if (!G.L.city || G.cave || mode === 'over') {
+  const off = G.cave || mode === 'over';
+  /* (the crossings between valleys too, with no city about) */
+  if (!off) crossings(dt, on);
+  if (!G.L.city || off) {
     G.duck = null;
     G.cueB = false;
     if (G.traf) G.traf.cars = [];
     return;
   }
-  crossings(dt, on);
   traffic(dt);
   guns(dt, on);
   bridges(dt, on);

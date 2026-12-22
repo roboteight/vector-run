@@ -98,6 +98,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
      you have to. Everything past a crossing is laid out as if you'll stay, and moves over with you if you don't
      (takeStreet) */
   const hlen = Math.round(Math.max(215, v * 4.6));
+  const vales = L.hops ?? [];
   L.hops = [];
   for (let z = v * 10 + r() * v * 3; z < L.len - 270 - hlen; z += 5) {
     const a = z - HOP_RUN,
@@ -123,6 +124,8 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
     L.towers = L.towers.filter((t) => t.z + t.d < z - 70 || t.z > z + hlen + 70);
     z += hlen + 2 * HOP_RUN + v * (3 + r() * 3);
   }
+  /* (with the valleys' crossings, level/valley.ts: they're counted in order along the track) */
+  L.hops = [...L.hops, ...vales].sort((a, b) => a.z - b.z);
   let lastSpan = 0,
     lastLow = 0,
     lastGun = 0,

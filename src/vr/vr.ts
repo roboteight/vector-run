@@ -42,6 +42,7 @@ import { isGun, thrust, youFly } from '../game/airfight';
 import { drawRadar, radarText } from '../render/radar';
 import { METER_H, meterCol, meters } from '../render/meters';
 import { askHop } from '../game/city';
+import { slideNow } from '../game/slide';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
@@ -463,7 +464,9 @@ function tip() {
   if (hop)
     return hop.fall
       ? 'Tower falling! Point left or right to cross to another street'
-      : 'Point left or right to cross to another street';
+      : `Point left or right to cross to another ${hop.valley ? 'valley' : 'street'}`;
+  const slide = slideNow();
+  if (slide) return `Rockslide! Point ${slide.s < 0 ? 'right' : 'left'} and hold to lean clear, or shoot the rocks`;
   if (hot()) return 'Cannons overheated: cooling down';
   if (!G.ssel || !G.sp[G.ssel]) return '';
   if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
@@ -562,7 +565,7 @@ function drawHud() {
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
     /* (in a dogfight: the bandits and carrier guns left) */
     air = G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
-    msg = (G.cue || askHop() || hot() ? tip() : '') || radioText() || air || tip(),
+    msg = (G.cue || askHop() || slideNow() || hot() ? tip() : '') || radioText() || air || tip(),
     key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;
@@ -773,7 +776,7 @@ function drawGuide() {
     if (p && (dir || p.side)) {
       side = dir || p.side;
       const way = side < 0 ? 'left' : 'right';
-      text = dir ? `Steering ${way}` : 'Hidden path';
+      text = slideNow() ? 'Rockslide' : dir ? `Steering ${way}` : 'Hidden path';
       sub = dir ? 'Keep holding' : `Hold stick ${way}`;
     }
   }

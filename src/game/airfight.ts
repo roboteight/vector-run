@@ -861,6 +861,14 @@ export function airFoe(e: Enemy, dt: number) {
       /* (a Screamer howls as it dives in) */
       if (e.type === 'drone') howl();
     }
+  } else if (a.mode === 'flee') {
+    /* lost its nerve: flat out, straight away from you, and gone once it's well clear */
+    const d = Math.max(1, dist(at(a), f.p)),
+      base = a.spd;
+    a.spd = base * 1.45;
+    fly(a, [a.x + ((a.x - f.p[0]) / d) * 200, a.y + 40, a.z + ((a.z - f.p[2]) / d) * 200], 1.3, 0.9, dt);
+    a.spd = base;
+    if (d > 520 || (e.nv!.t! += dt) > 14) e.gone = 1;
   } else if (a.mode === 'run') {
     const v = a.vic;
     if (v && v.down != null) {

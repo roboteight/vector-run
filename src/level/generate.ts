@@ -6,6 +6,7 @@ import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from '.
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { buildCity, districts, isCity, roadSide, smallCity } from './city';
 
 /** how far the railway runs on after the train's battle, and after a train you overtake */
@@ -25,6 +26,7 @@ export function level(seed: number, n: number): Level {
     L.tries = a + 1;
     /* (its cities go up once the rest is settled; they can add and clear a few enemies, so it's checked again) */
     if (!bad) {
+      settleValleys(L, s, n);
       districts(L, s, n);
       L.city = buildCity(L, s, n);
       bad = broken(L, n).length;
@@ -36,6 +38,7 @@ export function level(seed: number, n: number): Level {
     }
   }
   if (best!.city === undefined) {
+    settleValleys(best!, seed, n);
     districts(best!, seed, n);
     best!.city = buildCity(best!, seed, n);
   }
@@ -225,6 +228,20 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
       if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = want;
     }
   }
+  /* in most sectors a crevasse runs on through the open ground next to it, long enough to cross into the next valley */
+  if (!town && rng(seed + n * 7919 + 2424)() < 0.85) {
+    const end = (i: number) => Math.min(L.len - 200, L.zones[i + 1]?.z0 ?? L.len),
+      busy = (i: number) => battles(L).some((q) => end(i) > q.z - 170 && L.zones[i].z0 < q.open);
+    for (let i = 0; i < L.zones.length; i++) {
+      if (L.zones[i].b !== 'canyon' || L.zones[i].z0 > L.len - 500 || busy(i)) continue;
+      if (end(i) - L.zones[i].z0 >= valleyRoom(v)) break;
+      const j = [i + 1, i - 1].find((k) => ['field', 'hall'].includes(L.zones[k]?.b) && !busy(k) && Math.max(end(i), end(k)) - Math.max(0, Math.min(L.zones[i].z0, L.zones[k].z0)) >= valleyRoom(v));
+      if (j == null) continue;
+      L.zones[j].b = 'canyon';
+      break;
+    }
+  }
+  if (!town) L.hops = reserveValleys(L, seed, n);
   L.biome = L.zones[0].b;
   const hard: { z: number; end: number; skip: 'warden' | 'ambush' }[] = [];
   /* hidden paths: cracked panels in a wall you can smash through. Each one is a stretch of track of its own,
@@ -238,13 +255,15 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
        lagoon's shore), never in a fork, with no fork between it and the hard part it skips, and with room for
        that hard part before the boss */
     const forkIn = (z0: number, z1: number) => L.forks.some((fk) => z1 > fk.zc - 50 && z0 < fk.zc + FL + 20);
+    /* (nor in a wall that drops away for a crossing between valleys, or coming out into one) */
+    const vale = (z: number, on: number) => inValley(L, z - 90, z + 90, v) || inValley(L, z + on, z + on, v);
     L.zones.forEach((q, i) => {
       if (q.b === 'cave' || q.b === 'bldg') return;
       const a = Math.max(q.z0 + 50, 140),
         b = Math.min((L.zones[i + 1]?.z0 ?? L.len) - 75, L.len - 395);
       for (let t = 0; t < 6 && b > a; t++) {
         const z = Math.round((a + sr() * (b - a)) / SP) * SP;
-        if (inFork(z, 70) || forkIn(z, z + 330)) continue;
+        if (inFork(z, 70) || forkIn(z, z + 330) || vale(z, 290) || vale(z, 330)) continue;
         cands.push({ z, side: q.b === 'road' ? (-roadSide(L, z) as -1 | 1) : sr() < 0.5 ? -1 : 1, surf: q.b });
         break;
       }
@@ -257,7 +276,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
       for (let z = Math.ceil((test.z - 330) / SP) * SP; z <= test.z - 60; z += SP) {
         const i = L.zones.findIndex((q) => q.z0 > z),
           q = L.zones[(i < 0 ? L.zones.length : i) - 1];
-        if (z < 140 || z < q.z0 + 50 || (i > 0 && z > L.zones[i].z0 - 75) || inFork(z, 70) || forkIn(z, test.end + 30)) continue;
+        if (z < 140 || z < q.z0 + 50 || (i > 0 && z > L.zones[i].z0 - 75) || inFork(z, 70) || forkIn(z, test.end + 30) || vale(z, test.end + 30 - z)) continue;
         at.push(z);
       }
       if (at.length) {
@@ -765,6 +784,7 @@ function placeGround(L: Level, seed: number, n: number) {
       return (
         /* (one big threat at a time: no armour in a forcefield's run-up) */
         !L.gates.some((g) => g.z > z - 30 && g.z < z + 240) &&
+        !inValley(L, z - 10, z + spdOf(n) * 2.5, spdOf(n)) &&
         !L.secrets.some((q) => z > q.to - 20 && z < q.to + 170) &&
         !(L.mid && z > L.mid.z - 200 && z < L.mid.open - 300) &&
         !(L.train && z > L.train.z - 200 && z < L.train.end + 120)

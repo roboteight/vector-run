@@ -5,7 +5,7 @@ import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
-import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, LC, OPEN_SKY, streetsAt, X, Y } from '../level/track';
+import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, HOP, HOP_RUN, hopAt, LC, OPEN_SKY, streetsAt, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
 import type { Biome, Secret, Fork, V2, V3 } from '../types';
@@ -85,6 +85,24 @@ function canyonProf(k: number, z: number): V2[] {
     const e = Math.abs(u) > 3 ? 1 : 0,
       top = i === 0 || i === 13 ? 1 : 0;
     return [u * w + Math.sign(u) * sh * e + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
+  });
+}
+/** round a crossing between valleys, the walls between neighbours come down to a low ridge they share, half-way from one
+    middle to the next. c is the middle of this valley, home the one you came in by; the outer walls stay up */
+function ridged(pr: V2[], k: number, z: number, c: number, home: number): V2[] {
+  const h = hopAt(G.L, z);
+  if (!h?.valley) return pr;
+  const run = h.run ?? HOP_RUN,
+    /* (your own walls sink and rise again at either end, hiding where the neighbours begin and stop) */
+    t = Math.abs(c - home) > 1 ? 1 : ease(Math.max(0, Math.min(1, (z - h.z + run) / 45, (h.z + h.len + run - z) / 45))),
+    mid = HOP / 2;
+  return pr.map(([u, v]) => {
+    const s = Math.sign(u),
+      a = Math.abs(u);
+    if (a < 5 || a > 90 || Math.abs(c + s * HOP - home) > HOP + 1) return [u, v];
+    const crest = -2.2 + hsh(k, 60 + Math.round((c + s * mid) / mid)) * 2.2,
+      low = -5 + (crest + 5) * Math.max(0, Math.min(1, (a - 8) / (mid - 8)));
+    return [u + (s * Math.min(a, mid) - u) * t, v + (low - v) * t];
   });
 }
 export const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
@@ -483,8 +501,10 @@ function queueTrack() {
       }
     }
     const m = mixAt(z),
-      /* (a city's floor keeps to its streets while the rail crosses from one to the next) */
-      sts = m.b0 === 'city' && m.b1 === 'city' ? streetsAt(G.L, z) : null,
+      /* (a city's floor keeps to its streets while the rail crosses from one to the next, and rock to its valleys) */
+      sts = m.b0 === m.b1 && (m.b0 === 'city' || m.b0 === 'canyon') ? streetsAt(G.L, z) : null,
+      vale = sts && sts.length > 1 && m.b0 === 'canyon',
+      home = vale ? (Math.min(...sts) + Math.max(...sts)) / 2 : 0,
       cx = sts ? BX(z) + sts[0] : X(z),
       cy = Y(z),
       A = prof16(m.b0, k, z),
@@ -498,7 +518,7 @@ function queueTrack() {
       ak = m.b0 === 'canyon' || m.b1 === 'canyon' ? arenaK(z) : 0,
       fv = ak ? fv0.map((a, j) => (CAN_FLOOR.includes(j) ? a * (1 - ak) : a)) : fv0;
     const cur = ring(
-      pr.map(([u, v]) => cs(cx + u, cy + v, z)),
+      (vale ? ridged(pr, k, z, sts[0], home) : pr).map(([u, v]) => cs(cx + u, cy + v, z)),
       lv,
       fv,
     );
@@ -512,12 +532,12 @@ function queueTrack() {
     main = sts ? sts[0] : null;
     side = sts ? sts.slice(1) : [];
     next = side.map((c, i) => {
-      const to: Ring = ring(pr.map(([u, v]) => cs(BX(z) + c + u, cy + v, z)), lv, fv),
+      const to: Ring = ring((vale ? ridged(prof16('canyon', k + 500 * (c < home ? 1 : 2), z), k, z, c, home) : pr).map(([u, v]) => cs(BX(z) + c + u, cy + v, z)), lv, fv),
         was = next[i];
       if (was) {
         const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
         for (let j = 0; j < 16; j++) if (fv[j] > 0.02) q.quads.push([[was.p[j], was.p[(j + 1) % 16], to.p[(j + 1) % 16], to.p[j]], 1]);
-        styleLines('city', 1, k, was, to.p, lv, q);
+        styleLines(m.b0, 1, k, was, to.p, lv, q);
         CQ.push(q);
       }
       return to;
@@ -612,7 +632,7 @@ function queueDeco() {
     const lines: Line[] = [];
     for (let i = 0; i < m.e.length; i += 2) lines.push([q[m.e[i]], q[m.e[i + 1]], 1]);
     /* a rock flashes white as it's hit */
-    CQ.push({ dz, quads: [], lines, nodes: [], col: d.rock && d.hit > 0 ? '#ffffff' : undefined });
+    CQ.push({ dz, quads: [], lines, nodes: [], col: d.rock && d.hit > 0 ? '#ffffff' : d.sl ? '#ffb347' : undefined });
   }
 }
 
