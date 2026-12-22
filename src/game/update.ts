@@ -602,6 +602,13 @@ function magnet(dt: number) {
 }
 
 /* ---------- secret tunnels ---------- */
+/** a hidden path or a sideways fork close enough to steer for (side: where the hidden path is; 0 for a fork) */
+export function leanable(): { side: number } | null {
+  if (mode !== 'play' || G.boss || G.cave || G.af) return null;
+  const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 170);
+  if (s) return { side: s.side };
+  return G.L.forks.some((f) => !f.v && !f.s && f.zc - G.z > -2 && f.zc - G.z < 160) ? { side: 0 } : null;
+}
 /** which way to lean: only while a hidden path is coming up, toward the side you're steering (arrow keys or
     A and D held, or the reticle out toward that edge) */
 function leanWant() {
@@ -609,7 +616,9 @@ function leanWant() {
   const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
   if (!s) return 0;
   /* gently at first, then fully as the wall comes up */
-  const ramp = 0.35 + 0.65 * Math.min(1, Math.max(0, 1 - (s.z - G.z) / 140));
+  /* (more from the start in VR, where a slight drift is hard to notice) */
+  const lo = vr.on ? 0.65 : 0.35,
+    ramp = lo + (1 - lo) * Math.min(1, Math.max(0, 1 - (s.z - G.z) / 140));
   return steerSide() * ramp;
 }
 /** which way you're steering, left (-1) or right (1): arrow keys or A and D held, or the reticle out toward that

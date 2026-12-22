@@ -630,6 +630,10 @@ export interface Bolt {
   done?: number;
   /** fired by one cannon on its own (0 left, 1 right), when each hand has its own */
   g?: number;
+  /** (Spread's fan) how far to the side of your aim it goes, in screen units */
+  fan?: number;
+  /** (VR) the straight line it flies: from the muzzle, along the controller's own line as it was when you fired */
+  ray?: [V3, V3];
 }
 
 export interface BossDef {

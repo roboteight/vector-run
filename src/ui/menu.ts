@@ -45,7 +45,7 @@ const musText = () => `Music: ${S.music ? 'on' : 'off'}`;
 const musBtn = (): [string, Action][] => [[musText(), 'mus']];
 /* in the headset, where the page's options are out of reach: how you fly in dogfights, and the darkened edges */
 const FLY = { auto: 'Auto-follow', lock: 'Lock on target', free: 'Free flight' } as const;
-const flyText = () => `Dogfights: ${FLY[S.fly]}`,
+const flyText = () => `Dogfights: ${FLY[S.flyVR]}`,
   vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`;
 const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [vigText(), 'vig']] : []);
 /* the instructions, inside the game (so they work full screen and in the headset) */
@@ -266,7 +266,7 @@ function trophyRoom() {
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight your craft follows the enemy; with Lock on target or Free flight (pause menu) the left thumbstick steers.";
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight the left thumbstick flies your craft and your hands only aim; the pause menu can have it follow enemies for you instead.";
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -414,10 +414,10 @@ export function act(a: Action) {
     return announce(l);
   }
   if (a === 'fly' || a === 'vig') {
-    if (a === 'fly') S.fly = S.fly === 'auto' ? 'lock' : S.fly === 'lock' ? 'free' : 'auto';
+    /* (these buttons are only in the headset) */
+    if (a === 'fly') S.flyVR = S.flyVR === 'free' ? 'lock' : S.flyVR === 'lock' ? 'auto' : 'free';
     else S.vig = !S.vig;
     save();
-    $<HTMLSelectElement>('#o-fly').value = S.fly;
     $<HTMLInputElement>('#o-vig').checked = S.vig;
     const l = a === 'fly' ? flyText() : vigText(),
       b = MB.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);

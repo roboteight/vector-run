@@ -16,7 +16,7 @@ import { announce, $ } from '../dom';
 import { biomeAt, dX, groundAt, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText } from '../render/fx';
-import { S } from '../settings';
+import { flying, S } from '../settings';
 import { G, inp, mode } from '../state';
 import type { AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
@@ -281,7 +281,8 @@ function enter() {
   G.dog = null;
   G.afk = 1;
   radio('guard', 'Guard Vector One, breaking off the rail to engage!', f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.');
-  announce('Dogfight. You have broken off the rail into open sky.' + { free: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}.`, lock: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}. Your craft locks on to the first enemy or carrier gun that comes into view and stays with it until it is destroyed. ${vr.on ? 'Hold the thumbstick over' : 'Hold your aim at the edge of the screen'} to break the lock.`, auto: ' Your craft takes on the bandits and the carrier\'s guns one at a time: aim and shoot.' }[S.fly]);
+  announce('Dogfight. You have broken off the rail into open sky.' + { free: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}.`, lock: ` Steer with ${vr.on ? 'the left thumbstick' : 'the reticle'}. Your craft locks on to the first enemy or carrier gun that comes into view and stays with it until it is destroyed. ${vr.on ? 'Hold the thumbstick over' : 'Hold your aim at the edge of the screen'} to break the lock.`, auto: ' Your craft takes on the bandits and the carrier\'s guns one at a time: aim and shoot.' }[flying()]);
+  if (vr.on && flying() !== 'auto') popText(W / 2, H * 0.3, 'You have control: left stick flies', '#2ee8ff', 3);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
 }
@@ -544,7 +545,7 @@ function alongWall(yr: number, dt: number) {
     f.wall = dir;
     if (!f.warned) {
       f.warned = 1;
-      const you = S.fly !== 'auto';
+      const you = flying() !== 'auto';
       popText(W / 2, H * 0.3, you ? 'Following the edge: steer in to turn away' : 'Following the edge of the arena', '#ffd23d', 1.8);
       announce(you ? 'Following the edge of the arena. Steer inward to turn away.' : 'Following the edge of the arena.');
       window.setTimeout(() => (f.warned = undefined), 8000);
@@ -601,13 +602,13 @@ function stepYou(dt: number, rdt: number) {
     yr = clamp(wrap(wy - f.yaw) * 1.2, -0.8, 0.8);
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
   } else if (f.ph === 'fight') {
-    if (S.fly === 'free' || f.wm) f.lock = null;
-    else if (S.fly === 'lock') stepLock(rdt);
+    if (flying() === 'free' || f.wm) f.lock = null;
+    else if (flying() === 'lock') stepLock(rdt);
     else autoLock(rdt);
     f.gun = !!f.lock && isGun(f.lock);
     f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
     if (!f.tgt) f.lv = undefined;
-    if (S.fly !== 'auto' && !f.lock && !f.wm) {
+    if (flying() !== 'auto' && !f.lock && !f.wm) {
       /* the reticle steers: outside a small middle zone, the further out, the harder the turn */
       const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88)),
         ax = vr.on ? vr.steer[0] : dz((inp.rx - W / 2) / (W / 2)),
@@ -627,7 +628,7 @@ function stepYou(dt: number, rdt: number) {
     } else {
       /* follow the bandit you're locked on to: carried along behind it (in VR always: smooth, and it stays in front) */
       const t = f.tgt?.ap;
-      if (t && (S.fly === 'lock' || vr.on)) {
+      if (t && (flying() === 'lock' || vr.on)) {
         railBehind(t, dt, rdt);
         return;
       }
@@ -680,7 +681,7 @@ function stepYou(dt: number, rdt: number) {
   }
   f.p[1] = clamp(f.p[1], f.floor, f.ceil + 10);
   /* (it only counts against you while you're the one steering) */
-  if (carrierPush(f.p) && f.ph === 'fight' && S.fly !== 'auto' && !f.lock && !f.wm) strike();
+  if (carrierPush(f.p) && f.ph === 'fight' && flying() !== 'auto' && !f.lock && !f.wm) strike();
 }
 
 /** an enemy fighter: circling, making an attack run on you or a Guard fighter, or breaking away */
@@ -863,8 +864,11 @@ export function airHit(b: { x: number; y: number; z: number; t: number; dec?: 1;
 function easeView(rdt: number) {
   const f = G.af!;
   f.vw ??= f.yaw;
-  const want = clamp(wrap(f.yaw - f.vw) * 2.2, -VR_VIEW, VR_VIEW);
-  f.vt = (f.vt ?? 0) + (want - (f.vt ?? 0)) * Math.min(1, rdt * 3);
+  /* (steering yourself, the view keeps up with the stick, so you go where you look) */
+  const you = f.ph === 'fight' && flying() !== 'auto' && !f.lock && !f.wm,
+    most = you ? VR_TURN * 1.15 : VR_VIEW,
+    want = clamp(wrap(f.yaw - f.vw) * (you ? 4 : 2.2), -most, most);
+  f.vt = (f.vt ?? 0) + (want - (f.vt ?? 0)) * Math.min(1, rdt * (you ? 6 : 3));
   f.vw = wrap(f.vw + f.vt * rdt);
 }
 

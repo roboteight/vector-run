@@ -4,6 +4,7 @@ import { fuse, fused } from './fusion';
 import { heatUp, hot, nearHot } from './heat';
 import { has, magazine, maxShield, rackful } from './upgrades';
 import { rollWarnOff } from '../ui/rollWarn';
+import { vr } from '../vr/flag';
 import { carrierGunDown, carrierTargets } from './carrier';
 import { trainPartDown, trainTargets } from './train';
 import { isGround } from './groundShape';
@@ -181,6 +182,11 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     ) ?? null
   );
 }
+/** shots go exactly where the gun points, with nothing drawing them onto a target: in VR, where your hands aim, and in
+    a dogfight. They hit only what's on that line */
+const straight = () => vr.on || (!!G.af && G.af.ph !== 'offer');
+/** (straight shots) with Spread, a fan of three: how far to each side the outer two go */
+const FAN = 40;
 /** with Spread, up to two more targets near the reticle */
 function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
   const first = target(ax, ay);
@@ -215,17 +221,19 @@ export function fire(only?: number) {
   const guns = one ? [only] : T === 1 ? [(G.side ^= 1)] : [0, 1],
     ax = one ? inp.ax[only] : inp.rx,
     ay = one ? inp.ay[only] : inp.ry,
-    ts = pickTargets(ax, ay);
+    dead = straight(),
+    fan = dead ? (G.pw.spread ? [0, -FAN, FAN] : [0]) : [],
+    ts = dead ? fan.map((d) => target(ax + d, ay)) : pickTargets(ax, ay);
   let n = 0;
   for (const i of guns) {
     G.rec[i] = 1;
     for (const m of G.mz[i]) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
-      for (const o of ts) {
+      for (const [k, o] of ts.entries()) {
         /* (a shot at a forcefield lands where you aim, cracking it there) */
         const big = o && (o.ff || o.tw || (o as Partial<CityBit>).kind === 'span'),
-          x = o && !big ? o.sx : ax,
-          y = o && !big ? o.sy : ay;
+          x = dead ? ax + fan[k] : o && !big ? o.sx : ax,
+          y = !dead && o && !big ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -238,9 +246,10 @@ export function fire(only?: number) {
           tier: T,
           arc: !!o && n++ < sp.arcs,
           g: one ? only : undefined,
+          fan: fan[k],
         });
       }
-      if (G.pw.spread && !ts[0])
+      if (G.pw.spread && !dead && !ts[0])
         G.bo.push({
           x0: m[0],
           y0: m[1],
@@ -303,7 +312,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
   const o = b.o;
   if (o?.ff) return hitGate(o as Gate, b.x1, b.y1, b.dmg || 1);
   if (o?.tw) return hitTower(o as Tower, b.x1, b.y1, b.dmg || 1);
-  if (b.arc) {
+  if (b.arc && !straight()) {
     /* chain lightning jumps to the nearest other target */
     const c = allT()
       .filter((t): t is OnScreen => t !== o && live(t) && t.type !== 'pu' && !(t.core && !coreOpen()))

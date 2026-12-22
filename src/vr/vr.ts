@@ -26,16 +26,17 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
-import { barrelRoll, dodge, nova, target } from '../game/combat';
+import { barrelRoll, dodge, nova, ROLL_T, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
 import { step } from '../loop';
-import { C, cs, toScr } from '../render/camera';
+import { leanable } from '../game/update';
+import { C, cs, fromScr, toScr } from '../render/camera';
 import { aimSide, FILLB, paintQueue } from '../render/world';
-import { P, S, THM } from '../settings';
+import { flying, P, S, THM } from '../settings';
 import { G, inp, mode } from '../state';
-import type { V2, V3 } from '../types';
+import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
 import { BREAK_T, isGun } from '../game/airfight';
 import { drawRadar, radarText } from '../render/radar';
@@ -745,6 +746,16 @@ function drawGuide() {
     text = t.querySelector('span')?.textContent ?? '';
     hot = t.classList.contains('evade');
     if (hot) sub = `Roll ${side < 0 ? 'left' : 'right'}`;
+  } else {
+    /* a hidden path or fork: which way to hold the stick, and that it's working */
+    const p = leanable(),
+      dir = inp.keys.ArrowLeft ? -1 : inp.keys.ArrowRight ? 1 : 0;
+    if (p && (dir || p.side)) {
+      side = dir || p.side;
+      const way = side < 0 ? 'left' : 'right';
+      text = dir ? `Steering ${way}` : 'Hidden path';
+      sub = dir ? 'Keep holding' : `Hold stick ${way}`;
+    }
   }
   guideP.mesh.visible = !!side;
   if (!side) return;
@@ -874,7 +885,25 @@ cursor.renderOrder = 11;
 scene.add(fills.mesh, halo.mesh, core.mesh, glows.mesh, hurtMesh, cursor);
 
 /** camera space → screen point at depth d (for effects, which live on the flat screen) */
-const scr = (x: number, y: number, d: number): V3 => [((x - W / 2) / F) * d, (-(y - H / 2) / F) * d, d];
+/** a point on the flat view's screen, out at this depth. (Screen places bank and shake with the flat view, and the
+    headset's world doesn't, so that comes off first: without it everything lands off to one side in a curve) */
+const scr = (x: number, y: number, d: number): V3 => {
+  const [u, v] = fromScr(x, y);
+  return [((u - W / 2) / F) * d, (-(v - H / 2) / F) * d, d];
+};
+/** the line a shot takes: from the muzzle of the gun that fired it, along that controller's aiming line (Spread's outer
+    shots fan out to its sides), as far as what it hits */
+function shotLine(b: Bolt, gun: V3): [V3, V3] {
+  const h = (b.g !== undefined ? hands.find((h) => h.c === b.g) : undefined) ?? (hands[aimH]?.src ? hands[aimH] : hands[1 - aimH]),
+    r = h && ray(h),
+    far = b.o?.cz ?? 120;
+  if (!r) return [gun, scr(b.x1, b.y1, far)];
+  const s = (b.fan ?? 0) / F,
+    n = Math.hypot(r.d[0], r.d[2]) || 1,
+    d: V3 = [r.d[0] + (r.d[2] / n) * s, r.d[1], r.d[2] - (r.d[0] / n) * s],
+    k = b.o && d[2] > 0.2 ? far / d[2] : far;
+  return [h!.tip ?? gun, [r.o[0] + d[0] * k, r.o[1] + d[1] * k, r.o[2] + d[2] * k]];
+}
 const lerp = (a: V3, b: V3, t: number): V3 => [
   a[0] + (b[0] - a[0]) * t,
   a[1] + (b[1] - a[1]) * t,
@@ -1195,11 +1224,10 @@ function buildObjects(gun: V3) {
       halo.add(from, [end[0] + Math.cos(a) * w, end[1] + Math.sin(a) * w, end[2]], c, 0.5 * fade);
     }
   }
-  /* each bolt flies from the gun in your hand to what it was fired at */
+  /* each bolt flies straight out of the gun in your hand, along its aiming line */
   for (const b of G.bo) {
     const k = Math.min(1, b.t / b.dur),
-      end = scr(b.x1, b.y1, b.o?.cz ?? 40),
-      from = (b.g !== undefined && hands.find((h) => h.c === b.g)?.tip) || gun,
+      [from, end] = (b.ray ??= shotLine(b, gun)),
       head = lerp(from, end, k),
       tail = lerp(from, end, Math.max(0, k - 0.35)),
       tw = 1 + ((b.tier || 1) - 1) * 0.18;
@@ -1220,6 +1248,8 @@ interface Hand {
   flick: number;
   /** the same, left or right */
   fx: number;
+  /** pushed over with a hidden path or fork coming up: when, and which way. Let go quickly and it's a roll after all */
+  ln: { at: number; dir: number } | null;
   trig: boolean;
   /** the cannon this hand fires when each hand has its own: 0 left, 1 right */
   c: number;
@@ -1235,7 +1265,7 @@ let hands: Hand[] = [],
 function setupHands(r: THREE.WebGLRenderer) {
   hands = [0, 1].map((i) => {
     const grp = r.xr.getController(i),
-      h: Hand = { grp, src: null, was: [], flick: 0, fx: 0, trig: false, c: i, aim: null, tip: null, gun: new Gun(lineMat) };
+      h: Hand = { grp, src: null, was: [], flick: 0, fx: 0, ln: null, trig: false, c: i, aim: null, tip: null, gun: new Gun(lineMat) };
     grp.add(h.gun.root);
     grp.addEventListener('connected', (e) => {
       h.src = (e as unknown as { data: XRInputSource }).data;
@@ -1359,7 +1389,11 @@ function aimOf(h: Hand) {
     pz = r.o[2] + r.d[2] * D;
   h.gun.muzzle(tmpM);
   h.tip = [tmpM.x, tmpM.y, -tmpM.z];
-  if (pz <= 1) return;
+  if (pz <= 1) {
+    /* (pointing out to your side or behind you: the edge of what it can aim at, never where it last pointed) */
+    h.aim = [px < 0 ? -W : 2 * W, H / 2];
+    return;
+  }
   const s = toScr(W / 2 + (px / pz) * F, H / 2 - (py / pz) * F);
   h.aim = [Math.max(-W, Math.min(2 * W, s[0])), Math.max(-H, Math.min(2 * H, s[1]))];
 }
@@ -1375,7 +1409,7 @@ const held = () => G.af?.ph === 'offer';
 /** the hand whose thumbstick steers, when you steer in a dogfight: the left, or the only one */
 function steerHand(): Hand | undefined {
   const f = G.af;
-  if (!f || f.ph !== 'fight' || f.wm || S.fly === 'auto' || mode !== 'play') return;
+  if (!f || f.ph !== 'fight' || f.wm || flying() === 'auto' || mode !== 'play') return;
   const on = hands.filter((h) => h.src?.gamepad);
   return on.find((h) => h.src!.handedness === 'left') ?? on[0];
 }
@@ -1457,16 +1491,26 @@ function pollInput(): V3 {
       else hover = Math.max(0, Math.min(menuRects.length - 1, (hover < 0 ? -menuCols : hover) + h.flick * menuCols));
     }
     /* on the keyboard, a flick left or right moves along the row */
-    if (h.fx && Math.abs(sx) < 0.3) h.fx = 0;
-    else if (!h.fx && Math.abs(sx) > 0.7) {
+    if (h.fx && Math.abs(sx) < 0.3) {
+      h.fx = 0;
+      if (h.ln && play && !wait && performance.now() - h.ln.at < 350) {
+        barrelRoll(h.ln.dir);
+        pulse(h, 0.8, 90);
+      }
+      h.ln = null;
+    } else if (!h.fx && Math.abs(sx) > 0.7) {
       h.fx = Math.sign(sx);
       /* in play, a flick left or right is a barrel roll that way (holding it over still leans toward a hidden
          path) */
       if (play && wait) {
         /* (nothing to roll away from while the game holds still) */
+      } else if (play && leanable()) {
+        /* (holding it steers for the path, without a roll getting in the way) */
+        h.ln = { at: performance.now(), dir: h.fx };
+        pulse(h, 0.3, 30);
       } else if (play) {
         barrelRoll(h.fx);
-        pulse(h, 0.5, 40);
+        pulse(h, 0.8, 90);
       } else if (kb.open) hover = moveKey(hover, h.fx, 0);
       else if (menuCols > 1) hover = Math.max(0, Math.min(menuRects.length - 1, hover + h.fx));
     }
@@ -1525,6 +1569,26 @@ function fitResolution() {
   glows.mat.uniforms.scale.value = (h * xc.projectionMatrix.elements[5]) / 2;
 }
 
+/** how far round a barrel roll has got, in radians */
+function rollTurn() {
+  if (!G.brl || S.calm) return 0;
+  const k = Math.min(1, G.brl.t / ROLL_T);
+  return G.brl.dir * Math.PI * 2 * k * k * (3 - 2 * k);
+}
+/** and streaks of light that wheel round you as you roll, out at the sides so they never cover what's ahead */
+function buildRoll() {
+  if (!G.brl || S.calm) return;
+  const a0 = rollTurn(),
+    fade = Math.sin(Math.PI * Math.min(1, G.brl.t / ROLL_T)),
+    c = rgb(GUN);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 - a0,
+      at = (b: number, z: number): V3 => [Math.cos(b) * 3.2, Math.sin(b) * 3.2, z];
+    halo.add(at(a, 2.5), at(a + G.brl.dir * 0.35, 5), c, 0.8 * fade);
+    core.add(at(a, 2.5), at(a + G.brl.dir * 0.35, 5), c, 0.9 * fade);
+  }
+}
+
 let lastT = 0;
 /** each hand's cannon follows the game: its Mark, recoil, heat, ammunition and lock; a flash at a muzzle that fired */
 function updateGuns(dt: number) {
@@ -1533,6 +1597,8 @@ function updateGuns(dt: number) {
     const rec = inp.dual ? G.rec[h.c] : i === aimH ? Math.max(G.rec[0], G.rec[1]) : 0,
       locked = mode === 'play' && (inp.dual ? !!target(inp.ax[h.c], inp.ay[h.c]) : i === aimH && !!target());
     h.gun.update(G.tier, rec, dt, G.ammo, locked, S.calm);
+    /* a barrel roll: the guns spin once round in your hands (the world stays level; not with Reduce motion) */
+    h.gun.root.rotation.z = -rollTurn();
     if (rec > 0.45 && h.tip && h.grp.visible) {
       glows.add(h.tip, 0.12 * rec, rgb(GUN), rec);
       glows.add(h.tip, 0.05 * rec, WHITE, rec);
@@ -1558,6 +1624,7 @@ function frame(t: number) {
   buildParts();
   buildObjects(gun);
   if (play) buildAims(gun);
+  if (play) buildRoll();
   for (const h of hands) h.grp.visible = play && !!h.src;
   if (import.meta.env.DEV && showGuns) previewHands();
   /* the menu, or the HUD under your view while you play */
