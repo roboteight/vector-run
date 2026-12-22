@@ -1,0 +1,114 @@
+/* Power meters: how much strength is left in the bigger things you shoot at. Big enemies, the train's guns and everything
+   flying in a dogfight always carry one; lesser enemies and obstacles (forcefields, towers, skybridges, roadblocks) show
+   theirs once you've damaged them. A pale strip marks what your last shots took off, then drains away. Bosses have the
+   meter at the top of the screen, and a carrier's guns their own. The headset draws the same list (vr/vr.ts). */
+import { ECOL, F, H, TYPES, W } from '../config';
+import { ctx } from '../dom';
+import { allT } from '../game/combat';
+import { X, Y } from '../level/track';
+import { S } from '../settings';
+import type { Enemy, Target, V3 } from '../types';
+import { cs, toScr } from './camera';
+
+export interface Meter {
+  /** strength left and what it was a moment ago (0 to 1), and where armour plates come off, if it has any */
+  k: number;
+  was: number;
+  arm?: number;
+  /** its bottom middle on the flat view's screen, its width there, and how far off it is */
+  x: number;
+  y: number;
+  w: number;
+  cz: number;
+  /** (in a dogfight in VR) its bottom middle in camera space: a fighter can be beside or behind you */
+  at?: V3;
+  hit: boolean;
+}
+/** the most strength each target has had, and what its meter last showed */
+const seen = new WeakMap<Target, { max: number; was: number; t: number }>();
+/** bandits further off than this are too small for one */
+const AIR_FAR = 420,
+  /** and the train's guns further off than this would show theirs on top of each other */
+  TRAIN_FAR = 80;
+
+/** always (2), once damaged (1) or never (0) */
+function wants(o: Target, max: number): 0 | 1 | 2 {
+  if (o.gone || o.hp <= 0) return 0;
+  if ('ox' in o) {
+    const e = o as Enemy;
+    if (e.type === 'pu' || e.sub) return 0;
+    if (e.ap) return 2;
+    return max >= 8 ? 2 : max >= 4 ? 1 : 0;
+  }
+  if ('tp' in o) return (o as { kind?: string }).kind === 'drone' || (o.cz ?? 0) > TRAIN_FAR ? 0 : 2;
+  if ('cg' in o) return (o as { kind?: string }).kind === 'hull' ? 2 : 0;
+  if (o.ff) return (o as { broke?: number }).broke != null ? 0 : 1;
+  if (o.gp || o.tw) return 1;
+  return o.ct && max >= 4 ? 1 : 0;
+}
+
+/** every meter to show this frame; vr: with those beside and behind you too */
+export function meters(vr = false): Meter[] {
+  if (!S.meters) return [];
+  const out: Meter[] = [],
+    now = performance.now() / 1000;
+  for (const o of allT()) {
+    let m = seen.get(o);
+    const full = (o as { max?: number }).max ?? 0;
+    if (!m) seen.set(o, (m = { max: Math.max(full, o.hp), was: 1, t: now }));
+    m.max = Math.max(m.max, full, o.hp);
+    const want = wants(o, m.max),
+      k = Math.max(0, Math.min(1, o.hp / m.max));
+    /* the strip your last shots took off drains over about half a second */
+    const dt = Math.min(0.1, now - m.t);
+    m.t = now;
+    m.was = Math.max(k, m.was - dt * 0.9);
+    if (!want || (want === 1 && k > 0.995)) continue;
+    const arm = (o as { arm?: number }).arm,
+      base = { k, was: m.was, hit: o.hit > 0, ...(arm != null ? { arm: arm / m.max } : {}) },
+      e = o as Enemy;
+    if (e.ap) {
+      const c = cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z),
+        d = Math.hypot(...c);
+      if (d > AIR_FAR || d < 6) continue;
+      const w = Math.max(vr ? 40 : 30, Math.min(80, (TYPES[e.type].r * 2.2 * F) / d));
+      if (vr) out.push({ ...base, x: 0, y: 0, w, cz: d, at: [c[0], c[1] + TYPES[e.type].r + (10 * d) / F, c[2]] });
+      else if (o.sx != null) out.push({ ...base, x: o.sx, y: o.sy! - o.sr! - 8, w, cz: d });
+      continue;
+    }
+    if (o.sx == null) continue;
+    const r = o.sr ?? 10,
+      [x, y] = o.rc ? toScr((o.rc[0] + o.rc[2]) / 2, o.rc[1]) : [o.sx, o.sy! - r],
+      big = o.rc || o.ff ? 110 : 90;
+    out.push({ ...base, x, y: y - 8, w: Math.max(vr ? 40 : 30, Math.min(big, r * 1.7)), cz: o.cz ?? 40 });
+  }
+  return out;
+}
+/** green, then amber under half, then red under a quarter (its length says the same) */
+export const meterCol = (k: number) => (k > 0.5 ? '#6dff9c' : k > 0.25 ? '#ffd23d' : '#ff5a5a');
+/** how tall a meter is, on the flat view's screen */
+export const METER_H = 6;
+
+/** the flat view's: level whatever the view is doing, and kept clear of the display along the top */
+export function drawMeters() {
+  /* (far to near) */
+  for (const m of meters().sort((a, b) => b.cz - a.cz)) {
+    if (m.x < 0 || m.x > W || m.y > H || m.y < -160) continue;
+    const x = Math.round(Math.max(4, Math.min(W - m.w - 4, m.x - m.w / 2))),
+      y = Math.round(Math.max(62, m.y)) - METER_H;
+    ctx.fillStyle = '#000000d0';
+    ctx.fillRect(x - 2, y - 2, m.w + 4, METER_H + 4);
+    ctx.strokeStyle = m.hit && !S.calm ? '#ffffff' : '#c8d6e0';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 1.5, y - 1.5, m.w + 3, METER_H + 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, y, m.w * m.was, METER_H);
+    ctx.fillStyle = meterCol(m.k);
+    ctx.fillRect(x, y, m.w * m.k, METER_H);
+    /* (a tick where its armour comes off) */
+    if (m.arm != null) {
+      ctx.fillStyle = ECOL.pu;
+      ctx.fillRect(x + m.w * m.arm - 1, y - 4, 2, METER_H + 8);
+    }
+  }
+}

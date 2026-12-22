@@ -61,11 +61,13 @@ export function makeCars(n: number, pass: boolean, z0: (cars: number) => number)
     /* (lighter armour on one you overtake: you've only moments at each car) */
     k = pass ? 0.6 : 0.88,
     gun = (18 + m * 4) * k,
+    /* a second row of guns between the main ones (not on one you overtake: there isn't time) */
+    more = (kind: 'gat' | 'msl', p: V3) => (pass ? [] : [part(kind, p, gun * 0.7)]),
     make: Record<CarKind, () => TrainPart[]> = {
-      loco: () => [part('gat', [0, 9.4, 3], gun), part('eng', [0, 5.6, -10.6], (54 + m * 10) * k)],
-      gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun)],
-      msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun)],
-      can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k)],
+      loco: () => [part('gat', [0, 9.4, 3], gun), ...more('msl', [0, 11.2, -7]), part('eng', [0, 5.6, -10.6], (54 + m * 10) * k)],
+      gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun), ...more('msl', [0, 8.6, 0])],
+      msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun), ...more('gat', [0, 8.4, 0])],
+      can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
       flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 7.6, z], TYPES.drone.hp))],
     },
     kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(8, 3 + Math.ceil(n / 2)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],

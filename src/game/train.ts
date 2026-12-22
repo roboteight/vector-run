@@ -1,6 +1,6 @@
 /* The armoured train: the battle part-way through some sectors. It runs on a railway beside your rail for a whole
    stretch of the level (level/rail.ts). It comes up from behind and settles with its last car just ahead of you. Every
-   car has something to knock out: gatling turrets, missile launchers, a heavy cannon, or a flatbed with two or three
+   car has something to knock out: gatling turrets and missile launchers, a heavy cannon with a gatling behind it, or a flatbed with two or three
    drones parked on it and the hut that launches them (when they're gone, they're gone). Guns, huts and the reactor
    sit behind armour plates, which have to be shot off first. A wrecked car at the back
    comes off and falls behind, bringing the next one closer. With every car wrecked, the engine's reactor is bare:
@@ -283,9 +283,9 @@ export function stepTrain(dt: number, on: boolean) {
     }
   }
   t.q = t.q.filter((q) => !q.done);
-  /* the three nearest cars with fight left in them take turns */
-  const hurry = Math.max(0.55, 1 - G.sector * 0.05);
-  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, 3)) {
+  /* the nearest cars with fight left in them take turns: four of them, or three on one you overtake */
+  const hurry = Math.max(0.5, (t.pass ? 1 : 0.92) - G.sector * 0.05);
+  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, t.pass ? 3 : 4)) {
     if (c.kind === 'flat') {
       launch(c, dt);
       continue;

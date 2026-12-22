@@ -40,6 +40,7 @@ import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
 import { isGun, thrust, youFly } from '../game/airfight';
 import { drawRadar, radarText } from '../render/radar';
+import { METER_H, meterCol, meters } from '../render/meters';
 import { askHop } from '../game/city';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
@@ -1106,6 +1107,34 @@ const ROCKET = new THREE.Color('#ffe0c2'),
   SMOKE = new THREE.Color('#ffd2b0'),
   TRACER = new THREE.Color('#fff6c2');
 
+/** the power meters: flat bars that face you, just above each target */
+function buildMeters() {
+  for (const m of meters(true)) {
+    /* (a little nearer than what it's on, so it's never buried in it) */
+    const c = (m.at ?? scr(m.x, m.y, m.cz)).map((v) => v * 0.94) as V3,
+      d = Math.hypot(...c),
+      u = d / F,
+      n = Math.hypot(c[0], c[2]) || 1,
+      rx = c[2] / n,
+      rz = -c[0] / n,
+      h = METER_H * 1.2,
+      /* a point on it: px across from its middle, py up from its foot, in screen units; near: in front of the rest */
+      at = (px: number, py: number, near = 0): V3 => {
+        const q = 1 - near * 0.004;
+        return [(c[0] + rx * px * u) * q, (c[1] + py * u) * q, (c[2] + rz * px * u) * q];
+      },
+      x0 = -m.w / 2,
+      box = (a: number, b: number, y0: number, y1: number, near: number) => [at(a, y0, near), at(b, y0, near), at(b, y1, near), at(a, y1, near)];
+    fills.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 0), METER_BACK, 1);
+    if (m.was > m.k) fills.poly(box(x0, x0 + m.w * m.was, 0, h, 1), WHITE, 1);
+    if (m.k > 0) fills.poly(box(x0, x0 + m.w * m.k, 0, h, 2), rgb(meterCol(m.k)), 1);
+    core.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 3), m.hit && !S.calm ? WHITE : METER_EDGE, 0.7, true);
+    if (m.arm != null) core.add(at(x0 + m.w * m.arm, -5, 3), at(x0 + m.w * m.arm, h + 5, 3), rgb(ECOL.pu), 1.4);
+  }
+}
+const METER_BACK = new THREE.Color('#05080c'),
+  METER_EDGE = new THREE.Color('#c8d6e0');
+
 /** power-ups, enemy plasma, explosions and your cannon fire */
 function buildObjects(gun: V3) {
   const pu = rgb(ECOL.pu),
@@ -1726,6 +1755,7 @@ function frame(t: number) {
   }
   buildParts();
   buildObjects(gun);
+  if (play) buildMeters();
   if (play) buildAims(gun);
   if (play) buildRoll();
   if (play) buildBoost();

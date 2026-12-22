@@ -18,6 +18,8 @@ export interface Settings {
   edgeGlow: boolean;
   /** the radar, low in the middle of the view */
   radar: boolean;
+  /** power meters over big enemies, bandits and damaged obstacles */
+  meters: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
   dogfight: boolean;
   /** who flies in a dogfight: you, the whole time (free), or the game, going after one enemy at a time while you just
@@ -65,6 +67,7 @@ export const S: Settings = {
   rollFlash: true,
   edgeGlow: true,
   radar: true,
+  meters: true,
   dogfight: true,
   pilot: 'free',
   chase: true,

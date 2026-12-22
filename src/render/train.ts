@@ -92,6 +92,8 @@ function gunPart(m: Solid, c: TrainCar, p: TrainPart, t: number) {
     }, hot),
     mf = p.mf ?? 0;
   if (p.kind === 'gat') {
+    /* (a second-row gun stands on a post, to fire over what's in front of it) */
+    if (c.kind === 'msl' || c.kind === 'can') m.tube([p.p[0], p.p[1] - (c.kind === 'msl' ? 3 : 1.6), p.p[2]], [p.p[0], p.p[1] - 0.4, p.p[2]], 1.1, 1.3, 8, GUN, { bias: 0.9 });
     g.tube([0, -0.4, 0], [0, 0.4, 0], 2.2, 2.2, 10, GUN, { bias: 1 });
     g.block([-1.6, 1.6, -1.7, 1.8], 0.4, [-1.1, 1.1, -1, 1.4], 2.1, GUN, { lit: 0.45, bias: 1.6 }, { left: louvres(0.3, 0.8, 0.25, 0.7, 2), right: louvres(0.2, 0.7, 0.25, 0.7, 2), back: louvres(0.4, 0.6, 0.5, 0.8, 1) });
     for (const s of [-1, 1]) {
@@ -218,7 +220,7 @@ function drawCar(c: TrainCar) {
 }
 /** how tall each part's middle is above its foot, and its size on screen in world units */
 const MID: Record<TrainPart['kind'], [number, number]> = { gat: [1, 2.4], msl: [1.4, 2.6], can: [1.4, 3.6], hut: [0, 2.8], drone: [0, 3.2], eng: [0, 3] };
-/** where the reticle finds it, with brackets and its strength left, so you can tell it's a target */
+/** where the reticle finds it, with brackets, so you can tell it's a target (its strength is on its meter: render/meters.ts) */
 function place(q: TrainPart, at: (p: V3) => V3) {
   q.sx = null;
   if (q.gone || (q.kind === 'eng' && !engineBare())) return;
@@ -245,14 +247,6 @@ function place(q: TrainPart, at: (p: V3) => V3) {
       ctx.lineTo(x + i * s, y + j * s);
       ctx.lineTo(x + i * (s - l), y + j * s);
     }
-  ctx.moveTo(x - s, y + s + 4);
-  ctx.lineTo(x - s + (2 * s * Math.max(0, q.hp)) / q.max, y + s + 4);
-  /* (a tick where its armour comes off) */
-  if (q.arm != null) {
-    const u = x - s + (2 * s * q.arm) / q.max;
-    ctx.moveTo(u, y + s + 1);
-    ctx.lineTo(u, y + s + 8);
-  }
   ctx.stroke();
   ctx.globalAlpha = 1;
 }

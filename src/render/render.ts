@@ -21,6 +21,7 @@ import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies } from './airfight';
 import { drawCarrier } from './carrier';
 import { drawTrain } from './train';
+import { drawMeters } from './meters';
 import { drawCity } from './city';
 import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
@@ -194,6 +195,7 @@ export function render() {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   if (mode !== 'title') {
+    drawMeters();
     artCockpit();
     if (S.radar) {
       /* (smaller on the rail, where the track matters more) */
