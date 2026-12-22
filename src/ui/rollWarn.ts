@@ -149,7 +149,7 @@ function airGuide(f: AirFight | null, dt: number) {
     const o = f.lock;
     best = isGun(o) ? cs(...cvWorld(G.cv!, o.l)) : cs(o.ap!.x, o.ap!.y, o.ap!.z);
     what = isGun(o) ? 'Gun' : 'Bandit';
-  } else if (G.cv?.ph === 'fight' && !G.en.some((e) => e.ap && !e.gone)) {
+  } else if ((G.cv?.ph === 'fight' || G.cv?.ph === 'pull') && !G.en.some((e) => e.ap && !e.gone)) {
     best = cs(...G.cv.p);
     what = 'Carrier';
   } else

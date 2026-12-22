@@ -9,7 +9,8 @@ import { carrierGunDown, carrierTargets } from './carrier';
 import { trainPartDown, trainTargets } from './train';
 import { isGround } from './groundShape';
 import { blastAt } from './blast';
-import { airDown } from './airfight';
+import { airDown, airOn, blast } from './airfight';
+import { cvWorld } from './carrierShape';
 import type { TrainPart, CarrierGun } from '../types';
 import { ECOL, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
@@ -18,7 +19,20 @@ import { X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { CityBit, Span, Deco, Enemy, Gate, GatePylon, OnScreen, Pack, PowerKind, Target, Tower, V3 } from '../types';
+import type {
+  CityBit,
+  Span,
+  Deco,
+  Enemy,
+  Gate,
+  GatePylon,
+  OnScreen,
+  Pack,
+  PowerKind,
+  Target,
+  Tower,
+  V3,
+} from '../types';
 import { over } from '../ui/menu';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
@@ -37,7 +51,25 @@ export const HEAD_HP: Record<string, number> = { worm: 3, dragon: 14, eel: 18 };
 
 /** seconds between shots for each enemy type, shorter each sector (99: it has its own way of attacking) */
 export const rate = (e: Enemy) =>
-  ({ grub: 6, wisp: 2.8, imp: 99, orb: 3.3, worm: 2.6, dragon: 3.2, eel: 2.2, jelly: 4, manta: 99, raider: 2.4, drone: 2.1, kami: 1e9, jeep: 99, apc: 99, tank: 99, heavy: 99, pu: 99 })[e.type] *
+  ({
+    grub: 6,
+    wisp: 2.8,
+    imp: 99,
+    orb: 3.3,
+    worm: 2.6,
+    dragon: 3.2,
+    eel: 2.2,
+    jelly: 4,
+    manta: 99,
+    raider: 2.4,
+    drone: 2.1,
+    kami: 1e9,
+    jeep: 99,
+    apc: 99,
+    tank: 99,
+    heavy: 99,
+    pu: 99,
+  })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
   (0.7 + Math.random() * 0.6);
 
@@ -160,7 +192,8 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
     /* (a bridge overhead or a traffic light only when nothing else is under the reticle: they never soak up shots
        meant for an enemy beyond) */
     const d = o.cz + (idle(o) ? 1e4 : 0);
-    if (d < bz && reach(o, ax, ay, pad)) {
+    /* (a fighter in a dogfight is small and quick, so it's a little easier to hit; the shot still goes where you aim) */
+    if (d < bz && reach(o, ax, ay, pad + ((o as Partial<Enemy>).ap ? 10 : 0))) {
       bz = d;
       t = o;
     }
@@ -177,7 +210,9 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
-        (o.type === 'pu' || o.pk ? S.autoPu : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe)) &&
+        (o.type === 'pu' || o.pk
+          ? S.autoPu
+          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -349,10 +384,11 @@ export function landBolt(b: (typeof G.bo)[number]) {
     }
     if (o.hp <= 0) kill(o);
     else {
+      /* (small sparks on a carrier, or steady fire buries its guns in light) */
       boom(
         o.sx!,
         o.sy!,
-        o.seg ? 18 : o.core ? 24 : o.sr! * 0.6,
+        o.cg ? 6 : o.seg ? 18 : o.core ? 24 : o.sr! * 0.6,
         o.seg ? look.col : o.core ? look.core : o.type ? ECOL[o.type] : ECOL.bul,
         false,
       );
@@ -430,8 +466,7 @@ export function kill(o: Target) {
     T.kill(o as Enemy);
     if (frozen(o as Enemy)) shatterIce(o as OnScreen);
     airKill();
-  }
-  else if (o.cr) T.crystal();
+  } else if (o.cr) T.crystal();
   if ((o as Enemy).ap) {
     /* a bandit in a dogfight: a proper fireball, however far off, and its burning wreck falls out of the sky */
     boom(o.sx!, o.sy!, Math.max(26, o.sr! * 1.5), '#ff9a3d', true);
@@ -488,7 +523,7 @@ export function kill(o: Target) {
   }
   /* violet hulks always drop a power-up; any other enemy sometimes does, more often in later sectors
      (about 5% in sector 1, 15% by sector 8), and sometimes it's special ammunition */
-  if (o.type) {
+  if (o.type && !(o as Enemy).ap) {
     const e = o as Enemy;
     if (o.type === 'orb' || Math.random() < Math.min(0.16, 0.035 + G.sector * 0.015))
       G.en.push(
@@ -553,7 +588,9 @@ function breakApart(head: Enemy) {
     b.ox = Math.max(-9, Math.min(9, b.ox + (Math.random() - 0.5) * 3));
   });
   popText(W / 2, H * 0.28, `${name} broken! Shoot the falling pieces`, ECOL[head.type], 1.8);
-  announce(`The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`);
+  announce(
+    `The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`,
+  );
   crunch(0.5, 0.8, 900);
 }
 
@@ -589,7 +626,12 @@ function grant(o: Enemy) {
   else if (k === 'inv') G.pw.inv = INV_T;
   else if (k === 'mag') G.pw.mag = MAG_T;
   else if (k === 'shield') G.shield = Math.min(maxShield(), G.shield + 1);
-  else G.bombs = Math.min(3, G.bombs + 1);
+  else G.bombs = Math.max(G.bombs, Math.min(3, G.bombs + 1));
+  /* (there are no crystals or crates out in a dogfight, so what fighters drop reloads your cannon too) */
+  if (o.wp) {
+    G.tier = Math.max(2, G.tier);
+    G.ammo = Math.max(G.ammo, magazine(G.tier));
+  }
   const x = o.sx ?? W / 2,
     y = o.sy ?? H / 2;
   G.fx.push(
@@ -599,7 +641,8 @@ function grant(o: Enemy) {
   popText(x, y - 24, sp ? `${PU[k]} ×${rackful(SPEC[k].per)}` : PU[k], col);
   tone(660, 1320, 0.18, 'triangle', 0.1);
   tone(990, 1980, 0.18, 'triangle', 0.08, 0.09);
-  if (k === 'inv') announce(`Invincibility for ${INV_T} seconds: shots can't hurt you and you smash anything you fly into.`);
+  if (k === 'inv')
+    announce(`Invincibility for ${INV_T} seconds: shots can't hurt you and you smash anything you fly into.`);
   else if (k === 'mag') announce(`Magnet for ${MAG_T} seconds: crystals and power-ups are pulled in to you.`);
   else if (!sp) announce(`${PU[k]} picked up.`);
   fuse(k);
@@ -610,9 +653,31 @@ export function makePu(z: number, ox: number, oy: number, kind: PowerKind): Enem
   return { type: 'pu', kind, z, ox, oy, bx: ox, by: oy, hp: 1, t: 0, ph: 0, fire: 99, hold: 0, life: 0, hit: 0 };
 }
 
+/** a nova or nuke in a dogfight: every fighter within reach goes down, on screen or not, and the carrier's guns (or, once
+    they're gone, its hull) lose a share of their full strength */
+export function airBlast(gun: number, hull: number, reach: number) {
+  const f = G.af;
+  if (!f) return;
+  for (const b of G.bul) b.gone = 1;
+  for (const e of [...G.en]) {
+    if (!e.ap || e.gone || Math.hypot(e.ap.x - f.p[0], e.ap.y - f.p[1], e.ap.z - f.p[2]) > reach) continue;
+    blast(e.ap.x, e.ap.y, e.ap.z);
+    /* (one you can't see goes up out of sight, off to the side) */
+    if (e.sx == null) [e.sx, e.sy, e.sr] = [-300, H / 2, 20];
+    kill(e);
+  }
+  for (const g of carrierTargets()) {
+    if (g.gone) continue;
+    g.hp -= g.max * (g.kind === 'hull' ? hull : gun);
+    g.hit = 0.25;
+    blast(...cvWorld(G.cv!, g.l));
+    if (g.hp <= 0.01) kill(g);
+  }
+}
+
 /** wipes out every enemy and shot on screen and hits the boss's armour hard */
 export function nova() {
-  if (mode !== 'play' || G.bombs < 1) return;
+  if (mode !== 'play' || G.bombs < 1 || G.af?.ph === 'offer') return;
   G.bombs--;
   T.nova();
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
@@ -632,13 +697,16 @@ export function nova() {
   }
   /* street guns, traffic and everything on the roofs */
   for (const t of cityTargets()) if (t.kind !== 'span' || t.foe) kill(t);
+  /* in a dogfight, everything round you, wherever you're looking */
+  if (airOn()) airBlast(0.5, 0.3, 260);
   /* every gun on an armoured train or a carrier */
-  for (const p of [...trainTargets(), ...carrierTargets()]) {
-    if (!live(p)) continue;
-    p.hp -= 6;
-    p.hit = 0.2;
-    if (p.hp <= 0) kill(p);
-  }
+  else
+    for (const p of [...trainTargets(), ...carrierTargets()]) {
+      if (!live(p)) continue;
+      p.hp -= 6;
+      p.hit = 0.2;
+      if (p.hp <= 0) kill(p);
+    }
   for (let i = 0; i < 3; i++)
     G.fx.push({
       k: 'ring',
@@ -671,7 +739,8 @@ export function barrelRoll(dir = 0) {
   rollWarnOff();
   G.brlCool = ROLL_COOL;
   tone(300, 900, 0.3, 'sawtooth', 0.05);
-  for (const g of G.mz) for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 8, gr: 120, col: GUN, t: 0, life: 0.35 });
+  for (const g of G.mz)
+    for (const m of g) G.fx.push({ k: 'ring', x: m[0], y: m[1], r: 8, gr: 120, col: GUN, t: 0, life: 0.35 });
 }
 /** while rolling: body segments can't hit you */
 export const rolling = () => !!G.brl;

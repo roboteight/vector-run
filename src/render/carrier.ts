@@ -17,7 +17,9 @@ import { rec } from './record';
 
 const HULL = '#b04dff',
   VEIN = '#ff5ac8',
-  GUN = '#ff9a3d',
+  /* its guns: yellow against the violet hull, and orange (never white) while your shots are landing */
+  GUN = '#ffd21a',
+  STRUCK = '#ff7a1a',
   NEAR = 1;
 const LIGHT: V3 = [0.35, 0.85, -0.4];
 
@@ -27,21 +29,34 @@ let polys: Poly[] = [];
 let marks: [number, number, number, number, boolean][] = [];
 
 const scr = (c: V3): [number, number] => [W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F];
+const gunCol = (c: string) => c === GUN || c === STRUCK;
+/** how much dimmer its lines are drawn in VR the further off it is */
+const thin = (d: number) => Math.max(0.35, Math.min(1, 90 / Math.max(1, d)));
 /** a solid face (its corners in the carrier's own frame), shaded by how it faces the light, kept if it faces you */
-function face(cv: Carrier, pl: V3[], cen: V3, col: string, o: { dark?: number; lit?: number; lw?: number; edge?: string; a?: number } = {}) {
+function face(
+  cv: Carrier,
+  pl: V3[],
+  cen: V3,
+  col: string,
+  o: { dark?: number; lit?: number; lw?: number; edge?: string; a?: number } = {},
+) {
   const w = pl.map((p) => cvWorld(cv, p)),
     cam = w.map((p) => cs(p[0], p[1], p[2]));
   if (!rec.on && cam.some((c) => c[2] < NEAR)) return;
   /* outward normal (away from cen), in its own frame for the light and in camera space for facing */
   const u = [pl[1][0] - pl[0][0], pl[1][1] - pl[0][1], pl[1][2] - pl[0][2]],
     v = [pl[2][0] - pl[0][0], pl[2][1] - pl[0][1], pl[2][2] - pl[0][2]],
-    m = pl.reduce((s, p) => [s[0] + p[0] / pl.length, s[1] + p[1] / pl.length, s[2] + p[2] / pl.length] as V3, [0, 0, 0] as V3);
+    m = pl.reduce((s, p) => [s[0] + p[0] / pl.length, s[1] + p[1] / pl.length, s[2] + p[2] / pl.length] as V3, [
+      0, 0, 0,
+    ] as V3);
   let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   if (n[0] * (m[0] - cen[0]) + n[1] * (m[1] - cen[1]) + n[2] * (m[2] - cen[2]) < 0) n = n.map((x) => -x);
   const cu = [cam[1][0] - cam[0][0], cam[1][1] - cam[0][1], cam[1][2] - cam[0][2]],
     cv2 = [cam[2][0] - cam[0][0], cam[2][1] - cam[0][1], cam[2][2] - cam[0][2]],
     cc = cs(...cvWorld(cv, cen)),
-    fc = cam.reduce((s, p) => [s[0] + p[0] / cam.length, s[1] + p[1] / cam.length, s[2] + p[2] / cam.length] as V3, [0, 0, 0] as V3);
+    fc = cam.reduce((s, p) => [s[0] + p[0] / cam.length, s[1] + p[1] / cam.length, s[2] + p[2] / cam.length] as V3, [
+      0, 0, 0,
+    ] as V3);
   let cn = [cu[1] * cv2[2] - cu[2] * cv2[1], cu[2] * cv2[0] - cu[0] * cv2[2], cu[0] * cv2[1] - cu[1] * cv2[0]];
   if (cn[0] * (fc[0] - cc[0]) + cn[1] * (fc[1] - cc[1]) + cn[2] * (fc[2] - cc[2]) < 0) cn = cn.map((x) => -x);
   if (cn[0] * fc[0] + cn[1] * fc[1] + cn[2] * fc[2] >= 0) return;
@@ -51,22 +66,28 @@ function face(cv: Carrier, pl: V3[], cen: V3, col: string, o: { dark?: number; l
     rec.parts.push({
       v: cam,
       e: cam.flatMap((_, i) => [i, (i + 1) % cam.length]),
-      col: o.edge ?? col,
+      col: shade(o.edge ?? col, dim),
       lw: o.lw ?? 1,
-      k: 0.75 * (o.a ?? 1),
+      /* (far off, the hull's lines crowd together and add up: dimmer, and with no glow) */
+      k: (gunCol(col) ? 1.1 : 0.6 * thin(fc[2])) * (o.a ?? 1),
+      ...(gunCol(col) ? {} : { quiet: 1 as const }),
       solid: false,
       faces: [cam.map((_, i) => i)],
       fill: shade(col, k),
     });
     return;
   }
-  polys.push({ cam, d: fc[2], fill: shade(col, k), edge: o.edge ?? col, lw: o.lw ?? 1, a: o.a ?? 1 });
+  polys.push({ cam, d: fc[2], fill: shade(col, k), edge: shade(o.edge ?? col, dim), lw: o.lw ?? 1, a: o.a ?? 1 });
 }
 /** a ring of points round a centre c, in the plane of a and b */
 const ring = (c: V3, a: V3, b: V3, r: number, n: number, r2 = r): V3[] =>
   Array.from({ length: n }, (_, i) => {
     const q = (i / n) * 6.283;
-    return [c[0] + a[0] * Math.cos(q) * r + b[0] * Math.sin(q) * r2, c[1] + a[1] * Math.cos(q) * r + b[1] * Math.sin(q) * r2, c[2] + a[2] * Math.cos(q) * r + b[2] * Math.sin(q) * r2];
+    return [
+      c[0] + a[0] * Math.cos(q) * r + b[0] * Math.sin(q) * r2,
+      c[1] + a[1] * Math.cos(q) * r + b[1] * Math.sin(q) * r2,
+      c[2] + a[2] * Math.cos(q) * r + b[2] * Math.sin(q) * r2,
+    ];
   });
 /** a tube from p to q, radius r0 to r1, as faces round it */
 function tube(cv: Carrier, p: V3, q: V3, r0: number, r1: number, n: number, col: string, o = {}) {
@@ -92,7 +113,8 @@ function glowW(cv: Carrier, p: V3, r: number, col: string, al: number) {
   const w = cvWorld(cv, p),
     c = cs(w[0], w[1], w[2]);
   if (rec.on) {
-    if (al > 0.01) rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 2) * Math.min(1, al) } });
+    if (al > 0.01)
+      rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 2) * Math.min(1, al) } });
     return;
   }
   if (c[2] < NEAR || al <= 0.01) return;
@@ -146,7 +168,8 @@ function lines(cv: Carrier, pls: V3[][], col: string, lw: number, al: number, on
     }
   ctx.stroke();
   ctx.globalAlpha = 1;
-  if (v.length) rec.parts.push({ v, e: v.map((_, i) => i), col, lw, k: al, solid: false });
+  if (v.length)
+    rec.parts.push({ v, e: v.map((_, i) => i), col, lw, k: al * 0.7 * thin(v[0][2]), quiet: 1, solid: false });
 }
 let camW: V3 = [0, 0, 0];
 
@@ -211,6 +234,54 @@ function portal(cv: Carrier) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+/** how brightly it's drawn: dimmer as it falls, and dark once it's a wreck */
+let dim = 1;
+/** smoke and fire pouring off it, far to near: solid, lumpy puffs that swell as they rise, lit orange from below at
+    first and then grey, shrinking away at the end */
+function puffs(cv: Carrier) {
+  const l = (cv.puffs ?? []).map((p) => ({ p, c: cs(...p.p) })).filter((q) => q.c[2] > 8);
+  l.sort((a, b) => b.c[2] - a.c[2]);
+  for (const { p, c } of l) {
+    const k = p.t / p.life,
+      r = p.r * Math.min(1, 0.35 + p.t * 2.5) * (k > 0.7 ? (1 - k) / 0.3 : 1),
+      N = 11,
+      edge = p.hot ? (k < 0.4 ? '#ffe0a0' : '#ff8a2a') : k < 0.14 ? '#ff9a4a' : k < 0.45 ? '#a79fb2' : '#6f687a',
+      fill = p.hot ? (k < 0.4 ? '#c8641a' : '#6a2408') : k < 0.14 ? '#4a2a1c' : k < 0.45 ? '#2c2932' : '#1a181f',
+      v: V3[] = Array.from({ length: N }, (_, i) => {
+        const a = (i / N) * 6.283 + p.life * 9,
+          q = r * (0.88 + 0.16 * Math.sin(a * 3 + p.life * 40));
+        return [c[0] + Math.cos(a) * q, c[1] + Math.sin(a) * q, c[2]];
+      });
+    if (rec.on) {
+      rec.parts.push({
+        v,
+        e: v.flatMap((_, i) => [i, (i + 1) % N]),
+        col: edge,
+        lw: 1,
+        k: p.hot ? 0.9 : 0.55,
+        solid: false,
+        faces: [v.map((_, i) => i)],
+        fill,
+      });
+      continue;
+    }
+    ctx.beginPath();
+    v.forEach((q, i) => {
+      const [x, y] = scr(q);
+      if (i) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.globalAlpha = p.hot ? 0.9 : 0.82;
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawCarrier() {
   const cv = G.cv;
   if (!cv || cv.ph === 'gone') return;
@@ -222,22 +293,59 @@ export function drawCarrier() {
     al = Math.min(1, cv.em * 1.6);
   polys = [];
   marks = [];
+  dim = cv.ph === 'down' ? 0.3 : cv.ph === 'crash' ? 0.7 : 1;
   /* the hull: lobed rings along its length */
   const N = 16,
     rings = CV_RINGS.map(([z, hw, hh, yc]) => ring([0, yc, z], [1, 0, 0], [0, 1, 0], hw, N, hh));
   for (let k = 0; k < rings.length - 1; k++)
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N;
-      face(cv, [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]], [0, CV_RINGS[k][3], (CV_RINGS[k][0] + CV_RINGS[k + 1][0]) / 2], HULL, { dark: 0.08, lit: 0.3, lw: 0.9, a: al });
+      face(
+        cv,
+        [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]],
+        [0, CV_RINGS[k][3], (CV_RINGS[k][0] + CV_RINGS[k + 1][0]) / 2],
+        HULL,
+        { dark: 0.08, lit: 0.3, lw: 0.9, a: al },
+      );
     }
   /* fins down its back, like a spine */
   for (let z = -44; z <= 40; z += 10) {
     const [, hh, yc] = cvAt(z),
       top = yc + hh - 0.6,
       h = 5 + 3 * Math.sin(z * 0.08 + 1);
-    face(cv, [[-0.6, top, z - 3.5], [0, top + h, z + 1.5], [0.6, top, z - 3.5]], [0, top - 4, z], HULL, { dark: 0.12, lit: 0.4, lw: 0.8, a: al });
-    face(cv, [[0.6, top, z - 3.5], [0, top + h, z + 1.5], [0, top, z + 3.5]], [-2, top - 4, z], HULL, { dark: 0.12, lit: 0.4, lw: 0.8, a: al });
-    face(cv, [[-0.6, top, z - 3.5], [0, top + h, z + 1.5], [0, top, z + 3.5]], [2, top - 4, z], HULL, { dark: 0.12, lit: 0.4, lw: 0.8, a: al });
+    face(
+      cv,
+      [
+        [-0.6, top, z - 3.5],
+        [0, top + h, z + 1.5],
+        [0.6, top, z - 3.5],
+      ],
+      [0, top - 4, z],
+      HULL,
+      { dark: 0.12, lit: 0.4, lw: 0.8, a: al },
+    );
+    face(
+      cv,
+      [
+        [0.6, top, z - 3.5],
+        [0, top + h, z + 1.5],
+        [0, top, z + 3.5],
+      ],
+      [-2, top - 4, z],
+      HULL,
+      { dark: 0.12, lit: 0.4, lw: 0.8, a: al },
+    );
+    face(
+      cv,
+      [
+        [-0.6, top, z - 3.5],
+        [0, top + h, z + 1.5],
+        [0, top, z + 3.5],
+      ],
+      [2, top - 4, z],
+      HULL,
+      { dark: 0.12, lit: 0.4, lw: 0.8, a: al },
+    );
   }
   /* engine pods at its tail */
   for (const s of [-1, 0, 1]) {
@@ -247,14 +355,31 @@ export function drawCarrier() {
   }
   /* the launch tubes: each from its root on the hull out to a flared mouth, dark inside */
   CV_TUBES.forEach((tb, i) => {
-    const { B, a, b, dir } = tube(cv, tb.root, tb.mouth, tb.r * 0.9, tb.r, 10, HULL, { dark: 0.1, lit: 0.38, lw: 1, a: al });
-    const lip = ring([tb.mouth[0] + dir[0] * 1.5, tb.mouth[1] + dir[1] * 1.5, tb.mouth[2] + dir[2] * 1.5], a, b, tb.r * 1.3, 10);
+    const { B, a, b, dir } = tube(cv, tb.root, tb.mouth, tb.r * 0.9, tb.r, 10, HULL, {
+      dark: 0.1,
+      lit: 0.38,
+      lw: 1,
+      a: al,
+    });
+    const lip = ring(
+      [tb.mouth[0] + dir[0] * 1.5, tb.mouth[1] + dir[1] * 1.5, tb.mouth[2] + dir[2] * 1.5],
+      a,
+      b,
+      tb.r * 1.3,
+      10,
+    );
     for (let q = 0; q < 10; q++) {
       const j = (q + 1) % 10;
       face(cv, [B[q], B[j], lip[j], lip[q]], tb.mouth, HULL, { dark: 0.14, lit: 0.44, lw: 0.9, a: al });
     }
     /* its dark mouth (lit inside as it launches) */
-    face(cv, lip, [tb.mouth[0] - dir[0] * 8, tb.mouth[1] - dir[1] * 8, tb.mouth[2] - dir[2] * 8], cv.tf[i] > 0 ? '#ffd0f0' : '#140018', { dark: cv.tf[i] > 0 ? 0.9 : 0.6, lit: 0, lw: 1.2, edge: VEIN, a: al });
+    face(
+      cv,
+      lip,
+      [tb.mouth[0] - dir[0] * 8, tb.mouth[1] - dir[1] * 8, tb.mouth[2] - dir[2] * 8],
+      cv.tf[i] > 0 ? '#ffd0f0' : '#140018',
+      { dark: cv.tf[i] > 0 ? 0.9 : 0.6, lit: 0, lw: 1.2, edge: VEIN, a: al },
+    );
   });
   /* its guns: a gatling turret is a dome with a pair of barrels; the heat-seeker turret underneath is a squat
      drum with a ring of tubes */
@@ -263,14 +388,19 @@ export function drawCarrier() {
       g.sx = null;
       continue;
     }
-    const col = g.hit > 0 ? '#ffffff' : GUN,
+    const col = g.hit > 0 ? STRUCK : GUN,
       p = g.l;
     if (g.kind === 'gat') {
       const side = Math.sign(p[0]),
         up = p[0] === 0,
         n: V3 = up ? [0, 1, 0] : [side, 0, 0],
         c: V3 = [p[0] + n[0] * 1.5, p[1] + n[1] * 1.5, p[2]];
-      tube(cv, p, [p[0] + n[0] * 3.5, p[1] + n[1] * 3.5, p[2]], 3.2, 2.4, 8, col, { dark: 0.14, lit: 0.5, lw: 1, a: al });
+      tube(cv, p, [p[0] + n[0] * 3.5, p[1] + n[1] * 3.5, p[2]], 3.2, 2.4, 8, col, {
+        dark: 0.14,
+        lit: 0.5,
+        lw: 1,
+        a: al,
+      });
       /* barrels toward you (along its aim, out from the hull) */
       const yw = g.yw,
         dx = Math.sin(yw),
@@ -279,7 +409,16 @@ export function drawCarrier() {
         bx = ok ? dx : side * 0.2,
         b0: V3 = [c[0] + n[0] * 2, c[1] + n[1] * 2, c[2]];
       for (const s of [-1, 1])
-        tube(cv, [b0[0] - dz * s * 0.9, b0[1], b0[2] + bx * s * 0.9], [b0[0] + bx * 8 - dz * s * 0.9, b0[1] - 1, b0[2] + dz * 8 + bx * s * 0.9], 0.7, 0.6, 6, col, { dark: 0.16, lit: 0.5, lw: 0.9, a: al });
+        tube(
+          cv,
+          [b0[0] - dz * s * 0.9, b0[1], b0[2] + bx * s * 0.9],
+          [b0[0] + bx * 8 - dz * s * 0.9, b0[1] - 1, b0[2] + dz * 8 + bx * s * 0.9],
+          0.7,
+          0.6,
+          6,
+          col,
+          { dark: 0.16, lit: 0.5, lw: 0.9, a: al },
+        );
       if (g.mf) glowW(cv, [b0[0] + bx * 9, b0[1] - 1, b0[2] + dz * 9], 4, '#ffe14d', (g.mf / 0.15) * al);
     } else {
       tube(cv, p, [p[0], p[1] - 5, p[2]], 5, 4.4, 10, col, { dark: 0.12, lit: 0.46, lw: 1, a: al });
@@ -287,7 +426,12 @@ export function drawCarrier() {
       for (let k = 0; k < 6; k++) {
         const q = (k / 6) * 6.283,
           r0: V3 = [C[0] + Math.cos(q) * 2.6, C[1], C[2] + Math.sin(q) * 2.6];
-        tube(cv, r0, [r0[0] + Math.cos(q) * 0.8, r0[1] - 3, r0[2] + Math.sin(q) * 0.8], 0.8, 0.8, 6, col, { dark: 0.14, lit: 0.46, lw: 0.8, a: al });
+        tube(cv, r0, [r0[0] + Math.cos(q) * 0.8, r0[1] - 3, r0[2] + Math.sin(q) * 0.8], 0.8, 0.8, 6, col, {
+          dark: 0.14,
+          lit: 0.46,
+          lw: 0.8,
+          a: al,
+        });
       }
       if (g.mf) glowW(cv, [C[0], C[1] - 3, C[2]], 6, '#ff7a1a', (g.mf / 0.3) * al);
     }
@@ -322,10 +466,46 @@ export function drawCarrier() {
             }
           put(-s, -s * 1.25);
           put(-s + 2 * s * Math.max(0, g.hp / g.max), -s * 1.25);
-          rec.parts.push({ v, e: v.map((_, i) => i), col: g.hit > 0 ? '#ffffff' : GUN, lw: 1, k: 1.2 * al, solid: false });
+          rec.parts.push({
+            v,
+            e: v.map((_, i) => i),
+            col: g.hit > 0 ? STRUCK : GUN,
+            lw: 1.6,
+            k: 1.6 * al,
+            solid: false,
+          });
         } else marks.push([x, y, r, g.hp / g.max, g.hit > 0]);
       }
     } else g.sx = null;
+  }
+  /* with its guns gone, its hull is what you shoot: anywhere inside its outline on screen */
+  const hl = cv.hull;
+  if (hl) {
+    hl.sx = null;
+    const mid = cs(...cvWorld(cv, [0, 0, 0]));
+    if (cv.ph === 'pull' && mid[2] > 30) {
+      const xy = CV_RINGS.flatMap(([z, hw, hh, yc]) =>
+        (
+          [
+            [hw, 0],
+            [-hw, 0],
+            [0, hh],
+            [0, -hh],
+          ] as const
+        ).map(([x, y]) => cs(...cvWorld(cv, [x * 0.85, yc + y * 0.85, z * 0.92]))),
+      )
+        .filter((c) => c[2] > 4)
+        .map(scr);
+      hl.rc = [
+        Math.min(...xy.map((p) => p[0])),
+        Math.min(...xy.map((p) => p[1])),
+        Math.max(...xy.map((p) => p[0])),
+        Math.max(...xy.map((p) => p[1])),
+      ];
+      [hl.sx, hl.sy] = toScr(...scr(mid));
+      hl.sr = 40;
+      hl.cz = mid[2] - 20;
+    }
   }
   /* far to near */
   polys.sort((u, v) => v.d - u.d);
@@ -349,9 +529,15 @@ export function drawCarrier() {
   const ribs: V3[][] = [];
   for (let z = -50; z <= 50; z += 7) {
     const [hw, hh, yc] = cvAt(z);
-    ribs.push(Array.from({ length: 21 }, (_, i): V3 => [Math.cos((i / 20) * 6.283) * (hw + 0.3), yc + Math.sin((i / 20) * 6.283) * (hh + 0.3), z]));
+    ribs.push(
+      Array.from({ length: 21 }, (_, i): V3 => [
+        Math.cos((i / 20) * 6.283) * (hw + 0.3),
+        yc + Math.sin((i / 20) * 6.283) * (hh + 0.3),
+        z,
+      ]),
+    );
   }
-  lines(cv, ribs, shade(HULL, 0.85), 1, 0.55 * al);
+  lines(cv, ribs, shade(HULL, 0.85 * dim), 1, 0.55 * al);
   const veins: V3[][] = [];
   for (let k = 0; k < 8; k++) {
     const a0 = (k / 8) * 6.283 + 0.2;
@@ -364,17 +550,20 @@ export function drawCarrier() {
       }),
     );
   }
-  const pulse = calm ? 0.7 : 0.45 + 0.4 * Math.sin(t * 2.2);
-  lines(cv, veins, VEIN, 1.4, pulse * al);
+  /* (its lights gutter as it falls, and go out) */
+  const lit = cv.ph === 'down' ? 0.12 : cv.ph === 'crash' ? (calm ? 0.45 : 0.45 + 0.25 * Math.sin(t * 5)) : 1,
+    pulse = (calm ? 0.7 : 0.45 + 0.4 * Math.sin(t * 2.2)) * lit;
+  lines(cv, veins, shade(VEIN, dim), 1.4, pulse * al);
   /* its eye at the nose, the engines' glow, and the tubes lighting up as they launch */
-  glowW(cv, [0, 3, 60], 9, VEIN, (0.6 + (calm ? 0 : 0.3 * Math.sin(t * 3))) * al);
-  for (const s of [-1, 0, 1]) glowW(cv, [s * 11.7, s ? -2 : 6, -71], 7, '#ffb0ff', 0.6 * al);
+  glowW(cv, [0, 3, 60], 9, VEIN, (0.6 + (calm ? 0 : 0.3 * Math.sin(t * 3))) * al * lit);
+  for (const s of [-1, 0, 1]) glowW(cv, [s * 11.7, s ? -2 : 6, -71], 7, '#ffb0ff', 0.6 * al * lit);
   CV_TUBES.forEach((tb, i) => cv.tf[i] > 0 && glowW(cv, tb.mouth, 10, '#ffd0f0', (cv.tf[i] / 0.6) * al));
+  puffs(cv);
   /* corner brackets round each gun you can hit, with its strength left underneath, so they stand out */
   for (const [x, y, r, hp, hit] of marks) {
     const q = r * 1.15,
       l = q * 0.45;
-    ctx.strokeStyle = hit ? '#ffffff' : GUN;
+    ctx.strokeStyle = hit ? STRUCK : GUN;
     ctx.globalAlpha = 0.85 * al;
     ctx.lineWidth = 1.6;
     ctx.beginPath();

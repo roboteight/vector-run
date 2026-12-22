@@ -14,7 +14,6 @@ import { coreOpen } from './boss';
 import { kill, live } from './combat';
 import { trainTargets } from './train';
 import { cityTargets } from './city';
-import { airOn } from './airfight';
 
 /** kills that earn a boss airstrike, and how many you can hold */
 export const AIR_KILLS = 40,
@@ -343,7 +342,8 @@ export function callAirstrike() {
 export function callSatellite() {
   if (mode !== 'play') return;
   if (G.sat) return;
-  if (airOn()) {
+  /* (nor while you're choosing whether to join one) */
+  if (G.af) {
     /* (it sweeps the track, so it's no use out here: kept for the rail) */
     popText(W / 2, H * 0.34, 'Satellite: on the rail only', ALLY, 1.4);
     announce('The satellite strike only works on the rail. Save it.');

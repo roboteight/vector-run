@@ -16,7 +16,7 @@ import { carrierRoom } from '../level/rules';
 import { G, mode } from '../state';
 import type { Carrier, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
-import { airVel, joinOffer, offerAirFight } from './airfight';
+import { airVel, offerAirFight, blast } from './airfight';
 import { CV_TUBES, cvAt, cvWorld, makeCarrier } from './carrierShape';
 import { spawnWave } from './update';
 
@@ -83,7 +83,7 @@ export function startCarrier(sector: number, boss = false) {
 /* ---------- each frame ---------- */
 
 /** its guns, for the reticle to lock on to (only once it's out and fighting) */
-export const carrierTargets = (): CarrierGun[] => (G.cv && (G.cv.ph === 'fight' || G.cv.ph === 'wait') ? G.cv.guns : []);
+export const carrierTargets = (): CarrierGun[] => (!G.cv ? [] : G.cv.ph === 'fight' || G.cv.ph === 'wait' ? G.cv.guns : G.cv.ph === 'pull' && G.cv.hull ? [G.cv.hull] : []);
 
 /** the enemy fighters it launches are tougher than the rail's: hard to shoot down, so the Guard can't take them
     all before you get a shot in */
@@ -105,6 +105,8 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
     g.hit = Math.max(0, g.hit - dt);
     if (g.mf) g.mf = Math.max(0, g.mf - dt);
   }
+  if (c.hull) c.hull.hit = Math.max(0, c.hull.hit - dt);
+  if (air) stepDoom(c, dt);
   if (c.ph === 'portal') {
     /* the portal flashes open */
     c.portal = Math.min(1, c.t / 1.2);
@@ -131,8 +133,6 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
       if (G.cave) (G.cvAt ??= []).unshift(G.cave.s.to + 40);
     } else if (!G.boss && !G.af) {
       offerAirFight();
-      /* (Dogfight mode: straight in, no question) */
-      if (G.dfOnly) joinOffer();
     }
   } else if (c.ph === 'fight') {
     if (!air) return;
@@ -261,9 +261,63 @@ function stepLaunch(c: Carrier, dt: number) {
   else tone(200, 600, 0.3, 'sawtooth', 0.04);
 }
 
-/** a gun shot off: and with the last one gone it stops launching and retreats through a new portal */
+/** its guns gone, how long before it's away through a new portal; how much its hull takes; and how much of that one of its
+    fighters shot down takes off, and each Guard fighter raking it (a second) */
+const PULL_T = 25,
+  hullHp = (lvl: number) => 60 + lvl * 12,
+  FOE_WORTH = 0.12,
+  GUARD_RAKE = 0.5;
+/** seconds until it gets away */
+export const escapeIn = () => (G.cv?.ph === 'pull' ? Math.max(0, Math.ceil(PULL_T - G.cv.t)) : 0);
+const foesUp = () => G.en.filter((e) => e.ap && !e.gone).length;
+/** what's left to do once the carrier is out of it */
+function mopUp() {
+  const n = foesUp();
+  if (!n) return;
+  popText(W / 2, H * 0.36, `Finish the fighters: ${n} left`, '#ffd23d', 2.6);
+  announce(`${n} fighter${n === 1 ? '' : 's'} left. Shoot them all down to clear the area.`);
+}
+/** its last gun gone: it stops launching and gets ready to leave, its hull open to attack */
+function gunsDown(c: Carrier) {
+  const hp = hullHp(c.lvl);
+  c.ph = 'pull';
+  c.t = 0;
+  c.hull = { cg: 1, kind: 'hull', l: [cvAt(0)[0], 3, 0], hp, max: hp, fire: 0, yw: 0, hit: 0, sx: null };
+  G.score += 1500;
+  popText(W / 2, H * 0.22, 'Guns down! +1500', '#ff5a8a', 2.6);
+  popText(W / 2, H * 0.3, 'Hit the hull before it escapes', '#ffd23d', 2.6);
+  announce('Every carrier gun destroyed. It is retreating. Shoot its hull to bring it down before it escapes.');
+  radio('guard', 'Its guns are down, it is pulling out!', 'Hit its hull before it escapes, then finish its fighters.');
+  tone(330, 990, 0.5, 'square', 0.07);
+  tone(495, 1480, 0.5, 'square', 0.05, 0.2);
+}
+/** it's had enough: it blows up from end to end and slowly comes down */
+function shotDown(c: Carrier) {
+  c.ph = 'crash';
+  c.t = 0;
+  c.vy = 0;
+  if (c.hull) c.hull.gone = 1;
+  G.score += 3000;
+  popText(W / 2, H * 0.22, 'Carrier going down! +3000', '#ff9a3d', 3);
+  announce('The carrier is going down.');
+  radio('guard', 'The carrier is going down!', 'Stay clear of it, and finish off its fighters.');
+  crunch(0.7, 1.6, 400);
+  tone(110, 28, 2.2, 'sawtooth', 0.14);
+}
+/** one of its fighters shot down: with its guns gone, that hurts it too */
+export function carrierFoeDown() {
+  const c = G.cv;
+  if (c?.ph !== 'pull' || !c.hull) return;
+  c.hull.hp -= c.hull.max * FOE_WORTH;
+  if (c.hull.hp <= 0) shotDown(c);
+}
+/** a gun shot off, or its hull giving way */
 export function carrierGunDown(g: CarrierGun) {
   const c = G.cv;
+  if (g.kind === 'hull') {
+    if (c?.ph === 'pull') shotDown(c);
+    return;
+  }
   g.gone = 1;
   G.score += 300;
   if (g.sx != null) {
@@ -272,27 +326,81 @@ export function carrierGunDown(g: CarrierGun) {
   }
   crunch(0.4, 0.7, 900);
   tone(140, 40, 0.4, 'sine', 0.2);
-  if (!c) return;
+  if (!c || c.ph !== 'fight') return;
   const left = c.guns.filter((q) => !q.gone).length;
-  announce(left ? `Carrier gun destroyed. ${left} left.` : 'Every carrier gun destroyed. It is retreating.');
-  if (!left) {
-    c.ph = 'leave';
-    c.t = 0;
-    c.pp = cvWorld(c, [0, 0, -40]);
-    G.score += 1500;
-    popText(W / 2, H * 0.22, 'Carrier retreating! +1500', '#ff5a8a', 2.4);
-    radio('guard', 'Its guns are down, it is pulling out!', 'Finish off its fighters, Guard Vector One.');
-  }
+  if (left) announce(`Carrier gun destroyed. ${left} left.`);
+  else gunsDown(c);
 }
 
-/** it has held out long enough: it leaves with whatever guns it has left, so a dogfight always ends */
-export function carrierQuit() {
-  const c = G.cv;
-  if (!c || c.ph !== 'fight') return;
-  c.ph = 'leave';
-  c.t = 0;
-  c.pp = cvWorld(c, [0, 0, -40]);
-  radio('guard', 'The carrier is pulling out!', 'We held it off. Finish off its fighters, Guard Vector One.');
+/** a puff of smoke (or, hot, of fire) off a place on it, in its own frame */
+function puff(c: Carrier, l: V3, r: number, life: number, hot = false) {
+  const q = (c.puffs ??= []);
+  if (q.length > 90) q.shift();
+  q.push({ p: cvWorld(c, l), v: [(Math.random() - 0.5) * 5, 9 + Math.random() * 8, (Math.random() - 0.5) * 5], r, t: 0, life, ...(hot ? { hot: 1 as const } : {}) });
+}
+/** somewhere on its skin */
+function onSkin(): V3 {
+  const z = -50 + Math.random() * 100,
+    a = Math.random() * 6.283,
+    [hw, hh, yc] = cvAt(z);
+  return [Math.cos(a) * hw, yc + Math.sin(a) * hh, z];
+}
+/** guns gone, falling, or wrecked: smoke, explosions and the long way down */
+function stepDoom(c: Carrier, dt: number) {
+  const f = G.af;
+  for (const p of c.puffs ?? []) {
+    p.t += dt;
+    for (let i = 0; i < 3; i++) p.p[i] += p.v[i] * dt;
+    p.r += dt * (p.hot ? 5 : 7);
+  }
+  if (c.puffs) c.puffs = c.puffs.filter((p) => p.t < p.life);
+  if (!f) return;
+  const often = (per: number) => Math.random() < dt * per;
+  if (c.ph === 'pull' && c.hull) {
+    /* (the Guard rake it too, but never land the last blow) */
+    const up = f.allies.filter((s) => s.down == null).length;
+    c.hull.hp = Math.max(1, c.hull.hp - up * GUARD_RAKE * dt);
+    const hurt = 1 - c.hull.hp / c.hull.max;
+    /* smoke from where its guns were, thicker the worse it's hurt */
+    if (often(3 + hurt * 9)) puff(c, c.guns[Math.floor(Math.random() * c.guns.length)].l, 4 + hurt * 5, 2.6);
+    if (hurt > 0.4 && often(hurt * 2.5)) puff(c, onSkin(), 5, 0.8, true);
+    if (c.t > PULL_T) {
+      c.ph = 'leave';
+      c.t = 0;
+      c.hull.sx = null;
+      c.pp = cvWorld(c, [0, 0, -40]);
+      popText(W / 2, H * 0.22, 'The carrier got away', '#ff5a8a', 2.4);
+      announce('The carrier got away.');
+      mopUp();
+    }
+  } else if (c.ph === 'crash') {
+    /* slowly at first, then faster, tipping and leaning as it goes */
+    c.vy = Math.min(17, (c.vy ?? 0) + 2.6 * dt);
+    c.p[1] -= c.vy * dt;
+    c.p[0] += Math.sin(c.yaw) * 5 * dt;
+    c.p[2] += Math.cos(c.yaw) * 5 * dt;
+    c.tilt = Math.min(0.26, (c.tilt ?? 0) + 0.035 * dt);
+    c.list = Math.min(0.22, (c.list ?? 0) + 0.03 * dt);
+    if (often(18)) puff(c, onSkin(), 9 + Math.random() * 7, 4.5);
+    if (often(7)) puff(c, onSkin(), 7 + Math.random() * 5, 1, true);
+    if (often(2.2)) blast(...cvWorld(c, onSkin()));
+    if (cvWorld(c, [0, -14, 40])[1] <= f.ground) {
+      c.ph = 'down';
+      c.t = 0;
+      for (let i = 0; i < 6; i++) blast(...cvWorld(c, onSkin()));
+      for (let i = 0; i < 34; i++) puff(c, onSkin(), 12 + Math.random() * 12, 5 + Math.random() * 3, i % 5 === 0);
+      crunch(0.9, 2.2, 260);
+      tone(70, 22, 2.4, 'sine', 0.3);
+      G.shake = S.calm ? 0 : 0.35;
+      popText(W / 2, H * 0.22, 'Carrier destroyed!', '#ff9a3d', 2.6);
+      announce('The carrier has crashed.');
+      mopUp();
+    }
+  } else if (c.ph === 'down') {
+    /* the wreck burns on, a column of smoke marking where it fell */
+    if (often(8)) puff(c, onSkin(), 10 + Math.random() * 8, 6);
+    if (often(2.5)) puff(c, onSkin(), 6, 1.2, true);
+  }
 }
 
 /** you stayed on the rail: it sends a squadron down at you and leaves */

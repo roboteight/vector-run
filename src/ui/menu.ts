@@ -44,10 +44,12 @@ const linkBtn = (): [string, Action][] => (vr.on ? [[linkText(), 'link']] : []);
 const musText = () => `Music: ${S.music ? 'on' : 'off'}`;
 const musBtn = (): [string, Action][] => [[musText(), 'mus']];
 /* in the headset, where the page's options are out of reach: how you fly in dogfights, and the darkened edges */
-const FLY = { auto: 'Auto-follow', lock: 'Lock on target', free: 'Free flight' } as const;
-const flyText = () => `Dogfights: ${FLY[S.flyVR]}`,
-  vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`;
-const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [vigText(), 'vig']] : []);
+const FLY = { auto: 'Auto-follow', free: 'Free flight' } as const;
+const flyText = () => `Dogfights: ${FLY[S.pilot]}`,
+  chaseText = () => `Chase assist: ${S.chase ? 'on' : 'off'}`,
+  vigText = () => `Darken edges in turns: ${S.vig ? 'on' : 'off'}`,
+  spinText = () => `Barrel rolls: ${S.rolls === 'true' ? 'True' : 'Simulated'}`;
+const flyBtns = (): [string, Action][] => (vr.on ? [[flyText(), 'fly'], [chaseText(), 'chase'], [vigText(), 'vig'], [spinText(), 'spin']] : []);
 /* the instructions, inside the game (so they work full screen and in the headset) */
 const howBtn = (): [string, Action][] => [['How to play', 'how']];
 /* this release's notes (not in the headset, which can't show the page's own dialogs) */
@@ -62,7 +64,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig';
+  `up-${UpKind}` | 'new' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'fly' | 'vig' | 'spin' | 'chase';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -266,7 +268,7 @@ function trophyRoom() {
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll, hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight the left thumbstick flies your craft and your hands only aim; the pause menu can have it follow enemies for you instead.";
+  "Trigger fires that hand's cannon; grip fires the special where it points. Thumbstick: flick left or right to barrel roll (True or Simulated: pause menu), hold it over to steer into a fork or hidden path, up to switch special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. Point up to climb over buildings. In a dogfight the left thumbstick flies your craft (click it to boost, hold the click to brake) and your hands only aim; the pause menu can have it follow enemies for you instead.";
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -413,13 +415,18 @@ export function act(a: Action) {
     for (const x of menuNow.btns) if (x[1] === 'link') x[0] = l;
     return announce(l);
   }
-  if (a === 'fly' || a === 'vig') {
+  if (a === 'fly' || a === 'vig' || a === 'spin' || a === 'chase') {
     /* (these buttons are only in the headset) */
-    if (a === 'fly') S.flyVR = S.flyVR === 'free' ? 'lock' : S.flyVR === 'lock' ? 'auto' : 'free';
-    else S.vig = !S.vig;
+    if (a === 'fly') S.pilot = S.pilot === 'free' ? 'auto' : 'free';
+    else if (a === 'chase') S.chase = !S.chase;
+    else if (a === 'vig') S.vig = !S.vig;
+    else S.rolls = S.rolls === 'true' ? 'sim' : 'true';
     save();
     $<HTMLInputElement>('#o-vig').checked = S.vig;
-    const l = a === 'fly' ? flyText() : vigText(),
+    $<HTMLSelectElement>('#o-rolls').value = S.rolls;
+    $<HTMLSelectElement>('#o-fly').value = S.pilot;
+    $<HTMLInputElement>('#o-chase').checked = S.chase;
+    const l = a === 'fly' ? flyText() : a === 'chase' ? chaseText() : a === 'vig' ? vigText() : spinText(),
       b = MB.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);
     if (b) b.textContent = l;
     for (const x of menuNow.btns) if (x[1] === a) x[0] = l;

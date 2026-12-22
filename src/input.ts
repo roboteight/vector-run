@@ -3,6 +3,7 @@ import { H, W } from './config';
 import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
 import { CODE_MAX, CODES } from './game/cheats';
+import { boost, thrust } from './game/airfight';
 import { barrelRoll, dodge, nova } from './game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
@@ -101,6 +102,9 @@ export function initInput() {
     } else if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
       if (!e.repeat) fireSpecial();
+    } else if (e.key === 't' || e.key === 'T') {
+      e.preventDefault();
+      if (!e.repeat) thrust(true);
     } else if (e.key === 'v' || e.key === 'V') {
       e.preventDefault();
       if (!e.repeat) callSatellite();
@@ -146,6 +150,7 @@ export function initInput() {
     }
     if (MAP[e.key]) inp.keys[MAP[e.key]] = false;
     if (isFire(e.key)) inp.kFire = false;
+    if (e.key === 't' || e.key === 'T') thrust(false);
   });
   cv.addEventListener('pointermove', (e) => {
     if (mode === 'play' && (e.pointerType === 'mouse' || inp.pFire)) aimAt(e);
@@ -182,6 +187,20 @@ export function initInput() {
     nova();
     scr.focus({ preventScroll: true });
   });
+  {
+    /* tap to boost, press and hold to brake; from a keyboard or a screen reader, which can't hold it, it boosts */
+    const b = $('#boost');
+    b.addEventListener('pointerdown', (e) => {
+      b.setPointerCapture(e.pointerId);
+      thrust(true);
+    });
+    for (const t of ['pointerup', 'pointercancel'] as const) b.addEventListener(t, () => thrust(false));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => {
+      if (!e.detail) boost();
+      scr.focus({ preventScroll: true });
+    });
+  }
   $('#sat').addEventListener('click', () => {
     callSatellite();
     scr.focus({ preventScroll: true });

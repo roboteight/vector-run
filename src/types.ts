@@ -94,6 +94,8 @@ export interface Enemy extends Target {
   frz?: number;
   /** flying free in a dogfight, off the rail */
   ap?: AirPilot;
+  /** a power-up dropped in a dogfight: where it is in the arena (it flies to you) */
+  wp?: V3;
   /** a fighter getting clear of a tunnel ahead: climbing over it (t: seconds so far), or one that won't make it and
       flies into the rock round the mouth, or into a crevasse wall */
   esc?: { t: number; hit?: 'mouth' | 'wall'; x?: number; y?: number };
@@ -925,6 +927,8 @@ export interface AirFight {
   /** the way back to the rail has been offered (circling the War Machine) */
   bk?: 1;
   ph: 'offer' | 'in' | 'fight' | 'back';
+  /** fighters shot down since the last power-up */
+  dry?: number;
   t: number;
   /** (offer) how long you've held your aim up */
   up: number;
@@ -978,6 +982,12 @@ export interface AirFight {
   /** (VR) which way the view faces, and how fast it's turning: it eases after your craft's nose and never turns
       fast, for comfort */
   vw?: number;
+  /** a boost: seconds of it left, and seconds until you can boost again */
+  boost?: number;
+  bcool?: number;
+  /** how long the boost and brake control has been held, and whether the brake is on */
+  held?: number;
+  brake?: 0 | 1;
   vt?: number;
   /** how you're really moving (smoothed): on a gun run you slide sideways round the carrier */
   vel?: V3;
@@ -1180,7 +1190,7 @@ export interface Saved {
 /** a gun on the enemy carrier: a gatling turret round its middle, or the heat-seeker turret underneath */
 export interface CarrierGun extends Target {
   cg: 1;
-  kind: 'gat' | 'msl';
+  kind: 'gat' | 'msl' | 'hull';
   /** where it sits on the carrier (its own frame: x across, y up, z toward its nose) */
   l: V3;
   hp: number;
@@ -1193,7 +1203,8 @@ export interface CarrierGun extends Target {
 /** the enemy carrier: a huge, bulbous airship that comes through a portal in the sky, launches fighters and
     Screamers from tubes on its sides, and leaves through another portal once its guns are gone */
 export interface Carrier {
-  ph: 'portal' | 'emerge' | 'wait' | 'fight' | 'leave' | 'gone';
+  /** pull: guns gone, getting ready to leave; crash: shot down and falling; down: wrecked on the ground */
+  ph: 'portal' | 'emerge' | 'wait' | 'fight' | 'pull' | 'crash' | 'down' | 'leave' | 'gone';
   t: number;
   /** its middle (world), and which way its nose points */
   p: V3;
@@ -1201,6 +1212,14 @@ export interface Carrier {
   /** how hard it is (more guns, quicker launches), from the sector */
   lvl: number;
   guns: CarrierGun[];
+  /** its guns all gone, its hull can be shot while it gets ready to leave: enough hits and it goes down */
+  hull?: CarrierGun;
+  /** going down: how fast it's falling, and how far it has tipped nose-down and leant over (radians) */
+  vy?: number;
+  tilt?: number;
+  list?: number;
+  /** smoke and fire pouring off it: where, how big, how old and how long each puff lasts */
+  puffs?: { p: V3; v: V3; r: number; t: number; life: number; hot?: 1 }[];
   /** how far it's out of the portal (0 to 1), and the portal's light (0 to 1) */
   em: number;
   portal: number;

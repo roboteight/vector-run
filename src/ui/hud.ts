@@ -2,7 +2,9 @@
    touches the DOM when its value changes. */
 import { trainLeft } from '../game/train';
 import { engineBare } from '../game/trainShape';
-import { airLeft } from '../game/airfight';
+import { vr } from '../vr/flag';
+import { escapeIn } from '../game/carrier';
+import { airLeft, youFly } from '../game/airfight';
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { bossLeft, coreOpen, look } from '../game/boss';
@@ -42,6 +44,17 @@ const el = {
   prog: $<HTMLProgressElement>('#h-prog'),
 };
 
+/** in a dogfight, how the carrier is doing */
+function shipLeft() {
+  const c = G.cv;
+  if (!c) return '';
+  if (c.ph === 'fight') {
+    const n = c.guns.filter((g) => !g.gone).length;
+    return ` · ${n} carrier gun${n === 1 ? '' : 's'}`;
+  }
+  if (c.ph === 'pull' && c.hull) return ` · Hull ${Math.ceil((100 * c.hull.hp) / c.hull.max)}%, escapes in ${escapeIn()}`;
+  return c.ph === 'crash' ? ' · Carrier going down' : '';
+}
 export function hud() {
   hs('sec', G.sector, (v) => (el.sector.textContent = `Sector ${v}`));
   hs('sc', G.score, (v) => (el.score.textContent = v.toLocaleString()));
@@ -49,7 +62,9 @@ export function hud() {
   hs(
     'pw',
     [
-      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${G.cv?.ph === 'fight' ? ` · ${G.cv.guns.filter((g) => !g.gone).length} carrier guns` : ''}` : '',
+      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
+      /* (the boost is on a VR thumbstick) */
+      vr.on && youFly() ? (G.af!.brake ? 'Braking' : G.af!.boost ? 'Boosting' : G.af!.bcool ? `Boost in ${Math.ceil(G.af!.bcool)}` : 'Boost ready') : '',
       hot() ? 'Cannons overheated' : '',
       G.fuse ? `${FUSE[G.fuse.k].name} ${Math.ceil(G.fuse.t)}` : '',
       G.unstop ? 'Unstoppable' : '',
@@ -63,11 +78,18 @@ export function hud() {
       .join(' · '),
     (v) => (el.pw.textContent = v),
   );
+  /* in a dogfight you're flying, Boost stands in for Satellite, which only works on the rail */
+  hs('bst', youFly() ? (G.af!.brake ? 'Braking' : G.af!.boost ? 'Boosting' : G.af!.bcool ? `Boost in ${Math.ceil(G.af!.bcool)}` : 'Boost') : '', (v) => {
+    const b = $<HTMLButtonElement>('#boost');
+    b.hidden = !v;
+    el.sat.hidden = !!v;
+    if (v) b.textContent = v;
+  });
   hs('gun', G.tier, (v) => {
     el.gun.textContent = `Mk ${ROMAN[v]}`;
     el.chg.max = v >= 4 ? 1 : need(v);
   });
-  hs('ammo', G.tier > 1 ? G.ammo : -1, (v) => (el.ammo.textContent = v < 0 ? '' : `${v} shots`));
+  hs('ammo', G.loaded ? -2 : G.tier > 1 ? G.ammo : -1, (v) => (el.ammo.textContent = v === -2 ? 'Unlimited shots' : v < 0 ? '' : `${v} shots`));
   hs('chg', G.tier >= 4 ? -1 : G.chg, (v) => (el.chg.value = v < 0 ? 1 : v));
   hs('sh', G.shield + maxShield() * 100, (key) => {
     const v = key % 100,

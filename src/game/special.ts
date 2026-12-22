@@ -14,7 +14,8 @@ import type { Bullet, Gate, Missile, OnScreen, SpecialKind, Tower } from '../typ
 import { coreOpen } from './boss';
 import { hitGate } from './gate';
 import { hitTower } from './tower';
-import { allT, kill, live, target } from './combat';
+import { airOn } from './airfight';
+import { airBlast, allT, kill, live, target } from './combat';
 import { hint, hinted } from '../ui/hints';
 import { T } from './trophies';
 import { showRevolver } from '../ui/revolver';
@@ -26,12 +27,20 @@ import { chill, ignite, JET, sear, stepJet, under } from './jets';
 import { fused } from './fusion';
 import { magazine, rackful, recharge } from './upgrades';
 
-export const noSpecials = (): Record<SpecialKind, number> => ({ seek: 0, swarm: 0, laser: 0, flame: 0, cryo: 0, nuke: 0 });
+export const noSpecials = (): Record<SpecialKind, number> => ({
+  seek: 0,
+  swarm: 0,
+  laser: 0,
+  flame: 0,
+  cryo: 0,
+  nuke: 0,
+});
 
 /** what missiles and the laser go after: enemies, boss armour and an exposed core */
 function foes(): OnScreen[] {
   return allT().filter(
-    (t): t is OnScreen => live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || !!t.foe || (!!t.core && coreOpen())),
+    (t): t is OnScreen =>
+      live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || !!t.foe || (!!t.core && coreOpen())),
   );
 }
 
@@ -100,7 +109,11 @@ export function fireSpecial() {
     }
     return;
   }
-  if (((k === 'laser' || k === 'flame' || k === 'cryo') && (G.lz > 0 || G.jet)) || (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))) return;
+  if (
+    ((k === 'laser' || k === 'flame' || k === 'cryo') && (G.lz > 0 || G.jet)) ||
+    (k === 'nuke' && G.ms.some((m) => m.kind === 'nuke'))
+  )
+    return;
   G.sp[k]--;
   T.special(k);
   const F = missileTargets(),
@@ -240,7 +253,8 @@ function detonate() {
   /* and everything in the streets and on the roofs (the bridges too) */
   for (const t of cityTargets()) if (live(t)) kill(t);
   /* and it hits every carrier gun in view hard */
-  for (const g of [...carrierTargets(), ...trainTargets()]) if (live(g)) damage(g, 14);
+  if (airOn()) airBlast(0.8, 0.5, 420);
+  else for (const g of [...carrierTargets(), ...trainTargets()]) if (live(g)) damage(g, 14);
   if (G.boss && G.boss.phase === 'fight') {
     /* the blast staggers the boss, so the cleared sky stays clear for a moment */
     G.boss.fireT = Math.max(G.boss.fireT, 2);
@@ -370,7 +384,10 @@ export function chestAt(t: number): [number, number] {
   const d = CHEST_AHEAD - CHEST_CLOSE * Math.max(0, t - CHEST_FALL),
     f = Math.min(1, t / CHEST_FALL),
     /* it drops fast, then the chute slows it for a soft landing with a little bounce */
-    h = t < CHEST_FALL ? -2 + 26 * (1 - f) * (1 - f) : -2 + Math.abs(Math.sin((t - CHEST_FALL) * 7)) * 0.6 * Math.exp(-(t - CHEST_FALL) * 3);
+    h =
+      t < CHEST_FALL
+        ? -2 + 26 * (1 - f) * (1 - f)
+        : -2 + Math.abs(Math.sin((t - CHEST_FALL) * 7)) * 0.6 * Math.exp(-(t - CHEST_FALL) * 3);
   return [d, h];
 }
 
@@ -401,7 +418,9 @@ export function ammoChest() {
   if (G.tr) G.tr.cheat = true;
   radio(
     'base',
-    G.chest.zw == null ? 'Base to Guard Vector One, supply drop inbound.' : 'Base to Guard Vector One, supply chest coming up through the floor.',
+    G.chest.zw == null
+      ? 'Base to Guard Vector One, supply drop inbound.'
+      : 'Base to Guard Vector One, supply chest coming up through the floor.',
     'An ammo chest, dead ahead on the rail. Fly through it.',
   );
   tone(520, 780, 0.25, 'triangle', 0.05);
@@ -425,7 +444,9 @@ export function stepChest(dt: number) {
   G.chg = 0;
   G.ammo = Math.max(G.ammo, CHEST_SHOTS);
   popText(W / 2, H * 0.3, `Armed: ${TIER[4]!.name}, ammo chest`, GUN, 1.8);
-  announce(`Ammo chest picked up. ${TIER[4]!.name} with ${G.ammo} shots, 1 nuke, 5 lasers, 5 Furnace and 5 Cryo lance bursts, 50 seekers and 50 swarm missiles.`);
+  announce(
+    `Ammo chest picked up. ${TIER[4]!.name} with ${G.ammo} shots, 1 nuke, 5 lasers, 5 Furnace and 5 Cryo lance bursts, 50 seekers and 50 swarm missiles.`,
+  );
   tone(220, 880, 0.35, 'square', 0.06);
   crunch(0.2, 0.3, 1400);
   G.fx.push({ k: 'ring', x: W / 2, y: H / 2, r: 20, gr: 520, col: '#ffd23d', t: 0, life: 0.5 });
@@ -443,13 +464,17 @@ export function armedToTheCore() {
   if (G.tr) G.tr.cheat = true;
   stepLoaded();
   popText(W / 2, H * 0.3, G.loaded ? 'Armed to the core!' : 'Armed to the core: off', '#ffd23d', 2.2);
-  announce(G.loaded ? 'Armed to the core: unlimited ammo for every weapon.' : 'Armed to the core off: ammo runs out again.');
+  announce(
+    G.loaded ? 'Armed to the core: unlimited ammo for every weapon.' : 'Armed to the core off: ammo runs out again.',
+  );
   tone(G.loaded ? 300 : 900, G.loaded ? 1400 : 300, 0.5, 'square', 0.06);
 }
 /** every frame while the cheat is on */
 export function stepLoaded() {
   if (!G.loaded) return;
-  if (G.tier > 1) G.ammo = Math.max(G.ammo, magazine(G.tier));
+  /* (and the best cannon, even back at a checkpoint from before you had it) */
+  G.tier = 4;
+  G.ammo = Math.max(G.ammo, magazine(4));
   for (const k of SPECIALS) G.sp[k] = Math.max(G.sp[k], SPEC[k].per * 3);
   if (!G.ssel) G.ssel = SPECIALS[0];
   G.bombs = Math.max(G.bombs, 9);

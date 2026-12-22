@@ -14,6 +14,8 @@ export interface Part {
   k?: number;
   /** a closed shape that gets a solid crystal body; otherwise lines only (rings, necks, tentacles) */
   solid: boolean;
+  /** drawn without the glow round its lines, so close-packed lines don't burn out to white */
+  quiet?: 1;
   /** flashing from a hit */
   hot?: boolean;
   /** a glowing tube instead of lines: radius in world units (worm, dragon and eel bodies) */

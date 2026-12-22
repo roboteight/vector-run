@@ -2,7 +2,6 @@
 import { PAL } from './config';
 import { G } from './state';
 import type { Biome } from './types';
-import { vr } from './vr/flag';
 
 export interface Settings {
   speed: string;
@@ -21,13 +20,16 @@ export interface Settings {
   radar: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
   dogfight: boolean;
-  /** how you fly in a dogfight: your craft follows the enemy and you just aim (auto); you steer with the reticle
-      until an enemy is in view, then it's locked on to and followed (lock); or you steer all the time (free) */
-  fly: 'auto' | 'lock' | 'free';
-  /** the same in the headset, where a thumbstick steers and your hands only aim: free unless you change it */
-  flyVR: 'auto' | 'lock' | 'free';
+  /** who flies in a dogfight: you, the whole time (free), or the game, going after one enemy at a time while you just
+      aim (auto) */
+  pilot: 'free' | 'auto';
+  /** (flying yourself) with a fighter ahead of you and the controls let go, turn gently with it and match its speed */
+  chase: boolean;
   /** (VR) darken the edges of the view while it turns in a dogfight, for comfort */
   vig: boolean;
+  /** a true barrel roll turns the whole view right round; a simulated one keeps it level: you swoop out to the side, and
+      in VR your guns spin instead (Reduce motion always keeps it level) */
+  rolls: 'true' | 'sim';
   pal: 'red' | 'bone';
   sound: boolean;
   music: boolean;
@@ -64,25 +66,24 @@ export const S: Settings = {
   edgeGlow: true,
   radar: true,
   dogfight: true,
-  fly: 'auto',
-  flyVR: 'free',
+  pilot: 'free',
+  chase: true,
   vig: true,
+  rolls: 'true',
   pal: 'red',
   sound: true,
   music: true,
   mvol: 0.6,
 };
 try {
-  const { freeFly, ...was } = JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}');
-  /* (Free flight used to be a tick box of its own) */
-  Object.assign(S, freeFly ? { fly: 'free' } : {}, was);
-  if (!['auto', 'lock', 'free'].includes(S.fly)) S.fly = 'auto';
-  if (!['auto', 'lock', 'free'].includes(S.flyVR)) S.flyVR = 'free';
+  /* (older versions kept this as freeFly, fly and flyVR, saved whether or not you'd chosen it: everyone starts out flying) */
+  const { freeFly: _a, fly: _b, flyVR: _c, ...was } = JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}');
+  Object.assign(S, was);
+  if (S.pilot !== 'auto') S.pilot = 'free';
+  if (S.rolls !== 'sim') S.rolls = 'true';
 } catch {
   /* corrupt settings: keep defaults */
 }
-/** how you fly in a dogfight, here or in the headset */
-export const flying = () => (vr.on ? S.flyVR : S.fly);
 export const save = () => write('vector-run-settings', JSON.stringify(S));
 
 export let best = +(read('vector-run-best', 'rail-shooter-best', 'rr-best') || 0);

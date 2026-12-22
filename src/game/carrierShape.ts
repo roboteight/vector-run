@@ -59,9 +59,14 @@ export function cvWorld(c: Carrier, p: V3): V3 {
   const k = 0.12 + 0.88 * c.em,
     cy = Math.cos(c.yaw),
     sy = Math.sin(c.yaw),
-    x = p[0] * k,
-    y = p[1] * k,
-    z = p[2] * k;
+    /* (shot down, it leans over and tips nose-down) */
+    li = c.list ?? 0,
+    ti = c.tilt ?? 0,
+    lx = p[0] * Math.cos(li) - p[1] * Math.sin(li),
+    ly = p[1] * Math.cos(li) + p[0] * Math.sin(li),
+    x = lx * k,
+    y = (ly * Math.cos(ti) - p[2] * Math.sin(ti)) * k,
+    z = (p[2] * Math.cos(ti) + ly * Math.sin(ti)) * k;
   return [c.p[0] + x * cy + z * sy, c.p[1] + y, c.p[2] - x * sy + z * cy];
 }
 

@@ -4,19 +4,19 @@ import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, TYPES, W, WARDEN_BIG } from '.
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { biomeAt, canFree, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
+import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, LC, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
-import { fire, foeAt, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
+import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
 import { headOn, SPAWN } from './inbound';
-import { airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
+import { airLoot, airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
 import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { promptTidy } from './warCharge';
 import { spawnGround, stepGround } from './ground';
@@ -296,6 +296,7 @@ function moveEnemies(dt0: number, on: boolean) {
       stepJumper(e, dt, on);
       continue;
     } else if (e.ap) airFoe(e, dt);
+    else if (e.wp) airLoot(e, dt);
     else if (e.type === 'pu') e.oy = e.by + Math.sin(e.t * 2.2) * 0.5;
     else if (e.type === 'grub') {
       e.ox = e.bx + Math.sin(e.t * 1.3 + e.ph) * 2;
@@ -486,7 +487,7 @@ function moveEnemies(dt0: number, on: boolean) {
       }
     }
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
-    if (d < 1.2 && !e.dog && !e.ap && !e.esc && !((e.type === 'raider' || e.type === 'jeep') && !e.life)) {
+    if (d < 1.2 && !e.dog && !e.ap && !e.wp && !e.esc && !((e.type === 'raider' || e.type === 'jeep') && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       /* (a dragon's bouncing ball hits you if it's in your lane, whatever the height of its bounce, unless you're
          climbing over it) */
@@ -789,8 +790,17 @@ let cheated: object | null = null,
 function devDogfight() {
   const q = devParam('dogfight');
   if (!import.meta.env.DEV || q == null || staged === G || mode !== 'play' || !G.live) return;
-  /* (waits for open sky: never in a tunnel) */
-  if (G.boss || !openAhead(700)) return;
+  /* (it needs open sky: skips straight along to the first long stretch of it) */
+  if (G.boss || G.cave || G.enter || G.rise) return;
+  if (!openAhead(700)) {
+    let z = G.z,
+      from = z;
+    for (; z < G.L.len && z - from < 760; z += 20) if (!openSky(z)) from = z + 20;
+    if (z - from < 760) return;
+    G.z = from + 20;
+    const wi = G.L.waves.findIndex((w) => w.z > G.z + 50);
+    G.wi = wi < 0 ? G.L.waves.length : wi;
+  }
   staged = G;
   const [nr, nd] = q.split(',').map((v) => Math.max(0, Math.min(12, parseInt(v) || 0)));
   const g = G;
@@ -932,14 +942,13 @@ export function update(dt: number, rdt: number) {
     const fd = forkDrift(rdt);
     G.dx = G.off + ln * 4 + fd[0];
     G.dy = fd[1];
-    /* a barrel roll spins the view once round (not with Reduce motion, nor in VR, where the world never turns
-       on its own) */
+    /* a true barrel roll spins the view once round (not with Reduce motion; in VR, vr/vr.ts turns you instead) */
     if (G.brl) {
       G.brl.t += rdt;
       if (G.brl.t >= ROLL_T) G.brl = null;
     }
     G.brlCool = Math.max(0, (G.brlCool ?? 0) - rdt);
-    const spin = G.brl && !S.calm && !vr.on ? -G.brl.dir * Math.PI * 2 * ease(G.brl.t / ROLL_T) : 0;
+    const spin = G.brl && !S.calm && !vr.on && S.rolls === 'true' ? -G.brl.dir * Math.PI * 2 * ease(G.brl.t / ROLL_T) : 0;
     G.droll = (S.calm ? 0 : (-G.off / 4.5) * 0.45 - ln * 0.14) + spin;
   }
   G.inv = Math.max(0, G.inv - dt);
@@ -975,8 +984,10 @@ export function update(dt: number, rdt: number) {
       ky = (k.ArrowDown || k.s ? 1 : 0) - (k.ArrowUp || k.w ? 1 : 0);
     /* in VR the controller aims, and can point past the edges of the flat view */
     if (!vr.on) {
-      inp.rx = Math.max(10, Math.min(W - 10, inp.rx + kx * 440 * rdt));
-      inp.ry = Math.max(10, Math.min(H - 10, inp.ry + ky * 440 * rdt));
+      /* (in a dogfight the keys move the reticle more slowly over a target, so it's easier to stay on it) */
+      const v = air && (kx || ky) && target() ? 250 : 440;
+      inp.rx = Math.max(10, Math.min(W - 10, inp.rx + kx * v * rdt));
+      inp.ry = Math.max(10, Math.min(H - 10, inp.ry + ky * v * rdt));
     }
     if (inp.dual)
       for (const g of [0, 1]) {

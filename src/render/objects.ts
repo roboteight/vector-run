@@ -154,7 +154,7 @@ function drawPu(o: Enemy, c: V3, sx: number, sy: number, k: number) {
   const sp = isSpecial(o.kind ?? 'shield'),
     col = sp ? GUN : ECOL.pu,
     far = c[2] > 150,
-    pulse = o.hit > 0 ? 1.25 : 1,
+    pulse = (o.hit > 0 ? 1.25 : 1) * (o.wp ? 1.8 : 1),
     lw = (far ? 1.6 : 2.2) / (k * pulse);
   ctx.save();
   ctx.translate(sx, sy);

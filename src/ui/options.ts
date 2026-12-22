@@ -13,9 +13,15 @@ export function initOptions() {
     save();
   });
   const fl = $<HTMLSelectElement>('#o-fly');
-  fl.value = S.fly;
+  fl.value = S.pilot;
   fl.addEventListener('change', () => {
-    S.fly = fl.value as Settings['fly'];
+    S.pilot = fl.value as Settings['pilot'];
+    save();
+  });
+  const ro = $<HTMLSelectElement>('#o-rolls');
+  ro.value = S.rolls;
+  ro.addEventListener('change', () => {
+    S.rolls = ro.value as Settings['rolls'];
     save();
   });
   for (const k of [
@@ -28,6 +34,7 @@ export function initOptions() {
     'edgeGlow',
     'radar',
     'dogfight',
+    'chase',
     'vig',
     'sound',
     'music',

@@ -44,6 +44,7 @@ npm run format     # Prettier
 | Dodge the way you're steering | K | Dodge button |
 | Barrel roll left / right | Z / X | Roll ⟲ / Roll ⟳ buttons |
 | Barrel roll the way you're steering | R | |
+| Boost / brake (in a dogfight you're flying) | Tap T / hold T | Tap / hold the Boost button |
 | Deflector shield (on/off) | E | Deflector button |
 | Fire special weapon | F | Special button |
 | Switch special weapon | Q | Swap button |
@@ -74,7 +75,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Thirteen bosses, one a sector, that retreat along the rail ahead of you: eight neon creatures, then five military machines (four of which may also attack part-way through their sector). They return as Prime from sector 14 and Omega from sector 27.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate.
 - Four voices on the radio, each with its own kind of news (`src/ui/radio.ts`): the copilot (what's ahead and what's on your tail), Base (the mission), the Guard Leader (dogfights and friendlies) and the computer (your mech).
-- Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly (auto-follow, lock on target or free flight). A lock, on a fighter or one of the carrier's guns, holds until the target is destroyed. Near the edge of the arena your craft follows its curve.
+- Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off to choose how you fly (free flight or auto-follow) and to turn chase assist off. Shoot off every gun and its hull can be shot down before it escapes; the area is clear once every fighter is down. Fighters drop power-ups that fly to you. Near the edge of the arena your craft follows its curve.
 - A radar (`src/render/radar.ts`, an option): on the rail it shows enemies and squadrons on their way a few seconds early (`src/game/inbound.ts`); in a dogfight, everyone in the arena. Also in VR.
 - The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
 - Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street, left or right as you choose (`hops` in `src/level/track.ts`), towers that fall across the avenue, rooftop guns, roadblocks, jumpers, and traffic lights and skybridges you can shoot down (a damaged one may swing down across your path). Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.

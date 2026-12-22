@@ -689,6 +689,7 @@ select {
   background: linear-gradient(to right, #2ee8ff30 var(--p, 100%), #000000b0 var(--p, 100%));
 }
 /* support calls: the satellite strike (once a sector) and the boss airstrike, which fills as you earn it */
+#boost,
 #sat,
 #air {
   pointer-events: auto;
@@ -701,6 +702,7 @@ select {
 #air {
   background: linear-gradient(to right, #c9fbff30 var(--p, 0%), #000000b0 var(--p, 0%));
 }
+#boost:disabled,
 #sat:disabled,
 #air:disabled {
   opacity: 0.55;
@@ -719,6 +721,98 @@ select {
   #defl[aria-pressed='true'] {
     background: Highlight;
     color: HighlightText;
+  }
+}
+/* on a phone or a small window the picture is too short to hold the buttons as well: they sit in a tray just below it,
+   in one row, or two on a narrow screen, so nothing overlaps or covers the radar */
+@media (max-width: 950px) {
+  .screen {
+    --tray: 56px;
+    aspect-ratio: auto;
+    padding-bottom: var(--tray);
+  }
+  .screen canvas {
+    aspect-ratio: 12/7;
+    height: auto;
+  }
+  .screen::before,
+  .screen::after,
+  #hud {
+    bottom: var(--tray);
+  }
+  .btns {
+    top: calc(100% + 6px);
+    bottom: auto;
+    gap: 6px;
+  }
+  .btns.l {
+    left: 6px;
+    width: calc(56% - 9px);
+  }
+  .btns.r {
+    right: 6px;
+    width: calc(44% - 9px);
+  }
+  #hud .btns button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 4px;
+    font-size: clamp(11px, 1.9vw, 14px);
+    /* (a long label takes two short lines) */
+    line-height: 1.1;
+    white-space: normal;
+  }
+  #hud .btns #defl {
+    min-width: max-content;
+  }
+  .visor:fullscreen .screen {
+    width: min(100vw, (100vh - var(--tray)) * 12 / 7);
+  }
+}
+@media (max-width: 600px) {
+  .screen {
+    --tray: 106px;
+  }
+  .btns.l,
+  .btns.r {
+    left: 6px;
+    right: 6px;
+    width: auto;
+  }
+  .btns.r {
+    top: calc(100% + 56px);
+  }
+  #hud .btns button {
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
+}
+/* (a very narrow screen: three rows rather than tiny text) */
+@media (max-width: 380px) {
+  .screen {
+    --tray: 156px;
+  }
+  .btns.l {
+    flex-wrap: wrap;
+  }
+  #hud .btns.l button {
+    flex-basis: 40%;
+  }
+  .btns.r {
+    top: calc(100% + 106px);
+  }
+}
+/* (a phone held sideways: the picture shrinks so that it and the buttons both fit) */
+@media (max-width: 950px) and (min-width: 601px) and (max-height: 560px) {
+  .screen {
+    width: min(100%, (100vh - var(--tray) - 16px) * 12 / 7);
+    margin-inline: auto;
+  }
+  .btns {
+    gap: 4px;
+  }
+  #hud .btns button {
+    padding: 0 2px;
+    font-size: 11px;
   }
 }
 /* the logo, as on the front page: the cyan double-triangle mark and the name in spaced capitals */

@@ -7,7 +7,7 @@ import { P, S } from '../settings';
 import { G } from '../state';
 import type { AirPilot, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
-import { BREAK_T, isGun } from '../game/airfight';
+import { isGun } from '../game/airfight';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
 import { drawDrone } from './drone';
@@ -228,9 +228,9 @@ const at = (a: AirPilot): V3 => [a.x, a.y, a.z];
 function drawLock() {
   const f = G.af!;
   /* (the headset draws its own) */
-  if (rec.on || !f.lock || f.ph !== 'fight') return;
-  const lock = f.lock,
-    gun = isGun(lock),
+  const lock = f.lock ?? f.tgt;
+  if (rec.on || !lock || f.ph !== 'fight') return;
+  const gun = isGun(lock),
     a = isGun(lock) ? cvWorld(G.cv!, lock.l) : at(lock.ap!),
     c = cs(...a);
   ctx.strokeStyle = ctx.fillStyle = '#2ee8ff';
@@ -253,8 +253,7 @@ function drawLock() {
   y += r + 16;
   ctx.font = "600 14px 'Chakra Petch', system-ui, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText(f.brk ? 'Breaking lock' : 'Locked', x, y);
-  if (f.brk) ctx.fillRect(x - 30, y + 6, 60 * Math.max(0, 1 - f.brk / BREAK_T), 3);
+  ctx.fillText(f.lock ? 'Following' : 'Chasing', x, y);
 }
 
 /** your Guard squadron in the arena */
