@@ -10,11 +10,13 @@ import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, inp, mode } from '../state';
-import type { Bullet, CarrierGun, Enemy, Gate, Missile, OnScreen, SpecialKind, Target, Tower, V3 } from '../types';
+import type { BossSeg, Bullet, CarrierGun, Enemy, Gate, Missile, OnScreen, SpecialKind, Target, Tower, V3 } from '../types';
 import { cs, pj, toScr, wsOf } from '../render/camera';
 import { vr } from '../vr/flag';
 import { cvWorld } from './carrierShape';
+import { bWorld } from './bossShape';
 import { coreOpen } from './boss';
+import { warded } from './bossShape';
 import { hitGate } from './gate';
 import { hitTower } from './tower';
 import { airOn } from './airfight';
@@ -106,11 +108,18 @@ function launch(i: number, o: OnScreen | null, kind: Missile['kind']) {
     them (circling the War Machine you face it all the time, and the screen will do) */
 const inAir = () => airOn() && G.af!.ph === 'fight' && !G.af!.wm;
 const airSpot = (o: Target): V3 | null => {
-  const p = (o as Enemy).ap;
+  const p = (o as Enemy).ap,
+    b = G.boss;
+  if (b && G.af?.bs && (o.seg || o.core)) {
+    /* (a boss fought in the open: its weapons, and its core once that's open, but nothing under water) */
+    if (b.phase !== 'fight' || b.dv === 'under' || (o.core ? !coreOpen() : (o as BossSeg).hide)) return null;
+    const q = o.core ? b.def.coreAt!(b) : b.def.pos!((o as BossSeg).i, b);
+    return bWorld(q[0], q[1], q[2], 0);
+  }
   return p ? [p.x, p.y, p.z] : o.cg && G.cv ? cvWorld(G.cv, (o as CarrierGun).l) : null;
 };
 /** every bandit and carrier gun, in view or not */
-const airFoes = (): Target[] => [...G.en.filter((e) => e.ap && !e.gone && e.type !== 'pu'), ...carrierTargets().filter((g) => !g.gone)];
+const airFoes = (): Target[] => [...G.en.filter((e) => e.ap && !e.gone && e.type !== 'pu'), ...carrierTargets().filter((g) => !g.gone), ...(G.boss && G.af?.bs ? [...G.boss.segs.filter((g) => !warded(g)), G.boss.core].filter((g) => !g.gone && airSpot(g)) : [])];
 const apart = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** what they go for, best first: whatever's nearest the reticle, then the nearest out of view */
 function airPicks(): Target[] {
@@ -153,7 +162,7 @@ function stepAirMissile(m: Missile, dt: number, on: boolean) {
     const d = apart(to, a.p) || 1,
       k = Math.min(1, dt * (3 + m.t * 6));
     for (let i = 0; i < 3; i++) a.v[i] += (((to[i] - a.p[i]) / d) * sp - a.v[i]) * k;
-    if (d < (a.o!.cg ? 6 : TYPES[(a.o as Enemy).type].r) + 2 + sp * dt) {
+    if (d < (a.o!.cg || a.o!.seg || a.o!.core ? 6 : TYPES[(a.o as Enemy).type].r) + 2 + sp * dt) {
       m.gone = 1;
       if (!on) return;
       /* (one out of view goes up off the side of the screen) */

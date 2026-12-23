@@ -358,7 +358,7 @@
 
 <section aria-labelledby="h-bosses">
  <h2 id="h-bosses">Bosses</h2>
- <p class="lead">One boss ends each sector. The parts you can shoot are solid: the armour blocks, then the core once it opens. Choose <b>Prime</b> or <b>Omega</b> to see the bigger return versions with the spiked outer ring, from sector 14 and 27. From sector 9 the bosses are military machines, and all but the Leviathan attack part-way through the sector too.</p>
+ <p class="lead">One boss ends each sector. The parts you can shoot are solid: the armour blocks, then the core once it opens. Choose <b>Prime</b> or <b>Omega</b> to see the bigger return versions with the spiked outer ring, from sector 14 and 27. From sector 9 the bosses are military machines, and the Storm Crow attacks part-way through its sector too.</p>
  <div class="grid bosses">
 
   <article class="card boss" data-boss="bastion" aria-labelledby="n-bastion">
@@ -379,36 +379,35 @@
   </article>
 
   <article class="card boss" data-boss="maw" aria-labelledby="n-maw">
-   <img class="still" src="/enemies/maw-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Maw: a lime-green fanged head, upper and lower jaws lined with fangs, two red diamond eyes and swept horns, with a red core in the throat.">
-   <canvas role="img" aria-label="Maw: a lime-green fanged head, upper and lower jaws lined with fangs, two red diamond eyes and swept horns, with a red core in the throat." hidden></canvas>
+   <img class="still" src="/enemies/maw-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Maw: a lime-green armoured attack helicopter with jaws painted on its nose, missile boxes, rocket pods and guns on its short wings, and a cannon under its chin.">
+   <canvas role="img" aria-label="Maw: a lime-green armoured attack helicopter with jaws painted on its nose, missile boxes, rocket pods and guns on its short wings, and a cannon under its chin." hidden></canvas>
    <h3 id="n-maw">Maw</h3>
-   <p class="sw"><span class="chip" style="--c:#b6ff3d"></span> Acid lime <code>#b6ff3d</code>, <span class="chip" style="--c:#ff3030"></span> core red <code>#ff3030</code></p>
+   <p class="sw"><span class="chip" style="--c:#b6ff3d"></span> Acid lime <code>#b6ff3d</code>, <span class="chip" style="--c:#ff4a3a"></span> core red <code>#ff4a3a</code></p>
    <dl>
     <dt>Sectors</dt><dd>2, then Prime in 15, Omega in 28</dd>
-    <dt>Armour</dt><dd>8 blocks on the jaws</dd>
-    <dt>Attacks</dt><dd>Sprays fire from the throat when the jaws open, dart ships, lunges</dd>
+    <dt>Armour</dt><dd>10 weapons: 2 missile boxes, 2 rocket pods, 2 gun pods, a chin cannon, 2 door guns and a tail gun</dd>
+    <dt>Attacks</dt><dd>Fought in the open. Hovers with its nose to you, ripples rockets and missiles, sweeps its guns across you and makes gun runs. Its reactor lifts out behind the rotor.</dd>
    </dl>
    <div class="opts" role="group" aria-label="Maw version">
     <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
-    <label><input type="checkbox" class="open"> Jaws open</label>
+    <label><input type="checkbox" class="open"> Core open</label>
    </div>
    <button type="button" class="save">Save PNG<span class="vh"> of the Maw</span></button>
   </article>
 
   <article class="card boss" data-boss="widow" aria-labelledby="n-widow">
-   <img class="still" src="/enemies/widow-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a purple eight-legged hunter with jointed legs reaching toward you, a ring body, a cluster of six red eyes and a red core.">
-   <canvas role="img" aria-label="Widow: a purple eight-legged hunter with jointed legs reaching toward you, a ring body, a cluster of six red eyes and a red core." hidden></canvas>
+   <img class="still" src="/enemies/widow-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a giant purple mechanical spider standing on eight long jointed legs with red knees, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly.">
+   <canvas role="img" aria-label="Widow: a giant purple mechanical spider standing on eight long jointed legs with red knees, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly." hidden></canvas>
    <h3 id="n-widow">Widow</h3>
    <p class="sw"><span class="chip" style="--c:#c04dff"></span> Purple <code>#c04dff</code>, <span class="chip" style="--c:#ff2a4a"></span> core red <code>#ff2a4a</code></p>
    <dl>
     <dt>Sectors</dt><dd>3, then Prime in 16, Omega in 29</dd>
-    <dt>Armour</dt><dd>8 blocks</dd>
-    <dt>Attacks</dt><dd>Fires from its claw tips, dart ships, reaches for you when it lunges</dd>
+    <dt>Armour</dt><dd>8 knees, 2 missile racks, 2 gun turrets, a mortar and a belly laser</dd>
+    <dt>Attacks</dt><dd>Fought in the open, with room to fly between its legs. Missiles, tracer and mortar shells from its back, and a laser that sweeps from its belly. Shoot out four knees and it falls, and the reactor in its tail can open.</dd>
    </dl>
    <div class="opts" role="group" aria-label="Widow version">
     <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
     <label><input type="checkbox" class="open"> Core open</label>
-    <label><input type="checkbox" class="reach"> Legs reaching</label>
    </div>
    <button type="button" class="save">Save PNG<span class="vh"> of the Widow</span></button>
   </article>
@@ -499,14 +498,14 @@
   </article>
 
   <article class="card boss" data-boss="ironclad" aria-labelledby="n-ironclad">
-   <img class="still" src="/enemies/ironclad-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Ironclad: an armoured missile carrier on six big wheels, rocket pods on its deck, guns on its flanks and blast doors over its reactor.">
-   <canvas role="img" aria-label="Ironclad: an armoured missile carrier on six big wheels, rocket pods on its deck, guns on its flanks and blast doors over its reactor." hidden></canvas>
+   <img class="still" src="/enemies/ironclad-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Ironclad: an armoured missile carrier on twelve big wheels, with turning rocket pods, a gun turret on each front fender, a big missile on its back and its reactor under a sliding roof.">
+   <canvas role="img" aria-label="Ironclad: an armoured missile carrier on twelve big wheels, with turning rocket pods, a gun turret on each front fender, a big missile on its back and its reactor under a sliding roof." hidden></canvas>
    <h3 id="n-ironclad">Ironclad</h3>
    <p class="sw"><span class="chip" style="--c:#5ee8ff"></span> Ice cyan <code>#5ee8ff</code>, <span class="chip" style="--c:#ff5a2e"></span> core orange <code>#ff5a2e</code></p>
    <dl>
     <dt>Sectors</dt><dd>9, then Prime in 22, Omega in 35</dd>
-    <dt>Armour</dt><dd>6 pieces: four rocket pods and two side guns</dd>
-    <dt>Attacks</dt><dd>Rockets from its pods, tracers from its guns and a big launcher once it’s stripped. Attacks part-way through its sector, then again at the end</dd>
+    <dt>Armour</dt><dd>6 pieces: four rocket pods and two gun turrets, which all turn to follow you</dd>
+    <dt>Attacks</dt><dd>It drives round while you fly free or circle it. Rockets from its pods, bursts from its guns, and a big missile that chases you: shoot it down, or roll as it closes in</dd>
    </dl>
    <div class="opts" role="group" aria-label="Ironclad version">
     <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
@@ -550,14 +549,14 @@
   </article>
 
   <article class="card boss" data-boss="leviathan" aria-labelledby="n-leviathan">
-   <img class="still" src="/enemies/leviathan-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Leviathan: a flying submarine carrier with a tall conning tower, held up by four lift fans, guns and hangars along its sides.">
-   <canvas role="img" aria-label="Leviathan: a flying submarine carrier with a tall conning tower, held up by four lift fans, guns and hangars along its sides." hidden></canvas>
+   <img class="still" src="/enemies/leviathan-base.webp" width="720" height="720" loading="lazy" decoding="async" alt="Leviathan: a flying submarine carrier with a tall conning tower, held up by four turbines, guns and hangars along its sides.">
+   <canvas role="img" aria-label="Leviathan: a flying submarine carrier with a tall conning tower, held up by four turbines, guns and hangars along its sides." hidden></canvas>
    <h3 id="n-leviathan">Leviathan</h3>
    <p class="sw"><span class="chip" style="--c:#4ff0d0"></span> Sea green <code>#4ff0d0</code>, <span class="chip" style="--c:#ff5ac8"></span> core magenta <code>#ff5ac8</code></p>
    <dl>
     <dt>Sectors</dt><dd>12, then Prime in 25, Omega in 38</dd>
-    <dt>Armour</dt><dd>17 pieces: gun batteries, lift fans, hangars, torpedo tubes, missile turrets and a laser</dd>
-    <dt>Attacks</dt><dd>Broadsides, torpedoes, missiles, Screamers and a giant laser. Dives under the lagoon; shoot off two lift fans and it crashes and fights on</dd>
+    <dt>Armour</dt><dd>17 pieces: gun batteries, turbines, hangars, torpedo tubes, missile turrets and a laser</dd>
+    <dt>Attacks</dt><dd>Broadsides, torpedoes, missiles, Screamers and a giant laser. Its guns are armoured, taking a quarter of the damage, until you shoot off two of its turbines; then it crashes, throws the other two at you, and fights on, diving under the lagoon</dd>
    </dl>
    <div class="opts" role="group" aria-label="Leviathan version">
     <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
@@ -594,8 +593,8 @@
   <thead><tr><th scope="col">Sector</th><th scope="col">Landscape colour</th><th scope="col">Enemies in waves</th><th scope="col">Boss</th><th scope="col">Boss armour: pieces × hits each</th><th scope="col">Core hits</th></tr></thead>
   <tbody id="sectors">
    <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystal, spike mine, worm, lantern jelly</td><td>Bastion</td><td>6 × 14</td><td>56</td></tr>
-   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray, raider, Warden, vehicles, armoured train</td><td>Maw</td><td>8 × 15</td><td>70</td></tr>
-   <tr><th scope="row">3</th><td>Amber</td><td>+ spiked hulk, carrier</td><td>Widow</td><td>8 × 19</td><td>93</td></tr>
+   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray, raider, Warden, vehicles, armoured train</td><td>Maw</td><td>10 × 18</td><td>105</td></tr>
+   <tr><th scope="row">3</th><td>Amber</td><td>+ spiked hulk, carrier</td><td>Widow</td><td>8 knees × 23, 6 × 11</td><td>78</td></tr>
    <tr><th scope="row">4</th><td>Silver</td><td>+ heavy tank; hulks can come in pairs</td><td>Reaper</td><td>10 × 17</td><td>109</td></tr>
    <tr><th scope="row">5</th><td>Crimson</td><td>+ jumper; rooftop guns; nearly all city</td><td>Hydra</td><td>6 × 28</td><td>124</td></tr>
    <tr><th scope="row">6</th><td>Cobalt</td><td>All, denser</td><td>Kraken</td><td>8 × 27</td><td>140</td></tr>
@@ -607,8 +606,8 @@
    <tr><th scope="row">12</th><td>Silver</td><td>All, densest</td><td>Leviathan</td><td>17 × 17</td><td>195</td></tr>
    <tr><th scope="row">13</th><td>Crimson</td><td>All, densest</td><td>War Machine</td><td>11 × 48</td><td>354</td></tr>
    <tr><th scope="row">14</th><td>Cobalt</td><td>All, densest</td><td>Bastion Prime <span class="rep">(return)</span></td><td>6 × 56</td><td>264</td></tr>
-   <tr><th scope="row">15</th><td>Amber</td><td>All, densest</td><td>Maw Prime <span class="rep">(return)</span></td><td>8 × 52</td><td>279</td></tr>
-   <tr><th scope="row">16</th><td>Silver</td><td>All, densest</td><td>Widow Prime <span class="rep">(return)</span></td><td>8 × 54</td><td>295</td></tr>
+   <tr><th scope="row">15</th><td>Amber</td><td>All, densest</td><td>Maw Prime <span class="rep">(return)</span></td><td>10 × 62</td><td>419</td></tr>
+   <tr><th scope="row">16</th><td>Silver</td><td>All, densest</td><td>Widow Prime <span class="rep">(return)</span></td><td>8 knees × 68, 6 × 31</td><td>247</td></tr>
    <tr><th scope="row">17</th><td>Crimson</td><td>All, densest</td><td>Reaper Prime <span class="rep">(return)</span></td><td>10 × 46</td><td>310</td></tr>
    <tr><th scope="row">18</th><td>Cobalt</td><td>All, densest</td><td>Hydra Prime <span class="rep">(return)</span></td><td>6 × 68</td><td>326</td></tr>
    <tr><th scope="row">19</th><td>Amber</td><td>All, densest</td><td>Kraken Prime <span class="rep">(return)</span></td><td>8 × 62</td><td>341</td></tr>

@@ -5,7 +5,7 @@ import { comeRound } from './circle';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { covered, LANES, roadX, STREET, takeStreet } from '../level/city';
+import { covered, isCity, LANES, roadX, STREET, takeStreet } from '../level/city';
 import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
@@ -17,6 +17,7 @@ import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
 import { LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
 import { hurt, shootAt } from './combat';
+import { maxShield } from './upgrades';
 
 const KINDS: CarKind2[] = ['sedan', 'sport', 'van', 'pickup', 'suv'];
 /** how far ahead traffic goes */
@@ -202,9 +203,16 @@ function guns(dt: number, on: boolean) {
     o.hit = Math.max(0, o.hit - dt);
     if (o.fall != null) o.fall += dt;
   }
+  siege(on);
   for (const r of c.roads) {
     const d = r.z - G.z;
     if (Math.abs(d) > 230) continue;
+    /* (a hidden path came out beyond it: never called back for one you couldn't reach) */
+    if (!r.done && d < -40 && !G.turn) {
+      r.done = 3;
+      if (G.siege) G.siege.all--;
+      continue;
+    }
     r.posts.forEach(one);
     for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
     if (on && !r.told && d < 190 && d > 40) {
@@ -221,8 +229,10 @@ function guns(dt: number, on: boolean) {
           b.gone = 1;
           blastAt(BX(b.z) + b.x, Y(b.z) + b.y + 1, b.z, 3);
         }
-      popText(W / 2, H * 0.28, `Roadblock cleared +${pts}`, '#fff3e6', 1.8);
-      announce(`Roadblock cleared. The traffic is moving again. ${pts} points.`);
+      const q = G.siege,
+        of = q ? ` ${++q.got} of ${q.all}` : '';
+      popText(W / 2, H * 0.28, `Roadblock${of} cleared +${pts}`, '#fff3e6', 1.8);
+      announce(`Roadblock${of} cleared. The traffic is moving again. ${pts} points.`);
       tone(660, 990, 0.2, 'triangle', 0.07);
     } else if (!r.done && d < -6 && on && !G.turn && !comeRound(r)) {
       /* (out of passes) */
@@ -230,6 +240,26 @@ function guns(dt: number, on: boolean) {
       if (r.told) announce('You left the roadblock standing. The traffic is stuck behind it.');
     }
   }
+}
+/** a city with two roadblocks or more is under blockade: clearing them all is what you're here for. (After a checkpoint,
+    the ones still ahead.) */
+function siege(on: boolean) {
+  const q = G.siege;
+  if (!q) {
+    if (!on || !isCity(G.sector) || G.L.sky || G.boss || onAir()) return;
+    const all = G.L.city!.roads.filter((r) => r.z > G.z && r.z < G.L.len).length;
+    G.siege = { all, got: 0, ...(all < 2 ? { paid: 1 as const } : {}) };
+    if (all < 2) return;
+    radio('base', 'Base to Guard Vector One, the city is under blockade.', 'Clear every roadblock so the civilians can get out.');
+    return;
+  }
+  if (q.paid || !q.all || q.got < q.all) return;
+  q.paid = 1;
+  G.score += 2500;
+  G.shield = Math.min(maxShield(), G.shield + 1);
+  popText(W / 2, H * 0.36, 'Streets open +2500, +1 shield', '#fff3e6', 2.4);
+  radio('base', 'The streets are open! Civilians are moving out.', 'Outstanding, Guard Vector One. Repairs on the way: one shield.');
+  tone(523, 1046, 0.5, 'triangle', 0.09);
 }
 /** something in the city has been shot to pieces */
 export function cityDown(o: CityBit) {

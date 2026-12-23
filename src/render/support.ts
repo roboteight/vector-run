@@ -1,6 +1,6 @@
 /* Drawing support from base: the friendly fighters, the satellite strike's targeting beam and the beam itself, and
    supply crates by parachute (the ARMED chest and care packages). */
-import { F, GUN, H, NEAR, W } from '../config';
+import { F, GUN, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { floorAt, X, Y } from '../level/track';
 import { S } from '../settings';
@@ -285,7 +285,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
         [1, 2, 6, 5],
       ],
       fill = '#e6edf2';
-    if (rec.on) rec.parts.push({ v: box, e: [], col: fill, lw: 0, solid: false, faces: F6, fill, flash: hit > 0 ? 1 : 0 });
+    if (rec.on) rec.parts.push({ v: box, e: [], col: fill, lw: 0, solid: false, faces: F6, fill, flash: hit > 0 ? 0.6 : 0 });
     else {
       ctx.fillStyle = fill;
       ctx.beginPath();
@@ -302,7 +302,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
       ctx.fill();
     }
   }
-  lines(hit > 0 ? '#ffffff' : aid ? '#9aa8b4' : ECOL_GOLD, E);
+  lines(hit > 0 ? HIT : aid ? '#9aa8b4' : ECOL_GOLD, E);
   /* a target: where it is on the screen, to aim at */
   if (tgt) {
     /* (still falling on its parachute: the target takes in the crate and the canopy over it, so it can be shot

@@ -7,7 +7,7 @@ import { escapeIn } from '../game/carrier';
 import { airLeft, youFly } from '../game/airfight';
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
-import { bossLeft, coreOpen, look } from '../game/boss';
+import { bossDoing, bossLeft, look } from '../game/boss';
 import { AIR_KILLS, AIR_MAX } from '../game/support';
 import { G } from '../state';
 import { FUSE, fused } from '../game/fusion';
@@ -62,7 +62,7 @@ export function hud() {
   hs(
     'pw',
     [
-      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
+      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af?.bs && G.af.ph !== 'offer' ? (G.af.bs === 'free' ? 'Flying free' : 'Circling it') : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
       /* (the boost is on a VR thumbstick) */
       vr.on && youFly() ? (G.af!.brake ? 'Braking' : G.af!.boost ? 'Boosting' : G.af!.bcool ? `Boost in ${Math.ceil(G.af!.bcool)}` : 'Boost ready') : '',
       hot() ? 'Cannons overheated' : '',
@@ -159,7 +159,7 @@ export function hud() {
   });
   hs(
     'bo',
-    tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? (G.boss.phase === 'fight' ? `${look.name} · core ${coreOpen() ? 'exposed' : 'shielded'}` : look.name) : '',
+    tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? look.name + (bossDoing() && ` · ${bossDoing()}`) : '',
     (v) => {
       el.bossT.textContent = v;
       el.boss.setAttribute('aria-label', `${tr ? 'Armoured train' : look.name} health`);

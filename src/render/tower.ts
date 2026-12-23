@@ -2,7 +2,7 @@
    too, and the flashing climb arrow on the flat view. A low building is a steel block with lit windows; a tall
    tower is hazard amber with red beacons on its roof, cracking and burning as it's shot, then sinking into a heap
    of rubble. */
-import { F, FAR, H, NEAR, W } from '../config';
+import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { hsh } from '../level/rng';
 
@@ -34,7 +34,7 @@ function draw(t: Tower, now: number) {
     zA = t.z,
     zB = t.z + t.d,
     P3 = (x: number, y: number, z: number): V3 => cs(bx + x, by + y, z),
-    col = t.hit > 0 ? '#ffffff' : t.tall ? TALL_COL : LOW_COL,
+    col = t.hit > 0 ? HIT : t.tall ? TALL_COL : LOW_COL,
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: FILL, col },
     L = q.lines,
     down = t.fall != null;

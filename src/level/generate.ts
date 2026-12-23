@@ -8,7 +8,7 @@ import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
-import { buildCity, districts, isCity, roadSide, smallCity } from './city';
+import { besieged, buildCity, districts, isCity, roadSide, smallCity } from './city';
 
 /** how far the railway runs on after the train's battle, and after a train you overtake */
 const TRAIN_ON = 500,
@@ -105,6 +105,11 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   else if (town) {
     const at = Math.round(v * (battle === 'mid' ? 8 + r() * 2 : 12 + r() * 4));
     L.zones.push({ z0: -60, b: 'city' }, { z0: at, b: 'tube' }, { z0: at + 340, b: 'city' });
+    /* (and an underpass further on, with no fork in it) */
+    if (besieged(n)) {
+      const under = Math.round(L.len * (0.56 + r() * 0.12));
+      L.zones.push({ z0: under, b: 'tube' }, { z0: under + 200, b: 'city' });
+    }
   } else
   for (let z = -60, prev: Biome | null = null; z < L.len + 4000;) {
     let b: Biome;
@@ -120,7 +125,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   /* a fork per tunnel stretch (two in a row in sector 1, which is mostly tunnel): the zone is lengthened to fit */
   for (let i = 0; i < L.zones.length; i++) {
     const q = L.zones[i];
-    if (q.b !== 'tube') continue;
+    if (q.b !== 'tube' || (town && L.forks.length)) continue;
     let zc = Math.max(110, Math.ceil((q.z0 + 70) / SP) * SP);
     for (let f = 0; f < (n < 3 ? 2 : 1); f++, zc += FL + 70) {
       /* (none in the last stretch, which is open ground for the boss: see below) */

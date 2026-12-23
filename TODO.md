@@ -13,7 +13,6 @@ What's left, as of 2026-12-19. Finished work and how it was decided is in the gi
 ## To decide
 
 - What every sector is guaranteed (rule 5 in `src/level/rules.ts`).
-- Whether the bosses of sectors 1 to 8, and the Leviathan, should also attack part-way through their sector.
 - Whether a nova should still destroy a Warden or a heavy tank outright, when it only wears down a boss.
 - The rest of Dogfight mode: for now it's carrier after carrier, each tougher.
 

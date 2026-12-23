@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
+import { ECOL, F, GUN, H, HIT, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
 import { barrelRoll, dodge, lastShield, nova, ROLL_T, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
@@ -35,12 +35,14 @@ import { leanable } from '../game/update';
 import { C, cs, fromScr, toScr } from '../render/camera';
 import { aimSide, FILLB, paintQueue } from '../render/world';
 import { P, S, THM } from '../settings';
+import { countGlow, glowEase } from '../render/fx';
 import { G, inp, mode } from '../state';
 import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
+import { bossDoing, bossLeft, look } from '../game/boss';
 import { isGun, thrust, youFly } from '../game/airfight';
 import { drawRadar, radarText } from '../render/radar';
-import { METER_H, meterCol, meters } from '../render/meters';
+import { corners, MARK, MARK_CORE, marks, METER_H, meterCol, meters } from '../render/meters';
 import { askHop } from '../game/city';
 import { slideNow } from '../game/slide';
 import { hot } from '../game/heat';
@@ -340,6 +342,8 @@ function ctrlPic() {
   return ctrlImg.complete && ctrlImg.naturalWidth ? ctrlImg : null;
 }
 
+/** the screens you can close by shooting outside them, as a click outside does on the flat screen */
+const shuts = () => !kb.open && (menuNow.title === GUIDE || menuNow.title === OPTIONS);
 let menuV = -1,
   menuCols = 1;
 function drawMenu() {
@@ -424,10 +428,13 @@ function drawMenu() {
   x.font = `600 40px ${FONT}`;
   /* (a long menu goes in two columns, so it all fits) */
   menuCols = btns.length > 5 ? 2 : 1;
-  const bw = menuCols > 1 ? (inner - 20) / 2 : inner;
+  const bw = menuCols > 1 ? (inner - 20) / 2 : inner,
+    /* (however long the list grows, its last button, Back, stays on the panel, with the tip under it) */
+    gap = many ? 8 : 18,
+    bh = Math.min(many ? 66 : 84, (cv.height - 66 - y) / Math.ceil(btns.length / menuCols) - gap);
   btns.forEach(([label, a], i) => {
     const c = i % menuCols,
-      r = { a, x: pad + c * (bw + 20), y, w: bw, h: many ? 66 : 84 };
+      r = { a, x: pad + c * (bw + 20), y, w: bw, h: bh };
     menuRects.push(r);
     if (menuCols > 1)
       for (let px = 32; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - 44); px--);
@@ -443,12 +450,12 @@ function drawMenu() {
       x.stroke();
       x.fillStyle = '#ffffff';
     }
-    x.fillText(label, r.x + (menuCols > 1 ? 22 : 32), r.y + (many ? 44 : menuCols > 1 ? 53 : 56));
-    if (c === menuCols - 1 || i === btns.length - 1) y += r.h + (many ? 8 : 18);
+    x.fillText(label, r.x + (menuCols > 1 ? 22 : 32), r.y + bh / 2 + (menuCols > 1 ? 11 : 14));
+    if (c === menuCols - 1 || i === btns.length - 1) y += r.h + gap;
   });
   x.font = `400 30px ${FONT}`;
   x.fillStyle = '#b4c8d2';
-  for (const l of wrap(x, 'Point at a button and pull the trigger, or flick a thumbstick and press A.', inner)) {
+  for (const l of wrap(x, shuts() ? 'To go back, shoot outside this panel or press B.' : 'Point at a button and pull the trigger, or flick a thumbstick and press A.', inner)) {
     y += 40;
     if (y < cv.height - 24) x.fillText(l, pad, y);
   }
@@ -566,7 +573,8 @@ function drawHud() {
     spec = G.ssel && G.sp[G.ssel] ? `${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : 'None',
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
     /* (in a dogfight: the bandits and carrier guns left) */
-    air = G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
+    /* (a boss: its name, how much is left of it and what it's up to) */
+    air = G.boss && G.boss.phase === 'fight' ? `${look.name}: ${Math.ceil((bossLeft() / G.boss.total) * 20) * 5}% left, ${bossDoing()}` : G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
     msg = (G.cue || askHop() || slideNow() || hot() ? tip() : '') || radioText() || air || tip(),
     key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
@@ -647,8 +655,8 @@ function askNow(): Ask | null {
     return {
       title: document.getElementById('h-dfo-t')!.textContent ?? '',
       btns: [
-        ['Join dogfight', 'dfo-join'],
-        ['Stay on the rail', 'dfo-stay'],
+        [G.af?.bs ? 'Fly free' : 'Join dogfight', 'dfo-join'],
+        [G.af?.bs ? 'Stay on rail, circle it' : 'Stay on the rail', 'dfo-stay'],
       ],
     };
   if (wm)
@@ -1075,13 +1083,15 @@ function buildWorld() {
       const fc = rgb(q.fill || fl[k]);
       for (const [poly, a] of q.quads) fills.poly(poly, fc, Math.max(1, Math.round(a * 4)) / 4);
     }
-    const near = q.dz < 60;
+    /* (far off the lines crowd together, so they ease off, or a street's end burns out to white) */
+    const near = q.dz < 60,
+      ease = Math.max(0.35, Math.min(1, 70 / Math.max(1, q.dz)));
     for (const l of q.lines) {
       const w = l[2] ?? 1;
       if (w < 0.02) continue;
       const b = (al * Math.max(1, Math.min(4, Math.round(w * 4)))) / 4;
-      core.add(l[0], l[1], lc, b * 1.3);
-      if (near || q.col) halo.add(l[0], l[1], lc, b * 0.22);
+      core.add(l[0], l[1], lc, b * ease);
+      if (near) halo.add(l[0], l[1], lc, b * 0.1);
     }
     if (q.nodes.length && q.dz < 90) for (const v of q.nodes) glows.add(v, 0.45, rgb(p[0]), 1);
   }
@@ -1151,19 +1161,23 @@ function buildLock() {
 /** enemies, bosses, fighters, the supply drop and the satellite beam, from the renderer's recording */
 function buildParts() {
   for (const p of vr.parts) {
-    const c = p.hot ? WHITE : rgb(p.col),
-      k = p.k ?? Math.min(1.6, 0.6 + p.lw * 0.6);
+    const c = p.hot ? STRUCK : rgb(p.col),
+      /* (a model's lines crowd together, more so the further off it is, and their glows add up to white with the detail
+         lost: so the glow is faint, and it and the lines ease off with distance) */
+      z = Math.max(1, p.v[0]?.[2] ?? 1),
+      k = p.k ?? Math.min(p.tube ? 1.6 : 1, 0.6 + p.lw * 0.6) * (p.tube ? 1 : Math.max(0.28, Math.min(1, 40 / z))),
+      soft = p.tube ? 0.55 : 0.09 * Math.min(1, 30 / z);
     for (let i = 0; i < p.e.length; i += 2) {
       const a = p.v[p.e[i]],
         b = p.v[p.e[i + 1]];
       if (!a || !b) continue;
       core.add(a, b, c, k);
-      if (!p.quiet) halo.add(a, b, c, p.tube ? 0.55 : 0.3 * Math.min(1, k));
+      if (!p.quiet) halo.add(a, b, c, soft);
     }
     if (p.core) glows.add(p.core.at, p.core.r * 4, rgb(p.col), 1);
-    /* the boss parts you shoot are solid, and flash white when struck */
+    /* the boss parts you shoot are solid, and tint orange when struck */
     if (p.faces && p.fill) {
-      const fc = p.flash ? FC.copy(rgb(p.fill)).lerp(WHITE, Math.min(1, p.flash)) : rgb(p.fill);
+      const fc = p.flash ? FC.copy(rgb(p.fill)).lerp(STRUCK, Math.min(1, p.flash)) : rgb(p.fill);
       for (const f of p.faces) {
         const pts = f.map((j) => p.v[j]);
         if (pts.every(Boolean)) fills.poly(pts, fc, 1);
@@ -1171,7 +1185,8 @@ function buildParts() {
     }
   }
 }
-const FC = new THREE.Color();
+const FC = new THREE.Color(),
+  STRUCK = new THREE.Color(HIT);
 const ROCKET = new THREE.Color('#ffe0c2'),
   FLAME = new THREE.Color('#ff7a1a'),
   SMOKE = new THREE.Color('#ffd2b0'),
@@ -1179,6 +1194,15 @@ const ROCKET = new THREE.Color('#ffe0c2'),
 
 /** the power meters: flat bars that face you, just above each target */
 function buildMeters() {
+  /* what you can shoot on a boss you're flying round, in corner brackets */
+  for (const m of marks()) {
+    const col = rgb(m.hit ? HIT : m.core ? MARK_CORE : MARK);
+    for (const [a, b, c, d] of corners(m.r)) {
+      const p = scr(m.x + a, m.y + b, m.cz).map((v) => v * 0.93) as V3,
+        q = scr(m.x + c, m.y + d, m.cz).map((v) => v * 0.93) as V3;
+      core.add(p, q, col, m.core ? 2.4 : 1.6);
+    }
+  }
   for (const m of meters(true)) {
     /* (a little nearer than what it's on, so it's never buried in it) */
     const c = (m.at ?? scr(m.x, m.y, m.cz)).map((v) => v * 0.94) as V3,
@@ -1237,8 +1261,8 @@ function buildObjects(gun: V3) {
     if (b.fan) {
       /* a lift fan hurled by the crippled Leviathan: a brass rim, spinning blades and a trail of smoke */
       const f = fanShape(b),
-        rimC = rgb(b.hit > 0 ? '#ffffff' : '#ffb44a'),
-        bladeC = rgb(b.hit > 0 ? '#ffffff' : '#4ff0d0'),
+        rimC = rgb(b.hit > 0 ? HIT : '#ffb44a'),
+        bladeC = rgb(b.hit > 0 ? HIT : '#4ff0d0'),
         caseC = rgb('#1f4440'),
         faceC = rgb('#0a1414'),
         C = (p: V3) => cs(p[0], p[1], p[2]);
@@ -1255,18 +1279,37 @@ function buildObjects(gun: V3) {
       glows.add(c, 1.6, FLAME, 0.6);
       (b.trail ?? []).forEach((p, i) => {
         const q = cs(p[0], p[1], p[2]);
-        if (q[2] > 0.3) glows.add(q, 1 + (i / 16) * 3.5, SMOKE, 0.35 * (1 - i / 16));
+        if (q[2] > 0.3) glows.add(q, 1 + (i / 16) * 3.5, SMOKE, 0.14 * (1 - i / 16));
       });
       continue;
     }
     if (b.rkt) {
       /* a rocket: a pale body, a flame at its tail and puffs of smoke behind */
       const tail = cs(b.x - b.vx * 0.05, b.y - b.vy * 0.05, b.z - b.vz * 0.05);
+      /* (the Ironclad's big missile: a thick body with fins) */
+      if (b.big) {
+        const sp = Math.hypot(b.vx, b.vy, b.vz) || 1,
+          u: V3 = [b.vx / sp, b.vy / sp, b.vz / sp],
+          h = Math.hypot(u[0], u[2]) || 1,
+          a: V3 = [u[2] / h, 0, -u[0] / h],
+          e: V3 = [u[1] * a[2], u[2] * a[0] - u[0] * a[2], -u[1] * a[0]],
+          at = (l: number, x: number, y: number) => cs(b.x + u[0] * l + a[0] * x + e[0] * y, b.y + u[1] * l + a[1] * x + e[1] * y, b.z + u[2] * l + a[2] * x + e[2] * y),
+          col = b.hit > 0 ? rgb(HIT) : ROCKET;
+        for (let n = 0; n < 6; n++) {
+          const p = [Math.cos(n * 1.047), Math.sin(n * 1.047)],
+            q = [Math.cos((n + 1) * 1.047), Math.sin((n + 1) * 1.047)];
+          fills.poly([at(-9, p[0], p[1]), at(-2, p[0], p[1]), at(-2, q[0], q[1]), at(-9, q[0], q[1])], rgb('#4a3a34'), 1);
+          core.add(at(-9, p[0], p[1]), at(-2, p[0], p[1]), col, 0.9);
+          core.add(at(-2, p[0], p[1]), at(0, 0, 0), col, 0.9);
+          core.add(at(-2, p[0], p[1]), at(-2, q[0], q[1]), col, 0.7);
+          if (n % 2) core.poly([at(-6, p[0], p[1]), at(-9, p[0] * 2.6, p[1] * 2.6), at(-9, p[0], p[1])], col, 0.9);
+        }
+      }
       core.add(tail, c, ROCKET, 1.2);
       glows.add(tail, 1.4, FLAME, 1);
       (b.trail ?? []).forEach((p, i) => {
         const q = cs(p[0], p[1], p[2]);
-        if (q[2] > 0.3) glows.add(q, 0.6 + (i / 16) * 2.4, SMOKE, 0.3 * (1 - i / 16));
+        if (q[2] > 0.3) glows.add(q, 0.6 + (i / 16) * 2.4, SMOKE, 0.13 * (1 - i / 16));
       });
       continue;
     }
@@ -1295,14 +1338,15 @@ function buildObjects(gun: V3) {
   /* effects live on the flat screen; they're placed at 30 m along the same line of sight */
   const D = 30,
     u = D / F;
+  countGlow();
   for (const e of G.fx) {
     if (e.t < 0) continue;
     const k = e.t / e.life,
       a = 1 - k,
       col = rgb(e.col ?? '#ffffff'),
       at = scr(e.x, e.y, D);
-    if (e.k === 'flash') glows.add(at, (e.r ?? 20) * u * 2, col, a);
-    else if (e.k === 'ball') glows.add(at, (e.r ?? 20) * u * (1 + k), col, a * 0.6);
+    if (e.k === 'flash') glows.add(at, (e.r ?? 20) * u * 1.8, col, a * 0.7 * glowEase(e.x, e.y));
+    else if (e.k === 'ball') glows.add(at, (e.r ?? 20) * u * (1 + k), col, a * 0.5 * glowEase(e.x, e.y));
     else if (e.k === 'tracer' && e.x2 != null && e.y2 != null) core.add(scr(e.x, e.y, 80), scr(e.x2, e.y2, 80), col, a);
     else if (e.k === 'spark' && e.vx != null && e.vy != null)
       core.add(at, scr(e.x - e.vx * 0.03, e.y - e.vy * 0.03, D), col, a * 1.4);
@@ -1484,8 +1528,8 @@ function setupHands(r: THREE.WebGLRenderer) {
         inp.gCool[h.c] = Math.min(inp.gCool[h.c], 0);
       } else {
         aimH = i;
-        pickHover();
-        choose(hover);
+        if (!pickHover() && shuts()) act('back');
+        else choose(hover);
       }
     });
     grp.addEventListener('selectend', () => {
@@ -1603,7 +1647,7 @@ const held = () => G.af?.ph === 'offer';
 /** the hand whose thumbstick steers, when you steer in a dogfight: the left, or the only one */
 function steerHand(): Hand | undefined {
   const f = G.af;
-  if (!f || f.ph !== 'fight' || f.wm || S.pilot === 'auto' || mode !== 'play') return;
+  if (!f || f.ph !== 'fight' || !youFly() || mode !== 'play') return;
   const on = hands.filter((h) => h.src?.gamepad);
   return on.find((h) => h.src!.handedness === 'left') ?? on[0];
 }

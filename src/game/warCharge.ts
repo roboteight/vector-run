@@ -5,6 +5,7 @@
      Fight: you break off the rail and circle the War Machine in the open, shooting at its flanks and back while its
        guns track you round. After a while a prompt offers the way back to the rail (and takes you back anyway if
        you leave it).
+     (With Pause for big choices on, the game holds still here until you choose.)
      No answer: you fly straight into its attack and the run ends (only the UNSTOPPABLE cheat lives through it).
    Choose with the buttons, or by aim: down and hold to flee, up and hold to fight. In VR: point at a button,
    or push a thumbstick up to fight or down to flee. */
@@ -13,6 +14,7 @@ import { crunch, tone } from '../audio/sfx';
 import { $, announce } from '../dom';
 import { boom, popText } from '../render/fx';
 import { aimY, G, mode } from '../state';
+import { S } from '../settings';
 import type { Boss } from '../types';
 import { over } from '../ui/menu';
 import { radio } from '../ui/radio';
@@ -57,7 +59,7 @@ export function stepCharge(b: Boss, dt: number) {
     b.chg = 1;
     prompt(true);
     radio('copilot', 'The War Machine is charging!', 'Flee or fight. Decide now!');
-    announce(`The War Machine is charging! Flee or fight. ${vr.on ? 'Choose within six seconds: push a thumbstick down to flee, up to fight.' : 'Choose within four seconds: aim down to flee, aim up to fight.'}`);
+    announce(`The War Machine is charging! Flee or fight. ${S.wait ? (vr.on ? 'The game is waiting: push a thumbstick down to flee, up to fight.' : 'The game is waiting for you: choose a button, or hold your aim down to flee or up to fight.') : vr.on ? 'Choose within six seconds: push a thumbstick down to flee, up to fight.' : 'Choose within four seconds: aim down to flee, aim up to fight.'}`);
     tone(160, 80, 0.6, 'sawtooth', 0.12);
     crunch(0.4, 0.6, 300);
     return;
@@ -66,12 +68,12 @@ export function stepCharge(b: Boss, dt: number) {
   if (c.ph === 'ask') {
     /* the countdown, and choosing by aim (hold it down or up) */
     const ask = vr.on ? ASK_VR : ASK_T;
-    $('#h-wm').style.setProperty('--k', Math.max(0, 1 - c.t / ask).toFixed(3));
+    $('#h-wm').style.setProperty('--k', (S.wait ? 0 : Math.max(0, 1 - c.t / ask)).toFixed(3));
     c.dn = !vr.on && aimY() > H * 0.78 ? c.dn + dt : Math.max(0, c.dn - dt * 2);
     c.up = !vr.on && aimY() < H * 0.22 ? c.up + dt : Math.max(0, c.up - dt * 2);
     if (c.dn > HOLD) return choose('flee');
     if (c.up > HOLD) return choose('fight');
-    if (c.t > ask) {
+    if (c.t > ask && !S.wait) {
       /* no answer: straight into its attack */
       c.ph = 'crash';
       c.t = 0;

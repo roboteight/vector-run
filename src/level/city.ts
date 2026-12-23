@@ -42,6 +42,10 @@ export const STREET = 18;
 const CITY: Record<number, number> = { 5: 0, 7: 0.42, 10: 0.95 };
 /** the other sectors sure to have a small city somewhere along the way (more of them may) */
 export const smallCity = (n: number) => [2, 4, 6, 8, 9, 11, 13].includes(((n - 1) % BORDER.length) + 1);
+/** the besieged city: more roadblocks than anywhere, two tunnels and two hidden paths */
+export const besieged = (n: number) => ((n - 1) % BORDER.length) + 1 === 5;
+/** how many roadblocks it has at least */
+export const SIEGE = 3;
 export const isCity = (n: number) => ((n - 1) % BORDER.length) + 1 in CITY;
 
 /** an expressway runs beside the rail, on one side for the whole stretch: the middle of its lanes, from the rail */
@@ -328,7 +332,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
         }
       }
       /* a roadblock across the avenue: two gun posts and the barriers between them */
-      if (!wide && !two && n >= 5 && mid - lastRoad > 560 && !busy(mid, mid) && lastOver !== mid && r() < 0.6 && free(mid, 60, 60)) {
+      if (!wide && !two && n >= 5 && mid - lastRoad > (besieged(n) ? Math.max(330, L.len / 8) : 560) && C.roads.length < 6 && !busy(mid, mid) && lastOver !== mid && (r() < 0.6 || besieged(n)) && free(mid, 60, 60)) {
         lastRoad = mid;
         const hp = 6 + n,
           post = (x: number): CityBit => ({ ct: 1, foe: 1, kind: 'post', x: c0 + x, y: base, z: mid, hp, max: hp, hit: 0, t: 0.6 + Math.abs(x) * 0.1 }),

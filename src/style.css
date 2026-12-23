@@ -1618,6 +1618,9 @@ select {
 }
 
 /* a feature still being worked on */
+.beta[hidden] {
+  display: none;
+}
 .beta {
   display: inline-block;
   margin-left: 4px;

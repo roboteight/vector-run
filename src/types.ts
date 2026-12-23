@@ -197,6 +197,10 @@ export interface Flare {
 }
 
 export interface Bullet extends Target {
+  /** the Ironclad's big missile: large, chases you, takes a few hits to shoot down */
+  big?: 1;
+  /** a lift fan thrown at you in the open: when it's due to reach you */
+  due?: number;
   /** a heat seeker: it steers after you */
   hm?: 1;
   /** lured away by a flare: it can no longer hit you */
@@ -366,8 +370,8 @@ export interface RoadBlock {
   posts: CityBit[];
   bars: CityBit[];
   told?: 1;
-  /** 1: you left it standing; 2: cleared */
-  done?: 1 | 2;
+  /** 1: you left it standing; 2: cleared; 3: a hidden path took you past it */
+  done?: 1 | 2 | 3;
   /** how many times you've come round again for it (game/circle.ts) */
   rounds?: number;
 }
@@ -717,10 +721,15 @@ export interface BossDef {
   tough?: number;
   /** a walker that fights over land and lagoons alike, wading through the water (the War Machine) */
   wade?: boolean;
+  /** how much tougher than the rest each of its pieces is (1 if not given) */
+  hard?: (i: number) => number;
   /** it fights over a lagoon, diving under it and coming back up (the Leviathan) */
   sea?: boolean;
 }
 export interface BossSeg extends Target {
+  /** (armoured for now) its full strength, and what it had left last frame */
+  full?: number;
+  last?: number;
   seg: 1;
   i: number;
   a: number;
@@ -818,7 +827,7 @@ export interface Boss {
   dv?: 'up' | 'down' | 'under' | 'rise';
   dvT?: number;
   sink?: number;
-  spl?: { p: V3; t: number; big: number }[];
+  spl?: { p: V3; t: number; big: number; w?: V3 }[];
   /** its laser turret: how far out of the hull (0 stowed, 1 up), its stage (out, aim, fire, back), the time in
       it, which way it points, the sweep's start and how far it has swept, and the time to its next attack */
   lz?: 'out' | 'aim' | 'fire' | 'back';
@@ -852,6 +861,27 @@ export interface Boss {
   bayF?: number[];
   /** a roll about its own length (radians, + lifts its right side): listing toward a side that lost a lift fan */
   roll?: number;
+  /** (the Widow) how high its middle is; each leg's foot (now, in its own frame; planted in the world; and mid-step, from
+      where to where); and the legs shot off, falling, then lying where they fell */
+  hgt?: number;
+  legs?: { now: V3; at: V2; from: V2; to: V2; t: number }[];
+  wreck?: { a: V3; b: V3; t: number }[];
+  /** (the Maw) its speed across the arena, the seconds left of a gun run, and to the next */
+  mv?: V2;
+  dash?: number;
+  /** (the Ironclad) its big missile: how far raised (0 to 1), seconds to the next, and that this one has gone */
+  msl?: number;
+  mslT?: number;
+  gone1?: 1;
+  dashN?: number;
+  /** (fought in the open: game/open.ts) where it is in the world, where it's heading, its speed, that it has picked where
+      to come up, your course as its laser fired, and seconds since you called an airstrike */
+  at?: V2;
+  goal?: V2;
+  way?: number;
+  ran?: 1;
+  lzO?: { p: V3; v: V3 };
+  strk?: number;
   segs: BossSeg[];
   core: BossCore;
   total: number;
@@ -960,7 +990,7 @@ export interface AirAlly {
   seed: number;
   cool: number;
   tgt: Enemy | null;
-  /** seconds since it was hit, while it falls */
+  /** seconds since it was hit, while it's away for repairs */
   down?: number;
   sx?: number | null;
   sy?: number;
@@ -968,6 +998,14 @@ export interface AirAlly {
 /** a dogfight off the rail: the offer (aim up to accept), flying out to the arena, the fight, then back to the rail.
     The arena is a disc of open sky: c its middle, R its radius, floor and ceil the heights you're held between */
 export interface AirFight {
+  /** a boss fought in the open (game/open.ts): you fly free, or you're carried round it in a ring; and whether it's a lagoon */
+  bs?: 'free' | 'ring';
+  sea?: boolean;
+  /** (it) your speed while carried round it, and how long the controls have been let go */
+  cv?: V3;
+  rest?: number;
+  /** (it) which way round it you're going */
+  way?: 1 | -1;
   /** it's over a city */
   city?: boolean;
   /** circling the War Machine (from its charge), not a dogfight with bandits */
@@ -1021,7 +1059,7 @@ export interface AirFight {
   allies: AirAlly[];
   /** columns of vehicles on the ground: the road each is on, how far along its leader is, and its units */
   arm?: { pts: V2[]; s: number; units: Enemy[] }[];
-  /** one Guard fighter at most is lost */
+  /** one Guard fighter at most is away for repairs at a time */
   lost?: 1;
   /** the rest of the track's enemies, put aside until you're back on the rail */
   stash: Enemy[];
@@ -1068,7 +1106,7 @@ export interface Dog {
   ships: DogShip[];
   /** when the last raider went down: the friendlies climb away */
   over?: number;
-  /** one friendly at most is lost per dogfight */
+  /** one friendly at most pulls out for repairs per dogfight */
   lost?: 1;
   /** the next time a raider snaps a shot at a friendly */
   snap: number;
@@ -1234,6 +1272,22 @@ export interface Game {
   dive?: { s: Secret; t: number; len: number; z0: number; z1: number } | null;
   /** coming round again for a roadblock (game/circle.ts): seconds, which way, where you rejoin, and once you're back */
   turn?: { t: number; side: number; to: number; r: RoadBlock; back?: 1 } | null;
+  /** a city under blockade (game/city.ts): the roadblocks to clear, how many are, and whether you've been told and paid */
+  siege?: { all: number; got: number; paid?: 1 } | null;
+  /** friendly artillery alongside (game/artillery.ts): seconds, what you're marking and for how long, the wait between salvoes, its
+      two guns, shells in the air and hits so far; and whether this sector's has been */
+  art?: {
+    t: number;
+    bye?: number;
+    on: Target | null;
+    k: number;
+    off?: number;
+    cool: number;
+    n: number;
+    guns: { s: number; z: number; yaw: number; up: number; mf: number }[];
+    shells: { g: number; o: Target; t: number; from: V3; to: V3; out?: 1; done?: 1 }[];
+  } | null;
+  artDone?: 0 | 1;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */
   con?: { side: number; rows: number; t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */

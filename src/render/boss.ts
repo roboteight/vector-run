@@ -1,17 +1,22 @@
 /* Drawing the boss. The parts you can shoot (armour blocks, the open core) are solid fluorescent;
    everything else is outline. */
-import { levHides } from './bossLev';
-import { F, H, NEAR, W } from '../config';
+import { levBeam, levFar, levHides, levStands } from './bossLev';
+import { drawGunship } from './bossGunship';
+import { drawIronclad } from './bossIron';
+import { drawSpider } from './bossSpider';
+import { hidden } from '../game/bossBody';
+import { spiderLens } from '../game/spiderShape';
+import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { boxMesh, bWorld, look, segOff, segPos } from '../game/bossShape';
+import { bLocal, boxMesh, bWorld, look, segOff, segPos } from '../game/bossShape';
 import { mixW, shade } from '../settings';
 import { G } from '../state';
 import type { Boss, BossSeg, Mesh3, V3 } from '../types';
-import { cs, toScr } from './camera';
+import { C, cs, toScr } from './camera';
 import { glow } from './canvas';
 import { ico, merge, spike, type Mesh } from './meshes';
 import { circ } from './shapes';
-import { aboveWater, arcP, bLines, diam, plates, projV, strokeQ, water, occ } from './bossKit';
+import { aboveWater, bLines, flushLayers, layers, paint, plates, projV, strokeQ, water, occ } from './bossKit';
 import { newBossExtras } from './bossNew';
 import { milOver } from './bossMil';
 import { rec } from './record';
@@ -88,9 +93,7 @@ function hull(P: [number, number][]) {
 }
 /** each boss's own silhouette: spikes and wings, jaws and fangs, legs and eyes, or blades and horns */
 function bossExtras(b: Boss, fade: number) {
-  const t = b.t,
-    C1 = look.col,
-    C2 = look.core;
+  const C1 = look.col;
   if (newBossExtras(b, fade)) {
     /* the Hydra, Kraken, Vesper and Gyre draw themselves (bossNew.ts) */
   } else if (b.kind === 'bastion') {
@@ -105,81 +108,11 @@ function bossExtras(b: Boss, fade: number) {
       0,
       fade,
     );
-  } else if (b.kind === 'maw') {
-    const o = 4 + b.open * 12 + Math.sin(t * 9) * (1 - b.open) * 1.2,
-      J: V3[][] = [];
-    for (const s of [1, -1]) {
-      const dy = s * o,
-        a0 = s > 0 ? 8 : 188,
-        a1 = s > 0 ? 172 : 352;
-      J.push(arcP(36, a0, a1, 16, dy), arcP(21, a0 + 6, a1 - 6, 12, dy));
-      for (let i = 0; i < 7; i++) {
-        /* fangs */
-        const a = ((a0 + 18 + (i * (a1 - a0 - 36)) / 6) * Math.PI) / 180,
-          w = 0.09,
-          L = i % 3 === 0 ? 5 : 9;
-        J.push([
-          [Math.cos(a - w) * 21, Math.sin(a - w) * 21 + dy, 0],
-          [Math.cos(a) * L, Math.sin(a) * L + dy * 0.6, -4],
-          [Math.cos(a + w) * 21, Math.sin(a + w) * 21 + dy, 0],
-        ]);
-      }
-    }
-    for (const s of [-1, 1])
-      J.push(
-        [
-          [s * 20, 28 + o, 0],
-          [s * 34, 52 + o, -6],
-          [s * 30, 74 + o, -12],
-          [s * 20, 86 + o, -16],
-        ],
-        [
-          [s * 26, 40 + o, -3],
-          [s * 38, 46 + o, -4],
-        ],
-      );
-    bLines(J, 0, C1, 2, 0.3, fade);
-    bLines([diam(-12, 28 + o, -5, 3.2), diam(12, 28 + o, -5, 3.2)], 0, C2, 2.2, 0.9, fade);
-    for (const s of [-1, 1]) {
-      const c = cs(...bWorld(s * 12, 28 + o, -5, 0));
-      if (c[2] > NEAR) {
-        const x = W / 2 + (c[0] / c[2]) * F,
-          y = H / 2 - (c[1] / c[2]) * F,
-          r = Math.min(60, (5 * F) / c[2]);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.7 * fade;
-        ctx.drawImage(glow(C2), x - r, y - r, r * 2, r * 2);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
-      }
-    }
-  } else if (b.kind === 'widow') {
-    const L: V3[][] = [],
-      rot = b.rot * 0.5;
-    for (let i = 0; i < 8; i++) {
-      const a = ((22.5 + 45 * i) * Math.PI) / 180 + Math.sin(t * 3 + i * 1.7) * 0.08,
-        ca = Math.cos(a),
-        sa = Math.sin(a),
-        reach = b.lg * 14,
-        tw = Math.sin(t * 4 + i) * 3;
-      const hip: V3 = [ca * 16, sa * 16, 0],
-        knee: V3 = [ca * 40, sa * 40 + 6, -6],
-        foot: V3 = [ca * (58 + reach * 0.3), sa * (58 + reach * 0.3) - 4, -22 - reach + tw];
-      L.push(
-        [hip, knee, foot],
-        [knee, [ca * 44, sa * 44 + 11, -4]],
-        [[foot[0] * 0.93, foot[1] * 0.93, foot[2] + 3], foot],
-      );
-    }
-    L.push(arcP(14, 0, 360, 8, 0, 0), arcP(9, 22, 382, 8, 0, -2));
-    bLines(L, rot, C1, 1.9, 0.3, fade);
-    const E: V3[][] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = ((55 + i * 14) * Math.PI) / 180,
-        r = i % 2 ? 8.5 : 10.5;
-      E.push(diam(Math.cos(a) * r, Math.sin(a) * r, -7, 1.4));
-    }
-    bLines(E, 0, C2, 1.6, 0.9, fade);
+  } else if (b.kind === 'ironclad') drawIronclad(b, fade);
+  else if (b.kind === 'maw') drawGunship(b, fade);
+  else if (b.kind === 'widow') {
+    drawSpider(b, fade);
+    levBeam(b, fade, spiderLens(b), 13);
   } else {
     const L: V3[][] = [],
       sr = -b.rot * 2.5;
@@ -267,13 +200,62 @@ const meshEdges = (m: Mesh3) => {
   return e;
 };
 /* (keyed by the faces, which stay the same when a piece turns) */
+/** (headset) a boss is hundreds of lines close together, and their glows add up to plain white with every detail lost. So its
+    lines have no glow round them, and get finer and dimmer the further off it is, as the carrier's do */
+function calmLines(from: number) {
+  if (!rec.on) return;
+  for (let i = from; i < rec.parts.length; i++) {
+    const p = rec.parts[i],
+      d = p.v[0]?.[2] ?? 0;
+    if (!p.e.length) continue;
+    p.quiet = 1;
+    p.k = (p.k ?? Math.min(1, 0.6 + p.lw * 0.4)) * Math.max(0.45, Math.min(1, 60 / Math.max(1, d)));
+  }
+}
+/** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
+const solid = (b: Boss) => b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
+/** what its hull hides from you */
+function hides(b: Boss): (p: V3) => boolean {
+  const eye = bLocal([C.x, C.y, C.z]);
+  return (p) => hidden(b, eye, p);
+}
+/** where a weapon is on the screen, for aiming at it (nowhere, round the far side of the hull) */
+function seat(b: Boss, g: BossSeg) {
+  g.rc = null;
+  const c = b.def.pos!(g.i, b);
+  if (occ.test?.(c)) return;
+  const h = b.def.box!(g.i),
+    m = cs(...bWorld(c[0], c[1], c[2], 0));
+  if (m[2] <= NEAR) return;
+  [g.sx, g.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
+  g.sr = (Math.max(...h) * 0.9 * (b.S || 1) * F) / m[2];
+  g.cz = m[2];
+  let x0 = 1e9,
+    y0 = 1e9,
+    x1 = -1e9,
+    y1 = -1e9;
+  for (let k = 0; k < 8; k++) {
+    const q = cs(...bWorld(c[0] + (k & 1 ? h[0] : -h[0]), c[1] + (k & 2 ? h[1] : -h[1]), c[2] + (k & 4 ? h[2] : -h[2]), 0));
+    if (q[2] < NEAR) return;
+    const x = W / 2 + (q[0] / q[2]) * F,
+      y = H / 2 - (q[1] / q[2]) * F;
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  const px = Math.max(0, 10 - (x1 - x0)) / 2,
+    py = Math.max(0, 10 - (y1 - y0)) / 2;
+  g.rc = [x0 - px, y0 - py, x1 + px, y1 + py];
+}
 const EDGES = new WeakMap<number[][], number[]>();
 /** a military boss's turret, pod, missile or nozzle: a solid in its own shape (a box unless the boss gives
-    one), shaded by how each face meets the light, outlined in neon and flashing white when struck */
+    one), shaded by how each face meets the light, outlined in neon and in orange when struck */
 function milSeg(b: Boss, g: BossSeg, fade: number) {
   g.rc = null;
   /* (an armour piece round the far side of a solid hull: not drawn, and not a target until it comes round) */
-  if (occ.test && !rec.on && occ.test(b.def.pos!(g.i, b))) return;
+  const far = !!occ.test && !rec.on && occ.test(b.def.pos!(g.i, b));
+  if (far && !layers.on) return;
   const c = b.def.pos!(g.i, b),
     M = b.def.mesh ? b.def.mesh(g.i, b) : boxMesh(b.def.box!(g.i)),
     V = M.v.map((v): V3 => [c[0] + v[0], c[1] + v[1], c[2] + v[2]]),
@@ -290,13 +272,16 @@ function milSeg(b: Boss, g: BossSeg, fade: number) {
     plates(faces, c, BCOL, fade, { dark: 0.12, lit: 0.42, lw: 1.6 });
   } else if (Q && !rec.on) {
     plates(faces, c, BCOL, fade, { dark: 0.12, lit: 0.42, lw: 1 });
-    if (fl > 0) plates(faces, c, '#ffffff', fade, { dark: 1, lit: 0, a: fl * 0.5, edge: '#ffffff' });
   }
-  if (!wet) strokeQ(Q, E, BCOL, g.hit > 0 ? 3.2 : 2, g.hit > 0 ? 0.9 : 0.3, fade);
-  /* (in VR the piece is solid too, and flashes white when struck) */
+  const edges = E,
+    ec = g.hit > 0 ? HIT : BCOL;
+  if (!wet) paint(c, () => strokeQ(Q, edges, ec, 2, 0.3, fade));
+  /* (painted, so its near edge shows past the hull, but out of reach) */
+  if (far) return;
+  /* (in VR the piece is solid too, and tints orange when struck) */
   if (rec.on && Q && !wet) {
     const p = rec.parts[rec.parts.length - 1];
-    if (p) Object.assign(p, { faces: M.f, fill: shade(BCOL, 0.55 * fade), flash: fl * 0.7 });
+    if (p) Object.assign(p, { faces: M.f, fill: shade(BCOL, 0.55 * fade), flash: fl * 0.5 });
   }
   /* its size, and the middle of the side toward you, for aiming */
   let ext = 0,
@@ -307,14 +292,6 @@ function milSeg(b: Boss, g: BossSeg, fade: number) {
   }
   const m = cs(...bWorld(c[0], c[1], c[2] + front, 0));
   if (m[2] > NEAR) {
-    if (fl > 0 && Q) {
-      const fr = Math.min(150, (ext * 1.6 * F) / m[2]);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = fl * 0.7;
-      ctx.drawImage(glow(BCOL), W / 2 + (m[0] / m[2]) * F - fr, H / 2 - (m[1] / m[2]) * F - fr, fr * 2, fr * 2);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
     [g.sx, g.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
     g.sr = (ext * 0.9 * (b.S || 1) * F) / m[2];
     g.cz = m[2];
@@ -358,10 +335,19 @@ export function bossDraw() {
   /* (the Leviathan's lagoon, and the War Machine's while it wades: its legs stand in the water) */
   water.on = !!G.boss?.def.sea || (G.boss?.kind === 'warmachine' && (G.boss.wade ?? 0) > 0.02);
   /* (and the Leviathan's hull hides what's behind it) */
-  occ.test = G.boss?.kind === 'leviathan' ? levHides() : null;
+  const lev = G.boss?.kind === 'leviathan';
+  occ.test = lev ? levHides() : G.af?.bs && G.boss && solid(G.boss) ? hides(G.boss) : null;
+  const from = rec.parts.length;
+  layers.on = lev && !rec.on;
+  layers.far = layers.on ? levFar() : null;
+  layers.tower = layers.on ? levHides(true) : null;
+  layers.stands = layers.on ? levStands() : null;
   try {
     drawBoss();
   } finally {
+    calmLines(from);
+    flushLayers();
+    layers.on = false;
     water.on = false;
     occ.test = null;
   }
@@ -372,8 +358,11 @@ function drawBoss() {
     fade = dying ? Math.max(0, b.dieT / 2.2) : 1;
   const co = b.def.coreAt ? b.def.coreAt(b) : ([0, 0, 0] as V3),
     cc = cs(...bWorld(co[0], co[1], co[2], 0));
-  if (cc[2] < NEAR * 2) return;
-  const k = (F / cc[2]) * (b.S || 1);
+  /* (in the open its middle can be behind you while its bow is still ahead, and nothing's a target until it's drawn) */
+  const wide = !!G.af?.bs;
+  if (wide) for (const g of [...b.segs, b.core]) g.sx = null;
+  if (cc[2] < (wide ? -80 : NEAR * 2)) return;
+  const k = (F / Math.max(NEAR * 2, cc[2])) * (b.S || 1);
   bossExtras(b, fade);
   const rot = b.rot * b.def.spin,
     rs = b.def.rs,
@@ -382,6 +371,10 @@ function drawBoss() {
   for (const g of b.segs) {
     g.sx = null;
     if (g.gone || g.hide || b.dv === 'under') continue;
+    if (solid(b)) {
+      seat(b, g);
+      continue;
+    }
     if (b.def.box || b.def.mesh) {
       milSeg(b, g, fade);
       continue;
@@ -426,34 +419,14 @@ function drawBoss() {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    strokeQ(Q, BM.seg.e, BCOL, g.hit > 0 ? 3.2 : 2, g.hit > 0 ? 0.9 : 0.3, fade);
-    /* (in VR the block is solid too, and flashes white when struck) */
+    strokeQ(Q, BM.seg.e, g.hit > 0 ? HIT : BCOL, 2, 0.3, fade);
+    /* (in VR the block is solid too, and tints orange when struck) */
     if (rec.on && Q) {
       const p = rec.parts[rec.parts.length - 1];
-      if (p) Object.assign(p, { faces: SEG_FACES, fill: shade(BCOL, 0.55 * fade), flash: Math.max(0, (g.fl ?? 0) / 0.16) * 0.7 });
+      if (p) Object.assign(p, { faces: SEG_FACES, fill: shade(BCOL, 0.55 * fade), flash: Math.max(0, (g.fl ?? 0) / 0.16) * 0.5 });
     }
     const sp = segPos(g, b, 21.5),
       m = cs(...bWorld(sp[0], sp[1], -3 + sp[2], rot));
-    if ((g.fl ?? 0) > 0 && Q && m[2] > NEAR) {
-      /* hit flash on the struck block */
-      const f = g.fl! / 0.16;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.beginPath();
-      [1, 3, 5, 4, 2, 0].forEach((j, n) =>
-        n ? ctx.lineTo(Q[j * 2], Q[j * 2 + 1]) : ctx.moveTo(Q[j * 2], Q[j * 2 + 1]),
-      );
-      ctx.closePath();
-      ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = f * 0.5;
-      ctx.fill();
-      const fr = Math.min(150, (11 * F) / m[2]),
-        fx = W / 2 + (m[0] / m[2]) * F,
-        fy = H / 2 - (m[1] / m[2]) * F;
-      ctx.globalAlpha = f * 0.7;
-      ctx.drawImage(glow(BCOL), fx - fr, fy - fr, fr * 2, fr * 2);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-    }
     if (m[2] > NEAR) {
       [g.sx, g.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
       g.sr = (5.5 * rs * (b.S || 1) * F) / m[2];
@@ -462,11 +435,15 @@ function drawBoss() {
   }
   /* detail on a military boss's turrets and pods, over their solid boxes */
   milOver(b, fade);
+  flushLayers();
   /* a core under the water is out of sight and out of reach */
   if (water.on && (b.dv === 'under' || aboveWater(bWorld(co[0], co[1], co[2], 0)) < 0)) {
     b.core.sx = null;
     return;
   }
+  /* (in the open: weapons round the far side of its hull are out of reach, in VR too, and so is a core behind its tower) */
+  if (wide && rec.on && occ.test) for (const g of b.segs) if (g.sx != null && occ.test(b.def.pos!(g.i, b))) g.sx = null;
+  if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
   /* the inner ring around the core (Bastion and Reaper) */
   const ro = 9 + b.open * 6;
   if (b.kind === 'bastion' || b.kind === 'reaper')
@@ -498,7 +475,7 @@ function drawBoss() {
   const sx = W / 2 + (cc[0] / cc[2]) * F,
     sy = H / 2 - (cc[1] / cc[2]) * F;
   ctx.globalCompositeOperation = 'lighter';
-  const gr = Math.min(130, (6 + open * 8) * k * cr * (hot ? 1.2 : 1));
+  const gr = Math.min(130, (6 + open * 8) * k * cr);
   ctx.globalAlpha = (0.2 + open * 0.45) * fade * hid;
   ctx.drawImage(glow(BCORE), sx - gr, sy - gr, gr * 2, gr * 2);
   ctx.globalAlpha = 1;
@@ -519,7 +496,7 @@ function drawBoss() {
     ctx.fill();
     ctx.globalAlpha = 1;
   }
-  strokeQ(Qc, BM.core.e, BCORE, hot ? 3 : 2, 0.3 + open * 0.5, (0.45 + open * 0.55) * fade * hid);
+  strokeQ(Qc, BM.core.e, hot ? HIT : BCORE, 2, 0.3 + open * 0.5, (0.45 + open * 0.55) * fade * hid);
   /* (in VR the open core is solid: a fan from its centre over every edge, so it reads solid from any side) */
   if (rec.on && Qc && open > 0.05) {
     const p = rec.parts[rec.parts.length - 1];
@@ -531,19 +508,9 @@ function drawBoss() {
       Object.assign(p, {
         faces,
         fill: shade(BCORE, 0.7 * Math.min(1, open * 1.2) * fade),
-        flash: Math.max(0, (b.core.fl ?? 0) / 0.16) * 0.8,
+        flash: Math.max(0, (b.core.fl ?? 0) / 0.16) * 0.5,
       });
     }
-  }
-  if ((b.core.fl ?? 0) > 0) {
-    const f = b.core.fl! / 0.16,
-      fr = Math.min(150, 13 * k);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = f * 0.75;
-    ctx.drawImage(glow('#ffffff'), sx - fr * 0.6, sy - fr * 0.6, fr * 1.2, fr * 1.2);
-    ctx.drawImage(glow(BCORE), sx - fr, sy - fr, fr * 2, fr * 2);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
   if (open > 0.6 && !dying) {
     ctx.strokeStyle = BCORE;

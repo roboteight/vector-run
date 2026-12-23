@@ -18,7 +18,7 @@
    9. Two extras turn up more than usual (extrasOf), never the same pair twice running. */
 import { BDEF, BORDER } from '../game/bossShape';
 import type { Biome, EnemyType, Extra, Level } from '../types';
-import { isCity, smallCity } from './city';
+import { besieged, isCity, SIEGE, smallCity } from './city';
 import { rng } from './rng';
 import { FL, OPEN_SKY, zoneAt } from './track';
 
@@ -62,12 +62,13 @@ export function battleOf(seed: number, n: number): Battle {
   if (n === 1) return null;
   const k = ((n - 1) % BORDER.length) + 1,
     kind = BORDER[k - 1];
-  if (kind === 'warmachine') return 'both';
+  /* (only the Storm Crow comes part-way through as well: the other real bosses' sectors have the train) */
+  if (kind === 'warmachine') return 'train';
   /* (no railway through a city) */
   if (isCity(n)) return BDEF[kind].mid ? 'mid' : null;
   if (k <= 8) return k % 2 ? 'pass' : 'train';
   if (rng(seed + n * 7919 + 1313)() < 0.45) return 'train';
-  return BDEF[kind].mid ? 'mid' : 'pass';
+  return BDEF[kind].mid ? 'mid' : 'train';
 }
 /** the two things a sector has more of than usual */
 export function extrasOf(seed: number, n: number): Extra[] {
@@ -87,7 +88,7 @@ export function extrasOf(seed: number, n: number): Extra[] {
   for (let m = 1; m <= n; m++) last = (out = pick(m, last)).join();
   return out;
 }
-export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : RULES.plain);
+export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
 
 /** the stretches its battles take up (the train you overtake too, for keeping other things clear) */
 export const battles = (L: Level) => [L.mid, L.train].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
@@ -116,9 +117,9 @@ export function broken(L: Level, n: number): string[] {
     war = !!L.mid && !!L.train && !L.train.pass,
     s = (u: number) => (u / v).toFixed(1) + ' s',
     secs = L.len / v,
-    want = n === 1 ? RULES.first : war ? RULES.war : big.length ? RULES.big : RULES.plain;
+    want = n === 1 ? RULES.first : war ? RULES.war : big.length || besieged(n) ? RULES.big : RULES.plain;
   if (Math.abs(secs - want) > 1) out.push(`1: ${secs.toFixed(0)} s long, not ${want}`);
-  if (war !== (BORDER[(n - 1) % BORDER.length] === 'warmachine')) out.push('2: wrong number of big battles');
+  if (war) out.push('2: wrong number of big battles');
   if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
   if (b.some((q) => q.open > L.len)) out.push('2: battle runs into the boss');
   const tr = L.train;
@@ -165,6 +166,12 @@ export function broken(L: Level, n: number): string[] {
   if (smallCity(n) && !isCity(n) && city < v * 4) out.push('6: no small city');
   /* (checked once its streets are laid out) */
   if (isCity(n) && L.hops && !L.hops.length) out.push('6: never crosses to another street');
+  /* the besieged city has its roadblocks, tunnels and hidden paths (counted once its streets are laid out) */
+  if (besieged(n) && !L.sky) {
+    if (L.city && L.city.roads.length < SIEGE) out.push('9: too few roadblocks');
+    if (L.secrets.length < 2) out.push('9: too few hidden paths');
+    if (L.zones.filter((q) => q.b === 'tube' && q.z0 < L.len).length < 2) out.push('9: too few tunnels');
+  }
   if (roof > L.len * RULES.roof) out.push(`6: ${Math.round((100 * roof) / L.len)}% under a roof`);
   const t = L.test,
     main = b[0]?.z ?? L.carriers.find((z) => t && z > t.end - v) ?? null;

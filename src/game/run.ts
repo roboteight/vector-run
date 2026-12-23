@@ -1,5 +1,7 @@
 /* Starting runs and sectors, and checkpoints (three to six gold gates a sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { artAt } from './artillery';
+import { spdOf } from '../level/rules';
 import { airOff } from './airfight';
 import { BORDER } from './bossShape';
 import type { BossKind } from '../types';
@@ -44,11 +46,12 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { convoy: 10, road: 5, valley: 11, slide: 2 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2 };
 /** dev only: the first seed from this one whose layout has everything the link asks for */
 function devSeed(seed: number, n: number, sky: boolean) {
   const asks: [string, (L: Level) => unknown][] = [
     ['convoy', (L) => L.convoy],
+    ['art', (L) => artAt(L, n, spdOf(n)) != null],
     ['road', (L) => L.city?.roads[0]],
     ['valley', (L) => L.hops?.some((h) => h.valley)],
     ['slide', (L) => L.slides?.[0]],
@@ -177,6 +180,14 @@ export function makeRun(
     G.z = devParam('convoy') ? G.L.convoy!.z - G.v * 2 : G.L.city!.roads[0].z - G.v * 6;
     G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
+  /* dev only: ?art=1 starts just before the friendly artillery joins you */
+  if (import.meta.env.DEV && devParam('art')) {
+    const z = artAt(G.L, G.sector, G.v);
+    if (z != null) {
+      G.z = z - G.v * 2;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    }
+  }
   /* dev only: ?slide=1 starts just before the first rockslide */
   if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
     G.z = G.L.slides[0].z - G.v * 6;
@@ -211,6 +222,9 @@ export function enter() {
     midDone: 0,
     train: null,
     trainDone: 0,
+    art: null,
+    siege: null,
+    artDone: 0,
     sideT: 5,
     en: [],
     bul: [],

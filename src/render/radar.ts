@@ -2,12 +2,14 @@
    the big pulsing dot (steady with Reduce motion). Told apart by shape as well as colour: bandits are solid dots, your
    Guard squadron hollow ones, heat seekers small diamonds. A tick over a dot means it's well above you, under it, well
    below. Anything past the edge of the radar sits on its rim, to show which way it is. On the rail the track is straightened out (ahead is up) and spread
-   sideways, and a squadron on its way shows as blinking rings before it arrives, with how far off it is. Drawn on the flat view
+   sideways, with what's coming on it (forks, crossings into the next street or valley, tunnels, roadblocks, the train and which
+   side it's on, but never a hidden path), and a squadron on its way shows as blinking rings before it arrives, with how far off it is. Drawn on the flat view
    (render.ts) and on a panel in the headset (vr/vr.ts). */
 import { X } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import { inbound } from '../game/inbound';
+import type { Biome } from '../types';
 
 /** how far it reaches (in a dogfight, and on the rail), and how far above or below you earns a tick */
 const REACH = 460,
@@ -21,6 +23,21 @@ const YOU = '#2ee8ff',
   SEEKER = '#ffb347',
   PAL = '#dff6ff',
   EDGE = '#ffd23d';
+
+const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
+/** what's next on the track, in words, when there are no fighters about */
+function routeText(): string {
+  if (G.boss || G.cave || G.L.len - G.z < 60) return '';
+  const L = G.L,
+    next: [number, string][] = [
+      ...L.forks.map((q): [number, string] => [q.zc, q.v ? 'Fork, up or down,' : 'Fork']),
+      ...(L.hops ?? []).map((q): [number, string] => [q.z, q.valley ? 'Next valley' : 'Next street']),
+      ...(L.city?.roads ?? []).filter((q) => !q.done).map((q): [number, string] => [q.z, 'Roadblock']),
+      ...L.zones.filter((q, i) => ROOFED.includes(q.b) && !(i && ROOFED.includes(L.zones[i - 1].b))).map((q): [number, string] => [q.z0, 'Tunnel']),
+    ],
+    n = next.filter(([z]) => z > G.z + 5 && z < G.z + RAIL).sort((a, b) => a[0] - b[0])[0];
+  return n ? `${n[1]} in ${Math.max(10, Math.round((n[0] - G.z) / 10) * 10)} m` : '';
+}
 
 type Dot = { x: number; y: number; far: boolean };
 
@@ -44,7 +61,7 @@ export function radarText(): string {
     } else if (!f) see(e.z - G.z, Math.hypot(e.z - G.z, e.ox));
   }
   if (!f) for (const q of inbound()) see(q.dz, Math.abs(q.dz));
-  return d < Infinity ? `Bandits ${way} ${Math.max(10, Math.round(d / 10) * 10)} m` : '';
+  return d < Infinity ? `Bandits ${way} ${Math.max(10, Math.round(d / 10) * 10)} m` : f ? '' : routeText();
 }
 
 /** draw it at (cx, cy), r across from the middle */
@@ -69,6 +86,45 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
       return put(dx * c - dz * s, dx * s + dz * c, m);
     },
     on = (ox: number, dz: number, m: number) => put(Math.max(-RAIL * 0.8, Math.min(RAIL * 0.8, (ox - (G.off || 0)) * WIDE)), dz, m);
+  /** what's coming on the track ahead. Each has its own shape: a fork splits the line, a crossing steps it aside, a tunnel is walled
+      both sides, a roadblock is a bar across it, and the train runs alongside as a row of blocks */
+  const route = () => {
+    const X0 = (across: number) => cx + across * k,
+      Y0 = (z: number) => cy - (z - G.z) * k,
+      near = (z0: number, z1: number) => z1 > G.z - RAIL && z0 < G.z + RAIL,
+      path = (...p: [number, number][]) => {
+        x.beginPath();
+        p.forEach(([a, z], i) => (i ? x.lineTo(X0(a), Y0(z)) : x.moveTo(X0(a), Y0(z))));
+        x.stroke();
+      };
+    x.globalAlpha = 0.95;
+    x.lineWidth = 1.6 * u;
+    x.strokeStyle = YOU;
+    G.L.zones.forEach((q, i) => {
+      const z1 = G.L.zones[i + 1]?.z0 ?? G.L.len;
+      if (ROOFED.includes(q.b) && near(q.z0, z1)) for (const s of [-1, 1]) path([s * 34, q.z0], [s * 34, z1]);
+    });
+    for (const q of G.L.forks) {
+      if (!near(q.zc - 30, q.zc + 90)) continue;
+      x.strokeStyle = EDGE;
+      for (const s of [-1, 1]) path([0, q.zc - 30], [s * 45, q.zc], [s * 45, q.zc + 70]);
+      if (q.v) {
+        /* (one goes up and one down: an arrow on each) */
+        for (const s of [-1, 1]) path([s * 45 - 14, q.zc + 78 - s * 10], [s * 45, q.zc + 78 + s * 10], [s * 45 + 14, q.zc + 78 - s * 10]);
+      }
+    }
+    x.strokeStyle = EDGE;
+    for (const q of G.L.hops ?? []) if (near(q.z, q.z + q.len)) for (const s of [-1, 1]) path([0, q.z], [s * 62, q.z + q.len], [s * 62, q.z + q.len + 40]);
+    x.strokeStyle = SEEKER;
+    x.lineWidth = 3 * u;
+    for (const q of G.L.city?.roads ?? []) if (!q.done && near(q.z, q.z)) path([-30, q.z], [30, q.z]);
+    const t = G.train;
+    if (t && t.ph !== 'dead') {
+      x.fillStyle = BANDIT;
+      for (const c of t.cars) if (near(c.z, c.z)) x.fillRect(X0(t.side * 58) - 2.6 * u, Y0(c.z) - 3.4 * u, 5.2 * u, 6.8 * u);
+    }
+    x.globalAlpha = 1;
+  };
   x.save();
   x.lineWidth = 1.4 * u;
   x.fillStyle = '#00121add';
@@ -107,6 +163,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     x.moveTo(cx, cy - r);
     x.lineTo(cx, cy + r);
     x.stroke();
+    if (!G.boss && !G.cave) route();
   }
   x.globalAlpha = 1;
   const tick = (p: { x: number; y: number }, dy: number, m: number) => {
@@ -148,6 +205,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);
     else huge(on(0, cv.p[2] - G.z, 8 * u), 99, false, CARRIER);
   }
+  if (f?.bs && G.boss?.at && G.boss.phase !== 'die') huge(at(G.boss.at[0], G.boss.at[1], 8 * u), 0, false, CARRIER);
   if (!f && G.boss && G.boss.phase !== 'die') huge(on(G.boss.ox, G.boss.z - G.z, 8 * u), 0, false, CARRIER);
   if (f) for (const a of f.allies) if (a.down == null) hollow(at(a.a.x, a.a.z, 3 * u), PAL, 2.3 * u);
   if (!f) {
@@ -169,6 +227,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     x.arc(p.x, p.y, (small ? 1.7 : e.big ? 4.5 : 3) * u, 0, 7);
     x.fill();
     if (f) tick(p, e.ap!.y - f.p[1], 3 * u);
+    else if (!small) tick(p, e.oy, 3 * u);
     if (f?.lock === e) ringed(p, 3 * u);
   }
   /* vehicles on the ground under a dogfight: small squares */
@@ -183,9 +242,10 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     }
   x.globalAlpha = 1;
   x.fillStyle = SEEKER;
-  for (const b of f ? G.bul : []) {
-    if (!b.hm || b.gone || b.dec) continue;
-    const p = at(b.x, b.z, 3 * u),
+  for (const b of G.bul) {
+    /* (on the rail, every rocket and heat seeker still ahead of you) */
+    if (!(b.hm || (!f && b.rkt)) || b.gone || b.dec || (!f && b.z < G.z)) continue;
+    const p = f ? at(b.x, b.z, 3 * u) : on(b.x - X(b.z), b.z - G.z, 3 * u),
       m = 2.6 * u;
     x.beginPath();
     x.moveTo(p.x, p.y - m);

@@ -17,6 +17,7 @@ import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
 import { drawObjects } from './objects';
 import { drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
+import { drawArtillery } from './artillery';
 import { drawChest, drawDog, drawSat, drawWing } from './support';
 import { arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
@@ -109,7 +110,7 @@ export function render() {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
     airScene();
     /* (circling the War Machine: it's out there with you) */
-    if (G.boss && af.wm) bossDraw();
+    if (G.boss && (af.wm || af.bs)) bossDraw();
     drawCarrier();
     drawObjects();
     drawAirAllies();
@@ -130,6 +131,7 @@ export function render() {
        than it, and its solid armour must not hide them */
     if (G.boss) bossDraw();
     drawTrain();
+    drawArtillery();
     drawObjects();
     drawWing();
     drawDog();
@@ -193,10 +195,11 @@ export function render() {
   smx.drawImage(cv, 0, 0, sm.width, sm.height);
   sm2x.clearRect(0, 0, sm2.width, sm2.height);
   sm2x.drawImage(sm, 0, 0, sm2.width, sm2.height);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.55;
+  /* (screened, not added: colours that are bright already keep their colour, where adding pushed them on to white) */
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.36;
   ctx.drawImage(sm, 0, 0, W, H);
-  ctx.globalAlpha = 0.65;
+  ctx.globalAlpha = 0.42;
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -204,8 +207,7 @@ export function render() {
     drawMeters();
     artCockpit();
     if (S.radar) {
-      /* (smaller on the rail, where the track matters more) */
-      const r = G.af && G.af.ph !== 'offer' ? 56 : 42,
+      const r = 56,
         y = H - 20 - r,
         t = radarText();
       drawRadar(ctx, W / 2, y, r);
@@ -246,7 +248,7 @@ function renderVR() {
   if (G.af && G.af.ph !== 'offer') {
     /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
     startRecording();
-    if (G.boss && G.af.wm) bossDraw();
+    if (G.boss && (G.af.wm || G.af.bs)) bossDraw();
     drawCarrier();
     drawObjects();
     drawAirAllies();
@@ -260,6 +262,7 @@ function renderVR() {
   drawCity();
   drawCarrier();
   drawTrain();
+  drawArtillery();
   drawObjects();
   drawWing();
   drawDog();

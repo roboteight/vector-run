@@ -8,6 +8,7 @@ import { G } from '../state';
 import type { V3 } from '../types';
 import { C, cs } from '../render/camera';
 import { airBlock } from '../render/city';
+import { SEA, swell } from '../render/airfight';
 
 /** what it draws with: the VR scene's batches of lines, faces and glows (vr/vr.ts) */
 export interface Brush {
@@ -30,18 +31,20 @@ export function buildArena(b: Brush) {
   const f = G.af!,
     y = f.ground,
     pal = P(),
-    grid = b.rgb(pal[0]),
+    grid = b.rgb(f.sea ? SEA : pal[0]),
+    lie = (x: number, z: number) => y + (f.sea ? swell(x, z) : 0),
     hill = b.rgb(pal[1]),
-    dark = b.rgb('#05070d'),
+    dark = b.rgb(f.sea ? '#04151a' : '#05070d'),
     rock = b.rgb('#0b0e18');
   /* the ground: one dark plate out to the horizon, with a thin glow where it meets the sky */
   const N = 40,
     rim = (i: number, r: number): V3 => cs(C.x + Math.sin((i / N) * 6.2832) * r, y - 0.4, C.z + Math.cos((i / N) * 6.2832) * r),
-    under = cs(C.x, y - 0.4, C.z);
+    /* (in rings: one long sliver from under you to the horizon upset the depth sorting, and hid the grid and anything low) */
+    RINGS = [0.5, 60, 200, 600, 2400];
   for (let i = 0; i < N; i++) {
     const p = rim(i, 2400),
       q = rim(i + 1, 2400);
-    b.poly([under, p, q], dark, 1);
+    for (let j = 1; j < RINGS.length; j++) b.poly([rim(i, RINGS[j - 1]), rim(i, RINGS[j]), rim(i + 1, RINGS[j]), rim(i + 1, RINGS[j - 1])], dark, 1);
     b.line(p, q, hill, 0.5);
   }
   /* the grid, fading with distance */
@@ -49,13 +52,13 @@ export function buildArena(b: Brush) {
     z0 = Math.floor((C.z - REACH) / STEP) * STEP;
   for (let a = x0; a <= C.x + REACH; a += STEP)
     for (let c = z0; c <= C.z + REACH; c += STEP) {
-      const o = cs(a, y, c);
+      const o = cs(a, lie(a, c), c);
       for (const [dx, dz] of [
         [STEP, 0],
         [0, STEP],
       ]) {
         const k = 0.6 * (1 - Math.hypot(a + dx / 2 - C.x, c + dz / 2 - C.z) / REACH);
-        if (k > 0.02) b.line(o, cs(a + dx, y, c + dz), grid, k);
+        if (k > 0.02) b.line(o, cs(a + dx, lie(a + dx, c + dz), c + dz), grid, k);
       }
     }
   /* over a city: a block to each square of the grid */

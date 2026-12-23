@@ -1,7 +1,7 @@
 /* The armoured train and its railway. Each car is a solid model on a common underframe: gun and missile cars with
    sloped armour, louvres and pipe runs, a cannon car, flatbeds with their drones standing on the deck, and the engine
    with stacks, a wedge nose and its reactor at the back, behind the first car. The battle is in game/train.ts. */
-import { ECOL, F, FAR, H, NEAR, W } from '../config';
+import { ECOL, F, FAR, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { carPose, engineBare, MUZ, partYaw, TRAIN_COL } from '../game/trainShape';
 import { S } from '../settings';
@@ -237,7 +237,7 @@ function place(q: TrainPart, at: (p: V3) => V3) {
   if (rec.on || q.kind === 'drone' || v[2] > 130) return;
   const s = q.sr * 1.1,
     l = s * 0.4;
-  ctx.strokeStyle = q.hit > 0 ? '#ffffff' : q.arm != null ? STEEL : q.kind === 'eng' ? ECOL.pu : GUN;
+  ctx.strokeStyle = q.hit > 0 ? HIT : q.arm != null ? STEEL : q.kind === 'eng' ? ECOL.pu : GUN;
   ctx.globalAlpha = 0.8;
   ctx.lineWidth = 1.4;
   ctx.beginPath();

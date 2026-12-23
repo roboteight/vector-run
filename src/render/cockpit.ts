@@ -343,14 +343,14 @@ export function drawBolts() {
     ctx.moveTo(tx, ty);
     ctx.lineTo(hx, hy);
     ctx.strokeStyle = GUN;
-    ctx.globalAlpha = 0.35 * GA;
-    ctx.lineWidth = 10 * s * tw;
+    ctx.globalAlpha = 0.2 * GA;
+    ctx.lineWidth = 8 * s * tw;
     ctx.stroke();
     ctx.globalAlpha = GA;
     ctx.lineWidth = 4 * s * tw;
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6 * s * tw;
+    ctx.strokeStyle = '#c4f7ff';
+    ctx.lineWidth = 1.3 * s * tw;
     ctx.stroke();
     if (b.tier > 2) {
       ctx.beginPath();
@@ -361,7 +361,7 @@ export function drawBolts() {
       ctx.stroke();
       ctx.globalAlpha = GA;
     }
-    const r = 18 * s * tw;
+    const r = 12 * s * tw;
     ctx.drawImage(glow(GUN), hx - r, hy - r, r * 2, r * 2);
   }
   ctx.lineCap = 'butt';

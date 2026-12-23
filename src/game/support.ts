@@ -11,6 +11,8 @@ import { biomeAt, canFree, openSky } from '../level/track';
 import { roofAt } from '../level/city';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
+import { warded } from './bossShape';
+import { callOpenStrike, inOpen } from './open';
 import { kill, live } from './combat';
 import { trainTargets } from './train';
 import { cityTargets } from './city';
@@ -131,7 +133,7 @@ function fireAlly(s: Ally, strike: boolean) {
   let t: Target | null = null;
   const b = G.boss;
   if (b && b.phase === 'fight') {
-    const blocks = b.segs.filter((g) => live(g));
+    const blocks = b.segs.filter((g) => live(g) && !warded(g));
     t = blocks.length ? blocks[Math.floor(Math.random() * blocks.length)] : coreOpen() && live(b.core) ? b.core : null;
   }
   if (!t && !strike) {
@@ -230,11 +232,10 @@ export function stepDog(dt: number) {
   }
   for (const s of d.ships) {
     if (s.down != null) {
-      /* hit: roll over and fall away trailing sparks */
+      /* hit: it pulls out for repairs, climbing away trailing smoke */
       s.down += dt;
-      s.dz -= dt * 6;
-      s.y -= dt * (6 + s.down * 14);
-      s.ang += dt * 5;
+      climbOut(s, s.down, dt);
+      s.ang = Math.sin(s.down * 3) * 0.4;
       if (s.sx != null && Math.random() < dt * 30)
         G.fx.push({ k: 'flash', x: s.sx, y: s.sy!, r: 10 + Math.random() * 8, col: Math.random() < 0.5 ? '#ff9a3d' : '#5a5a5a', t: 0, life: 0.5 });
       continue;
@@ -282,7 +283,7 @@ export function stepDog(dt: number) {
       }
     }
   }
-  /* now and then a raider snaps a shot at a friendly; one may go down */
+  /* now and then a raider snaps a shot at a friendly; one may have to pull out for repairs */
   if (d.over == null && (d.snap -= dt) <= 0) {
     d.snap = 3 + Math.random() * 3;
     const e = foes[Math.floor(Math.random() * foes.length)],
@@ -294,12 +295,12 @@ export function stepDog(dt: number) {
         d.lost = 1;
         s.down = 0;
         crunch(0.3, 0.6, 700);
-        announce('A friendly fighter is hit and going down.');
-        popText(s.sx!, s.sy! - 20, 'Guard Two is hit!', ALLY, 1.4);
+        announce('A friendly fighter is hit and pulling out for repairs.');
+        radio('guard', 'Guard Two is hit!', 'Pulling out for repairs. You can finish them.');
       }
     }
   }
-  d.ships = d.ships.filter((s) => (s.down == null || s.down < 2.5) && s.dz < 400);
+  d.ships = d.ships.filter((s) => (s.down == null || s.down < 3.5) && s.dz < 400);
   if (d.over != null && d.t - d.over > 3) G.dog = null;
 }
 
@@ -332,7 +333,8 @@ export function callAirstrike() {
     return;
   }
   G.air--;
-  squadron('strike');
+  if (inOpen()) callOpenStrike();
+  else squadron('strike');
   radio('guard', 'Guard squadron, cleared hot on the boss.', 'Airstrike inbound. Keep firing.');
   tone(300, 900, 0.4, 'sawtooth', 0.06);
 }

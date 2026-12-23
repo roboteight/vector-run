@@ -1,6 +1,6 @@
 /* Fighters: the friendly strike fighter and the enemy raiders share this airframe. Kept free of game logic so
    the bestiary can draw raiders without the rest of the game. */
-import { F, H, NEAR, W } from '../config';
+import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { S } from '../settings';
 import type { V3 } from '../types';
@@ -125,15 +125,18 @@ export function drawFighter(
     /* recording for the Three.js look: the hull, wings, canards and fins as solid crystal panels, the canopy,
        keel and missiles as lines, and a glowing heart in each afterburner */
     const V = PTS.map(([x, y, zz]) => cs(...wp(x, y, zz))),
-      hot = look.line === '#ffffff';
+      hot = look.line === HIT,
+      /* (its own colour rather than the pale line, no glow, and dimmer far off: close-packed pale lines burn out to white) */
+      col = hot ? look.line : look.halo,
+      k = Math.max(0.4, Math.min(0.85, 40 / Math.max(1, V[0][2])));
     for (const r of [false, true]) {
       for (const [loop] of LOOPS) {
         const v = loop.map((n) => V[IX[mir(n, r)]]),
           e: number[] = [];
         v.forEach((_, i) => e.push(i, (i + 1) % v.length));
-        rec.parts.push({ v, e, col: look.line, lw: 1, solid: true, hot });
+        rec.parts.push({ v, e, col, lw: 1, k, quiet: 1, solid: true, hot, faces: [v.map((_, i) => i)], fill: look.hull });
       }
-      for (const l of LINES) rec.parts.push(polyPart(l.map((n) => V[IX[mir(n, r)]]), look.line, 0.8, { hot }));
+      for (const l of LINES) rec.parts.push(polyPart(l.map((n) => V[IX[mir(n, r)]]), col, 0.8, { hot, k: k * 0.8, quiet: 1 }));
     }
     for (const n of ['n', 'nR']) rec.parts.push({ v: [], e: [], col: look.flare, lw: 1, solid: false, core: { at: V[IX[n]], r: 0.35 * SC } });
     return c;

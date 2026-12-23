@@ -2,14 +2,16 @@
    a dogfight, a Warden and a train's reactor always carry one; fighters on the rail, ground vehicles, the train's guns and a city's guns show theirs
    once you've damaged them, until you've left them alone for a couple of seconds. A pale strip marks what your last shots took off, then drains away. Bosses have the
    meter at the top of the screen, and a carrier's guns their own. The headset draws the same list (vr/vr.ts). */
-import { ECOL, F, H, TYPES, W } from '../config';
+import { ECOL, F, H, HIT, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { allT, target } from '../game/combat';
+import { bossLeft, coreOpen } from '../game/boss';
+import { bWorld, warded } from '../game/bossShape';
 import { isGround } from '../game/groundShape';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
-import { inp } from '../state';
-import type { Enemy, Target, V3 } from '../types';
+import { G, inp } from '../state';
+import type { BossSeg, Enemy, Target, V3 } from '../types';
 import { cs, toScr } from './camera';
 
 export interface Meter {
@@ -48,6 +50,8 @@ function wants(o: Target): 0 | 1 | 2 {
     if (e.ap || e.big) return 2;
     return e.type === 'raider' || e.type === 'drone' || isGround(e.type) ? 1 : 0;
   }
+  /* (a weapon on a boss you're flying round) */
+  if (G.af?.bs && G.boss?.segs.includes(o as BossSeg)) return 1;
   const kind = (o as { kind?: string }).kind;
   if ('tp' in o) return kind === 'drone' || (o.cz ?? 0) > TRAIN_FAR ? 0 : kind === 'eng' ? 2 : 1;
   if ('cg' in o) return kind === 'hull' ? 2 : 0;
@@ -93,10 +97,58 @@ export function meters(vr = false): Meter[] {
     const r = o.sr ?? 10,
       [x, y] = o.rc ? toScr((o.rc[0] + o.rc[2]) / 2, o.rc[1]) : [o.sx, o.sy! - r],
       big = o.rc || o.ff ? 110 : 90;
-    out.push({ ...base, x, y: y - 8, w: Math.max(vr ? 40 : 30, Math.min(big, r * 1.7)), cz: o.cz ?? 40 });
+    out.push({ ...base, x, y: y - 12, w: Math.max(vr ? 40 : 30, Math.min(big, r * 1.7)), cz: o.cz ?? 40 });
   }
+  const top = vr ? bossMeter() : null;
+  if (top) out.push(top);
   return out;
 }
+/** (in the headset, which has no meter along the top) a boss's own, floating over it: always there while you fight it */
+function bossMeter(): Meter | null {
+  const b = G.boss;
+  if (!b || b.phase !== 'fight') return null;
+  const w = bWorld(0, 32, -8, 0),
+    /* (while it's underwater, just over the surface) */
+    c = cs(w[0], G.af ? Math.max(w[1], G.af.ground + 14) : w[1], w[2]),
+    k = Math.max(0, Math.min(1, bossLeft() / b.total));
+  bossWas = Math.max(k, Math.min(1, bossWas) - 0.006);
+  if (b.t < 1) bossWas = k;
+  return { k, was: bossWas, x: 0, y: 0, w: 190, cz: Math.hypot(...c), at: c, hit: false, a: 1 };
+}
+let bossWas = 1;
+
+/** corner brackets round what you can shoot on a boss you're flying round: each weapon in reach, and its core while that's open */
+export interface Mark {
+  x: number;
+  y: number;
+  r: number;
+  cz: number;
+  core: boolean;
+  hit: boolean;
+}
+export function marks(): Mark[] {
+  const b = G.boss;
+  if (!b || b.phase !== 'fight' || !G.af?.bs) return [];
+  const out: Mark[] = [],
+    add = (o: Target, core: boolean) => {
+      if (o.sx == null || o.gone) return;
+      const rc = o.rc,
+        [x, y] = rc ? toScr((rc[0] + rc[2]) / 2, (rc[1] + rc[3]) / 2) : [o.sx, o.sy!];
+      out.push({ x, y, r: Math.max(9, Math.min(46, (rc ? Math.max(rc[2] - rc[0], rc[3] - rc[1]) / 2 : o.sr ?? 10) * 1.1)), cz: o.cz ?? 100, core, hit: o.hit > 0 });
+    };
+  for (const g of b.segs) if (!g.hide && !warded(g)) add(g, false);
+  if (coreOpen()) add(b.core, true);
+  return out;
+}
+/** a mark's four corners, as lines round its middle */
+export const corners = (r: number): [number, number, number, number][] =>
+  [-1, 1].flatMap((i) => [-1, 1].flatMap((j): [number, number, number, number][] => [
+    [i * r, j * r, i * r * 0.5, j * r],
+    [i * r, j * r, i * r, j * r * 0.5],
+  ]));
+export const MARK = '#ffe14d',
+  MARK_CORE = '#ffffff';
+
 /** green, then amber under half, then red under a quarter (its length says the same) */
 export const meterCol = (k: number) => (k > 0.5 ? '#6dff9c' : k > 0.25 ? '#ffd23d' : '#ff5a5a');
 /** how tall a meter is, on the flat view's screen */
@@ -104,6 +156,20 @@ export const METER_H = 6;
 
 /** the flat view's: level whatever the view is doing, and kept clear of the display along the top */
 export function drawMeters() {
+  for (const m of marks()) {
+    ctx.beginPath();
+    for (const [a, b, c, d] of corners(m.r)) {
+      ctx.moveTo(m.x + a, m.y + b);
+      ctx.lineTo(m.x + c, m.y + d);
+    }
+    /* (dark behind, so they stand out on the hull) */
+    ctx.strokeStyle = '#000000c0';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = m.hit ? HIT : m.core ? MARK_CORE : MARK;
+    ctx.lineWidth = m.core ? 2.6 : 1.8;
+    ctx.stroke();
+  }
   /* (far to near) */
   for (const m of meters().sort((a, b) => b.cz - a.cz)) {
     if (m.x < 0 || m.x > W || m.y > H || m.y < -160) continue;

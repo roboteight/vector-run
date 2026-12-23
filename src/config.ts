@@ -36,6 +36,8 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
 };
 /** cyan is reserved for the player's mech */
 export const GUN = '#2ee8ff';
+/** the outline of anything you've just hit, everywhere: a colour, never a white glow, so you can still see what you're aiming at */
+export const HIT = '#ff7a1a';
 export const PU: Record<PowerKind, string> = {
   spread: 'Spread shot',
   rapid: 'Rapid fire',

@@ -1,7 +1,7 @@
 /* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
-import { F, FAR, H, NEAR, W } from '../config';
+import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
 import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
@@ -179,7 +179,7 @@ function bridge(s: Span) {
     /* (brought down, its middle drops away) */
     drop = s.fall != null ? s.fall * s.fall * 18 : 0,
     y = Y(s.z) + s.y,
-    col = s.hit > 0 ? '#ffffff' : s.low || s.hold ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
+    col = s.hit > 0 ? HIT : s.low || s.hold ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#070a12', col },
     P3 = (u: number, v: number, w: number) => cs(x + u, y + v - drop * (1 - (u / 17) ** 2) - sagAt(s, u), s.z + w),
     us = [-16, -10.7, -5.3, 0, 5.3, 10.7, 16],
@@ -336,7 +336,7 @@ function street() {
         }
         if (o.hit > 0) white.push(...pole.splice(from));
       }
-      if (white.length) queue({ dz: dz - h - 0.01, quads: [], lines: white, nodes: [], col: '#ffffff' });
+      if (white.length) queue({ dz: dz - h - 0.01, quads: [], lines: white, nodes: [], col: HIT });
       queue({ dz: dz - h, quads: [], lines: [...pole, ...out], nodes: [], col: '#8b97ab' });
       queue({ dz: dz - h - 0.02, quads: [], lines: on, nodes: [], col: { red: '#ff3b4d', amber: '#ffc83d', green: '#3dff8a' }[state] });
     }

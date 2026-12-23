@@ -2,7 +2,14 @@
    viewer, bestiary.html) can draw a boss without pulling in the game's menus and HUD. */
 import { X, Y } from '../level/track';
 import { G } from '../state';
-import type { Boss, BossDef, BossKind, BossSeg, Mesh3, V3 } from '../types';
+import { WATER } from './eel';
+import { ironBox, ironCore, ironMuzzle, IRON_POS } from './ironShape';
+import { GUNSHIP_BOX, gunshipCore, gunshipMuzzle, GUNSHIP_POS } from './gunshipShape';
+import { isLeg, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
+import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
+
+/** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
+export const waterAt = (z: number) => (G.af?.sea ? G.af.ground : Y(z) + WATER);
 
 /** the current boss's colours and display name */
 export const look = { col: '#ff3d7f', core: '#ffe9a8', name: 'Bastion' };
@@ -20,26 +27,42 @@ export const BDEF: Record<BossKind, BossDef> = {
     intro: 'a ring fortress',
   },
   maw: {
-    dist: 1.35,
+    dist: 1.6,
     name: 'Maw',
     col: '#b6ff3d',
-    core: '#ff3030',
-    n: 8,
-    ang: (i) => [40, 75, 105, 140, 220, 255, 285, 320][i],
-    rs: 0.85,
+    core: '#ff4a3a',
+    n: 10,
+    ang: (i) => i * 36,
+    rs: 1,
     spin: 0,
-    intro: 'a fanged head whose jaws open to bare its throat',
+    intro:
+      'an armoured attack helicopter with jaws painted on its nose, missile boxes, rocket pods and guns on its short wings, a cannon under its chin, a gun in each side door and another under its tail; its reactor sits between its engines, behind the rotor',
+    mil: 'air',
+    cr: 0.6,
+    tough: 1.5,
+    pos: (i) => GUNSHIP_POS[i],
+    box: (i) => GUNSHIP_BOX[i],
+    coreAt: (b) => gunshipCore(b),
   },
   widow: {
-    dist: 1.25,
+    dist: 1.8,
     name: 'Widow',
     col: '#c04dff',
     core: '#ff2a4a',
-    n: 8,
-    ang: (i) => 22.5 + 45 * i,
-    rs: 0.7,
-    spin: 0.5,
-    intro: 'an eight-legged hunter that reaches for you',
+    n: 14,
+    ang: (i) => i * 25,
+    rs: 1,
+    spin: 0,
+    intro:
+      'a spider as tall as a tower, walking on eight legs you can fly between, with a canopy of missile racks, gun turrets and a mortar over its back and a laser under its belly; shoot out four of its knees and it falls, and the reactor in its tail opens',
+    mil: 'ground',
+    base: STAND,
+    cr: 0.8,
+    /* (its knees take a little more than its guns) */
+    hard: (i) => (isLeg(i) ? 2.6 : 1.2),
+    pos: (i, b) => spiderPos(i, b),
+    box: (i) => SPIDER_BOX(i),
+    coreAt: () => SPIDER_CORE,
   },
   reaper: {
     dist: 1.45,
@@ -106,13 +129,13 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'an armoured missile carrier on six wheels, with rocket pods on its deck, guns on its flanks and its reactor behind blast doors',
+      'an armoured missile carrier on twelve wheels, with four rocket pods that turn to follow you, a gun turret on each front fender and a big missile on its back that chases you; its reactor rises through the roof of the housing in its middle',
     mil: 'ground',
-    mid: true,
     sz: 0.8,
     base: 20,
     pos: (i) => IRON_POS[i],
-    box: (i) => (i < 4 ? [6, 5, 7] : [3.5, 3.5, 5]),
+    box: (i) => ironBox(i),
+    coreAt: (b) => ironCore(b),
   },
   stormcrow: {
     dist: 1.65,
@@ -144,7 +167,6 @@ export const BDEF: Record<BossKind, BossDef> = {
     intro:
       'a super-heavy tank on four tracks, with gun turrets on the corners of its deck, mortar pods beside its main turret, two swivelling missile launchers on the turret roof and a twin rail cannon; its reactor sits behind shutters in the turret',
     mil: 'ground',
-    mid: true,
     sz: 0.85,
     base: 16,
     cr: 0.6,
@@ -165,7 +187,6 @@ export const BDEF: Record<BossKind, BossDef> = {
     intro:
       'a heavily armoured war engine on four legs that trots like a dog, with rotary cannons on its shoulders, missile racks and mortars on its back, a chin gun, guns on its knees and a turret of twin siege cannons; its reactor sits behind blast doors in its head',
     mil: 'ground',
-    mid: true,
     sz: 1.05,
     base: 31,
     cr: 0.6,
@@ -186,7 +207,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'a flying submarine carrier held up by four lift fans (shoot two off and it crashes, hurls the rest at you, and fights on from the lagoon or on tank treads, launching Screamer fighters), with gun batteries and two swivelling missile turrets along its sides, missile cells on its deck, torpedo tubes in its bow, hangars that launch fighters and a giant laser that rises from its deck; it dives under the lagoon and comes back up somewhere else, and its reactor sits behind blast doors on the front of its tower',
+      'a flying submarine carrier held up by four turbines (its guns are armoured until you shoot two of them off; then it crashes, hurls the rest at you, and fights on from the lagoon, diving and launching Screamer fighters), with gun batteries and two swivelling missile turrets along its sides, missile cells on its deck, torpedo tubes in its bow, hangars that launch fighters and a giant laser that rises from its deck; it dives under the lagoon and comes back up somewhere else, and its reactor sits behind blast doors on the front of its tower',
     mil: 'air',
     sea: true,
     cr: 0.75,
@@ -195,24 +216,6 @@ export const BDEF: Record<BossKind, BossDef> = {
     coreAt: () => [0, 16, -22.6],
   },
 };
-/** the Ironclad's armour: four rocket pods, the back pair raised on the launcher so you can see them over the
-    front pair, then the two gun sponsons on its flanks */
-/** where the Ironclad's weapons fire from, in boss units: a rocket pod's launch tube k (2 rows of 3, on the face
-    toward you), a gun's barrel end k (0 lower, 1 upper), and the mouth of the big launcher at the back */
-export function ironTube(i: number, k: number): V3 {
-  const p = IRON_POS[i];
-  return [p[0] + ((k % 3) - 1) * 3.4, p[1] + (Math.floor(k / 3) - 0.5) * 4, p[2] - 7.2];
-}
-export function ironMuzzle(i: number, k: number): V3 {
-  const p = IRON_POS[i];
-  return [p[0] - Math.sign(p[0]) * 0.6, p[1] + (k ? 1.2 : -1.2), p[2] - 5 - 14.8];
-}
-/** the big missile's erector angle (radians up from level) */
-export const ironLift = (b: Boss) => 0.85 + Math.sin(b.t * 0.4) * 0.12;
-export function ironLauncher(b: Boss, side: number): V3 {
-  const e = ironLift(b);
-  return [side * 2.4, -6 + Math.sin(e) * 33, 18 + Math.cos(e) * 33];
-}
 /* ---------- solids for the military bosses' armour ---------- */
 /** a box of half sizes h */
 export function boxMesh(h: V3): Mesh3 {
@@ -339,6 +342,18 @@ export function milShot(
   i: number,
   k: number,
 ): { p: V3; how: 'rocket' | 'missile' | 'tracer' | 'rail'; arc?: number; T?: number } {
+  if (b.kind === 'maw') {
+    const p = gunshipMuzzle(b, i, k);
+    if (i >= 0 && i < 2) return { p, how: 'rocket', arc: 2, T: 2.3 };
+    if (i >= 0 && i < 4) return { p, how: 'rocket', arc: 0.8, T: 2 };
+    return { p, how: 'tracer' };
+  }
+  if (b.kind === 'widow') {
+    const p = spiderMuzzle(b, i, k);
+    if (i === 8 || i === 9) return { p, how: 'rocket', arc: 6, T: 2.8 };
+    if (i === 12) return { p, how: 'rocket', arc: 20 + Math.random() * 5, T: 3.6 };
+    return { p, how: 'tracer' };
+  }
   if (b.kind === 'leviathan') {
     if (i < 0) return { p: [0, 23, -14], how: 'tracer' };
     if (i < 4) return { p: levMuzzle(b, i, k), how: 'tracer' };
@@ -367,9 +382,10 @@ export function milShot(
     if (i < 4) return { p: [p[0], p[1], p[2] - 11.5], how: 'missile' };
     return { p: [p[0], p[1], p[2] - 14], how: 'tracer' };
   }
-  if (i < 0) return { p: ironLauncher(b, k % 2 ? 1 : -1), how: 'rocket', arc: 3, T: 3.4 };
-  if (i < 4) return { p: ironTube(i, k), how: 'rocket', arc: 8 + Math.random() * 5, T: 3.3 };
-  return { p: ironMuzzle(i, k), how: 'tracer' };
+  const p = ironMuzzle(b, i, k);
+  if (i < 0) return { p, how: 'rocket', arc: 6, T: 3 };
+  if (i < 4) return { p, how: 'rocket', arc: 5 + Math.random() * 4, T: 2.9 };
+  return { p, how: 'tracer' };
 }
 
 /* ---------- the Juggernaut: a super-heavy tank on four splayed tracks ---------- */
@@ -460,14 +476,6 @@ function jugBox(a: number): Mesh3 {
   return jugBoxAt.m;
 }
 
-const IRON_POS: V3[] = [
-  [-21, -2, -4],
-  [21, -2, -4],
-  [-21, 11, 12],
-  [21, 11, 12],
-  [-35, -9, -14],
-  [35, -9, -14],
-];
 /** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new, then they all return as
     Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine */
 export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine'];
@@ -601,10 +609,6 @@ export function segOff(g: BossSeg, b: Boss): V3 {
       return [p[0] - r[0], p[1] - r[1], p[2]];
     };
   switch (b.kind) {
-    case 'maw': {
-      const o = 4 + b.open * 12 + Math.sin(b.t * 9) * (1 - b.open) * 1.2;
-      return [0, g.i < 4 ? o : -o, 0];
-    }
     case 'hydra': {
       const n = hydraNeck(Math.floor(g.i / 2), b);
       return to(g.i % 2 ? n.head : n.mid);
@@ -643,11 +647,11 @@ const LEV_POS: V3[] = [
   [-9.9, -2.4, 24],
   [9.9, -2.4, 24],
   [0, 0, 16],
-  /* the four lift fans under it (11 to 14): front left, front right, back left, back right */
-  [-14, -7.5, -32],
-  [14, -7.5, -32],
-  [-13.5, -7.5, 40],
-  [13.5, -7.5, 40],
+  /* the four turbines that hold it up, out on pylons either side (11 to 14): front left, front right, back left, back right */
+  [-23.5, -3.5, -34],
+  [23.5, -3.5, -34],
+  [-23, -3.5, 42],
+  [23, -3.5, 42],
   /* the two missile turrets (15 and 16), on sponsons on its upper flanks: the pivot, at the launcher box's middle */
   [-8.4, 10, -8],
   [8.4, 10, -8],
@@ -666,8 +670,41 @@ export function treadDrop(e: number) {
     sm = (k: number) => k * k * (3 - 2 * k);
   return TREAD_DROP * sm(dn) - TREAD_SETTLE * sm(out);
 }
-/** the lift-fan armour pieces */
+/** its turbines: how wide (nearly as wide across as the hull, so they look able to carry it) and half how deep */
+export const FAN_R = 10.5,
+  FAN_D = 4;
+/** their casing from the top down, as [radius, height]: an intake lip, a deep drum, and a nozzle narrowing below it */
+export const FAN_CASE: [number, number][] = [
+  [FAN_R * 0.93, FAN_D],
+  [FAN_R, FAN_D - 1.2],
+  [FAN_R, -1.6],
+  [FAN_R * 0.84, -4.2],
+  [FAN_R * 0.66, -7.6],
+];
+/** a solid turned about the vertical from a profile, flat at both ends */
+function turned(P: [number, number][], n: number): Mesh3 {
+  const at = (r: number, i: number) => r * n + (i % n);
+  return {
+    v: P.flatMap(([r, y]) => Array.from({ length: n }, (_, i): V3 => [Math.cos((i / n) * 6.2832) * r, y, Math.sin((i / n) * 6.2832) * r])),
+    f: [
+      Array.from({ length: n }, (_, i) => i),
+      ...P.slice(1).flatMap((_, r) => Array.from({ length: n }, (_, i) => [at(r, i), at(r, i + 1), at(r + 1, i + 1), at(r + 1, i)])),
+      Array.from({ length: n }, (_, i) => (P.length - 1) * n + i),
+    ],
+  };
+}
+/** the turbines among its armour pieces */
 export const LEV_FANS = [11, 12, 13, 14];
+/** the Leviathan's guns are armoured until two of its turbines are gone and it comes down: they take only ARMOURED of any damage, and
+    never fall below WORN of their strength (its reactor stays shut) */
+export const ARMOURED = 0.25,
+  WORN = 0.5;
+export const warded = (o: Target) => {
+  const b = G.boss;
+  /* (the Widow's reactor is shut in its tail until it falls) */
+  if (b?.kind === 'widow') return b.crip !== 'down' && o === b.core;
+  return !!b && b.kind === 'leviathan' && !b.crip && (o === b.core || (!!o.seg && !LEV_FANS.includes((o as BossSeg).i)));
+};
 /** the missile turrets' armour pieces */
 export const LEV_MSL = [15, 16];
 /** (its gun batteries are drawn this much bigger than they were first made) */
@@ -681,7 +718,7 @@ const LEV_MESH: Mesh3[] = [
   boxMesh([1.2, 4, 7]),
   boxMesh([1.2, 4, 7]),
   boxMesh([3.4, 2.4, 4.4]),
-  ...[0, 1, 2, 3].map(() => cylMesh('y', 4.3, -2.1, 2.1, 12)),
+  ...[0, 1, 2, 3].map(() => turned(FAN_CASE, 16)),
   /* (the missile turrets' boxes are turned and raised as they aim: see levMslMesh) */
   boxMesh([3, 2.2, 4]),
   boxMesh([3, 2.2, 4]),
@@ -709,6 +746,10 @@ export function levLaserTip(b: Boss): V3 {
 /** which way something at p on the Leviathan would point to aim at you (radians about the vertical, 0 straight
     ahead, positive to its right) */
 export function levAim(b: Boss, p: V3) {
+  if (G.af?.bs) {
+    const q = bLocal(G.af.p);
+    return Math.atan2(q[0] - p[0], p[2] - q[2]);
+  }
   const S0 = b.S || 1,
     dx = -b.ox / S0 - p[0],
     dz = -b.d / S0 - p[2];

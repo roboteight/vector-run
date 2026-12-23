@@ -7,7 +7,7 @@ import { P, S } from '../settings';
 import { G } from '../state';
 import type { AirPilot, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
-import { isGun } from '../game/airfight';
+import { AWAY_T, isGun } from '../game/airfight';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
 import { drawDrone } from './drone';
@@ -42,6 +42,13 @@ function sky() {
   ctx.globalAlpha = 1;
 }
 
+/** the lagoon a boss is fought over: its colour, and how high its swell is at a point (flat with Reduce motion) */
+export const SEA = '#28c4d8';
+export const swell = (x: number, z: number) => {
+  const t = S.calm ? 0 : performance.now() / 1000;
+  return 0.5 + 0.5 * Math.sin(x * 0.045 + t * 0.9) * Math.cos(z * 0.038 - t * 0.7);
+};
+
 /** the ground grid under you, in bands that fade with distance (each line in short pieces, so the far ones drop
     out past the view distance) */
 function grid() {
@@ -52,7 +59,9 @@ function grid() {
     x0 = Math.floor((C.x - reach) / step) * step,
     z0 = Math.floor((C.z - reach) / step) * step,
     pal = P();
-  ctx.strokeStyle = pal[0];
+  /* (over a lagoon it's water: a gentle swell, in its own colour) */
+  const sw = (p: V3): V3 => (f.sea ? [p[0], p[1] + swell(p[0], p[2]), p[2]] : p);
+  ctx.strokeStyle = f.sea ? SEA : pal[0];
   ctx.lineWidth = 1;
   for (const band of [0, 1, 2]) {
     const lo = (band * reach) / 3,
@@ -74,7 +83,7 @@ function grid() {
         ] as [V3, V3][]) {
           const d = Math.hypot((p[0] + q[0]) / 2 - C.x, (p[2] + q[2]) / 2 - C.z);
           if (d < lo || d >= hi) continue;
-          seg2(cs(...p), cs(...q));
+          seg2(cs(...sw(p)), cs(...sw(q)));
         }
       }
     ctx.stroke();
@@ -261,6 +270,11 @@ export function drawAirAllies() {
   const f = G.af;
   if (!f) return;
   for (const s of f.allies) {
+    /* (away for repairs) */
+    if (s.down != null && s.down > AWAY_T) {
+      s.sx = null;
+      continue;
+    }
     const a = s.a,
       c = drawFighter(a.x, a.y, a.z, a.bank, f.t, s.seed, ALLY_LOOK, 1, a.yaw, a.pitch);
     s.sx = c ? c[0] : null;

@@ -1,17 +1,17 @@
-/* The Leviathan: a flying submarine carrier. A long armoured hull with a conning tower, four lift fans holding it
+/* The Leviathan: a flying submarine carrier. A long armoured hull with a conning tower, four turbines holding it
    over the lagoon, a shrouded propeller and cross fins at the stern. Its armour (gun batteries, missile cells,
    torpedo tubes, hangars and the laser turret) is drawn as solids in boss.ts; this draws the boat they sit on
    (levBody, before them), the detail on them (levOver, after them), and the water it throws up going in and out of
    the lagoon. Everything is cut off at the water's surface while it dives (bossKit's water). */
 import { F, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { WATER } from '../game/eel';
-import { bLocal, bWorld, LEV_FANS, LEV_MSL, levMslAt, levMslPt, levMslTube, treadDrop, TREAD_R, TREAD_UP, levCell, levLaserAt, levLaserTip, levPos, levYaw, LEV_TK, LEV_BAYS, LEV_TORP_Z, look } from '../game/bossShape';
+import { beamAt } from '../game/beam';
+import { bLocal, bWorld, FAN_CASE, FAN_D, FAN_R, LEV_FANS, LEV_MSL, levMslAt, levMslPt, levMslTube, treadDrop, TREAD_R, TREAD_UP, levCell, levLaserAt, levLaserTip, waterAt, levPos, levYaw, LEV_TK, LEV_BAYS, LEV_TORP_Z, look } from '../game/bossShape';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Boss, V3 } from '../types';
-import { bLines, diam, glowAt, plates, prism, prismZ } from './bossKit';
+import { bLines, layers, paint, diam, glowAt, plates, prism, prismZ } from './bossKit';
 import { cylY, face, facing, loft, louvre, ngon, on, pipe, slab, stadium, vent, wires, type Face } from './bossMil';
 import { C, cs } from './camera';
 import { glow } from './canvas';
@@ -94,7 +94,7 @@ function steam(p: V3, dir: V3, ph: number, size: number, fade: number) {
   glowAt([p[0] + dir[0] * ph, p[1] + dir[1] * ph + ph * 3, p[2] + dir[2] * ph], size * (0.6 + ph * 1.6), '#e6f2f4', (1 - ph) * 0.4 * fade);
 }
 /** the lagoon's surface height at z, in the world */
-const wy = (z: number) => Y(z) + WATER;
+const wy = (z: number) => waterAt(z);
 
 /* ---------- drawing in world space: spray, foam, the wake and the beam aren't part of the boat ---------- */
 function wGlow(w: V3, r: number, col: string, a: number) {
@@ -178,13 +178,8 @@ function onWater(lx: number, lz: number): V3 {
 }
 
 /* ---------- the boat ---------- */
-/** the lift fans: under the hull, two forward and two aft, on pylons */
-const FANS: V3[] = [
-  [-14, -7.5, -32],
-  [14, -7.5, -32],
-  [-13.5, -7.5, 40],
-  [13.5, -7.5, 40],
-];
+/** its turbines, two forward and two aft, out on pylons */
+const FANS: V3[] = LEV_FANS.map((i) => levPos(i));
 export function levBody(b: Boss, fade: number) {
   const C1 = look.col,
     C2 = look.core,
@@ -252,7 +247,9 @@ export function levBody(b: Boss, fade: number) {
     ],
     16,
   );
+  layers.body = true;
   plates(hull, [0, 0, 0], C1, fade, { dark: 0.08, lit: 0.4, lw: 1.3 });
+  layers.body = false;
   /* the casing along its back, the deck on top of it */
   plates(prismZ([[-4.6, 8.9], [4.6, 8.9], [4, 10.6], [-4, 10.6]], -46, 42), [0, 9.8, 0], C1, fade, o);
   /* ---- the steam age: riveted bands round the hull ---- */
@@ -506,42 +503,31 @@ export function levBody(b: Boss, fade: number) {
     0.4,
     fade * 0.8,
   );
-  /* ---- the lift fans under the hull, blowing down onto the water ---- */
+  /* ---- the turbines out either side, drawing air in at the top and blowing it down onto the water ---- */
   FANS.forEach(([x, y, z], fi) => {
     const s = Math.sign(x),
-      lost = b.segs[LEV_FANS[fi]]?.gone;
-    plates(prism([[-5.5, z - 2.2], [-2.4, z - 2.2], [-2.4, z + 2.2], [-5.5, z + 2.2]], s * 7.5, s * 10.6), [s * 9, -4, z], C1, fade, o);
+      lost = b.segs[LEV_FANS[fi]]?.gone,
+      root = s * 6.5,
+      rim = x - s * (FAN_R - 0.6),
+      mid = (root + rim) / 2;
+
+    /* the mounting: a massive tapering arm, a gearbox on top of it, and a pair of hydraulic struts bracing it to the hull */
+    plates(prism([[y - 3, z - 7.5], [y + 1.2, z - 8], [y + 3, z - 5], [y + 3, z + 5], [y + 1.2, z + 8], [y - 3, z + 7.5]], root, rim + s * 0.6), [mid, y, z], C1, fade, o);
+    plates(prism([[y + 3, z - 3.4], [y + 5.4, z - 2.4], [y + 5.4, z + 2.4], [y + 3, z + 3.4]], s * 8.4, rim - s * 0.4), [mid, y + 4, z], C1, fade, { dark: 0.12, lit: 0.45, lw: 1 });
+    bLines([-6, 6].map((d): V3[] => [[s * 8.8, 4.2, z + d], [rim, y + 2.6, z + d]]), 0, BRASS, 2.6, 0.4, fade);
     if (lost) {
       /* torn off: a ragged stub of the mounting, sparking and trailing smoke */
-      const end = s * 10.6,
-        rag: V3[][] = [
-          [[end, -5.5, z - 2.2], [end + s * 1.4, -6.4, z - 1], [end + s * 0.6, -5.2, z], [end + s * 1.8, -6, z + 1.2], [end, -5.5, z + 2.2]],
-        ];
-      bLines(rag, 0, '#ff9a4a', 1.4, 0.6, fade);
-      if (!calm || fi % 2) glowAt([end + s * 0.8, -5.8, z], 1.4 + (calm ? 0 : Math.abs(Math.sin(t * 17 + fi)) * 1.6), '#ffb070', 0.6 * fade);
-      for (let k = 0; k < 4; k++) steam([end + s * 0.8, -5.8, z], [s * 2, 6, 10], calm ? k / 4 : (t * 0.7 + k / 4 + fi * 0.2) % 1, 2.2, fade * 0.7);
+      const rag: V3[][] = [
+        [[rim, y + 1.7, z - 4], [rim + s * 2, y + 0.6, z - 2.2], [rim + s * 0.8, y + 1.2, z], [rim + s * 2.6, y - 0.4, z + 2.4], [rim, y + 1.7, z + 4]],
+      ];
+      bLines(rag, 0, '#ff9a4a', 1.6, 0.6, fade);
+      if (!calm || fi % 2) glowAt([rim + s, y, z], 1.8 + (calm ? 0 : Math.abs(Math.sin(t * 17 + fi)) * 1.8), '#ffb070', 0.6 * fade);
+      for (let k = 0; k < 4; k++) steam([rim + s, y, z], [s * 2, 6, 10], calm ? k / 4 : (t * 0.7 + k / 4 + fi * 0.2) % 1, 2.8, fade * 0.7);
       return;
     }
-    bLines(
-      [y - 2.05, y + 2.05].map((yy) => Array.from({ length: 13 }, (_, i): V3 => [x + Math.cos((i / 12) * 6.283) * 4.35, yy, z + Math.sin((i / 12) * 6.283) * 4.35])),
-      0,
-      BRASS,
-      1.3,
-      0.5,
-      fade,
-    );
-    const fan: V3[][] = [],
-      sp = calm ? 0.2 : t * 11 * s;
-    for (let k = 0; k < 7; k++) {
-      const a = sp + (k * 6.283) / 7;
-      fan.push([
-        [x, y - 2.05, z],
-        [x + Math.cos(a) * 3.8, y - 2.05, z + Math.sin(a) * 3.8],
-      ]);
-    }
-    bLines(fan, 0, C2, 1, 0.4, fade * 0.6);
+    /* the downwash, glowing under it */
     const fl = calm ? 1 : 0.85 + Math.sin(t * 25 + x) * 0.15;
-    for (let k = 0; k < 3; k++) glowAt([x, y - 3.5 - k * 2.4, z], 3 + k * 1.2, '#7fe8ff', 0.22 * (1 - k * 0.28) * fl * fade);
+    for (let k = 0; k < 3; k++) glowAt([x, y - 9 - k * 3.4, z], 6.5 + k * 1.6, '#7fe8ff', 0.2 * (1 - k * 0.28) * fl * fade);
   });
   levTreads(b, fade);
   /* (the hull only shows its water line and wake once it's well down) */
@@ -878,17 +864,76 @@ export function levOver(b: Boss, fade: number) {
   }
   bLines(fine, 0, C1, 1, 0.3, fade * 0.85);
   bLines(hot, 0, C2, 1.2, 0.6, fade);
-  levBeam(b, fade);
-  levWater(b, fade);
+  levBlades(b, fade);
+  paint(null, () => {
+    levBeam(b, fade);
+    levWater(b, fade);
+  });
+  levSpray(b, fade);
 }
 
+/** inside each turbine, over its solid casing: a dark duct at the top (and the bottom, seen from below), its blades
+    turning in it, and the hub */
+function levBlades(b: Boss, fade: number) {
+  const n = 9,
+    rH = FAN_R * 0.24;
+  FANS.forEach(([x, y, z], fi) => {
+    const g = b.segs[LEV_FANS[fi]];
+    if (!g || g.gone) return;
+    const spin = (S.calm ? 0.2 : b.t * 9) * Math.sign(x),
+      at = (a: number, r: number, yy: number): V3 => [x + Math.cos(a) * r, yy, z + Math.sin(a) * r];
+    /* armour bands bolted round the casing, brass at the lip and the nozzle, and heavy clamps down its sides */
+    const round = (r: number, yy: number): V3[] => Array.from({ length: 17 }, (_, i) => at((i / 16) * 6.2832, r, y + yy)),
+      near = (p: V3) => facing(face(p, [1, 0, 0], [0, 1, 0], [p[0] - x, 0, p[2] - z])),
+      seen = (L: V3[]) => L.slice(1).flatMap((p, i): V3[][] => (near(p) && near(L[i]) ? [[L[i], p]] : []));
+    bLines([...seen(round(FAN_CASE[0][0], FAN_D)), ...seen(round(FAN_CASE[3][0] + 0.1, FAN_CASE[3][1])), ...seen(round(FAN_CASE[4][0] + 0.1, FAN_CASE[4][1]))], 0, BRASS, 1.6, 0.5, fade);
+    for (let k = 0; k < 8; k++) {
+      const a = (k + 0.5) * 0.7854,
+        w = 0.13,
+        q = (d: number, r: number, yy: number) => at(a + d, r, y + yy),
+        R1 = FAN_R + 0.9;
+      if (!near(q(0, R1, 0))) continue;
+      plates(
+        [
+          [q(-w, R1, 2.4), q(w, R1, 2.4), q(w, R1, -1.4), q(-w, R1, -1.4)],
+          [q(-w, FAN_R, 3), q(w, FAN_R, 3), q(w, R1, 2.4), q(-w, R1, 2.4)],
+          [q(-w, FAN_R, 3), q(-w, R1, 2.4), q(-w, R1, -1.4), q(-w, FAN_R, -1.8)],
+          [q(w, FAN_R, 3), q(w, R1, 2.4), q(w, R1, -1.4), q(w, FAN_R, -1.8)],
+        ],
+        q(0, FAN_R - 1, 0.5),
+        look.col,
+        fade,
+        { dark: 0.16, lit: 0.5, lw: 0.9 },
+      );
+    }
+    for (const up of [1, -1]) {
+      const yy = up > 0 ? y + FAN_D + 0.06 : y + FAN_CASE[4][1] - 0.06,
+        rI = up > 0 ? FAN_R * 0.82 : FAN_R * 0.58;
+      if (!facing(face([x, yy, z], [1, 0, 0], [0, 0, 1], [0, up, 0]))) continue;
+      const ring = (r: number, k: number): V3[] => Array.from({ length: k }, (_, i) => at((i / k) * 6.283, r, yy)),
+        closed = (p: V3[]) => [...p, p[0]];
+      plates([ring(rI, 18)], [x, y, z], '#04161a', fade, { dark: 1, lit: 0, edge: look.col, lw: 1.1 });
+      const blades: V3[][] = [];
+      for (let k = 0; k < n; k++) {
+        const a = spin + (k * 6.283) / n;
+        blades.push([at(a, rH, yy), at(a - 0.1, rI * 0.96, yy), at(a + 0.24, rI * 0.96, yy), at(a + 0.42, rH, yy)]);
+      }
+      plates(blades, [x, y, z], look.col, fade, { dark: 0.2, lit: 0.3, lw: 0.8 });
+      plates([ring(rH, 10)], [x, y, z], look.core, fade, { dark: 0.25, lit: 0.4, edge: BRASS, lw: 1.2 });
+      bLines([closed(ring(rI, 18))], 0, look.core, 1, 0.4, fade * 0.7);
+    }
+  });
+}
 /** the laser's beam, while it fires: from the lens across the track, sweeping, white hot in the middle */
-function levBeam(b: Boss, fade: number) {
-  if (b.lz !== 'fire' || b.segs[10].gone) return;
-  const tip = levLaserTip(b),
+export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 10) {
+  if (b.lz !== 'fire' || b.segs[gun].gone) return;
+  const land = (z: number) => (b.def.sea ? wy(z) : (G.af?.ground ?? 0)),
     from = bWorld(tip[0], tip[1], tip[2], 0),
     zt = G.z + G.v * 0.3,
-    to: V3 = [X(zt) + (b.lzB ?? 0) + (b.lzD ?? 1) * (b.lzS ?? 0), Y(zt) + (G.lift || 0) - 1.5, zt],
+    far = G.af?.bs ? beamAt(b, from) : null,
+    /* (in the open it carries on past you to the water, or out of sight) */
+    k0 = far ? Math.min(4, far[1] < from[1] - 1 ? (from[1] - land(0)) / (from[1] - far[1]) : 4) : 1,
+    to: V3 = far ? [from[0] + (far[0] - from[0]) * k0, from[1] + (far[1] - from[1]) * k0, from[2] + (far[2] - from[2]) * k0] : [X(zt) + (b.lzB ?? 0) + (b.lzD ?? 1) * (b.lzS ?? 0), Y(zt) + (G.lift || 0) - 1.5, zt],
     k = Math.min(1, (b.lzT ?? 0) / 0.15) * Math.min(1, (1.8 - (b.lzT ?? 0)) / 0.25),
     fl = S.calm ? 1 : 0.85 + Math.random() * 0.15;
   wLines([[from, to]], look.core, 9 * k * fl, 0.2, 0.55 * fade);
@@ -896,7 +941,8 @@ function levBeam(b: Boss, fade: number) {
   wGlow(from, 9, '#ffffff', k * fade);
   wGlow(from, 16, look.core, 0.6 * k * fade);
   /* where it strikes the water: a burst of steam */
-  const hit: V3 = [to[0], wy(zt) + 0.5, zt];
+  if (far && k0 >= 4) return;
+  const hit: V3 = [to[0], land(to[2]) + 0.5, to[2]];
   wGlow(hit, 6, '#ffffff', 0.6 * k * fade);
   for (let i = 0; i < 4; i++) {
     const ph = S.calm ? i / 4 : ((b.lzT ?? 0) * 3 + i / 4) % 1;
@@ -911,7 +957,7 @@ function levWater(b: Boss, fade: number) {
   /* splashes: a burst of spray up and out, falling back, and a ring of foam spreading on the surface */
   for (const sp of b.spl ?? []) {
     const z = b.z + sp.p[2],
-      c: V3 = [X(b.z) + sp.p[0], wy(z), z],
+      c: V3 = sp.w ?? [X(b.z) + sp.p[0], wy(z), z],
       k = sp.t / 3,
       big = sp.big * S0;
     for (let i = 0; i < 16; i++) {
@@ -947,7 +993,10 @@ function levWater(b: Boss, fade: number) {
       if (w[1] > wy(w[2])) wGlow(w, 1.2, '#dff6ff', 0.5 * (1 - f) * run * fade);
     }
   }
-  /* the lift fans' downwash: spray whipped up off the water under each fan while it hovers low enough */
+}
+/** (each fan's spray is painted on its own side of the hull, so the far ones' doesn't show through it) */
+function levSpray(b: Boss, fade: number) {
+  /* the turbines' downwash: spray whipped up off the water under each fan while it hovers low enough */
   if (b.dv !== 'down') {
     for (const [fi, [x, y, z]] of FANS.entries()) {
       if (b.segs[LEV_FANS[fi]]?.gone) continue;
@@ -955,11 +1004,13 @@ function levWater(b: Boss, fade: number) {
         h = fw[1] - wy(fw[2]);
       if (h < 0 || h > 40) continue;
       const k = 1 - h / 40;
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * 6.283 + (S.calm ? 0 : b.t * 2),
-          r = 3 + ((S.calm ? 0.5 : b.t * 1.5 + i * 0.37) % 1) * 7;
-        wGlow([fw[0] + Math.cos(a) * r, wy(fw[2]) + 0.8, fw[2] + Math.sin(a) * r], 2.5, '#d8f4ff', 0.3 * k * fade);
-      }
+      paint([x, y, z], () => {
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * 6.283 + (S.calm ? 0 : b.t * 2),
+            r = 6 + ((S.calm ? 0.5 : b.t * 1.5 + i * 0.37) % 1) * 9;
+          wGlow([fw[0] + Math.cos(a) * r, wy(fw[2]) + 0.8, fw[2] + Math.sin(a) * r], 2.5, '#d8f4ff', 0.3 * k * fade);
+        }
+      });
     }
   }
 }
@@ -987,10 +1038,39 @@ function levWake(b: Boss, fade: number, k: number) {
 /** the Leviathan's body as something you can't see through: the hull (an ellipse in cross-section, tapering to
     the bow and stern, a little inside its real skin so nothing on the surface hides itself) and the conning tower.
     Returns a test: is a boss-local point hidden from the camera by it? */
-export function levHides(): (p: V3) => boolean {
+/** which side of the hull a boss-local point is on: is it round the far side of it from the camera? (The way out from the
+    hull at that point leads away from you) */
+export function levFar(): (p: V3) => boolean {
+  const c = bLocal([C.x, C.y, C.z]);
+  return (p: V3) => {
+    const z = Math.max(-46, Math.min(36, p[2])),
+      n: V3 = [p[0], p[1], p[2] - z];
+    return n[0] * (c[0] - p[0]) + n[1] * (c[1] - p[1]) + n[2] * (c[2] - p[2]) < 0;
+  };
+}
+/** the things standing up from its deck and shoulders, so the nearer is painted over the further: how far off the one a
+    point belongs to is (Infinity for anything on the hull itself) */
+export function levStands(): (p: V3) => number {
+  const c = bLocal([C.x, C.y, C.z]),
+    off = (x: number, y: number, z: number) => Math.hypot(c[0] - x, c[1] - y, c[2] - z);
+  return ([x, y, z]: V3) => {
+    const s = Math.sign(x),
+      ax = Math.abs(x);
+    /* its funnels, the fin at its stern, the missile turrets, the two blocks of missile cells, and the tower */
+    if (y > 6.2 && ax > 3.2 && ax < 9 && z > 34 && z < 47) return off(s * 6, 10, 40);
+    if (y > 7 && ax < 2 && z > 42) return off(0, 10, 51);
+    if (y > 7.4 && y < 13.5 && ax > 4.7 && Math.abs(z + 8) < 7) return off(s * 8.4, 10, -8);
+    if (y > 10.65 && Math.abs(z + 34) < 7 && ax < 6) return off(0, 11.7, -34);
+    if (y > 10.65 && Math.abs(z - 31) < 7 && ax < 6) return off(0, 11.7, 31);
+    if (y > 10.65 && Math.abs(z + 11) < 15) return off(0, 16, -11);
+    return Infinity;
+  };
+}
+export function levHides(tower = false): (p: V3) => boolean {
   const cam = bLocal([C.x, C.y, C.z]),
     inside = (x: number, y: number, z: number) => {
       if (z < -60 || z > 55) return false;
+      if (tower) return Math.abs(x) < 2.7 && y > 10 && y < 21.4 && z > -21.4 && z < -0.6;
       const k = z < -44 ? 0.3 + 0.7 * ((z + 60) / 16) : z > 30 ? 1 - 0.65 * ((z - 30) / 25) : 1;
       if ((x * x) / (9.1 * k) ** 2 + (y * y) / (8.7 * k) ** 2 < 1) return true;
       return Math.abs(x) < 2.7 && y > 10 && y < 21.4 && z > -21.4 && z < -0.6;

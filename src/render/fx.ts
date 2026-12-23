@@ -1,18 +1,31 @@
 /* Screen-space effects: explosions, sparks, crystal shards, smoke, rings, lightning and floating text. */
 import { H, W } from '../config';
 import { ctx } from '../dom';
-import { G, mode } from '../state';
+import { G, inp, mode } from '../state';
 import { glow, SMOKE } from './canvas';
 import { circ } from './shapes';
 import { toast } from '../ui/toasts';
 
 /** An explosion at a screen point; big ones add shards, smoke and a shockwave ring. */
+/** the glowing part of explosions: how strongly each one is drawn this frame. The more there are the fainter each is, and they
+    fade back round your reticle, so what you're shooting at always shows through (the headset uses it too) */
+let crowd = 1;
+export function countGlow() {
+  let n = 0;
+  for (const f of G.fx) if (f.t >= 0 && (f.k === 'ball' || f.k === 'flash' || f.k === 'star')) n++;
+  crowd = Math.min(1, 5 / Math.max(1, n));
+}
+export function glowEase(x: number, y: number): number {
+  const d = Math.hypot(x - inp.rx, y - inp.ry);
+  return crowd * (0.35 + 0.65 * Math.min(1, d / 170));
+}
+
 export function boom(x: number, y: number, s: number, col: string, big: boolean) {
   const R = Math.random,
     A = G.fx;
   s = Math.min(60, s);
-  A.push({ k: 'flash', x, y, r: s * (big ? 3 : 1.6), col, t: 0, life: big ? 0.16 : 0.08 });
-  for (let i = 0; i < (big ? 7 : 2); i++) {
+  A.push({ k: 'flash', x, y, r: s * (big ? 1.9 : 1.3), col, t: 0, life: big ? 0.16 : 0.08 });
+  for (let i = 0; i < (big ? 4 : 1); i++) {
     const a = R() * 6.283,
       d = R() * s * 0.6;
     A.push({
@@ -22,13 +35,13 @@ export function boom(x: number, y: number, s: number, col: string, big: boolean)
       vx: Math.cos(a) * s * 1.6,
       vy: Math.sin(a) * s * 1.6 - 12,
       drag: 0.92,
-      r: s * (0.9 + R() * 0.8),
+      r: s * (0.7 + R() * 0.5),
       col,
       t: -R() * 0.07,
-      life: 0.45 + R() * 0.3,
+      life: 0.32 + R() * 0.2,
     });
   }
-  for (let i = 0; i < (big ? 28 : 7); i++) {
+  for (let i = 0; i < (big ? 14 : 5); i++) {
     const a = R() * 6.283,
       v = 150 + R() * (big ? 520 : 280);
     A.push({
@@ -39,14 +52,14 @@ export function boom(x: number, y: number, s: number, col: string, big: boolean)
       vy: Math.sin(a) * v,
       g: 420,
       drag: 0.955,
-      col: R() < 0.5 ? '#fff2c2' : col,
+      col: R() < 0.5 ? '#ffcf7a' : col,
       w: 1 + R() * 1.8,
       t: 0,
       life: 0.3 + R() * 0.5,
     });
   }
   if (!big) return;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const a = R() * 6.283,
       v = 80 + R() * 260;
     A.push({
@@ -65,7 +78,7 @@ export function boom(x: number, y: number, s: number, col: string, big: boolean)
       life: 0.7 + R() * 0.4,
     });
   }
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 3; i++)
     A.push({
       k: 'smoke',
       x: x + (R() - 0.5) * s,
@@ -84,6 +97,25 @@ export function popText(x: number, y: number, txt: string, col: string, life = 0
   /* a message across the middle of the screen goes to the stack on the left instead, where it stays long enough
      to read; score pop-ups over what you hit stay where they are */
   if (x === W / 2 && toast(txt, col, life)) return;
+  const near = G.fx.filter((f) => f.k === 'txt' && Math.abs(f.x - x) < 170 && Math.abs(f.y - y) < 110);
+  /* points scored close together add up in one number, instead of a pile of them over what you're aiming at */
+  if (/^\+\d+$/.test(txt)) {
+    const was = near.find((f) => /^\+\d+$/.test(f.txt!));
+    if (was) {
+      was.txt = '+' + (Number(was.txt) + Number(txt));
+      was.t = Math.min(was.t, was.life * 0.35);
+      return;
+    }
+  }
+  /* the same words again just refresh the ones showing; at most two others share a place, one above the other */
+  const same = near.find((f) => f.txt === txt);
+  if (same) {
+    same.t = 0;
+    return;
+  }
+  const old = near.sort((a, b) => a.t - b.t).slice(1);
+  if (old.length) G.fx = G.fx.filter((f) => !old.includes(f));
+  if (near[0] && Math.abs(near[0].y - near[0].t * 30 - y) < 20) y = near[0].y - near[0].t * 30 - 20;
   G.fx.push({ k: 'txt', x, y, txt, col, t: 0, life });
 }
 
@@ -104,6 +136,12 @@ export function stepFx(dt: number) {
       f.x += (f.x - W / 2) * dt * 0.5;
       f.y += (f.y - H / 2) * dt * 0.5;
     }
+  }
+  /* (a run of explosions leaves only so much debris in the air: the oldest goes first) */
+  let bits = 0;
+  for (let i = G.fx.length - 1; i >= 0; i--) {
+    const f = G.fx[i];
+    if ((f.k === 'shard' || f.k === 'spark') && ++bits > 60) f.t = f.life;
   }
   G.fx = G.fx.filter((f) => f.t < f.life);
 }
@@ -132,7 +170,8 @@ export function drawFx() {
       ctx.globalAlpha = (1 - k) * 0.55;
       ctx.drawImage(SMOKE, f.x - r, f.y - r, r * 2, r * 2);
     }
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'screen';
+  countGlow();
   for (const f of G.fx) {
     if (f.t < 0) continue;
     const k = f.t / f.life,
@@ -142,12 +181,14 @@ export function drawFx() {
     switch (f.k) {
       case 'flash': {
         const r = f.r! * (0.6 + k * 0.7);
+        ctx.globalAlpha = a * 0.7 * glowEase(f.x, f.y);
         ctx.drawImage(glow(col), f.x - r, f.y - r, r * 2, r * 2);
         break;
       }
       case 'ball': {
-        const r = f.r! * (0.45 + k * 1.4);
-        ctx.drawImage(glow(k < 0.22 ? '#fff1b8' : k < 0.5 ? '#ff9a2e' : col), f.x - r, f.y - r, r * 2, r * 2);
+        const r = f.r! * (0.45 + k * 1.1);
+        ctx.globalAlpha = a * 0.7 * glowEase(f.x, f.y);
+        ctx.drawImage(glow(k < 0.22 ? '#ffc65c' : k < 0.5 ? '#ff9a2e' : col), f.x - r, f.y - r, r * 2, r * 2);
         break;
       }
       case 'spark':
@@ -203,6 +244,7 @@ export function drawFx() {
         }
         ctx.stroke();
         const r = f.r! * 0.8;
+        ctx.globalAlpha = a * 0.7 * glowEase(f.x, f.y);
         ctx.drawImage(glow(col), f.x - r, f.y - r, r * 2, r * 2);
         break;
       }

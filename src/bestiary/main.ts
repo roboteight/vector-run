@@ -83,7 +83,7 @@ const enemy = (type: EnemyType, d: number, extra: Partial<Enemy> = {}): Enemy =>
 
 /** how far away each model sits: chosen so its outermost points reach FILL */
 /** how much fainter the 3D look draws each line of the most detailed models, so their glow doesn't run together */
-const dimOf = (id: string) => (BDEF[id as BossKind]?.mil || id === 'train' ? 0.55 : id === 'carrier' ? 0.65 : id in GROUND ? 0.75 : 1);
+const dimOf = (id: string) => (id === 'widow' ? 0.9 : BDEF[id as BossKind]?.mil || id === 'train' ? 0.55 : id === 'carrier' ? 0.65 : id in GROUND ? 0.75 : 1);
 const reach = (r: number) => (F * r) / FILL;
 
 type Draw = (t: number) => void;
@@ -272,8 +272,8 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
 /** each boss's reach from its centre and how far its middle sits above the core, in boss units */
 const FRAME: Record<BossKind, [number, number]> = {
   bastion: [52, 0],
-  maw: [68, 24],
-  widow: [66, 0],
+  maw: [56, 3],
+  widow: [92, -24],
   reaper: [82, 20],
   hydra: [56, 14],
   kraken: [74, -38],
@@ -671,7 +671,7 @@ function renderStills() {
   for (const kind of BORDER)
     for (const loop of [0, 1, 2])
       for (const open of [false, true])
-        for (const reach of kind === 'widow' ? [false, true] : [false]) {
+        for (const reach of [false]) {
           const c: BossCard = { kind, loop, open, reach, b: makeBoss(kind, loop) };
           shot(stillName(kind, loop, open, reach), false, () => drawBoss(c, STILL_T));
           if (stage)

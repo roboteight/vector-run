@@ -12,6 +12,7 @@ import { isGround } from './groundShape';
 import { blastAt } from './blast';
 import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
+import { aimYou, inOpen } from './open';
 import type { TrainPart, CarrierGun } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
@@ -35,6 +36,7 @@ import type {
   V3,
 } from '../types';
 import { over } from '../ui/menu';
+import { warded } from './bossShape';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
 import { hint } from '../ui/hints';
@@ -87,6 +89,12 @@ export function shootAt(
   kind?: { rk?: boolean; tr?: boolean; rl?: boolean; arc?: number; quiet?: boolean },
   to?: V3,
 ) {
+  /* (fought in the open, a boss aims at wherever you'll be, and shots from further off take longer) */
+  const open = !to && inOpen() ? aimYou(p, spread, T, jit) : null;
+  if (open) {
+    to = open.t;
+    T = open.T;
+  }
   const zt = G.z + G.v * T,
     t: V3 = to ?? [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
@@ -224,6 +232,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
+        !warded(o) &&
         (o.type === 'pu' || o.pk
           ? S.autoPu
           : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe)) &&
@@ -376,11 +385,15 @@ export function landBolt(b: (typeof G.bo)[number]) {
       if (t.hp <= 0) kill(t);
     }
   }
+  if (o && !o.gone && o.seg && warded(o) && !(G.boss!.tip! > 0)) {
+    G.boss!.tip = 3;
+    popText(b.x1, b.y1 - 30, 'Armoured: hit its turbines', look.col, 1.2);
+  }
   if (o && o.core && !o.gone && !coreOpen()) {
     /* the shielded core deflects shots */
     if (!(G.boss!.tip! > 0)) {
       G.boss!.tip = 1.4;
-      popText(b.x1, b.y1 - 30, 'Shielded: hit the armour', look.col, 1.2);
+      popText(b.x1, b.y1 - 30, warded(o) ? 'Shielded: hit its turbines' : 'Shielded: hit the armour', look.col, 1.2);
     }
     G.fx.push({ k: 'star', x: b.x1, y: b.y1, r: 16, a: Math.random(), col: '#ffffff', t: 0, life: 0.07 });
     tone(2200, 1600, 0.05, 'square', 0.03);
@@ -399,11 +412,11 @@ export function landBolt(b: (typeof G.bo)[number]) {
     }
     if (o.hp <= 0) kill(o);
     else {
-      /* (small sparks on a carrier, or steady fire buries its guns in light) */
+      /* (small sparks on a carrier or a boss, or steady fire buries what you're aiming at in light) */
       boom(
         o.sx!,
         o.sy!,
-        o.cg ? 6 : o.seg ? 18 : o.core ? 24 : o.sr! * 0.6,
+        o.cg || o.seg || o.core ? 6 : o.sr! * 0.6,
         o.seg ? look.col : o.core ? look.core : o.type ? ECOL[o.type] : ECOL.bul,
         false,
       );
@@ -446,6 +459,8 @@ function breakRock(o: OnScreen) {
 }
 
 export function kill(o: Target) {
+  /* (armoured: it's only been worn down, see bossStep) */
+  if (warded(o)) return;
   if (o.ff) return shatter(o as Gate, false);
   if (o.tw) return topple(o as Tower, false);
   if (o.pk) return openPack(o as Pack);

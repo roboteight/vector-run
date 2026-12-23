@@ -1,9 +1,7 @@
 /* Drawing helpers shared by every boss: project and stroke wireframes in the boss's own coordinates. */
 import { F, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { bWorld } from '../game/bossShape';
-import { WATER } from '../game/eel';
-import { Y } from '../level/track';
+import { bWorld, waterAt } from '../game/bossShape';
 import { shade } from '../settings';
 import type { V3 } from '../types';
 import { cs } from './camera';
@@ -18,9 +16,32 @@ export const water = { on: false };
     There's no depth buffer on the flat screen, so without this whatever is drawn after the hull shows through it.
     (VR has real depth, so it isn't needed there.) */
 export const occ: { test: ((p: V3) => boolean) | null } = { test: null };
-const hidden = (p: V3) => !rec.on && !!occ.test && occ.test(p);
+const hidden = (p: V3) => !rec.on && !!(layers.on ? layers.tower?.(p) : occ.test?.(p));
+/** a boss with a solid body, painted in layers on the flat view, so nothing round the far side shows through it, however
+    little of it the body covers: everything on the side turned away from you first, then the body, then the near side.
+    far says which side a boss-local point is on; tower, whether something standing on the body hides it */
+export const layers = {
+  on: false,
+  body: false,
+  far: null as ((p: V3) => boolean) | null,
+  tower: null as ((p: V3) => boolean) | null,
+  /** how far off the thing standing on the body is that this point belongs to (Infinity: part of the body's own skin) */
+  stands: null as ((p: V3) => number) | null,
+  q: [[], [], []] as { k: number; draw: () => void }[][],
+};
+/** paint now, or in its layer's turn */
+export function paint(p: V3 | null, draw: () => void) {
+  if (!layers.on || rec.on) return draw();
+  layers.q[layers.body ? 1 : p && layers.far?.(p) ? 0 : 2].push({ k: p ? (layers.stands?.(p) ?? Infinity) : -1, draw });
+}
+/** paint everything waiting: the far side, the body, then the near side, whatever stands on it furthest first */
+export function flushLayers() {
+  const q = layers.q;
+  layers.q = [[], [], []];
+  for (const l of q) for (const o of l.sort((a, b) => (a.k === b.k ? 0 : b.k - a.k))) o.draw();
+}
 /** how far a world point is above the lagoon's surface (negative under it) */
-export const aboveWater = (w: V3) => w[1] - (Y(w[2]) + WATER);
+export const aboveWater = (w: V3) => w[1] - waterAt(w[2]);
 /** cut a polygon (world points) at the water's surface, keeping the part above it */
 function clipPoly(P: V3[]): V3[] {
   const out: V3[] = [];
@@ -83,7 +104,21 @@ export function strokeQ(Q: number[] | null | undefined, e: number[], col: string
   ctx.globalAlpha = 1;
 }
 /** stroke boss-local polylines */
-export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright: number, fade: number) {
+const mid3 = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright: number, fade: number, split = false) {
+  /* (painted in layers: the pieces on the far side apart from those on the near side) */
+  if (layers.on && !rec.on && !layers.body && layers.far && !split) {
+    const side = new Map<string, V3[][]>();
+    for (const pl of pls)
+      for (let i = 1; i < pl.length; i++) {
+        const m = mid3(pl[i - 1], pl[i]),
+          k = `${layers.far(m)} ${layers.stands?.(m)}`;
+        if (!side.has(k)) side.set(k, []);
+        side.get(k)!.push([pl[i - 1], pl[i]]);
+      }
+    for (const s of side.values()) bLines(s, rot, col, lw, bright, fade, true);
+    return;
+  }
   const Q: number[] = [],
     e: number[] = [];
   let idx = 0;
@@ -94,13 +129,12 @@ export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright
     Q.push(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
     return c[2] >= NEAR;
   };
-  const mid = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   for (const pl of pls) {
     if (water.on || occ.test) {
       /* each piece cut at the water: only the parts above it (and only the pieces the body doesn't hide) */
       const ws = pl.map((p) => bWorld(p[0], p[1], p[2], rot));
       for (let i = 1; i < ws.length; i++) {
-        if (hidden(mid(pl[i - 1], pl[i]))) continue;
+        if (hidden(mid3(pl[i - 1], pl[i]))) continue;
         let a = ws[i - 1],
           b = ws[i];
         const da = water.on ? aboveWater(a) : 1,
@@ -130,7 +164,7 @@ export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright
     rec.parts.push({ v: cv, e, col, lw: lw / 2, solid: false, tube: 0.12 * lw });
     return;
   }
-  strokeQ(Q, e, col, lw, bright, fade);
+  paint(split ? mid3(pls[0][0], pls[0][1]) : null, () => strokeQ(Q, e, col, lw, bright, fade));
 }
 export const arcP = (r: number, a0: number, a1: number, n: number, dy = 0, z = 0): V3[] =>
   Array.from({ length: n + 1 }, (_, i) => {
@@ -160,11 +194,13 @@ export function glowAt(p: V3, r: number, col: string, a: number) {
   const x = W / 2 + (c[0] / c[2]) * F,
     y = H / 2 - (c[1] / c[2]) * F,
     rr = Math.min(70, (r * F) / c[2]);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = a;
-  ctx.drawImage(glow(col), x - rr, y - rr, rr * 2, rr * 2);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
+  paint(p, () => {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = a;
+    ctx.drawImage(glow(col), x - rr, y - rr, rr * 2, rr * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  });
 }
 
 const LIGHT: V3 = (() => {
@@ -220,21 +256,23 @@ export function plates(
       continue;
     }
     if (!facing) continue;
-    ctx.beginPath();
-    cam.forEach((c, i) => {
-      const x = W / 2 + (c[0] / c[2]) * F,
-        y = H / 2 - (c[1] / c[2]) * F;
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
+    paint(lc, () => {
+      ctx.beginPath();
+      cam.forEach((c, i) => {
+        const x = W / 2 + (c[0] / c[2]) * F,
+          y = H / 2 - (c[1] / c[2]) * F;
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+      ctx.closePath();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     });
-    ctx.closePath();
-    ctx.globalAlpha = a;
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = lw;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
   }
 }
 /** a prism: a flat convex profile in the y-z plane (points [y, z]) run across from x0 to x1, as plates */

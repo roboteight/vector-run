@@ -12,6 +12,7 @@
    happens in the dark, all for comfort. */
 import { F, H, KINDS, pickSpecial, W } from '../config';
 import { sendArmour } from './armour';
+import { hullPush, placeBoss, ringFor } from './open';
 import { keysFly, keyStick } from './fly';
 import { byTouch } from '../ui/hints';
 import { crunch, howl, tone } from '../audio/sfx';
@@ -28,11 +29,14 @@ import { hurt, kill, makePu, rate, target } from './combat';
 import { maxShield } from './upgrades';
 import { ALLY } from './support';
 import { carrierFoeDown, carrierTargets, carrierPush, carrierStay, foeHp, openAhead } from './carrier';
-import { bWorld } from './bossShape';
+import { bWorld, look } from './bossShape';
+import { WATER } from './eel';
 import { cvWorld } from './carrierShape';
 import { over } from '../ui/menu';
 import { backPrompt, circleGuns } from './warCharge';
 
+/** (round a boss in the open) the arena */
+const R_BOSS = 430;
 /** the arena: its radius, and how high above the ground its floor and ceiling are */
 const R = 900,
   /** (and with a carrier in the middle of it) */
@@ -77,10 +81,10 @@ export const airOn = () => !!G.af && G.af.ph !== 'offer';
 const isFoe = (e: Enemy) => (e.type === 'raider' || e.type === 'drone') && !e.gone;
 
 /** an enemy squadron has come in: offer a dogfight */
-export function offerAirFight(quiet = false) {
+export function offerAirFight(quiet = false, boss = false) {
   if ((!S.dogfight && !quiet && !G.dfOnly) || G.af || mode !== 'play') return;
   /* (never from a tunnel or under any other roof) */
-  if (!openAhead(20)) return;
+  if (!boss && !openAhead(20)) return;
   G.af = {
     ph: 'offer',
     t: 0,
@@ -101,6 +105,7 @@ export function offerAirFight(quiet = false) {
     stash: [],
   };
   if (quiet) return;
+  offerText(false);
   $('#h-dfo-t').textContent = G.cv ? 'Enemy carrier ahead' : 'Enemy squadron';
   $('#h-dfo').hidden = false;
   /* (the game holds still while you choose; Join is ready for Enter or Space) */
@@ -118,6 +123,31 @@ export function circleBoss() {
   if (!f) return;
   f.wm = 1;
   enter();
+}
+/** a boss that's fought in the open has come: choose to fly free, or stay on the rail and circle it. (With Dogfights off,
+    you stay on the rail without being asked) */
+export function offerBoss() {
+  const b = G.boss;
+  if (!b || mode !== 'play') return;
+  if (G.af) airOff();
+  offerAirFight(true, true);
+  const f = G.af as AirFight | null;
+  if (!f) return;
+  f.bs = 'ring';
+  f.sea = !!b.def.sea;
+  if (!S.dogfight) return enter();
+  offerText(true);
+  $('#h-dfo-t').textContent = look.name;
+  $('#h-dfo').hidden = false;
+  $<HTMLButtonElement>('#dfo-join').focus({ preventScroll: true });
+  announce(`Warning. ${look.name} is ahead: ${b.def.intro}. The game is paused. Fly free round it, or stay on the rail and circle it.`);
+}
+/** the offer's words: for a dogfight, or for a boss */
+function offerText(boss: boolean) {
+  $('#dfo-j').textContent = boss ? 'Fly free' : 'Join Dog Fight';
+  $('#dfo-b').hidden = boss;
+  $('#dfo-stay').textContent = boss ? 'Stay on the rail and circle it' : 'Stay on Rail';
+  $('#dfo-h').textContent = boss ? 'or aim up and hold to fly free' : 'or aim up and hold to join';
 }
 /** circling the War Machine: back to the rail (from its prompt, or when time's up) */
 export function circleBack() {
@@ -137,13 +167,16 @@ function offerOff() {
 }
 /** join the dogfight on offer (its button, or aiming up) */
 function joinOffer() {
-  if (G.af?.ph === 'offer') enter();
+  if (G.af?.ph !== 'offer') return;
+  if (G.af.bs) G.af.bs = 'free';
+  enter();
 }
 /** the offer's two buttons */
 export function initAirOffer() {
   $('#dfo-join').addEventListener('click', joinOffer);
   $('#dfo-stay').addEventListener('click', () => {
     if (G.af?.ph !== 'offer') return;
+    if (G.af.bs) return enter();
     offerOff();
     G.af = null;
     /* (a carrier sends a squadron after you, and leaves) */
@@ -233,11 +266,20 @@ function enter() {
     cv.ph = 'fight';
     cv.t = 0;
   }
+  if (f.bs && G.boss) {
+    /* (a boss: the arena is round it, out ahead of you. Over a lagoon the ground is the water) */
+    if (f.sea) f.ground = Y(z0) + WATER;
+    f.floor = f.ground + 7;
+    f.ceil = f.ground + 190;
+    f.R = R_BOSS;
+    f.c = [X(z0) + Math.sin(yaw) * 250, f.ground + 40, z0 + Math.cos(yaw) * 250];
+  }
   f.p = [X(z0) + (G.dx || 0), Y(z0) + (G.lift || 0), z0];
   f.yaw = yaw;
   f.pitch = 0;
   f.bank = 0;
   f.roll0 = G.off || 0;
+  if (f.bs) placeBoss(f);
   /* the rail's own shots and enemies wait (the shots just go) */
   G.bul = [];
   f.stash = G.en.filter((e) => !isFoe(e) && !e.gone);
@@ -296,21 +338,27 @@ function enter() {
   G.dog = null;
   G.afk = 1;
   /* vehicles on the ground below, wherever there is any */
-  if (!f.wm && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
-  radio(
+  if (!f.wm && !f.bs && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
+  if (f.bs && G.boss?.kind === 'leviathan') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Its guns are armoured. Take out two of its turbines first!');
+  else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its knees. Take out four legs and it comes down!');
+  else if (f.bs && G.boss?.kind === 'maw') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Stay off its nose. Strip its guns, then hit the reactor behind the rotor.');
+  else if (f.bs && G.boss?.kind === 'ironclad') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the big missile on its back: it follows you. Shoot it down, or roll.');
+  else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
+  else radio(
     'guard',
     'Guard Vector One, breaking off the rail to engage!',
     f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.',
   );
-  const wasd = !vr.on && S.pilot !== 'auto' && S.steer === 'keys' && S.letters && !byTouch();
+  const flying = f.bs ? f.bs === 'free' : S.pilot !== 'auto',
+    wasd = !vr.on && flying && S.steer === 'keys' && S.letters && !byTouch();
   announce(
-    'Dogfight. You have broken off the rail into open sky.' +
-      (S.pilot === 'auto'
-        ? " Your craft takes on the bandits and the carrier's guns one at a time: aim and shoot."
+    (f.bs ? (flying ? 'Flying free.' : 'Circling it.') : 'Dogfight. You have broken off the rail into open sky.') +
+      (!flying
+        ? f.bs ? ' Aim and shoot.' : " Your craft takes on the bandits and the carrier's guns one at a time: aim and shoot."
         : ` Steer with ${vr.on ? 'the left thumbstick: click it to boost, hold the click to brake' : `${wasd ? 'W A S D, and aim with the mouse or arrow keys' : 'the reticle'}. Tap T to boost, hold it to brake`}.`),
   );
   if (wasd && !f.wm) popText(W / 2, H * 0.3, 'W A S D flies. Mouse aims', '#2ee8ff', 3);
-  if (vr.on && S.pilot !== 'auto') popText(W / 2, H * 0.3, 'Left stick flies. Click: boost. Hold: brake', '#2ee8ff', 3);
+  if (vr.on && flying) popText(W / 2, H * 0.3, 'Left stick flies. Click: boost. Hold: brake', '#2ee8ff', 3);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
 }
@@ -733,7 +781,7 @@ const BOOST_SPD = 115,
 /** are you the one flying (not with Auto-follow, nor on the way in or out) */
 export const youFly = () => {
   const f = G.af;
-  return !!f && f.ph === 'fight' && S.pilot !== 'auto' && !f.wm;
+  return !!f && f.ph === 'fight' && !f.wm && (f.bs ? f.bs === 'free' : S.pilot !== 'auto');
 };
 /** a burst of speed; says whether it started (not while the last one is still recharging) */
 export function boost() {
@@ -753,7 +801,7 @@ export function thrust(down: boolean) {
   if (!f || mode !== 'play') return false;
   if (down) {
     if (youFly()) f.held = 0;
-    else if (f.ph === 'fight' && !f.wm) {
+    else if (f.ph === 'fight' && !f.wm && !f.bs) {
       /* (say why, rather than nothing happening) */
       popText(W / 2, H * 0.3, 'Boost needs Free flight', '#ffd23d', 1.6);
       announce('Boost and brake need Free flight, in Options.');
@@ -778,6 +826,79 @@ function stepThrust(dt: number, rdt: number) {
   f.boost = free && !f.brake ? Math.max(0, (f.boost ?? 0) - dt) : 0;
 }
 
+/** what your stick is asking for: a thumbstick in VR, W A S D, or your aim out toward the edges */
+function stickNow(rdt: number): [number, number] {
+  const f = G.af!,
+    dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88)),
+    byKey = keysFly(),
+    /* (keys are all or nothing, so the stick they stand for eases across) */
+    st = (f.stick = byKey ? (keyStick().map((v, i) => (f.stick?.[i] ?? 0) + clamp(v - (f.stick?.[i] ?? 0), -rdt * 6, rdt * 6)) as [number, number]) : [0, 0]);
+  return vr.on ? [vr.steer[0], vr.steer[1]] : byKey ? st : [dz((aimX() - W / 2) / (W / 2)), dz((aimY() - H / 2) / (H / 2))];
+}
+/** round a boss in the open: flying free, how you're turning; carried round it (staying on the rail, or with the
+    controls let go), null */
+function roundBoss(dt: number, rdt: number): [number, number] | null {
+  const f = G.af!;
+  f.lock = null;
+  f.tgt = null;
+  f.gun = false;
+  if (f.bs === 'free') {
+    const [ax, ay] = stickNow(rdt),
+      byStick = vr.on || keysFly(),
+      /* (steered by your aim: only once it's well out from the middle, and not while it's on the boss) */
+      k = byStick ? 1 : steering(target() as Enemy | null),
+      busy = (byStick ? !!(ax || ay) : k > 0) || !!f.boost || !!f.brake || (f.bump ?? 0) > 0,
+      tight = f.brake ? BRAKE_TURN : 1;
+    f.rest = busy ? 0 : (f.rest ?? 0) + rdt;
+    if (f.rest < 0.4 || !G.boss) {
+      f.way = undefined;
+      /* (coming off the ring, your sideways drift dies away rather than stopping dead) */
+      if (f.cv) {
+        const v = fwd(f);
+        for (let i = 0; i < 3; i++) {
+          f.cv[i] *= Math.exp(-dt * 2.5);
+          f.p[i] += (f.cv[i] - v[i] * Math.max(0, f.cv[0] * v[0] + f.cv[1] * v[1] + f.cv[2] * v[2])) * dt;
+        }
+        if (Math.hypot(...f.cv) < 2) f.cv = undefined;
+      }
+      return [ax * k * (vr.on ? VR_TURN : 1.5) * tight, ay ? -ay * k * (vr.on ? VR_TURN : 1.1) * tight : -f.pitch * 0.5];
+    }
+  }
+  if (!G.boss?.at) return [0, 0];
+  carry(G.boss.at, dt, rdt);
+  return null;
+}
+/** slide round a boss with your nose turned in to it, easing into it from however you were flying */
+function carry(at: [number, number], dt: number, rdt: number) {
+  const f = G.af!,
+    ring = ringFor(G.boss),
+    x = f.p[0] - at[0],
+    z = f.p[2] - at[1],
+    r = Math.hypot(x, z) || 1,
+    v = (f.cv ??= [...airVel(f)]),
+    /* (the way round you were already going) */
+    way = (f.way ??= v[0] * z - v[2] * x >= 0 ? 1 : -1),
+    sp = vr.on ? VR_ORBIT : 50,
+    out = clamp((ring.r - r) * 0.7, -sp * 1.3, sp),
+    y = f.ground + ring.y + Math.sin(f.t * 0.5) * 8,
+    want: V3 = [(x / r) * out + (z / r) * way * sp, clamp((y - f.p[1]) * 0.8, -20, 20), (z / r) * out - (x / r) * way * sp],
+    most = vr.on ? VR_VIEW : 1.2,
+    turn = clamp(wrap(Math.atan2(-x, -z) - f.yaw) * 2.5, -most, most);
+  for (let i = 0; i < 3; i++) {
+    v[i] += (want[i] - v[i]) * Math.min(1, dt * 1.6);
+    f.p[i] += v[i] * dt;
+  }
+  f.p[1] = clamp(f.p[1], f.floor, f.ceil);
+  f.yaw = wrap(f.yaw + turn * dt);
+  f.pitch += (Math.atan2(f.ground + ring.look - f.p[1], r) - f.pitch) * Math.min(1, dt * 1.8);
+  f.bank += (-way * 0.14 - f.bank) * Math.min(1, rdt * 2);
+  f.warn = 0;
+  f.yr = 0;
+  f.spd = Math.max(YOU_SPD * 0.6, Math.hypot(...v));
+  hullPush(f.p);
+  rollSwoop();
+}
+
 /** you: climbing out, following a bandit or steered by the reticle, and eased round at the edge */
 function stepYou(dt: number, rdt: number) {
   const f = G.af!;
@@ -788,6 +909,10 @@ function stepYou(dt: number, rdt: number) {
     const wy = Math.atan2(f.c[0] - f.p[0], f.c[2] - f.p[2]);
     yr = clamp(wrap(wy - f.yaw) * 1.2, -0.8, 0.8);
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
+  } else if (f.ph === 'fight' && f.bs) {
+    const go = roundBoss(dt, rdt);
+    if (!go) return;
+    [yr, pr] = go;
   } else if (f.ph === 'fight') {
     f.own = 0;
     if (S.pilot !== 'auto' || f.wm) f.lock = null;
@@ -911,6 +1036,17 @@ function stepYou(dt: number, rdt: number) {
     f.p[2] = f.c[2] + (f.p[2] - f.c[2]) * k;
   }
   f.p[1] = clamp(f.p[1], f.floor, f.ceil + 10);
+  const off = hullPush(f.p);
+  if (off != null && !((f.safe ?? 0) > 0)) {
+    /* (off a boss's hull: thrown clear, but it costs you nothing) */
+    f.safe = 1.5;
+    f.bump = 0.8;
+    f.away = off;
+    popText(W / 2, H * 0.3, 'Too close! Bounced off its hull', '#ffd23d', 1.6);
+    announce('Too close. You bounced off its hull.');
+    crunch(0.4, 0.4, 350);
+    if (!S.calm) G.shake = Math.max(G.shake ?? 0, 0.2);
+  }
   /* (it only counts against you while you're the one steering) */
   if (carrierPush(f.p) && youFly()) strike();
 }
@@ -995,14 +1131,14 @@ export function airFoe(e: Enemy, dt: number) {
             tone(300, 520, 0.12, 'triangle', 0.04);
           }
         else if (e.sx != null && v.sx != null) {
-          /* at a Guard fighter: a tracer, and one may go down */
+          /* at a Guard fighter: a tracer, and one may have to pull out for repairs */
           G.fx.push({ k: 'tracer', x: e.sx, y: e.sy!, x2: v.sx, y2: v.sy!, col: '#ff3d6e', t: 0, life: 0.16 });
           if (!f.lost && f.t > 8 && Math.random() < 0.18) {
             f.lost = 1;
             v.down = 0;
             crunch(0.3, 0.6, 700);
-            announce('A Guard fighter is hit and going down.');
-            popText(W / 2, H * 0.3, 'Guard Two is hit!', ALLY, 1.4);
+            announce('A Guard fighter is hit and pulling out for repairs. It will be back.');
+            radio('guard', 'Guard Two is hit!', 'Pulling out for repairs. Hold them off until I’m back.');
           }
         }
       }
@@ -1036,6 +1172,9 @@ export function airFoe(e: Enemy, dt: number) {
   e.ang = a.bank;
 }
 
+/** a Guard fighter that's hit: how long it takes to climb out of sight, and when it's back from repairs */
+export const AWAY_T = 5,
+  REPAIR_T = 20;
 /** your Guard squadron: each chases the bandit fewest of them are on, and shoots when it's lined up */
 function stepAllies(dt: number) {
   const f = G.af!,
@@ -1043,14 +1182,23 @@ function stepAllies(dt: number) {
   for (const s of f.allies) {
     const a = s.a;
     if (s.down != null) {
-      /* hit: rolling over and falling away trailing sparks */
+      /* hit: it breaks off smoking, climbs away for repairs, and comes back a while later from behind you */
       s.down += dt;
-      a.pitch = Math.max(-0.9, a.pitch - dt * 0.8);
-      a.bank += dt * 5;
-      move(a, dt);
-      a.y -= s.down * 20 * dt;
-      burn(a, dt);
-      if (a.y <= f.ground + 1) blast(a.x, f.ground + 1, a.z);
+      if (s.down < AWAY_T) {
+        const d = Math.max(1, dist(at(a), f.p)),
+          base = a.spd;
+        a.spd = base * 1.35;
+        fly(a, [a.x + ((a.x - f.p[0]) / d) * 200, a.y + 90, a.z + ((a.z - f.p[2]) / d) * 200], 1.3, 0.9, dt);
+        a.spd = base;
+        burn(a, dt);
+      } else if (s.down > REPAIR_T && f.ph === 'fight') {
+        const v = fwd(f);
+        Object.assign(a, { x: f.p[0] - v[0] * 60, y: f.p[1] + 14, z: f.p[2] - v[2] * 60, yaw: f.yaw, pitch: 0, bank: 0 });
+        s.down = undefined;
+        s.tgt = null;
+        f.lost = undefined;
+        radio('guard', 'Guard Two, back in the fight.', 'All patched up. Let’s finish this.');
+      }
       continue;
     }
     if (f.ph === 'back' || !foes.length) {
@@ -1098,13 +1246,12 @@ function stepAllies(dt: number) {
       }
     }
   }
-  f.allies = f.allies.filter((s) => s.down == null || s.a.y > f.ground + 1);
 }
 
 /** a shot reaching you, wherever you are in the arena */
-export function airHit(b: { x: number; y: number; z: number; t: number; dec?: 1; fan?: 1 }, on: boolean) {
+export function airHit(b: { x: number; y: number; z: number; t: number; dec?: 1; fan?: 1; big?: 1 }, on: boolean) {
   const f = G.af!;
-  if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - f.p[0], b.y - f.p[1], b.z - f.p[2]) < 3.2) {
+  if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - f.p[0], b.y - f.p[1], b.z - f.p[2]) < (b.fan || b.big ? 5.5 : 3.2)) {
     hurt();
     return true;
   }
@@ -1133,8 +1280,8 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
   f.t += dt;
   if (f.ph === 'offer') {
     /* aim up into the top of the view, and hold it there, to accept */
-    const foes = G.en.some(isFoe) || !!G.cv;
-    if (!on || !foes || (!G.cv && f.t > OFFER_T)) {
+    const foes = G.en.some(isFoe) || !!G.cv || (!!f.bs && !!G.boss);
+    if (!on || !foes || (!G.cv && !f.bs && f.t > OFFER_T)) {
       offerOff();
       G.af = null;
       return;
@@ -1142,7 +1289,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
     /* (not in VR, where you point at the buttons or push a thumbstick) */
     f.up = !vr.on && aimY() < H * 0.28 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
     $('#h-dfo').style.setProperty('--k', String(Math.min(1, f.up / HOLD_T)));
-    if (f.up >= HOLD_T) enter();
+    if (f.up >= HOLD_T) joinOffer();
     return;
   }
   const p0: V3 = [...f.p];
@@ -1167,7 +1314,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
     }
     if (f.bk) f.up = !vr.on && aimY() < H * 0.22 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
     if (!G.boss || G.boss.phase !== 'fight' || f.t > 26 || f.up > 0.45) circleBack();
-  } else if (f.ph === 'fight') {
+  } else if (f.ph === 'fight' && !f.bs) {
     const left = G.en.filter((e) => e.ap && !e.gone).length,
       /* (it's never over while the carrier is there, unless it has been a wreck on the ground for a moment, or while anything it sent is
          still flying) */

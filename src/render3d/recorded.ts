@@ -83,6 +83,19 @@ function runs(p: Part): THREE.Vector3[][] {
 }
 
 /** build one frame's models; heart is the colour whose solid parts glow (a boss's core) */
+/** the faces of a solid model (vehicles, bosses), filled in their own shade, so what's behind them doesn't show through */
+const FILL = new Map<string, THREE.MeshBasicMaterial>();
+function fillMat(col: string) {
+  let m = FILL.get(col);
+  if (!m) {
+    if (FILL.size > 400) {
+      for (const q of FILL.values()) q.dispose();
+      FILL.clear();
+    }
+    FILL.set(col, (m = new THREE.MeshBasicMaterial({ color: new THREE.Color(col), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 })));
+  }
+  return m;
+}
 export function buildRecorded(list: Part[], heart?: string): THREE.Group {
   const g = new THREE.Group();
   for (const p of list) {
@@ -120,6 +133,11 @@ export function buildRecorded(list: Part[], heart?: string): THREE.Group {
         }
       }
       g.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p.v.flat(), 3)), DOTS));
+    }
+    if (p.faces && p.fill && !p.solid) {
+      const tri: number[] = [];
+      for (const f of p.faces) for (let i = 1; i + 1 < f.length; i++) for (const j of [f[0], f[i], f[i + 1]]) tri.push(...p.v[j]);
+      if (tri.length) g.add(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(tri, 3)), fillMat(p.fill)));
     }
     const pos: number[] = [];
     for (let i = 0; i < p.e.length; i += 2) for (const j of [p.e[i], p.e[i + 1]]) pos.push(...p.v[j]);

@@ -27,12 +27,15 @@ export const [sm, smx] = mk(W / 4, H / 4);
 export const [sm2, sm2x] = mk(W / 8, H / 8);
 
 const GC: Record<string, HTMLCanvasElement> = {};
-/** A soft radial glow in colour c with a white-hot centre (cached per colour). */
+/** a #rrggbb colour part of the way to white */
+const paler = (c: string, k: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join('');
+/** A soft radial glow in colour c, only a little paler at its centre: white centres pile up and hide what's behind (cached per colour). */
 export function glow(c: string) {
   if (GC[c]) return GC[c];
   const [s, g] = mk(64, 64),
     r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, '#ffffff');
+  r.addColorStop(0, paler(c, 0.35));
   r.addColorStop(0.16, c);
   r.addColorStop(0.42, c + '66');
   r.addColorStop(1, c + '00');

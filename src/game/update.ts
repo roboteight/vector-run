@@ -1,5 +1,6 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
 import { keysFly } from './fly';
+import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
@@ -13,6 +14,7 @@ import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { aimX, aimY, G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
+import { stepCharge } from './warCharge';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
@@ -33,6 +35,7 @@ import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
 import { bridgeAhead, stepCity, stepJumper } from './city';
 import { stepCircle } from './circle';
+import { stepArtillery } from './artillery';
 import { stepConvoy } from './convoy';
 import { flee, nerve } from './nerve';
 import { slideNow, stepSlides } from './slide';
@@ -844,6 +847,11 @@ export function update(dt: number, rdt: number) {
     stepAir(dt, rdt, on);
     return;
   }
+  /* (Pause for big choices: the War Machine's charge waits for your answer) */
+  if (S.wait && G.boss?.wc?.ph === 'ask') {
+    stepCharge(G.boss, rdt);
+    return;
+  }
   /* (in a dogfight the rail waits where you left it) */
   const air = airOn();
   if (!air && on && !G.boss) carrierDue();
@@ -872,6 +880,7 @@ export function update(dt: number, rdt: number) {
     if (b.gone) continue;
     b.t += dt;
     b.hit = Math.max(0, b.hit - dt);
+    if (b.due) chaseYou(b);
     if (b.ay && !b.dec) b.vy += b.ay * dt;
     if (b.rkt && (b.tt = (b.tt ?? 0) + dt) >= 0.05) {
       b.tt = 0;
@@ -982,6 +991,7 @@ export function update(dt: number, rdt: number) {
   if (!air) stepCity(dt, on);
   if (!air) stepSlides(dt, on);
   if (!air) stepConvoy(dt, on);
+  if (!air) stepArtillery(dt, on);
   if (on) stepCircle(rdt);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
@@ -1036,7 +1046,7 @@ export function update(dt: number, rdt: number) {
     if (tr && !G.train && !G.trainDone && !G.boss && !G.cave && !air && !G.dfOnly && G.z >= tr.z && G.z < tr.end - G.v * 12) startTrain();
     /* (a boss waits on the rail while you're off in a dogfight) */
     /* (circling the War Machine, it carries on walking and turning while you fly round it) */
-    if (G.boss && (!air || G.af?.wm)) bossStep(dt, rdt);
+    if (G.boss && (!air || G.af?.wm || G.af?.bs)) bossStep(dt, rdt);
     /* (the scenery comes back up after a boss breaks off) */
     else if (G.arena) G.arena = Math.max(0, G.arena - rdt * 0.5);
     promptTidy();

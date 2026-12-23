@@ -1,9 +1,9 @@
 /* A small kit for solid neon models (ground vehicles, the armoured train, jellies and rays): shaded faces with glowing
    edges and panel detail, sorted far to near within each model. Shapes are given in the model's own frame (x right,
    y up, z forward) and at() takes them to the world. In VR the faces are recorded for the headset instead. */
-import { F, H, NEAR, W } from '../config';
+import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { mixW, shade } from '../settings';
+import { shade } from '../settings';
 import type { V3 } from '../types';
 import { clipN, cs } from './camera';
 import { glow } from './canvas';
@@ -96,8 +96,8 @@ export class Solid {
     if (!o.two && cn[0] * cm[0] + cn[1] * cm[1] + cn[2] * cm[2] >= 0) return;
     const [n] = nrm(pts, cen),
       k = (o.dark ?? 0.1) + (o.lit ?? 0.34) * Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / (Math.hypot(...n) || 1)),
-      fill = this.hot ? mixW(shade(col, 0.5), 0.35) : shade(col, k),
-      edge = this.hot ? '#ffffff' : (o.edge ?? col),
+      fill = shade(col, k),
+      edge = this.hot ? HIT : (o.edge ?? col),
       lw = o.lw ?? 1,
       a = (o.a ?? 1) * this.al,
       far = cm[2] > 170,
@@ -111,8 +111,10 @@ export class Solid {
     if (rec.on) {
       const e: number[] = [];
       for (let i = 0; i < cam.length; i++) e.push(i, (i + 1) % cam.length);
-      rec.parts.push({ v: cam, e, col: edge, lw: lw / 2, solid: false, ...(a > 0.7 ? { faces: [cam.map((_, i) => i)], fill } : {}) });
-      for (const l of det) if (l.every((c) => c[2] > NEAR)) rec.parts.push(polyPart(l, edge, 0.25));
+      /* (hundreds of short edges close together: no glow, and dimmer with distance, or a column of trucks burns out to white) */
+      const k = Math.max(0.16, Math.min(0.75, 24 / Math.max(1, cm[2])));
+      rec.parts.push({ v: cam, e, col: edge, lw: lw / 2, k, quiet: 1, solid: false, ...(a > 0.7 ? { faces: [cam.map((_, i) => i)], fill } : {}) });
+      for (const l of det) if (l.every((c) => c[2] > NEAR)) rec.parts.push(polyPart(l, edge, 0.25, { k: k * 0.5, quiet: 1 }));
       return;
     }
     this.items.push({
@@ -143,10 +145,10 @@ export class Solid {
       const cam = pl.map((p) => this.cam(p));
       if (cam.some((c) => c[2] < NEAR)) continue;
       if (rec.on) {
-        rec.parts.push(polyPart(cam, this.hot ? '#ffffff' : col, lw / 2));
+        rec.parts.push(polyPart(cam, this.hot ? HIT : col, lw / 2, { k: Math.max(0.16, Math.min(0.75, 24 / Math.max(1, cam[0][2]))), quiet: 1 }));
         continue;
       }
-      this.items.push({ d: cam.reduce((s, c) => s + c[2], 0) / cam.length - bias, draw: () => trace([cam], this.hot ? '#ffffff' : col, lw, a * this.al) });
+      this.items.push({ d: cam.reduce((s, c) => s + c[2], 0) / cam.length - bias, draw: () => trace([cam], this.hot ? HIT : col, lw, a * this.al) });
     }
   }
   /** a glow at a point, r across in world units */

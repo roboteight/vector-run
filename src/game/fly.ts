@@ -7,7 +7,7 @@ import { byTouch } from '../ui/hints';
 import { vr } from '../vr/flag';
 
 /** W A S D are flying your craft right now */
-export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && S.pilot !== 'auto' && S.steer === 'keys' && S.letters && !byTouch();
+export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && (G.af.bs ? G.af.bs === 'free' : S.pilot !== 'auto') && S.steer === 'keys' && S.letters && !byTouch();
 /** what those keys are asking for: right and down are positive, as for the VR stick */
 export const keyStick = (): [number, number] => {
   const k = inp.keys;

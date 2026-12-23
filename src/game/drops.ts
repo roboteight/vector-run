@@ -11,6 +11,7 @@
    the sky is open, at random through every level; and all through a boss fight one comes along every few
    seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
    (Drawing: render/support.ts.) */
+import { inOpen, leave } from './open';
 import { magazine, maxShield } from './upgrades';
 import { H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -87,7 +88,10 @@ export function stepPacks(dt: number, on: boolean) {
     G.sideT = Math.min((G.sideT ?? 5) - dt, low ? 4 : 99);
     if (G.sideT <= 0) {
       G.sideT = 8 + Math.random() * 3;
-      sideCrate(G.z + BOSS_AHEAD, true);
+      const f = inOpen();
+      /* (in the open there's no roadside: a power-up drifts to you instead, a shield if you need one, else more firepower) */
+      if (f) leave(G.shield < maxShield() ? 'shield' : 'rapid', [f.p[0] + Math.sin(f.yaw) * 50, f.p[1] + 4, f.p[2] + Math.cos(f.yaw) * 50]);
+      else sideCrate(G.z + BOSS_AHEAD, true);
     }
   }
   for (const p of G.packs) {

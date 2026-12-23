@@ -1,7 +1,7 @@
 /* Drawing the forcefield gates (game/gate.ts) into the landscape's paint queue, so the VR view draws them too:
    the pane's outline and hexagonal lattice, shimmering and flickering more as it weakens, its white cracks, the
    two generators with arcs of force into the pane's edges, and after it breaks, its glass flying apart. */
-import { F, FAR, H, NEAR, W } from '../config';
+import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
@@ -95,7 +95,7 @@ export function queueGates() {
     /* the generators, standing or wrecked */
     for (const y of g.pyl) {
       const p = pylon(g, y, P, t);
-      queue({ dz: dz - 0.5, quads: [], lines: p.lines, nodes: p.nodes, col: y.hit > 0 ? '#ffffff' : PYL_COL });
+      queue({ dz: dz - 0.5, quads: [], lines: p.lines, nodes: p.nodes, col: y.hit > 0 ? HIT : PYL_COL });
       if (p.dim.length) queue({ dz: dz + 0.5, quads: [], lines: p.dim, nodes: [], col: '#8a6a52' });
       if (!y.gone) onScreen(y, P(y.u, y.v), 2.2, -1.5);
     }
@@ -132,7 +132,7 @@ export function queueGates() {
         b = g.out[(i + 1) % g.out.length];
       edge.push([P(a[0], a[1]), P(b[0], b[1]), 1]);
     }
-    const col = g.hit > 0 ? '#e8dcff' : GATE_COL;
+    const col = g.hit > 0 ? HIT : GATE_COL;
     queue({ dz, quads: [], lines: lat, nodes: [], col });
     queue({ dz: dz - 0.1, quads: [], lines: edge, nodes: [], col });
     /* the cracks, white */

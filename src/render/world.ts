@@ -2,7 +2,7 @@
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
 import { guide } from '../game/convoy';
-import { ECOL, F, FAR, GUN, H, NEAR, SP, W } from '../config';
+import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
@@ -650,8 +650,8 @@ function queueDeco() {
     );
     const lines: Line[] = [];
     for (let i = 0; i < m.e.length; i += 2) lines.push([q[m.e[i]], q[m.e[i + 1]], 1]);
-    /* a rock flashes white as it's hit */
-    CQ.push({ dz, quads: [], lines, nodes: [], col: d.rock && d.hit > 0 ? '#ffffff' : d.sl ? '#ffb347' : undefined });
+    /* a rock's outline turns orange as it's hit */
+    CQ.push({ dz, quads: [], lines, nodes: [], col: d.rock && d.hit > 0 ? HIT : d.sl ? '#ffb347' : undefined });
   }
 }
 

@@ -1,7 +1,7 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
-import { drawDrone, fanShape } from './drone';
-import { ECOL, F, FAR, GUN, H, isSpecial, NEAR, TYPES, W } from '../config';
+import { drawDrone, FAN_THROWN, fanShape } from './drone';
+import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
@@ -19,16 +19,16 @@ import { drawJumper } from './jumper';
 import { drawFighter, type FighterLook } from './fighter';
 
 export const RAIDER_LOOK: FighterLook = { line: '#ff6b8e', halo: '#ff1744', hull: '#12030a', flare: '#ff1744', core: '#ffb02e', tip: '#ffe14d' };
-const RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: '#ffffff', halo: '#ffffff' };
+const RAIDER_HIT: FighterLook = { ...RAIDER_LOOK, line: HIT, halo: HIT };
 
 const isChain = (t: string): t is 'worm' | 'dragon' | 'eel' => t === 'worm' || t === 'dragon' || t === 'eel';
 
 function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
   const type = o.type as keyof typeof MESH,
     m = isChain(type) ? chainMesh(type, o.idx || 0, o.grp?.n ?? 8) : MESH[type],
-    col = ECOL[type],
+    col = o.hit > 0 ? HIT : ECOL[type],
     far = c[2] > 150,
-    s = (o.hit > 0 ? 1.15 : 1) * (o.big ?? 1);
+    s = o.big ?? 1;
   let a: number,
     b: number,
     r = 0;
@@ -131,12 +131,12 @@ function drawMesh(o: Enemy, w: V3, k: number, c: V3) {
   ctx.lineWidth = lw * 3.5;
   ctx.stroke();
   ctx.globalAlpha = far ? 0.7 : 1;
-  ctx.lineWidth = o.hit > 0 ? lw * 1.7 : lw;
+  ctx.lineWidth = lw;
   ctx.stroke();
   /* white edge detail and vertex points only up close, so distant enemies don't blur to white (the giant eel
      is always close and keeps its colour) */
-  if (o.hit > 0 || (c[2] < 50 && type !== 'eel')) {
-    ctx.globalAlpha = o.hit > 0 ? 0.9 : 0.4;
+  if (!(o.hit > 0) && c[2] < 50 && type !== 'eel') {
+    ctx.globalAlpha = 0.4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = lw * 0.45;
     ctx.stroke();
@@ -200,23 +200,22 @@ function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
     if (!q) continue;
     const age = (i + 1) / 16,
       r = Math.min(40, Math.max(3, ((0.5 + age * 2.2) * F) / q[2]));
-    ctx.globalAlpha = 0.55 * (1 - age);
-    ctx.drawImage(glow('#bdb4ab'), q[0] - r, q[1] - r, r * 2, r * 2);
+    ctx.globalAlpha = 0.34 * (1 - age);
+    ctx.drawImage(glow('#5c5856'), q[0] - r, q[1] - r, r * 2, r * 2);
   }
   /* the body: a fixed length along the way it's flying */
   const sp = Math.hypot(o.vx, o.vy, o.vz) || 1,
-    L = 2.4,
+    L = o.big ? 9 : 2.4,
     tail = pj2([o.x - (o.vx / sp) * L, o.y - (o.vy / sp) * L, o.z - (o.vz / sp) * L]);
   if (tail) {
     ctx.globalCompositeOperation = 'lighter';
     const r = Math.min(30, Math.max(7, ((1.3 + Math.sin(o.t * 60) * 0.3) * F) / tail[2]));
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.8;
     ctx.drawImage(glow('#ff7a1a'), tail[0] - r, tail[1] - r, r * 2, r * 2);
-    ctx.drawImage(glow('#ffffff'), tail[0] - r * 0.35, tail[1] - r * 0.35, r * 0.7, r * 0.7);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = hot ? '#ffffff' : '#ffe0c2';
-    ctx.lineWidth = Math.min(7, Math.max(2.5, 0.8 * k));
+    ctx.strokeStyle = hot ? HIT : '#e8c3a0';
+    ctx.lineWidth = Math.min(o.big ? 26 : 7, Math.max(2.5, 0.8 * k));
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(tail[0], tail[1]);
@@ -225,7 +224,7 @@ function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
     ctx.lineCap = 'butt';
     ctx.fillStyle = '#ff3d2e';
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.min(4, Math.max(1.6, 0.4 * k)), 0, 6.283);
+    ctx.arc(sx, sy, Math.min(o.big ? 13 : 4, Math.max(1.6, 0.4 * k)), 0, 6.283);
     ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -241,7 +240,7 @@ function drawTracer(o: Bullet, sx: number, sy: number, k: number) {
   ctx.drawImage(glow(o.rl ? '#ffb020' : '#ffe14d'), sx - r, sy - r, r * 2, r * 2);
   if (c[2] > NEAR) {
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = o.hit > 0 || o.rl ? '#ffffff' : '#fff6c2';
+    ctx.strokeStyle = o.hit > 0 ? HIT : o.rl ? '#ffe9b0' : '#ffe37a';
     ctx.lineWidth = Math.min(o.rl ? 9 : 5, Math.max(o.rl ? 3 : 1.5, (o.rl ? 0.8 : 0.4) * k));
     ctx.beginPath();
     ctx.moveTo(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
@@ -288,8 +287,8 @@ function drawFan(o: Bullet, k: number) {
     },
     path = (pts: (readonly [number, number, number] | null)[]) =>
       pts.forEach((p, i) => p && (i && pts[i - 1] ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))),
-    rimC = hot ? '#ffffff' : '#ffb44a',
-    bladeC = hot ? '#ffffff' : '#4ff0d0',
+    rimC = hot ? HIT : '#ffb44a',
+    bladeC = hot ? HIT : '#4ff0d0',
     lw = Math.min(5, Math.max(1.5, 0.35 * k));
   ctx.lineJoin = 'round';
   fillPoly(farF.rim, '#0c1a1a', 0.95);
@@ -342,7 +341,7 @@ function drawFan(o: Bullet, k: number) {
 }
 function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
   if (o.fan) return drawFan(o, k);
-  if (o.rkt) return drawRocket(o, sx, sy, k);
+  if (o.rkt) return drawRocket(o, sx, sy, o.big ? k * 2.8 : k);
   if (o.tr) return drawTracer(o, sx, sy, k);
   const t = cs(o.x - o.vx * 0.18, o.y - o.vy * 0.18, o.z - o.vz * 0.18);
   /* far-off shots all sit near the middle of the screen, so they glow less until they come close */
@@ -398,7 +397,7 @@ export function drawObj(o: Enemy | Bullet) {
     sy = H / 2 - (c[1] / c[2]) * F,
     k = F / c[2];
   [o.sx, o.sy] = toScr(sx, sy);
-  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r * (o.big ?? 1) : 'fan' in o && o.fan ? 4.3 : 1) * k);
+  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r * (o.big ?? 1) : 'fan' in o && o.fan ? FAN_THROWN : 'vx' in o && o.big ? 3.5 : 1) * k);
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
@@ -409,7 +408,7 @@ export function drawObj(o: Enemy | Bullet) {
     return;
   }
   if (o.type === 'raider') {
-    /* enemy fighters: the allies' airframe in a black hull and hostile red, flashing white when hit */
+    /* enemy fighters: the allies' airframe in a black hull and hostile red, outlined in orange when hit */
     drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0);
     return;
   }
@@ -519,8 +518,8 @@ function drawFlares() {
         q = cs(p[0] - f.vx * s, p[1] - (f.vy + 3.2 * s * 0.5) * s, p[2]);
       if (q[2] < NEAR) break;
       const pr = Math.min(24, Math.max(4, ((0.9 + i * 0.35) * F) / q[2]));
-      ctx.globalAlpha = 0.22 * fade * (1 - i / 6);
-      ctx.drawImage(glow('#d9d0c4'), W / 2 + (q[0] / q[2]) * F - pr, H / 2 - (q[1] / q[2]) * F - pr, pr * 2, pr * 2);
+      ctx.globalAlpha = 0.2 * fade * (1 - i / 6);
+      ctx.drawImage(glow('#6a6562'), W / 2 + (q[0] / q[2]) * F - pr, H / 2 - (q[1] / q[2]) * F - pr, pr * 2, pr * 2);
     }
     ctx.globalAlpha = 0.5 * fade;
     ctx.strokeStyle = FLARE_COL;
@@ -537,10 +536,10 @@ function drawFlares() {
     /* white-hot star rays, flickering and turning (still with Reduce motion), so a flare never reads as one more
        glow on a bright boss */
     const ra = S.calm ? 0.4 : f.t * 7 + f.rz,
-      rl = r * (S.calm ? 1.3 : 1.1 + 0.4 * Math.abs(Math.sin(f.t * 31 + f.rz)));
+      rl = 0.75 * r * (S.calm ? 1.3 : 1.1 + 0.4 * Math.abs(Math.sin(f.t * 31 + f.rz)));
     ctx.globalCompositeOperation = 'source-over';
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     for (let k = 0; k < 4; k++) {
       const a = ra + (k * Math.PI) / 4,

@@ -1,7 +1,7 @@
 /* The Leviathan's drone fighters: a ball cockpit with a round front window, a short pylon out to each side and a
    tall hexagonal wing panel on the end of each, stretched long top to bottom and braced with struts. Hostile red,
    flashing white when hit. Kept free of game logic, like fighter.ts, so the bestiary can draw one too. */
-import { F, H, NEAR, W } from '../config';
+import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { S } from '../settings';
 import type { V3 } from '../types';
@@ -12,7 +12,7 @@ import { polyPart, rec } from './record';
 const LINE = '#ff5a3d',
   HALO = '#ff2a1a',
   HULL = '#1a0606',
-  HOT = '#ffffff';
+  HOT = HIT;
 /** the wing panel, in the plane across the craft (y up, z along): a long hexagon */
 const WING: [number, number][] = [
   [4.4, 0],
@@ -149,7 +149,9 @@ export function drawDrone(cx: number, cy: number, z: number, roll: number, t: nu
 /** a lift fan torn off the Leviathan, tumbling through the air at you (world space): a short thick drum, its
     casing round the outside, a face at each end with a rim, an inner ring and the hub, and the blades spinning
     inside, seen through both faces. Shared by the flat view and the headset */
-export function fanShape(b: { x: number; y: number; z: number; t: number }, R = 4.3, D = 1.9) {
+/** how wide a turbine thrown at you is (its rim's radius) */
+export const FAN_THROWN = 8;
+export function fanShape(b: { x: number; y: number; z: number; t: number }, R = FAN_THROWN, D = 5) {
   const q = b.t * 1.6,
     p = b.t * 2.7,
     u: V3 = [Math.cos(q), Math.sin(q), 0],

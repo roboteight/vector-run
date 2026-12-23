@@ -22,6 +22,8 @@ export interface Settings {
   radar: boolean;
   /** power meters over big enemies, bandits and damaged obstacles */
   meters: boolean;
+  /** hold the game still, with no countdown, while you make a choice that would otherwise be live (the War Machine's charge) */
+  wait: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
   dogfight: boolean;
   /** who flies in a dogfight: you, the whole time (free), or the game, going after one enemy at a time while you just
@@ -73,6 +75,7 @@ export const S: Settings = {
   edgeGlow: true,
   radar: true,
   meters: true,
+  wait: false,
   dogfight: true,
   pilot: 'free',
   steer: 'keys',

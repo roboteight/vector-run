@@ -62,7 +62,7 @@ export function wantTrack(): Track | null {
   /* (the music carries on over a dogfight offer, and over the Sector clear screen into the next sector) */
   if (mode !== 'play' && mode !== 'clear') return null;
   const pair = SECTOR_TRACKS[Math.floor((Math.max(1, G.sector) - 1) / 3) % SECTOR_TRACKS.length];
-  if (G.af && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
+  if (G.af && !G.af.bs && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
   if ((G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
   return pair[0];
 }

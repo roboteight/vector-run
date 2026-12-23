@@ -6,7 +6,7 @@ import { BIOME, GUN, H, W } from '../config';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
-import { clearCp, cpName, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
+import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
@@ -208,7 +208,7 @@ export function clear() {
   const ups = offerUps();
   show(
     `Sector ${G.sector} clear`,
-    `Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `Pick an upgrade to take into sector ${G.sector + 1}: it lasts the whole run.` : `Sector ${G.sector + 1} is faster, longer and meaner.`}`,
+    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${G.sector + 1}: it lasts the whole run.`}` : `Sector ${G.sector + 1} is faster, longer and meaner.`}`,
     [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${G.sector + 1}`, 'next'] as [string, Action]])],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
@@ -531,8 +531,14 @@ export function act(a: Action) {
       sectorCp();
       popText(W / 2, H * 0.3, `${UPS[k].name} fitted`, GUN, 2);
     }
-    G.sector++;
+    /* (dev only: a ?boss= link stays on its boss, so testing one never runs on into the next) */
+    const again = import.meta.env.DEV && devParam('boss') && G.sector < 27;
+    if (!again) G.sector++;
     enter();
+    if (again) {
+      G.z = G.L.len - G.v * 4;
+      G.wi = G.L.waves.length;
+    }
     play();
   }
 }
