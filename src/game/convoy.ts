@@ -4,7 +4,7 @@
 import { ECOL, H, TYPES, W } from '../config';
 import { tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { ease } from '../level/track';
+import { biomeAt, ease } from '../level/track';
 import { popText } from '../render/fx';
 import { G } from '../state';
 import type { Enemy, GroundType } from '../types';
@@ -15,6 +15,10 @@ import { T } from './trophies';
 /** seconds to catch it up, and for it to get away; how far ahead its back row holds, and between rows */
 const CATCH = 4,
   AWAY = 4,
+  /** coming in from the side over open ground: from how far out, how long each row takes, and how long after the row ahead */
+  WIDE = 135,
+  SWING = 3.4,
+  AFTER = 0.45,
   NEAR = 42,
   ROW = 17;
 
@@ -29,16 +33,25 @@ function start(c: { z: number; end: number }) {
       z = G.z + 230 + row * ROW;
     units.push({ type, z, ox: x, oy: floor(z) + GROUND[type].h, bx: x, by: 0, hp: Math.round(TYPES[type].hp * (1 + G.sector * 0.05)), t: i, ph: i * 1.7, fire: 2 + i, hold: 0, life: 1, hit: 0, gv: { yw: 0, con: row } });
   }
+  /* over open ground it usually comes in from one side, and swings onto your road ahead of you */
+  let open = true;
+  for (let z = G.z; z < G.z + 330; z += 20) if (biomeAt(z) !== 'field') open = false;
+  const side = open && Math.random() < 0.75 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+  if (side) for (const e of units) (e.z = G.z + 110 + e.gv!.con! * ROW), (e.ox = e.bx + side * WIDE);
   G.en.push(...units);
-  G.con = { t: 0, T: (c.end - c.z) / G.v, units, all: units.filter((e) => e.type === 'truck').length, seen: 1 };
-  radio('base', 'Base to Guard Vector One, enemy supply convoy ahead!', "Don't let it reach their base!");
+  G.con = { side, rows, t: 0, T: (c.end - c.z) / G.v, units, all: units.filter((e) => e.type === 'truck').length, seen: 1 };
+  radio('base', `Base to Guard Vector One, enemy supply convoy ${side ? `coming in from your ${side < 0 ? 'left' : 'right'}` : 'ahead'}!`, "Don't let it reach their base!");
   tone(110, 160, 0.9, 'sawtooth', 0.06);
 }
+/** how far in from the side a row has come (0 to 1): the front row leads */
+const swing = (row: number) => ease(Math.max(0, Math.min(1, (G.con!.t - (G.con!.rows - 1 - row) * AFTER) / SWING)));
+/** and how far out to the side that leaves it */
+export const convoyOut = (row: number) => (G.con?.side ? G.con.side * WIDE * (1 - swing(row)) : 0);
 /** how far ahead of you a unit in this row drives */
 export function convoyAt(row: number) {
   const c = G.con;
   if (!c) return 400;
-  const a = 1 - ease(Math.min(1, c.t / CATCH)),
+  const a = c.side ? (1 - swing(row)) * 0.35 : 1 - ease(Math.min(1, c.t / CATCH)),
     b = Math.max(0, c.t - (c.T - AWAY));
   return NEAR + row * ROW + a * 190 + b * b * 14;
 }

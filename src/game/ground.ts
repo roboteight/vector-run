@@ -3,8 +3,9 @@
    armour is already on the road ahead and you catch it up. Each holds its place ahead for a while, keeping to its own
    lane and steering round towers, its turret turned on you, then pulls off to the side. Drawn by render/ground.ts. */
 import { flierHp, groundHp } from './tough';
-import { biomeAt } from '../level/track';
-import { covered } from '../level/city';
+import { biomeAt, X, Y } from '../level/track';
+import { airVel } from './airfight';
+import { covered, roadX, trailX } from '../level/city';
 import { G } from '../state';
 import { rotY } from '../render/solid';
 import type { Biome, Enemy, GroundType, V3, Wave } from '../types';
@@ -12,7 +13,7 @@ import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { radio } from '../ui/radio';
 import { shootAt } from './combat';
-import { convoyAt } from './convoy';
+import { convoyAt, convoyOut } from './convoy';
 import { floor, GROUND, pose, turretYaw } from './groundShape';
 
 const DRIVE = ['field', 'hall', 'canyon', 'city'];
@@ -93,7 +94,12 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
   if (g.con != null) {
     /* in a convoy: in its row and lane, all of them at the convoy's speed */
     e.z = G.z + convoyAt(g.con);
-    e.ox += (e.bx + Math.sin(e.t * 0.5 + e.ph) * 0.5 - e.ox) * Math.min(1, dt * 3);
+    /* (on a winding dirt road over open country, and down the expressway where there is one) */
+    const out = convoyOut(g.con),
+      lane = e.bx + (b === 'field' ? trailX(G.L, e.z) : b === 'road' ? roadX(G.L, e.z) : 0);
+    if (out || !g.on) e.ox = lane + out;
+    else e.ox += (lane + Math.sin(e.t * 0.5 + e.ph) * 0.3 - e.ox) * Math.min(1, dt * 6);
+    if (!out) g.on = 1;
     if (e.z - G.z > 240 && G.con && G.con.t > 5) {
       g.lost = 1;
       return void (e.gone = 1);
@@ -128,8 +134,24 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
   e.oy = floor(e.z) + s.h;
   const want = Math.atan((e.ox - was) / Math.max(0.001, G.v * dt));
   g.yw += (want - g.yw) * Math.min(1, dt * 5);
+  if (!guns(e, dt, on && !g.leave && d >= 16 && d <= 150)) return;
+  /* the troop carrier drops its ramp once and lets out three yellow mines */
+  if (e.type === 'apc') {
+    if (e.life > 2.5) g.ramp = Math.min(1, (g.ramp ?? 0) + dt * 1.6);
+    if (g.ramp === 1 && !g.out) {
+      g.out = 1;
+      for (let i = 0; i < 3; i++)
+        G.en.push({ type: 'wisp', z: e.z - 6, ox: e.ox, oy: e.oy, bx: e.ox * 0.5 + (i - 1) * 6, by: i % 2 ? 2.5 : 0, hp: flierHp('wisp'), t: 0, ph: i * 2, fire: 2 + i, hold: 34, life: 0, hit: 0, pop: { x: e.ox, y: e.oy } });
+      tone(200, 90, 0.4, 'sawtooth', 0.06);
+      announce('The troop carrier has let out three mines.');
+    }
+  }
+}
+/** its guns, if it has any and you're in range: a burst or a pair of shells, then a pause. False if it's holding fire */
+export function guns(e: Enemy, dt: number, on: boolean) {
+  const g = e.gv!;
   g.rec = Math.max(0, (g.rec ?? 0) - dt * 3);
-  if (!on || g.leave || e.type === 'truck' || d < 16 || d > 150) return;
+  if (!on || e.type === 'truck') return false;
   /* shots already on their way out: a burst, or the second barrel */
   if (g.q) {
     g.qt = (g.qt ?? 0) - dt;
@@ -144,34 +166,28 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     g.turn = (g.turn ?? 0) + 1;
     g.q = e.type === 'jeep' ? 5 : e.type === 'apc' ? 6 : e.type === 'tank' ? 1 : g.turn % 2 ? 2 : 6;
     g.qt = 0;
-    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9 }[e.type as GroundType] * hurry + 0.4;
+    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9 }[e.type as GroundType] * hurry + 0.4 + (e.gw != null ? 2.5 : 0);
   }
-  /* the troop carrier drops its ramp once and lets out three yellow mines */
-  if (e.type === 'apc') {
-    if (e.life > 2.5) g.ramp = Math.min(1, (g.ramp ?? 0) + dt * 1.6);
-    if (g.ramp === 1 && !g.out) {
-      g.out = 1;
-      for (let i = 0; i < 3; i++)
-        G.en.push({ type: 'wisp', z: e.z - 6, ox: e.ox, oy: e.oy, bx: e.ox * 0.5 + (i - 1) * 6, by: i % 2 ? 2.5 : 0, hp: flierHp('wisp'), t: 0, ph: i * 2, fire: 2 + i, hold: 34, life: 0, hit: 0, pop: { x: e.ox, y: e.oy } });
-      tone(200, 90, 0.4, 'sawtooth', 0.06);
-      announce('The troop carrier has let out three mines.');
-    }
-  }
+  return true;
 }
 function shot(e: Enemy, n: number) {
-  const g = e.gv!;
+  const g = e.gv!,
+    /* (under a dogfight: up at where you'll be in the arena) */
+    f = e.gw != null ? G.af : null,
+    T = (t: number) => (f ? Math.max(1.1, Math.hypot(X(e.z) + e.ox - f.p[0], Y(e.z) + e.oy - f.p[1], e.z - f.p[2]) / 95) : t),
+    to = (t: number): V3 | undefined => f ? (airVel(f).map((v, i) => f.p[i] + v * T(t) + (Math.random() - 0.5) * 12) as V3) : undefined;
   g.qt = e.type === 'heavy' ? (g.turn! % 2 ? 0.3 : 0.14) : 0.11;
   if (e.type === 'tank') {
-    shootAt(muzzle(e, 0), 0, 1.5, 0.5);
+    shootAt(muzzle(e, 0), 0, T(1.5), 0.5, undefined, to(1.5));
     crunch(0.1, 0.2, 900);
     g.rec = 1;
   } else if (e.type === 'heavy') {
     /* both cannons in turn; then rockets from the racks on its shoulders */
     if (g.turn! % 2) {
-      shootAt(muzzle(e, n % 2), n % 2 ? 2 : -2, 1.5, 0.5);
+      shootAt(muzzle(e, n % 2), n % 2 ? 2 : -2, T(1.5), 0.5, undefined, to(1.5));
       crunch(0.14, 0.3, 700);
       g.rec = 1;
-    } else shootAt(muzzle(e, 2 + (n % 2)), (Math.random() - 0.5) * 16, 2.6, 2, { rk: true, arc: 4 });
-  } else shootAt(muzzle(e, n), (Math.random() - 0.5) * 7, 1.5, 1.2, { tr: true });
+    } else shootAt(muzzle(e, 2 + (n % 2)), (Math.random() - 0.5) * 16, T(2.6), 2, { rk: true, arc: 4 }, to(2.6));
+  } else shootAt(muzzle(e, n), (Math.random() - 0.5) * 7, T(1.5), 1.2, { tr: true }, to(1.5));
   g.mf = 0.1;
 }

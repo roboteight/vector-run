@@ -1,12 +1,14 @@
-/* Power meters: how much strength is left in the bigger things you shoot at. Big enemies, the train's guns and everything
-   flying in a dogfight always carry one; lesser enemies and obstacles (forcefields, towers, skybridges, roadblocks) show
-   theirs once you've damaged them. A pale strip marks what your last shots took off, then drains away. Bosses have the
+/* Power meters: how much strength is left in the things worth tracking, and nothing else, so the view stays clear. Fighters in
+   a dogfight, a Warden and a train's reactor always carry one; fighters on the rail, ground vehicles, the train's guns and a city's guns show theirs
+   once you've damaged them, until you've left them alone for a couple of seconds. A pale strip marks what your last shots took off, then drains away. Bosses have the
    meter at the top of the screen, and a carrier's guns their own. The headset draws the same list (vr/vr.ts). */
 import { ECOL, F, H, TYPES, W } from '../config';
 import { ctx } from '../dom';
-import { allT } from '../game/combat';
+import { allT, target } from '../game/combat';
+import { isGround } from '../game/groundShape';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
+import { inp } from '../state';
 import type { Enemy, Target, V3 } from '../types';
 import { cs, toScr } from './camera';
 
@@ -23,49 +25,60 @@ export interface Meter {
   /** (in a dogfight in VR) its bottom middle in camera space: a fighter can be beside or behind you */
   at?: V3;
   hit: boolean;
+  /** how solid it is: less than 1 as it fades away */
+  a: number;
 }
 /** the most strength each target has had, and what its meter last showed */
-const seen = new WeakMap<Target, { max: number; was: number; t: number }>();
+const seen = new WeakMap<Target, { max: number; was: number; t: number; at?: number }>();
+/** one that comes up when you hit something goes again once you've left it alone this long (seconds), fading at the end */
+const LINGER = 2,
+  FADE = 0.4;
 /** bandits further off than this are too small for one */
 const AIR_FAR = 420,
   /** and the train's guns further off than this would show theirs on top of each other */
   TRAIN_FAR = 80;
 
-/** always (2), once damaged (1) or never (0) */
-function wants(o: Target, max: number): 0 | 1 | 2 {
+/** always (2), once damaged (1) or never (0): only squadron fighters, ground vehicles, the carrier, big guns and bosses */
+function wants(o: Target): 0 | 1 | 2 {
   if (o.gone || o.hp <= 0) return 0;
   if ('ox' in o) {
     const e = o as Enemy;
-    if (e.type === 'pu' || e.sub) return 0;
-    if (e.ap) return 2;
-    return max >= 8 ? 2 : max >= 4 ? 1 : 0;
+    if (e.sub) return 0;
+    /* (a Warden is a boss of a kind) */
+    if (e.ap || e.big) return 2;
+    return e.type === 'raider' || e.type === 'drone' || isGround(e.type) ? 1 : 0;
   }
-  if ('tp' in o) return (o as { kind?: string }).kind === 'drone' || (o.cz ?? 0) > TRAIN_FAR ? 0 : 2;
-  if ('cg' in o) return (o as { kind?: string }).kind === 'hull' ? 2 : 0;
-  if (o.ff) return (o as { broke?: number }).broke != null ? 0 : 1;
-  if (o.gp || o.tw) return 1;
-  return o.ct && max >= 4 ? 1 : 0;
+  const kind = (o as { kind?: string }).kind;
+  if ('tp' in o) return kind === 'drone' || (o.cz ?? 0) > TRAIN_FAR ? 0 : kind === 'eng' ? 2 : 1;
+  if ('cg' in o) return kind === 'hull' ? 2 : 0;
+  /* (a city's rooftop guns and gun posts, never its cars, bridges or roofs) */
+  return o.ct && o.foe && ['msl', 'flak', 'art', 'post'].includes(kind ?? '') ? 1 : 0;
 }
 
 /** every meter to show this frame; vr: with those beside and behind you too */
 export function meters(vr = false): Meter[] {
   if (!S.meters) return [];
   const out: Meter[] = [],
-    now = performance.now() / 1000;
+    now = performance.now() / 1000,
+    /* what you're aiming at (either hand, in VR) */
+    aim: (Target | null)[] = inp.dual ? [target(inp.ax[0], inp.ay[0]), target(inp.ax[1], inp.ay[1])] : [target()];
   for (const o of allT()) {
     let m = seen.get(o);
     const full = (o as { max?: number }).max ?? 0;
     if (!m) seen.set(o, (m = { max: Math.max(full, o.hp), was: 1, t: now }));
     m.max = Math.max(m.max, full, o.hp);
-    const want = wants(o, m.max),
+    const want = wants(o),
       k = Math.max(0, Math.min(1, o.hp / m.max));
     /* the strip your last shots took off drains over about half a second */
     const dt = Math.min(0.1, now - m.t);
     m.t = now;
     m.was = Math.max(k, m.was - dt * 0.9);
+    if (o.hit > 0 || aim.includes(o)) m.at = now;
     if (!want || (want === 1 && k > 0.995)) continue;
+    const a = want === 2 ? 1 : Math.min(1, ((m.at ?? -9) + LINGER + FADE - now) / FADE);
+    if (a <= 0) continue;
     const arm = (o as { arm?: number }).arm,
-      base = { k, was: m.was, hit: o.hit > 0, ...(arm != null ? { arm: arm / m.max } : {}) },
+      base = { a, k, was: m.was, hit: o.hit > 0, ...(arm != null ? { arm: arm / m.max } : {}) },
       e = o as Enemy;
     if (e.ap) {
       const c = cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z),
@@ -96,6 +109,7 @@ export function drawMeters() {
     if (m.x < 0 || m.x > W || m.y > H || m.y < -160) continue;
     const x = Math.round(Math.max(4, Math.min(W - m.w - 4, m.x - m.w / 2))),
       y = Math.round(Math.max(62, m.y)) - METER_H;
+    ctx.globalAlpha = m.a;
     ctx.fillStyle = '#000000d0';
     ctx.fillRect(x - 2, y - 2, m.w + 4, METER_H + 4);
     ctx.strokeStyle = m.hit && !S.calm ? '#ffffff' : '#c8d6e0';
@@ -111,4 +125,5 @@ export function drawMeters() {
       ctx.fillRect(x + m.w * m.arm - 1, y - 4, 2, METER_H + 8);
     }
   }
+  ctx.globalAlpha = 1;
 }

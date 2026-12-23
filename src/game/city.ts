@@ -5,14 +5,14 @@ import { comeRound } from './circle';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { covered, LANES, ROAD_X, roadSide, STREET, takeStreet } from '../level/city';
+import { covered, LANES, roadX, STREET, takeStreet } from '../level/city';
 import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
-import { G, inp, mode } from '../state';
+import { aimX, G, inp, mode } from '../state';
 import type { Car, CarKind2, CityBit, Enemy, Hop, Span, V3 } from '../types';
 import { hint } from '../ui/hints';
-import { radio } from '../ui/radio';
+import { onAir, radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
 import { LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
@@ -31,6 +31,20 @@ export function cityTargets(): CityBit[] {
 }
 
 /* ---------- traffic ---------- */
+/** seconds within which a second hit counts as meaning it, and before you're told again */
+const MEANT = 4,
+  AGAIN = 30;
+/** one of your shots hit a civilian: one can be a stray, but the second in a few seconds gets you told off (as soon as the
+    radio is free) */
+export function civilianHit() {
+  const c = (G.civ ??= { last: -99, told: -99 }),
+    now = performance.now() / 1000,
+    meant = now - c.last < MEANT;
+  c.last = now;
+  if (!meant || now - c.told < AGAIN || onAir()) return;
+  c.told = now;
+  radio('base', 'Lay off the civilians!', 'Save your fire for the enemy, Guard Vector One.');
+}
 function car(kind: CarKind2, x: number, y: number, z: number, dir: -1 | 1, more: Partial<Car> = {}): Car {
   const v = SPEED[kind] * (0.85 + Math.random() * 0.3),
     hp = { sedan: 2, sport: 2, van: 3, pickup: 3, suv: 4, hover: 2 }[kind];
@@ -53,8 +67,7 @@ function traffic(dt: number) {
     if ((b !== 'city' && b !== 'road') || biomeAt(z + 30) !== b || biomeAt(z - 30) !== b) continue;
     const ln = LANES[b],
       i = Math.floor(Math.random() * ln.length),
-      dir = ln[i] > 0 ? 1 : -1,
-      off = b === 'road' ? ROAD_X * roadSide(G.L, z) : 0;
+      dir = ln[i] > 0 ? 1 : -1;
     if (b === 'city') {
       if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
       /* now and then one that flies, between you and the buildings */
@@ -66,7 +79,7 @@ function traffic(dt: number) {
         const j = Math.floor(Math.random() * ln.length);
         T.cars.push(car(any(), o + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: o }));
       }
-    } else T.cars.push(car(any(), hopOff(G.L, z) + off + ln[i], LOW.road!, z, dir));
+    } else T.cars.push(car(any(), hopOff(G.L, z) + roadX(G.L, z) + ln[i], LOW.road!, z, dir, { ln: ln[i] }));
     /* and the side streets' own */
     const st = c.stops.find((s) => s > z && s <= T.z);
     if (b === 'city' && st)
@@ -120,7 +133,7 @@ function traffic(dt: number) {
       }
       /* keep off the bumper in front */
       for (const o of T.cars) {
-        if (o === a || o.gone || o.cross || o.dir !== a.dir || Math.abs(o.x - a.x) > 1) continue;
+        if (o === a || o.gone || o.cross || o.dir !== a.dir || (a.ln != null ? o.ln !== a.ln : Math.abs(o.x - a.x) > 1)) continue;
         const d = (o.z - a.z) * a.dir;
         if (d > 0 && d < 12) go = Math.min(go, o.v * (d < 8 ? 0.6 : 1));
       }
@@ -133,6 +146,11 @@ function traffic(dt: number) {
     }
     a.v += (go - a.v) * Math.min(1, dt * (go < a.v ? 5 : 1.4));
     a.z += a.v * a.dir * dt;
+    /* (round the expressway's bends) */
+    if (a.ln != null && b === 'road') {
+      a.x = hopOff(G.L, a.z) + roadX(G.L, a.z) + a.ln;
+      a.yaw = Math.atan((roadX(G.L, a.z + 4) - roadX(G.L, a.z - 4)) / 8);
+    }
   }
   T.cars = T.cars.filter((a) => !a.gone);
 }
@@ -326,7 +344,7 @@ const ASK = 3,
 const steering = () => {
   const k = inp.keys,
     d = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
-  return (d || (inp.rx > W * 0.72 ? 1 : inp.rx < W * 0.28 ? -1 : 0)) as -1 | 0 | 1;
+  return (d || (aimX() > W * 0.72 ? 1 : aimX() < W * 0.28 ? -1 : 0)) as -1 | 0 | 1;
 };
 /** the crossing that's asking you now, if any */
 export const askHop = (): Hop | null => (G.af || G.cave || G.boss || mode !== 'play' ? null : (G.L.hops?.find((h) => !h.set && h.told && G.z <= h.z) ?? null));

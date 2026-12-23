@@ -54,6 +54,35 @@ export const roadSide = (L: Level, z: number): -1 | 1 => {
   return Math.abs(Math.round(z0)) % 2 ? 1 : -1;
 };
 export const ROAD_X = 25;
+/** the zone z is in, start and end */
+function span(L: Level, z: number): [number, number] {
+  let a = -60,
+    b = 1e9;
+  for (const q of L.zones) {
+    if (q.z0 > z) {
+      b = q.z0;
+      break;
+    }
+    a = q.z0;
+  }
+  return [a, b];
+}
+/** the expressway's middle, across from the rail: it wanders, swinging out and back in long uneven bends, never close
+    enough to run under you, and settles to its usual distance at each end of the stretch */
+export function roadX(L: Level, z: number) {
+  const [a, b] = span(L, z),
+    k = Math.max(0, Math.min(1, (z - a) / 70, (b - z) / 70)),
+    p = a * 0.37;
+  return roadSide(L, z) * (ROAD_X + k * (9 + 8 * Math.sin(z / 47 + p) + 4 * Math.sin(z / 21 + p * 2)));
+}
+/** the dirt road a convoy takes over open country, from the rail: it winds */
+export function trailX(L: Level, z: number) {
+  const c = L.convoy;
+  if (!c) return 0;
+  const k = Math.max(0, Math.min(1, (z - c.z + 60) / 60)),
+    p = c.z * 0.37;
+  return k * (6 * Math.sin(z / 41 + p) + 2.5 * Math.sin(z / 19 + p * 2));
+}
 /** lanes in a city avenue and on an expressway: across from the middle of the road; the right-hand ones go your way */
 export const LANES = { city: [-8, -3, 3, 8], road: [-11.5, -7, -2.8, 2.8, 7, 11.5] };
 

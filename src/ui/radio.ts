@@ -33,6 +33,9 @@ export function radio(who: Who, line: string, detail: string) {
   tone(1250, 1250, 0.06, 'square', 0.04, 0.12);
 }
 
+/** whether a call is on screen now */
+export const onAir = () => !$('#h-radio').hidden;
+
 /** clear any call still on screen (a new run, or leaving the game) */
 export function radioOff() {
   clearTimeout(hideT);

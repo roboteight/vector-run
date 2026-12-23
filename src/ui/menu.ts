@@ -1,5 +1,4 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
-import { openAhead } from '../game/carrier';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
@@ -7,7 +6,7 @@ import { BIOME, GUN, H, W } from '../config';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
-import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
+import { clearCp, cpName, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
@@ -132,9 +131,6 @@ function newRun() {
   track('run_start', { sector: 1 });
   clearCp();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
-  /* (dev only: a ?dogfight= link picks a layout with open sky at the start, so it comes straight away) */
-  if (import.meta.env.DEV && devParam('dogfight') != null)
-    for (let i = 0; i < 40 && !openAhead(900); i++) makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
   play();
 }
 
@@ -142,11 +138,8 @@ function newRun() {
     to be designed */
 function newDogfight() {
   track('run_start', { sector: 3, mode: 'dogfight' });
-  /* (a layout with open sky from the start, so the first carrier comes straight away) */
-  for (let i = 0; i < 30; i++) {
-    makeRun(Math.floor(Math.random() * 1e6), 3, 0, 5, true);
-    if (openAhead(900)) break;
-  }
+  /* (a layout that's open sky all the way, so there's always room for the next carrier) */
+  makeRun(Math.floor(Math.random() * 1e6), 3, 0, 5, true, 1, 1, true);
   G.dfOnly = 1;
   play();
   announce('Dogfight mode. Enemy carriers come one after another, each tougher than the last.');
@@ -177,8 +170,17 @@ export function titleMenu() {
 /** the headset controls, on the VR pause menu */
 const VR_KEYS =
   ' Each trigger fires its cannon, grip fires the special. Thumbstick flicked left or right rolls, held over steers into forks, up switches special, down raises the deflector, click dodges. A nova, B pause, X satellite, Y airstrike.';
+/** the gear on the play screen: straight to the options, and Back carries on with your run */
+let fromGear = false;
+export function openOptions() {
+  if (mode !== 'play') return;
+  pause();
+  fromGear = true;
+  options();
+}
 export function pause() {
   if (mode !== 'play') return;
+  fromGear = false;
   setMode('pause');
   show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
     ['Resume', 'resume'],
@@ -289,7 +291,7 @@ export const OPTIONS = 'Options';
 function options() {
   if (vr.on)
     return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
-      ...(Object.keys(OPTS) as OptKey[]).map(optBtn),
+      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'steer').map(optBtn),
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');
@@ -369,7 +371,7 @@ function guide() {
   box.setAttribute('aria-label', 'Instructions');
   box.append(
     ...section('Keyboard and mouse', [
-      ['Aim', 'Move the mouse, or the arrow keys or W A S D'],
+      ['Aim', 'Move the mouse, or the arrow keys (or W A S D, on the rail)'],
       ['Fire', 'Click, or Space or J; hold for rapid fire'],
       ['Dodge', 'Left or right Shift (hold to stay over), or K the way you steer'],
       ['Barrel roll', 'Z left, X right, R the way you steer'],
@@ -380,7 +382,10 @@ function guide() {
       ['Nova bomb', 'B'],
       ['Satellite strike', 'V'],
       ['Boss airstrike', 'C'],
+      ['Fly in a dogfight', 'W A S D; let go and you follow the closest fighter'],
+      ['Boost or brake in a dogfight', 'T: tap to boost, hold to brake'],
       ['Pause', 'Escape or P'],
+      ['Options', 'The gear, top right of the view'],
       ['Music', 'M'],
       ['Full screen', 'G'],
     ]),
@@ -475,6 +480,11 @@ export function act(a: Action) {
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') {
     const from = menuNow.title;
+    if (from === OPTIONS && fromGear && mode === 'pause') {
+      fromGear = false;
+      homeOptions();
+      return act('resume');
+    }
     if (mode === 'pause') (setMode('play'), pause());
     else if (mode === 'over') overMenu();
     else titleMenu();

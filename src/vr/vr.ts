@@ -26,7 +26,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { ECOL, F, GUN, H, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
-import { barrelRoll, dodge, nova, ROLL_T, target } from '../game/combat';
+import { barrelRoll, dodge, lastShield, nova, ROLL_T, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
@@ -1195,11 +1195,11 @@ function buildMeters() {
       },
       x0 = -m.w / 2,
       box = (a: number, b: number, y0: number, y1: number, near: number) => [at(a, y0, near), at(b, y0, near), at(b, y1, near), at(a, y1, near)];
-    fills.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 0), METER_BACK, 1);
-    if (m.was > m.k) fills.poly(box(x0, x0 + m.w * m.was, 0, h, 1), WHITE, 1);
-    if (m.k > 0) fills.poly(box(x0, x0 + m.w * m.k, 0, h, 2), rgb(meterCol(m.k)), 1);
-    core.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 3), m.hit && !S.calm ? WHITE : METER_EDGE, 0.7, true);
-    if (m.arm != null) core.add(at(x0 + m.w * m.arm, -5, 3), at(x0 + m.w * m.arm, h + 5, 3), rgb(ECOL.pu), 1.4);
+    fills.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 0), METER_BACK, m.a);
+    if (m.was > m.k) fills.poly(box(x0, x0 + m.w * m.was, 0, h, 1), WHITE, m.a);
+    if (m.k > 0) fills.poly(box(x0, x0 + m.w * m.k, 0, h, 2), rgb(meterCol(m.k)), m.a);
+    core.poly(box(x0 - 2, -x0 + 2, -2, h + 2, 3), m.hit && !S.calm ? WHITE : METER_EDGE, 0.7 * m.a, true);
+    if (m.arm != null) core.add(at(x0 + m.w * m.arm, -5, 3), at(x0 + m.w * m.arm, h + 5, 3), rgb(ECOL.pu), 1.4 * m.a);
   }
 }
 const METER_BACK = new THREE.Color('#05080c'),
@@ -1893,7 +1893,7 @@ function frame(t: number) {
   /* hits: a faint red tint round your head and a buzz in the controllers */
   hurtMesh.position.copy(renderer!.xr.getCamera().position);
   hurtMat.color.set(S.pal === 'bone' ? PAL.bone[0] : PAL.red[0]);
-  hurtMat.opacity = Math.max(0, G.hurt / 0.7) * (S.calm ? 0.12 : 0.25);
+  hurtMat.opacity = Math.max(lastShield() ? (S.calm ? 0.05 : 0.05 + 0.02 * Math.sin(performance.now() / 420)) : 0, (G.hurt / 0.7) * (S.calm ? 0.12 : 0.25));
   if (G.hurt > lastHurt + 0.1) buzz(0.8, 160);
   if (G.bombs < lastBombs) buzz(1, 300);
   lastHurt = G.hurt;

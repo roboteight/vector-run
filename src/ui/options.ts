@@ -19,6 +19,10 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
     label: () => `Dogfights: ${S.pilot === 'free' ? 'Free flight' : 'Auto-follow'}`,
     next: () => (S.pilot = S.pilot === 'free' ? 'auto' : 'free'),
   },
+  steer: {
+    label: () => `Desktop flying: ${S.steer === 'keys' ? 'W A S D, mouse aims' : 'Mouse does both'}`,
+    next: () => (S.steer = S.steer === 'keys' ? 'mouse' : 'keys'),
+  },
   chase: tick('chase', 'Chase assist'),
   vig: tick('vig', 'Darken edges in turns'),
   dogfight: tick('dogfight', 'Offer dogfights'),
@@ -92,6 +96,12 @@ export function initOptions() {
   fl.value = S.pilot;
   fl.addEventListener('change', () => {
     S.pilot = fl.value as Settings['pilot'];
+    save();
+  });
+  const st = $<HTMLSelectElement>('#o-steer');
+  st.value = S.steer;
+  st.addEventListener('change', () => {
+    S.steer = st.value as Settings['steer'];
     save();
   });
   const ro = $<HTMLSelectElement>('#o-rolls');

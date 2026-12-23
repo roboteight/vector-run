@@ -20,11 +20,16 @@ export const inp = {
   /** in VR with a controller in each hand: each cannon has its own aim point, trigger and cooldown,
       index 0 the left cannon and 1 the right */
   dual: false,
+  /** the mouse is on one of the buttons over the view: your aim stays put, but doesn't steer */
+  over: false,
   ax: [W / 2, W / 2],
   ay: [H / 2, H / 2],
   gFire: [false, false],
   gCool: [0, 0],
 };
+/** where your aim counts as being for anything it steers (a fork, a climb, a turn): the middle, while the mouse is on a button */
+export const aimX = () => (inp.over ? W / 2 : inp.rx);
+export const aimY = () => (inp.over ? H / 2 : inp.ry);
 
 /** a run handed over by the artifact host after a reload */
 export let saved: Saved = {};

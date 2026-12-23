@@ -28,6 +28,19 @@ export const floor = (z: number) => floorOf(biomeAt(z));
 
 /** where it stands in the world and which way it heads */
 export function pose(e: Enemy) {
+  /* (under a dogfight, on the arena's flat ground) */
+  if (e.gw != null) {
+    const h = e.gw,
+      x = X(e.z) + e.ox,
+      y = Y(e.z) + e.oy - GROUND[e.type as GroundType].h;
+    return {
+      h,
+      at: (p: V3): V3 => {
+        const q = rotY(p, h);
+        return [x + q[0], y + q[1], e.z + q[2]];
+      },
+    };
+  }
   const h = Math.atan(dX(e.z)) + (e.gv?.yw ?? 0),
     base: V3 = [X(e.z) + e.ox, Y(e.z) + floor(e.z), e.z],
     sl = dY(e.z);
@@ -43,6 +56,11 @@ export function pose(e: Enemy) {
     rest, to face you */
 export const aimAt = (w: V3, h: number) => Math.atan2(w[0] - X(G.z) - (G.off || 0), w[2] - G.z) - h;
 export function turretYaw(e: Enemy) {
-  const p = pose(e);
+  const p = pose(e),
+    f = G.af;
+  if (e.gw != null && f) {
+    const w = p.at(GROUND[e.type as GroundType].piv);
+    return Math.atan2(w[0] - f.p[0], w[2] - f.p[2]) - p.h;
+  }
   return aimAt(p.at(GROUND[e.type as GroundType].piv), p.h);
 }

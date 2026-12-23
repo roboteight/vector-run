@@ -9,7 +9,7 @@ import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
 import { callAirstrike, callSatellite } from './game/support';
-import { pause } from './ui/menu';
+import { openOptions, pause } from './ui/menu';
 import { vr } from './vr/flag';
 
 /** the last few letters typed, for the cheat codes (game/cheats.ts) */
@@ -35,6 +35,7 @@ const shiftSide = (e: KeyboardEvent) => (e.code === 'ShiftLeft' ? -1 : e.code ==
 function aimAt(e: PointerEvent) {
   const r = cv.getBoundingClientRect();
   inp.rx = Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W));
+  inp.over = false;
   inp.ry = Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H));
 }
 
@@ -79,6 +80,7 @@ export function initInput() {
     }
     if (MAP[e.key]) {
       inp.keys[MAP[e.key]] = true;
+      inp.over = false;
       e.preventDefault();
     } else if (isFire(e.key)) {
       /* Space presses whichever button has the focus, as anywhere else. (Not one you were already holding to fire, nor in
@@ -157,6 +159,11 @@ export function initInput() {
     if (isFire(e.key)) inp.kFire = false;
     if (e.key === 't' || e.key === 'T') thrust(false);
   });
+  /* onto one of the buttons over the view: your aim was on its way there, not steering (off any other edge it still counts) */
+  cv.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && (e.relatedTarget as Element | null)?.closest?.('#hud button')) inp.over = true;
+  });
+  $('#gear').addEventListener('click', openOptions);
   cv.addEventListener('pointermove', (e) => {
     if (mode === 'play' && (e.pointerType === 'mouse' || inp.pFire)) aimAt(e);
   });

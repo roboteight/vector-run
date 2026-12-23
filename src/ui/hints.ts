@@ -12,6 +12,8 @@ try {
   /* storage blocked or corrupt: show hints again */
 }
 let touch = false;
+/** whether you last played by touch */
+export const byTouch = () => touch;
 addEventListener('pointerdown', (e) => (touch = e.pointerType === 'touch'), { capture: true, passive: true });
 addEventListener('keydown', () => (touch = false), { capture: true, passive: true });
 

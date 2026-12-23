@@ -6,7 +6,7 @@ import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from '.
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
-import { onConvoy, reserveConvoy, settleConvoy } from './convoy';
+import { convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { buildCity, districts, isCity, roadSide, smallCity } from './city';
 
@@ -16,13 +16,16 @@ const TRAIN_ON = 500,
 
 /** a sector's layout, always the same for a seed: the first one tried that keeps to every rule in rules.ts (or, should
     none of them, the one that comes closest) */
-export function level(seed: number, n: number): Level {
+export function level(seed: number, n: number, sky = false): Level {
   let best: Level | null = null,
     least = Infinity;
-  const ex = extrasOf(seed, n);
+  const ex = extrasOf(seed, n),
+    con = !sky && convoyIn(seed, n);
+  /** good, but its convoy lost its road to something else: kept in case no other layout has room */
+  let spare: Level | null = null;
   for (let a = 0; a < 120; a++) {
     const s = seed + a * 104729,
-      L = build(s, n, battleOf(seed, n), ex);
+      L = build(s, n, sky || (con && n === 3) ? null : battleOf(seed, n), ex, sky, con);
     let bad = broken(L, n).length;
     L.tries = a + 1;
     /* (its cities go up once the rest is settled; they can add and clear a few enemies, so it's checked again) */
@@ -32,13 +35,16 @@ export function level(seed: number, n: number): Level {
       districts(L, s, n);
       L.city = buildCity(L, s, n);
       bad = broken(L, n).length;
-      if (!bad) return L;
+      if (!bad && (!con || L.convoy)) return L;
+      if (!bad) spare ??= L;
     }
+    if (spare && a >= 70) return spare;
     if (bad < least) {
       best = L;
       least = bad;
     }
   }
+  if (spare) return spare;
   if (best!.city === undefined) {
     settleValleys(best!, seed, n);
     settleConvoy(best!, n);
@@ -47,7 +53,7 @@ export function level(seed: number, n: number): Level {
   }
   return best!;
 }
-export function build(seed: number, n: number, battle: Battle, extras: Extra[]): Level {
+export function build(seed: number, n: number, battle: Battle, extras: Extra[], sky = false, con = false): Level {
   const r = rng(seed + n * 7919);
   const wav = (k: number) =>
     Array.from({ length: 3 }, () => {
@@ -85,21 +91,24 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
     drops: [],
     carriers: [],
     extras,
+    ...(sky ? { sky: 1 as const } : {}),
   };
   const extra = (e: Extra) => extras.includes(e),
     town = isCity(n);
   L.cw = r() * 6;
 
   /* landscape zones of 300–550 units, never the same type twice in a row; sector 1 opens in a tunnel */
-  const lands = [...BLW, ...(n > 1 ? (['road'] as Biome[]) : []), ...(n > 2 ? (['city'] as Biome[]) : [])];
+  /* (for dogfights: open sky from end to end, so there's always room for the next carrier) */
+  const lands: Biome[] = sky ? ['field', 'canyon', 'lake', ...(n > 1 ? (['road'] as Biome[]) : [])] : [...BLW, ...(n > 1 ? (['road'] as Biome[]) : []), ...(n > 2 ? (['city'] as Biome[]) : [])];
   /* a city sector: city all the way but for one tunnel beneath it (its forks are there) */
-  if (town) {
+  if (town && sky) L.zones.push({ z0: -60, b: 'city' });
+  else if (town) {
     const at = Math.round(v * (battle === 'mid' ? 8 + r() * 2 : 12 + r() * 4));
     L.zones.push({ z0: -60, b: 'city' }, { z0: at, b: 'tube' }, { z0: at + 340, b: 'city' });
   } else
   for (let z = -60, prev: Biome | null = null; z < L.len + 4000;) {
     let b: Biome;
-    if ((n === 1 || n === 3) && z < 0) b = 'tube';
+    if (!sky && (n === 1 || n === 3) && z < 0) b = 'tube';
     else
       do b = lands[Math.floor(r() * lands.length)];
       while (b === prev);
@@ -245,7 +254,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[]):
     }
   }
   if (!town) L.hops = reserveValleys(L, seed, n);
-  L.convoy = reserveConvoy(L, seed, n);
+  if (con) L.convoy = reserveConvoy(L, seed, n);
   L.biome = L.zones[0].b;
   const hard: { z: number; end: number; skip: 'warden' | 'ambush' }[] = [];
   /* hidden paths: cracked panels in a wall you can smash through. Each one is a stretch of track of its own,

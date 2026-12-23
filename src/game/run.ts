@@ -11,7 +11,7 @@ import { AMMO, ECOL, H, W, SPECIALS } from '../config';
 import { level } from '../level/generate';
 import { popText } from '../render/fx';
 import { G, setG } from '../state';
-import type { Checkpoint } from '../types';
+import type { Checkpoint, Level } from '../types';
 import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
@@ -43,6 +43,26 @@ export const clearCp = () => {
 
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
+/** dev only: the sector each of these links starts in, unless it names one */
+const DEV_AT = { convoy: 10, road: 5, valley: 11, slide: 2 };
+/** dev only: the first seed from this one whose layout has everything the link asks for */
+function devSeed(seed: number, n: number, sky: boolean) {
+  const asks: [string, (L: Level) => unknown][] = [
+    ['convoy', (L) => L.convoy],
+    ['road', (L) => L.city?.roads[0]],
+    ['valley', (L) => L.hops?.some((h) => h.valley)],
+    ['slide', (L) => L.slides?.[0]],
+    ['train', (L) => L.train],
+  ];
+  const on = asks.filter(([k]) => devParam(k));
+  if (!on.length) return seed;
+  for (let i = 0; i < 150; i++) {
+    const L = level(seed + i, n, sky);
+    if (on.every(([, has]) => has(L))) return seed + i;
+  }
+  popText(W / 2, H * 0.3, `Sector ${n} never has that: try another`, '#ffd23d', 6);
+  return seed;
+}
 export function makeRun(
   seed: number,
   sector: number,
@@ -51,7 +71,9 @@ export function makeRun(
   live: boolean,
   bombs = 1,
   tier = 1,
+  sky = false,
 ) {
+  const first = sector === 1;
   /* dev only: ?mk=3 starts a fresh run with that Mark of cannon, for looking at the models */
   if (import.meta.env.DEV && tier === 1) {
     const mk = Number(devParam('mk'));
@@ -66,9 +88,14 @@ export function makeRun(
   if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);
   else if (import.meta.env.DEV && sector === 1 && devParam('train')) sector = 2;
   else if (import.meta.env.DEV && sector === 1 && devParam('city')) sector = 5;
+  else if (import.meta.env.DEV && sector === 1) sector = Number(Object.entries(DEV_AT).find(([k]) => devParam(k))?.[1] ?? 1);
+  /* dev only: a link that asks for something always gets a layout that has it */
+  if (import.meta.env.DEV && first) seed = devSeed(seed, sector, sky || devParam('dogfight') != null);
   clearHint();
   hideRevolver();
   setG({
+    /* (dev only: a ?dogfight= link always gets the open layout too) */
+    sky: sky || (import.meta.env.DEV && devParam('dogfight') != null),
     seed,
     sector,
     score,
@@ -175,7 +202,7 @@ export function makeRun(
 /** build the current sector's level; each sector is 10% faster, up to 2.2×, and starts with at least 2 novas */
 export function enter() {
   Object.assign(G, {
-    L: level(G.seed, G.sector),
+    L: level(G.seed, G.sector, G.sky),
     z: 0,
     wi: 0,
     packs: [],

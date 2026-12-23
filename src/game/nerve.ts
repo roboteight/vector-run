@@ -22,7 +22,7 @@ export const AGGRESSION = [
 ];
 export const aggression = (n = G.sector) => AGGRESSION[Math.max(1, Math.min(LAST, n)) - 1];
 
-const steady = (e: Enemy) => e.type === 'pu' || e.gv?.con != null || !!e.big || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
+const steady = (e: Enemy) => e.type === 'pu' || e.gv?.con != null || e.gw != null || !!e.big || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
 let toldAt = -1e9;
 
 function run(e: Enemy) {
@@ -52,7 +52,7 @@ export function nerve(e: Enemy): boolean {
 
 /** one has just been destroyed: any small fry right beside it may bolt */
 export function spook(o: Enemy) {
-  if (o.type === 'pu' || o.ap) return;
+  if (o.type === 'pu' || o.ap || o.gw != null) return;
   for (const e of G.en)
     if (e !== o && !steady(e) && e.nv?.t == null && (e.nv?.hp ?? e.hp) <= 1 && !e.gv && !e.ap && e.life > 0 && Math.abs(e.z - o.z) < 25 && Math.hypot(e.ox - o.ox, e.oy - o.oy) < 14 && Math.random() < (1 - aggression()) * 0.5) {
       e.nv = { hp: e.hp };

@@ -12,7 +12,7 @@ import { announce } from '../dom';
 import { crossing, hopping, openSky } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
-import { G, inp, mode } from '../state';
+import { aimY, G, inp, mode } from '../state';
 import type { Tower } from '../types';
 import { radio } from '../ui/radio';
 import { hint } from '../ui/hints';
@@ -47,7 +47,7 @@ const need = (t: Tower) => heightOf(t) - 5 + 1.2;
 const room = () => openSky(G.z) && openSky(G.z + 25);
 
 /** aiming into the top third of the view (either hand's aim when each fires its own cannon in VR) */
-const aimUp = () => inp.ry < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[1] < H / 3));
+const aimUp = () => aimY() < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[1] < H / 3));
 
 /** the next building you'll need to climb over, within s seconds' flight */
 function lowAhead(s: number) {

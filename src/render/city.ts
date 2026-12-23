@@ -3,7 +3,7 @@
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
 import { F, FAR, H, NEAR, W } from '../config';
 import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
-import { jagged, ROAD_X, roadSide, ruin, STREET } from '../level/city';
+import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
 import { mixW, P, S, shade } from '../settings';
@@ -378,8 +378,7 @@ function expressway() {
     st = 10;
   for (let z = Math.floor(C.z / st) * st; z < C.z + FAR; z += st) {
     if (biomeAt(z) !== 'road' || biomeAt(z + st) !== 'road') continue;
-    const sd = roadSide(G.L, z),
-      at = (x: number, y: number, u: number) => cs(X(z + u) + sd * ROAD_X + x, Y(z + u) + base + y, z + u),
+    const at = (x: number, y: number, u: number) => cs(X(z + u) + roadX(G.L, z + u) + x, Y(z + u) + base + y, z + u),
       dz = z + st / 2 - C.z - 0.1,
       q: QItem = { dz, quads: [[[at(-14, 0.1, 0), at(14, 0.1, 0), at(14, 0.1, st), at(-14, 0.1, st)], 1]], lines: [], nodes: [], fill: '#07080d', col: bone() ? '#d8d0c4' : '#7f9cc8' };
     for (const x of [-14, 14]) q.lines.push([at(x, 0.1, 0), at(x, 0.1, st), 1], [at(x, 1.1, 0), at(x, 1.1, st), 0.8]);
@@ -390,8 +389,25 @@ function expressway() {
   }
 }
 
+/** the dirt road a supply convoy takes over open country: worn edges and wheel ruts, winding away ahead */
+function trail() {
+  const c = G.L.convoy,
+    st = 8;
+  if (!c || c.z > C.z + FAR) return;
+  for (let z = Math.max(Math.floor(C.z / st) * st, Math.floor((c.z - 40) / st) * st); z < Math.min(C.z + FAR, c.end + 150); z += st) {
+    if (biomeAt(z) !== 'field' || biomeAt(z + st) !== 'field') continue;
+    const at = (x: number, u: number) => cs(X(z + u) + trailX(G.L, z + u) + x, Y(z + u) - 4.9, z + u),
+      rough = (x: number, u: number) => x + Math.sin((z + u) * 1.7 + x) * 0.5,
+      q: QItem = { dz: z + st / 2 - C.z - 0.1, quads: [[[at(-10, 0), at(10, 0), at(10, st), at(-10, st)], 1]], lines: [], nodes: [], fill: '#0d0a07', col: '#c79a62' };
+    for (const x of [-10, 10]) q.lines.push([at(rough(x, 0), 0), at(rough(x, st), st), 0.9]);
+    for (const x of [-6.6, -3.8, 3.8, 6.6]) q.lines.push([at(x, 0.6), at(x, st - 0.6), 0.4]);
+    queue(q);
+  }
+}
+
 export function queueCity() {
   near.length = 0;
+  trail();
   if (!G.L.city) return;
   for (const t of G.L.towers) {
     if (t.z > C.z + FAR || t.z + t.d < C.z || (t.fall ?? 0) > 1) continue;
@@ -439,7 +455,8 @@ function drawCar(a: Car, cz: number) {
     wx = BX(a.z) + a.x,
     wy = Y(a.z) + a.y + (a.car === 'hover' && !S.calm ? Math.sin(a.t * 2) * 0.15 : 0),
     /* which way it faces: along the road either way, or across it */
-    m = new Solid(a.cross ? (p) => [wx + p[2] * a.dir, wy + p[1], a.z - p[0] * a.dir] : (p) => [wx + p[0] * a.dir, wy + p[1], a.z + p[2] * a.dir], a.hit > 0),
+    [sn, cn] = [Math.sin(a.yaw ?? 0), Math.cos(a.yaw ?? 0)],
+    m = new Solid(a.cross ? (p) => [wx + p[2] * a.dir, wy + p[1], a.z - p[0] * a.dir] : (p) => [wx + (p[0] * cn + p[2] * sn) * a.dir, wy + p[1], a.z + (p[2] * cn - p[0] * sn) * a.dir], a.hit > 0),
     w = b.w,
     l = b.l;
   if (cz > 130) {

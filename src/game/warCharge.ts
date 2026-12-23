@@ -12,7 +12,7 @@ import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { $, announce } from '../dom';
 import { boom, popText } from '../render/fx';
-import { G, inp, mode } from '../state';
+import { aimY, G, mode } from '../state';
 import type { Boss } from '../types';
 import { over } from '../ui/menu';
 import { radio } from '../ui/radio';
@@ -67,8 +67,8 @@ export function stepCharge(b: Boss, dt: number) {
     /* the countdown, and choosing by aim (hold it down or up) */
     const ask = vr.on ? ASK_VR : ASK_T;
     $('#h-wm').style.setProperty('--k', Math.max(0, 1 - c.t / ask).toFixed(3));
-    c.dn = !vr.on && inp.ry > H * 0.78 ? c.dn + dt : Math.max(0, c.dn - dt * 2);
-    c.up = !vr.on && inp.ry < H * 0.22 ? c.up + dt : Math.max(0, c.up - dt * 2);
+    c.dn = !vr.on && aimY() > H * 0.78 ? c.dn + dt : Math.max(0, c.dn - dt * 2);
+    c.up = !vr.on && aimY() < H * 0.22 ? c.up + dt : Math.max(0, c.up - dt * 2);
     if (c.dn > HOLD) return choose('flee');
     if (c.up > HOLD) return choose('fight');
     if (c.t > ask) {

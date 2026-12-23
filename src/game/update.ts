@@ -1,4 +1,5 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { keysFly } from './fly';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
@@ -10,7 +11,7 @@ import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, hopAt, LC, X, Y } fro
 import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
-import { G, inp, mode } from '../state';
+import { aimX, aimY, G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
@@ -23,6 +24,7 @@ import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { promptTidy } from './warCharge';
 import { spawnGround, stepGround } from './ground';
 import { isGround } from './groundShape';
+import { stepArmour } from './armour';
 import { startTrain, stepTrain } from './train';
 import { T } from './trophies';
 import { stepSpecial, stepChest, stepLoaded } from './special';
@@ -272,6 +274,7 @@ function moveEnemies(dt0: number, on: boolean) {
   for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt0);
   closeUp(dt0);
   const roof = roofAhead(200);
+  stepArmour(dt0, on);
   for (const e of G.en) {
     /* a chilled enemy lives in slow time, and a frozen one hardly moves at all; one alight burns down by itself */
     const dt = dt0 * pace(e);
@@ -300,6 +303,7 @@ function moveEnemies(dt0: number, on: boolean) {
       else flee(e, dt);
       if (e.gone) continue;
     }
+    if (e.gw != null) continue;
     if (e.gv) {
       stepGround(e, dt, on);
       if (e.gone) continue;
@@ -644,8 +648,8 @@ function steerSide(vertical = false) {
       ? (k.ArrowUp || k.w ? 1 : 0) - (k.ArrowDown || k.s ? 1 : 0)
       : (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0);
   if (dir) return dir;
-  if (vertical) return inp.ry < H * 0.38 ? 1 : inp.ry > H * 0.62 ? -1 : 0;
-  return inp.rx > W * 0.62 ? 1 : inp.rx < W * 0.38 ? -1 : 0;
+  if (vertical) return aimY() < H * 0.38 ? 1 : aimY() > H * 0.62 ? -1 : 0;
+  return aimX() > W * 0.62 ? 1 : aimX() < W * 0.38 ? -1 : 0;
 }
 
 /** how far the mech drifts toward a fork's branch before the split (at most this far) */
@@ -702,7 +706,7 @@ function secrets(on: boolean, dt: number) {
     const last = G.z >= s.z - 4;
     if (last || G.z >= s.z - diveRoom()) {
       /* aimed at the wall (for a moment, or right as you reach it), or drifted over toward it */
-      const aimed = (s.side < 0 ? inp.rx < W * 0.3 : inp.rx > W * 0.7) || (G.lean ?? 0) * s.side > 0.5;
+      const aimed = (s.side < 0 ? aimX() < W * 0.3 : aimX() > W * 0.7) || (G.lean ?? 0) * s.side > 0.5;
       s.aim = aimed ? (s.aim ?? 0) + dt : 0;
       if (aimed && (last || s.aim > 0.2)) {
         radioOff();
@@ -986,8 +990,10 @@ export function update(dt: number, rdt: number) {
   stepDog(dt);
   if (on) {
     const k = inp.keys,
-      kx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0),
-      ky = (k.ArrowDown || k.s ? 1 : 0) - (k.ArrowUp || k.w ? 1 : 0);
+      /* (W A S D aim too, except while they fly your craft) */
+      l = keysFly() ? {} : k,
+      kx = (k.ArrowRight || l.d ? 1 : 0) - (k.ArrowLeft || l.a ? 1 : 0),
+      ky = (k.ArrowDown || l.s ? 1 : 0) - (k.ArrowUp || l.w ? 1 : 0);
     /* in VR the controller aims, and can point past the edges of the flat view */
     if (!vr.on) {
       /* (in a dogfight the keys move the reticle more slowly over a target, so it's easier to stay on it) */

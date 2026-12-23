@@ -142,8 +142,12 @@ export function broken(L: Level, n: number): string[] {
       carriers: L.carriers.length,
       secrets: L.secrets.length,
     };
-    for (const k of Object.keys(have) as (keyof typeof have)[]) if (have[k] < RULES.atLeast[k]) out.push(`5: no ${k}`);
+    for (const k of Object.keys(have) as (keyof typeof have)[]) if (have[k] < RULES.atLeast[k] && !(L.sky && k === 'forks')) out.push(`5: no ${k}`);
+    /* (each one needs its long open run ahead) */
+    if (L.carriers.some((z) => !carrierRoom(L, z, v))) out.push('5: a carrier with no room for its dogfight');
   }
+  /* (a layout for dogfights: never a roof, from start to finish) */
+  if (L.sky) for (let z = -20; z < L.len; z += 20) if (!SKY.includes(zoneAt(L, z))) { out.push('5: a dogfight layout with a roof'); break; }
   const kinds = new Set<Biome>();
   let roof = 0,
     city = 0;

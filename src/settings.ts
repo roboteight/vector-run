@@ -27,6 +27,8 @@ export interface Settings {
   /** who flies in a dogfight: you, the whole time (free), or the game, going after one enemy at a time while you just
       aim (auto) */
   pilot: 'free' | 'auto';
+  /** (flying yourself, with a keyboard and mouse) W A S D fly and the mouse aims, or the mouse does both */
+  steer: 'keys' | 'mouse';
   /** (flying yourself) with a fighter ahead of you and the controls let go, turn gently with it and match its speed */
   chase: boolean;
   /** (VR) darken the edges of the view while it turns in a dogfight, for comfort */
@@ -73,6 +75,7 @@ export const S: Settings = {
   meters: true,
   dogfight: true,
   pilot: 'free',
+  steer: 'keys',
   chase: true,
   vig: true,
   rolls: 'true',
@@ -86,6 +89,7 @@ try {
   const { freeFly: _a, fly: _b, flyVR: _c, ...was } = JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}');
   Object.assign(S, was);
   if (S.pilot !== 'auto') S.pilot = 'free';
+  if (S.steer !== 'mouse') S.steer = 'keys';
   if (S.rolls !== 'sim') S.rolls = 'true';
 } catch {
   /* corrupt settings: keep defaults */

@@ -4,6 +4,7 @@
    below. Anything past the edge of the radar sits on its rim, to show which way it is. On the rail the track is straightened out (ahead is up) and spread
    sideways, and a squadron on its way shows as blinking rings before it arrives, with how far off it is. Drawn on the flat view
    (render.ts) and on a panel in the headset (vr/vr.ts). */
+import { X } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import { inbound } from '../game/inbound';
@@ -170,6 +171,16 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     if (f) tick(p, e.ap!.y - f.p[1], 3 * u);
     if (f?.lock === e) ringed(p, 3 * u);
   }
+  /* vehicles on the ground under a dogfight: small squares */
+  if (f)
+    for (const e of G.en) {
+      if (e.gone || e.gw == null) continue;
+      const p = at(X(e.z) + e.ox, e.z, 4 * u);
+      if (p.far) continue;
+      x.fillStyle = BANDIT;
+      x.globalAlpha = 0.85;
+      x.fillRect(p.x - 1.8 * u, p.y - 1.8 * u, 3.6 * u, 3.6 * u);
+    }
   x.globalAlpha = 1;
   x.fillStyle = SEEKER;
   for (const b of f ? G.bul : []) {

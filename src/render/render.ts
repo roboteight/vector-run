@@ -6,7 +6,7 @@ import { ctx, cv } from '../dom';
 import { crossing, dX, dY, X, Y } from '../level/track';
 import { P, S } from '../settings';
 import { G, mode } from '../state';
-import { target } from '../game/combat';
+import { lastShield, target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { setCam, wsOf } from './camera';
@@ -170,11 +170,22 @@ export function render() {
     ctx.strokeRect(6, 6, W - 12, H - 12);
     ctx.globalAlpha = 1;
   }
-  if (G.hurt > 0) {
-    ctx.globalAlpha = (G.hurt / 0.7) * 0.8;
-    ctx.strokeStyle = S.pal === 'bone' ? PAL.bone[0] : PAL.red[0];
-    ctx.lineWidth = 14;
-    ctx.strokeRect(7, 7, W - 14, H - 14);
+  /* a hit: red floods in from the edges and fades (once a hit, and hits are over a second apart). On your last shield the
+     edges stay red, breathing slowly; steady with Reduce motion */
+  const last = lastShield() ? (S.calm ? 0.4 : 0.36 + 0.14 * Math.sin(performance.now() / 420)) : 0,
+    red = Math.max(last, Math.min(1, G.hurt / 0.7) * (S.calm ? 0.6 : 0.95));
+  if (red > 0.01) {
+    const col = S.pal === 'bone' ? PAL.bone[0] : PAL.red[0],
+      g = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.62);
+    g.addColorStop(0, col + '00');
+    g.addColorStop(1, col);
+    ctx.globalAlpha = red * 0.75;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = red;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 12;
+    ctx.strokeRect(6, 6, W - 12, H - 12);
     ctx.globalAlpha = 1;
   }
   /* bloom: downsample the frame twice and add it back */

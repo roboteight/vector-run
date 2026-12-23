@@ -10,7 +10,7 @@ import { carrierGunDown, carrierTargets } from './carrier';
 import { trainPartDown, trainTargets } from './train';
 import { isGround } from './groundShape';
 import { blastAt } from './blast';
-import { airDown, airOn, blast } from './airfight';
+import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
 import type { TrainPart, CarrierGun } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
@@ -43,7 +43,7 @@ import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
 import { hitTower, topple } from './tower';
-import { cityDown, cityTargets } from './city';
+import { cityDown, civilianHit, cityTargets } from './city';
 import { openPack, packFalling } from './drops';
 import { fromScr } from '../render/camera';
 
@@ -85,9 +85,10 @@ export function shootAt(
   T = 1.9,
   jit = 1,
   kind?: { rk?: boolean; tr?: boolean; rl?: boolean; arc?: number; quiet?: boolean },
+  to?: V3,
 ) {
   const zt = G.z + G.v * T,
-    t: V3 = [
+    t: V3 = to ?? [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
       Y(zt) + (G.lift || 0) + (Math.random() - 0.5) * 2 * jit,
       zt,
@@ -123,12 +124,17 @@ export function shootAt(
   else tone(300, 520, 0.12, 'triangle', 0.05);
 }
 
+/** down to your last shield */
+export const lastShield = () => G.shield === 1 && !G.unstop && mode === 'play';
+
 export function hurt() {
   if (G.pw.inv > 0) return;
   /* the UNSTOPPABLE cheat: the hit glances off a full shield */
   if (G.unstop) {
     G.shield = maxShield();
     G.inv = 0.4;
+    /* (a fainter red than a real hit, so you can still tell what's reaching you) */
+    G.hurt = Math.max(G.hurt, 0.3);
     tone(1200, 700, 0.12, 'triangle', 0.05);
     return;
   }
@@ -150,7 +156,11 @@ export function hurt() {
     G.ammo = magazine(G.tier);
     lost = ` Cannons down to ${TIER[G.tier]!.name}.`;
   }
-  announce(`Hit. Shield ${G.shield} of ${maxShield()}.${lost}`);
+  if (G.shield === 1) {
+    popText(W / 2, H * 0.32, 'Last shield!', '#ff8a8a', 1.8);
+    tone(880, 440, 0.35, 'square', 0.05, 0.15);
+  }
+  announce(`Hit. ${G.shield === 1 ? 'Last shield' : `Shield ${G.shield} of ${maxShield()}`}.${lost}`);
 }
 
 /** on screen this frame and not destroyed */
@@ -199,6 +209,9 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
       t = o;
     }
   }
+  /* (a carrier's gun, or a vehicle on the ground, never comes between you and the fighter you're after, if both are under the reticle) */
+  const on = G.af?.tgt as Target | null | undefined;
+  if (!vr.on && (t?.cg || (t as Enemy | null)?.gw != null) && on && live(on) && reach(on, ax, ay, pad + 10)) return on;
   return t;
 }
 /** what auto-fire shoots at under the reticle (or another aim point): enemies, and a tower blocking the track,
@@ -378,6 +391,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
     /* a crate still falling on its parachute bursts open at the first hit */
     if ((o as Pack).pk && packFalling(o as Pack)) o.hp = 0;
     o.hit = 0.12;
+    if (o.ct && (o as CityBit).kind === 'car') civilianHit();
     /* boss parts flash at most about 3 times a second */
     if ((o.seg || o.core) && !((o.flc ?? 0) > 0)) {
       o.fl = 0.16;
@@ -525,7 +539,8 @@ export function kill(o: Target) {
   }
   /* violet hulks always drop a power-up; any other enemy sometimes does, more often in later sectors
      (about 5% in sector 1, 15% by sector 8), and sometimes it's special ammunition */
-  if (o.type && !(o as Enemy).ap) {
+  if ((o as Enemy).gw != null) armourDown(o as Enemy);
+  else if (o.type && !(o as Enemy).ap) {
     const e = o as Enemy;
     if (o.type === 'orb' || Math.random() < Math.min(0.16, 0.035 + G.sector * 0.015))
       G.en.push(
@@ -665,6 +680,12 @@ export function airBlast(gun: number, hull: number, reach: number) {
     if (!e.ap || e.gone || Math.hypot(e.ap.x - f.p[0], e.ap.y - f.p[1], e.ap.z - f.p[2]) > reach) continue;
     blast(e.ap.x, e.ap.y, e.ap.z);
     /* (one you can't see goes up out of sight, off to the side) */
+    if (e.sx == null) [e.sx, e.sy, e.sr] = [-300, H / 2, 20];
+    kill(e);
+  }
+  /* (and any vehicles below) */
+  for (const e of G.en) {
+    if (e.gw == null || e.gone || Math.hypot(X(e.z) + e.ox - f.p[0], e.z - f.p[2]) > reach) continue;
     if (e.sx == null) [e.sx, e.sy, e.sr] = [-300, H / 2, 20];
     kill(e);
   }

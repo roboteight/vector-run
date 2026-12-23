@@ -11,13 +11,16 @@
    only aims; the view stays level and eases after your craft's nose, turns are gentler, and the trip back to the rail
    happens in the dark, all for comfort. */
 import { F, H, KINDS, pickSpecial, W } from '../config';
+import { sendArmour } from './armour';
+import { keysFly, keyStick } from './fly';
+import { byTouch } from '../ui/hints';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce, $ } from '../dom';
 import { biomeAt, dX, groundAt, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
-import { G, inp, mode } from '../state';
+import { aimX, aimY, G, inp, mode } from '../state';
 import type { AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { vr } from '../vr/flag';
@@ -292,17 +295,21 @@ function enter() {
       });
   G.dog = null;
   G.afk = 1;
+  /* vehicles on the ground below, wherever there is any */
+  if (!f.wm && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
   radio(
     'guard',
     'Guard Vector One, breaking off the rail to engage!',
     f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.',
   );
+  const wasd = !vr.on && S.pilot !== 'auto' && S.steer === 'keys' && S.letters && !byTouch();
   announce(
     'Dogfight. You have broken off the rail into open sky.' +
       (S.pilot === 'auto'
         ? " Your craft takes on the bandits and the carrier's guns one at a time: aim and shoot."
-        : ` Steer with ${vr.on ? 'the left thumbstick: click it to boost, hold the click to brake' : 'the reticle. Tap T to boost, hold it to brake'}.`),
+        : ` Steer with ${vr.on ? 'the left thumbstick: click it to boost, hold the click to brake' : `${wasd ? 'W A S D, and aim with the mouse or arrow keys' : 'the reticle'}. Tap T to boost, hold it to brake`}.`),
   );
+  if (wasd && !f.wm) popText(W / 2, H * 0.3, 'W A S D flies. Mouse aims', '#2ee8ff', 3);
   if (vr.on && S.pilot !== 'auto') popText(W / 2, H * 0.3, 'Left stick flies. Click: boost. Hold: brake', '#2ee8ff', 3);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
@@ -422,7 +429,7 @@ export function airDown(e: Enemy) {
 }
 /** a fighter shot down often leaves a power-up (every second one for certain): a shield if you need one, a nova if you're
     out, otherwise any */
-function drop(a: AirPilot) {
+function drop(a: Pick<AirPilot, 'x' | 'y' | 'z'>) {
   const f = G.af!;
   f.dry = (f.dry ?? 0) + 1;
   if (f.dry < 2 && Math.random() > 0.4) return;
@@ -437,8 +444,12 @@ function drop(a: AirPilot) {
             ? pickSpecial(Math.random(), G.sector)
             : KINDS[Math.floor(Math.random() * KINDS.length)],
     p = makePu(a.z, a.x - X(a.z), a.y - Y(a.z), kind);
-  p.wp = at(a);
+  p.wp = [a.x, a.y, a.z];
   G.en.push(p);
+}
+/** a vehicle destroyed below: sometimes it was carrying something */
+export function armourDown(e: Enemy) {
+  if (G.af) drop({ x: X(e.z) + e.ox, y: Y(e.z) + e.oy + 4, z: e.z });
 }
 /** it hangs where the fighter was for a moment, then flies to you, faster and faster; shooting it collects it too */
 export function airLoot(e: Enemy, dt: number) {
@@ -497,9 +508,9 @@ function lockOn(o: Mark) {
   announce(`Locked on: ${isGun(o) ? 'carrier gun' : o.type === 'drone' ? 'Screamer' : 'bandit'}.`);
   tone(880, 1320, 0.09, 'square', 0.04);
 }
-/** (Auto-follow) something to go after until it's destroyed: the carrier's guns and its fighters in turn. Whatever else
-    flies past, you stay on it; only firing steadily at another of the guns moves you on to that one, or getting nowhere
-    with it for a good while, so you're never stuck */
+/** (Auto-follow) something to go after. In the headset: the carrier's guns and its fighters in turn, each until it's
+    destroyed. On a flat screen: a fighter for as long as there is one, and the carrier's guns only when there's none. Firing at a gun never takes you off a fighter; on a gun, aiming at a fighter takes you to that, and firing steadily
+    at another gun moves you on to it. Getting nowhere for a good while moves you on too, so you're never stuck */
 function autoLock(rdt: number) {
   const f = G.af!,
     was = f.lock;
@@ -507,7 +518,8 @@ function autoLock(rdt: number) {
     const t = aimedAt(),
       firing = inp.kFire || inp.pFire || inp.gFire.some(Boolean);
     f.idle = was.hit > 0 || t === was ? 0 : (f.idle ?? 0) + rdt;
-    f.want = t && t !== was && isGun(t) && firing ? (f.want ?? 0) + rdt : 0;
+    if (!vr.on && isGun(was) && t && !isGun(t)) return lockOn(t);
+    f.want = (vr.on || isGun(was)) && t && t !== was && isGun(t) && firing ? (f.want ?? 0) + rdt : 0;
     if (f.want > 0.6) return lockOn(t!);
     /* (flat screen: always the closest fighter, unless you're busy with one of the guns) */
     if (!vr.on && !(isGun(was) && f.idle < 3)) {
@@ -562,9 +574,10 @@ function closest(rdt: number): Enemy | null {
 }
 /** (flat screen) how far you're steering for yourself, 0 to 1: not at all while your aim is near the fighter you're
     following or anywhere round the middle, and fully once it's well out toward the edge */
-function steering(e: Enemy): number {
-  if (e.sx != null && Math.hypot(e.sx - inp.rx, e.sy! - inp.ry) < 110) return 0;
-  return clamp((Math.max(Math.abs(inp.rx / W - 0.5), Math.abs(inp.ry / H - 0.5)) * 2 - 0.5) / 0.22, 0, 1);
+function steering(e: Enemy | null): number {
+  if (keysFly()) return keyStick().some((v) => v) ? 1 : 0;
+  if (e && e.sx != null && Math.hypot(e.sx - inp.rx, e.sy! - inp.ry) < 110) return 0;
+  return clamp((Math.max(Math.abs(aimX() / W - 0.5), Math.abs(aimY() / H - 0.5)) * 2 - 0.5) / 0.22, 0, 1);
 }
 
 /** (Chase assist) the fighter you're on the tail of: near the middle of your view and close. The one you're already
@@ -786,8 +799,11 @@ function stepYou(dt: number, rdt: number) {
     if (S.pilot !== 'auto' && !f.wm) {
       /* the reticle steers: outside a small middle zone, the further out, the harder the turn */
       const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88)),
-        ax = vr.on ? vr.steer[0] : dz((inp.rx - W / 2) / (W / 2)),
-        ay = vr.on ? vr.steer[1] : dz((inp.ry - H / 2) / (H / 2));
+        byKey = keysFly(),
+        /* (keys are all or nothing, so the stick they stand for eases across) */
+        st = (f.stick = byKey ? (keyStick().map((v, i) => (f.stick?.[i] ?? 0) + clamp(v - (f.stick?.[i] ?? 0), -rdt * 6, rdt * 6)) as [number, number]) : [0, 0]),
+        ax = vr.on ? vr.steer[0] : byKey ? st[0] : dz((aimX() - W / 2) / (W / 2)),
+        ay = vr.on ? vr.steer[1] : byKey ? st[1] : dz((aimY() - H / 2) / (H / 2));
       const tight = f.brake ? BRAKE_TURN : 1;
       yr = ax * (vr.on ? VR_TURN : 1.5) * tight;
       pr = -ay * (vr.on ? VR_TURN : 1.1) * tight;
@@ -795,7 +811,11 @@ function stepYou(dt: number, rdt: number) {
       if (!ay) pr = -f.pitch * 0.5;
       /* on a fighter's tail: its speed is matched below, and with the controls let go you turn gently with it. Any
          steering of your own takes over at once */
-      f.tgt = !S.chase ? null : vr.on ? tail() : closest(rdt);
+      /* (flat screen: while you're steering nothing new is picked for you: you keep the fighter you had, if it's still flying) */
+      const had = f.tgt && !f.tgt.gone && f.tgt.ap ? f.tgt : null,
+        busy = !vr.on && steering(had) > 0.3,
+        find = vr.on ? tail() : busy ? had : closest(rdt);
+      f.tgt = !S.chase ? null : busy && find !== had ? null : find;
       const t = f.tgt?.ap;
       f.own = t && !vr.on ? steering(f.tgt!) : 1;
       if (t && !vr.on) {
@@ -1120,7 +1140,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       return;
     }
     /* (not in VR, where you point at the buttons or push a thumbstick) */
-    f.up = !vr.on && inp.ry < H * 0.28 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
+    f.up = !vr.on && aimY() < H * 0.28 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
     $('#h-dfo').style.setProperty('--k', String(Math.min(1, f.up / HOLD_T)));
     if (f.up >= HOLD_T) enter();
     return;
@@ -1145,7 +1165,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       f.bk = 1;
       backPrompt(true);
     }
-    if (f.bk) f.up = !vr.on && inp.ry < H * 0.22 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
+    if (f.bk) f.up = !vr.on && aimY() < H * 0.22 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
     if (!G.boss || G.boss.phase !== 'fight' || f.t > 26 || f.up > 0.45) circleBack();
   } else if (f.ph === 'fight') {
     const left = G.en.filter((e) => e.ap && !e.gone).length,
@@ -1198,7 +1218,7 @@ function leave() {
   window.setTimeout(() => ($('#h-clear').hidden = true), 1200);
   /* (anything still on its way to you is yours) */
   for (const e of [...G.en]) if (e.wp && !e.gone) collect(e);
-  G.en = [...G.en.filter((e) => !e.ap && !e.wp), ...f.stash];
+  G.en = [...G.en.filter((e) => !e.ap && !e.wp && e.gw == null), ...f.stash];
   G.bul = [];
   G.af = null;
   G.cv = null;

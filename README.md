@@ -39,6 +39,8 @@ npm run format     # Prettier
 | Action | Keyboard | Mouse / touch |
 |---|---|---|
 | Aim | Arrow keys or WASD | Move the mouse, or tap where you want to hit |
+| Fly in a dogfight | WASD (the arrow keys and mouse only aim) | On a touch screen, aim out toward an edge |
+| Options | Escape, then Options | The gear, top right |
 | Fire | Space or J | Click or tap |
 | Dodge left / right | Left Shift / Right Shift (hold to stay on that side) | Dodge button |
 | Dodge the way you're steering | K | Dodge button |
@@ -79,7 +81,8 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - A radar (`src/render/radar.ts`, an option): on the rail it shows enemies and squadrons on their way a few seconds early (`src/game/inbound.ts`); in a dogfight, everyone in the arena. Also in VR.
 - The War Machine charges: a live Flee / Fight prompt; no answer ends the run.
 - Crevasses (`src/level/valley.ts`, `src/game/slide.ts`): crossings over a low ridge into the next valley (they share `hops` with the city streets), and rockslides you lean away from or shoot apart. Dev links: `?sector=2&slide=1`, `?sector=11&valley=1`.
-- Supply convoys (`src/level/convoy.ts` picks the road before anything else is laid out, `src/game/convoy.ts` runs it). Dev link: `?sector=10&convoy=1`.
+- Supply convoys (`src/level/convoy.ts` picks the road before anything else is laid out, `src/game/convoy.ts` runs it). Any sector can have one; over open ground it swings in from the side, along a winding dirt road. Dev link: `?convoy=1` (every dev link picks a layout that has what it asks for).
+- Ground vehicles under dogfights: `src/game/armour.ts`. Who steers there on a flat screen: `src/game/fly.ts`.
 - Coming round again (`src/game/circle.ts`): a missed roadblock banks you away and jumps you back up the street in the dark. Dev link: `?sector=10&road=1`.
 - Aggression (`src/game/nerve.ts`): one number per sector, 1 to 27, in the `AGGRESSION` table, sets how many damaged enemies run instead of fighting on.
 - Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street, left or right as you choose (`hops` in `src/level/track.ts`), towers that fall across the avenue, rooftop guns, roadblocks, jumpers, and traffic lights and skybridges you can shoot down (a damaged one may swing down across your path). Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.

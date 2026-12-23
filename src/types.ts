@@ -112,7 +112,9 @@ export interface Enemy extends Target {
       when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
   gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1;
     /** in a convoy: its row, from the back; and whether it got away */
-    con?: number; lost?: 1 };
+    con?: number; lost?: 1; on?: 1 };
+  /** a vehicle under a dogfight: which way it faces in the world */
+  gw?: number;
   /** a jumper: waiting on a roof, or in the air (t seconds in), from where to where */
   km?: { ph: 'wait' | 'run' | 'fly'; t: number; a?: V3; b?: V3; warned?: 1 };
   /** a mine let out of a troop carrier: where it came from, so it flies out to its place */
@@ -351,6 +353,9 @@ export interface Car extends CityBit {
   cross?: 1;
   /** the middle of the street it's on */
   cx: number;
+  /** its lane on an expressway, from the road's own middle, and how far it turns to follow the bends */
+  ln?: number;
+  yaw?: number;
   col: number;
   wreck?: 1;
 }
@@ -435,6 +440,8 @@ export interface Level {
   drops: number[];
   /** where enemy carriers come through */
   carriers: number[];
+  /** a layout for dogfights: open sky from end to end */
+  sky?: 1;
   /** the sector's two extras, the hard stretch before its main event, and the crystal run after it */
   extras?: Extra[];
   test?: { z: number; end: number };
@@ -1000,6 +1007,8 @@ export interface AirFight {
   /** (flat screen) how long another fighter has been clearly closer than the one you're following; and how far you're
       steering for yourself instead, 0 to 1 */
   swap?: number;
+  /** (W A S D) the stick those keys stand for, easing across */
+  stick?: [number, number];
   own?: number;
   /** your velocity while carried along behind it */
   lv?: V3;
@@ -1010,6 +1019,8 @@ export interface AirFight {
   warn: number;
   warned?: 1;
   allies: AirAlly[];
+  /** columns of vehicles on the ground: the road each is on, how far along its leader is, and its units */
+  arm?: { pts: V2[]; s: number; units: Enemy[] }[];
   /** one Guard fighter at most is lost */
   lost?: 1;
   /** the rest of the track's enemies, put aside until you're back on the rail */
@@ -1200,6 +1211,8 @@ export interface Game {
   duck?: { s: Span; dir: -1 | 1 } | null;
   cueB?: boolean;
   /** the traffic in view, how far ahead it has been filled in, and the traffic lights' clock */
+  /** when you last shot a civilian vehicle, and when you were last told off for it (seconds) */
+  civ?: { last: number; told: number };
   traf?: { cars: Car[]; z: number; t: number } | null;
   /** friendly fighters on the scene */
   wing?: Wing | null;
@@ -1213,6 +1226,8 @@ export interface Game {
   cvL?: object;
   /** Dogfight mode from the menu: carrier after carrier, nothing else */
   dfOnly?: number;
+  /** its layouts are open sky from end to end */
+  sky?: boolean;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
   afk?: number;
   /** banking over to a cracked wall to smash into a hidden path: seconds so far of len, and along the track from z0 to z1 */
@@ -1220,7 +1235,7 @@ export interface Game {
   /** coming round again for a roadblock (game/circle.ts): seconds, which way, where you rejoin, and once you're back */
   turn?: { t: number; side: number; to: number; r: RoadBlock; back?: 1 } | null;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */
-  con?: { t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
+  con?: { side: number; rows: number; t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */
   air: number;
   airK: number;
