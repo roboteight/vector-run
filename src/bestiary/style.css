@@ -300,3 +300,9 @@ input[type='radio'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* a boss's title, under its name */
+.aka {
+  margin: -0.35rem 0 0.5rem;
+  font-weight: 600;
+}

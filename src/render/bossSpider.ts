@@ -4,6 +4,7 @@ import { bWorld, look } from '../game/bossShape';
 import { swivel } from '../game/gunshipShape';
 import { DECK, legAt, spiderEl, spiderLens, spiderPos, spiderYaw } from '../game/spiderShape';
 import { G } from '../state';
+import { S as PS } from '../settings';
 import type { Boss, V3 } from '../types';
 import { skin } from './bossGunship';
 import { dets, louvres, piping, seams, Solid } from './solid';
@@ -31,6 +32,7 @@ const oval = ([z, w, y0, y1]: [number, number, number, number]): V3[] =>
   });
 const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
+const BURNT = '#7a5a4a';
 export function drawSpider(b: Boss, fade: number) {
   const C = look.col,
     R = look.core,
@@ -69,6 +71,10 @@ export function drawSpider(b: Boss, fade: number) {
       };
     m.tube([hip[0] * 0.8, hip[1], hip[2]], hip, 4.8, 4.4, 8, STEEL, { lit: 0.36 });
     m.tube(hip, root, 4, 3.6, 8, C, { dark: 0.12, lit: 0.36 });
+    const stg = b.segs?.[i]?.stg ?? 0,
+      /* (below a broken joint the leg is dead: scorched, its lights out) */
+      SC = stg > 1 ? BURNT : C,
+      AC = stg > 0 ? BURNT : C;
     hinge(root, 4.4, 4);
     if (!has(i)) {
       /* (a torn stump) */
@@ -79,16 +85,23 @@ export function drawSpider(b: Boss, fade: number) {
     }
     m.tube(mix(root, knee, 0.08), mix(root, knee, 0.86), 3.6, 3, 8, C, { dark: 0.1, lit: 0.34 });
     m.tube(mix(root, knee, 0.28), mix(root, knee, 0.66), 4.6, 4.2, 8, C, { dark: 0.14, lit: 0.38, bias: 0.4 });
-    m.tube(mix(knee, ankle, 0.08), mix(knee, ankle, 0.55), 3.4, 2.7, 7, C, { dark: 0.1, lit: 0.34 });
-    m.tube(mix(knee, ankle, 0.5), mix(knee, ankle, 0.95), 3, 2.2, 7, C, { dark: 0.12, lit: 0.36 });
+    m.tube(mix(knee, ankle, 0.08), mix(knee, ankle, 0.55), 3.4, 2.7, 7, SC, { dark: 0.1, lit: 0.34 });
+    m.tube(mix(knee, ankle, 0.5), mix(knee, ankle, 0.95), 3, 2.2, 7, SC, { dark: 0.12, lit: 0.36 });
     hinge(ankle, 3.2, 3);
-    m.tube(ankle, mix(ankle, foot, 0.62), 2.5, 1.9, 7, C, { dark: 0.14, lit: 0.38 });
-    m.tube(mix(ankle, foot, 0.62), foot, 1.9, 0.4, 5, STEEL, { lit: 0.45 });
+    m.tube(ankle, mix(ankle, foot, 0.62), 2.5, 1.9, 7, AC, { dark: 0.14, lit: 0.38 });
+    m.tube(mix(ankle, foot, 0.62), foot, 1.9, 0.4, 5, stg ? BURNT : STEEL, { lit: 0.45 });
     /* a ram along the shin, to the claw */
     const off = (p: V3, k: number): V3 => [p[0] + side[0] * k, p[1], p[2] + side[2] * k];
     m.lines([-3.4, 3.4].map((k) => [off(mix(knee, ankle, 0.5), k), off(mix(ankle, foot, 0.3), k)]), STEEL, 1.4, 0.7);
-    /* (a rounded cap over the joint, with a collar round it) */
-    const w = m.sub((p) => [knee[0] + p[0], knee[1] + p[1], knee[2] + p[2]], lit(i)),
+    /* broken joints spark */
+    for (const p of [ankle, knee].slice(0, stg)) {
+      m.glow(p, 4 + (PS.calm ? 0 : Math.sin(b.t * 29 + i) * 1.2), '#ff9a4a', 0.5, 2);
+      m.lines([0, 2.1, 4.2].map((a) => [p, [p[0] + Math.cos(a + i) * 4.6, p[1] - 3.4, p[2] + Math.sin(a + i) * 4.6]] as V3[]), '#ff9a4a', 1.1, 0.8, 2);
+    }
+    /* (a rounded cap over the joint to shoot next, with a collar round it) */
+    const jt = [ankle, knee, root][stg],
+      js = stg ? 1 : 0.85,
+      w = m.sub((p) => [jt[0] + p[0] * js, jt[1] + p[1] * js, jt[2] + p[2] * js], lit(i)),
       cap = (r: number, y: number): V3[] => Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.7854 + 0.39) * r, y, Math.sin(k * 0.7854 + 0.39) * r]);
     skin(w, [cap(3.6, -5), cap(5.4, -2.4), cap(5.6, 0.8), cap(4.2, 4), cap(1.6, 5.8)], R, { dark: 0.2, lit: 0.42, bias: 2 });
   }

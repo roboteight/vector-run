@@ -39,6 +39,7 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
   edgeGlow: tick('edgeGlow', 'Glow edge for shots'),
   sound: tick('sound', 'Sound effects'),
   music: tick('music', 'Music'),
+  musPause: tick('musPause', 'Pause music in menu'),
   mvol: { label: () => `Music volume: ${Math.round(S.mvol * 100)}%`, next: () => (S.mvol = S.mvol >= 0.995 ? 0 : Math.min(1, (Math.floor(S.mvol * 5 + 0.001) + 1) / 5)) },
   pal: { label: () => `Track: ${S.pal === 'red' ? 'Sector colours' : 'Bone white'}`, next: () => (S.pal = S.pal === 'red' ? 'bone' : 'red') },
 };
@@ -128,6 +129,7 @@ export function initOptions() {
     'vig',
     'sound',
     'music',
+    'musPause',
   ] as const satisfies readonly (keyof Settings)[]) {
     const el = $<HTMLInputElement>('#o-' + k);
     el.checked = !!S[k];

@@ -19,6 +19,7 @@
    buttons and press A. In a dogfight, the left stick steers instead (click it to boost, hold the click to brake) (the only
    stick, with one controller; its click rolls). Choices the flat game puts on buttons (join a dogfight, flee or fight)
    come up on a panel: point and pull the trigger, or push a stick up for the first and down for the second. How to play, on the title and pause menus, shows the controller with each button labelled. */
+import { flashNow } from '../render/nuke';
 import { fanShape } from '../render/drone';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -1305,6 +1306,8 @@ function buildObjects(gun: V3) {
           if (n % 2) core.poly([at(-6, p[0], p[1]), at(-9, p[0] * 2.6, p[1] * 2.6), at(-9, p[0], p[1])], col, 0.9);
         }
       }
+      /* (a seeking grenade: a fat round with a glowing red eye) */
+      if (b.gr) glows.add(c, 1.7, rgb('#ff3d2e'), 0.9);
       core.add(tail, c, ROCKET, 1.2);
       glows.add(tail, 1.4, FLAME, 1);
       (b.trail ?? []).forEach((p, i) => {
@@ -1938,6 +1941,12 @@ function frame(t: number) {
   hurtMesh.position.copy(renderer!.xr.getCamera().position);
   hurtMat.color.set(S.pal === 'bone' ? PAL.bone[0] : PAL.red[0]);
   hurtMat.opacity = Math.max(lastShield() ? (S.calm ? 0.05 : 0.05 + 0.02 * Math.sin(performance.now() / 420)) : 0, (G.hurt / 0.7) * (S.calm ? 0.12 : 0.25));
+  /* (a nuclear flash fills the whole view, a little softer than on a screen, since a headset sits right on your eyes) */
+  const nuke = flashNow();
+  if (nuke) {
+    hurtMat.color.set(nuke.col).multiplyScalar(0.8);
+    hurtMat.opacity = nuke.a;
+  }
   if (G.hurt > lastHurt + 0.1) buzz(0.8, 160);
   if (G.bombs < lastBombs) buzz(1, 300);
   lastHurt = G.hurt;

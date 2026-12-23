@@ -1,5 +1,6 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { flashNow } from './nuke';
 import { circleView } from '../game/circle';
 import { ECOL, F, GUN, H, PAL, W } from '../config';
 import { ctx, cv } from '../dom';
@@ -113,6 +114,7 @@ export function render() {
     if (G.boss && (af.wm || af.bs)) bossDraw();
     drawCarrier();
     drawObjects();
+    drawChest();
     drawAirAllies();
   } else {
     backdrop();
@@ -222,9 +224,17 @@ export function render() {
       }
     }
   }
-  if (mode === 'play') {
+  if (mode === 'play' && !G.nk) {
     reticle(!!target());
     drawClimbCue();
+  }
+  /* a nuclear flash, over everything */
+  const nuke = flashNow();
+  if (nuke) {
+    ctx.globalAlpha = nuke.a;
+    ctx.fillStyle = nuke.col;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -251,6 +261,7 @@ function renderVR() {
     if (G.boss && (G.af.wm || G.af.bs)) bossDraw();
     drawCarrier();
     drawObjects();
+    drawChest();
     drawAirAllies();
     vr.parts = stopRecording();
     return;

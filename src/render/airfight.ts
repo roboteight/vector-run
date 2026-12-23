@@ -270,8 +270,8 @@ export function drawAirAllies() {
   const f = G.af;
   if (!f) return;
   for (const s of f.allies) {
-    /* (away for repairs) */
-    if (s.down != null && s.down > AWAY_T) {
+    /* (away for repairs, or a nuclear strike has landed) */
+    if ((s.down != null && s.down > AWAY_T) || (G.nk && G.nk.t > 0.2)) {
       s.sx = null;
       continue;
     }

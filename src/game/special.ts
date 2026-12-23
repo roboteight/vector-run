@@ -1,7 +1,7 @@
 /* Special weapons picked up along the track (seeker missiles, swarm missiles, laser cannon, nuke, and the Furnace and
    Cryo lance taken from bosses: game/jets.ts) and the
    deflector shield the player toggles on to ride out a storm of fire. */
-import { openPack } from './drops';
+import { dropChest, openPack } from './drops';
 import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
 import { GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
@@ -498,26 +498,19 @@ export function crateAt(t: number, zw?: number): [number, number] {
 }
 
 export function ammoChest() {
-  if (mode !== 'play' || G.chest) return;
-  G.chest = { t: 0, zw: riseAt() };
+  if (mode !== 'play' || G.packs.some((p) => p.kind === 'chest' && !p.gone)) return;
+  const zw = dropChest();
   if (G.tr) G.tr.cheat = true;
   radio(
     'base',
-    G.chest.zw == null
-      ? 'Base to Guard Vector One, supply drop inbound.'
-      : 'Base to Guard Vector One, supply chest coming up through the floor.',
-    'An ammo chest, dead ahead on the rail. Fly through it.',
+    zw == null ? 'Base to Guard Vector One, supply drop inbound.' : 'Base to Guard Vector One, supply chest coming up through the floor.',
+    'An ammo chest, dead ahead. Shoot it open, or fly through it.',
   );
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
-export function stepChest(dt: number) {
-  const c = G.chest;
-  if (!c) return;
-  c.t += dt;
-  if (crateAt(c.t, c.zw)[0] > 1.5) return;
-  /* flown through: open it */
-  G.chest = null;
+/** what's in the ammo chest, once it's shot open or flown through */
+export function openChest() {
   G.sp.nuke += 1;
   G.sp.laser += 5;
   G.sp.flame += 5;

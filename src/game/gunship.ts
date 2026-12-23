@@ -110,8 +110,9 @@ export function startRam(b: Boss) {
   b.ramT = 0;
   b.ramW = undefined;
   b.hub ??= [...b.at!];
-  popText(W / 2, H * 0.2, 'It’s going to charge!', look.core, 1.6);
-  announce(`${look.name} is about to charge you. Barrel roll as it reaches you.`);
+  const how = b.kind === 'widow' ? 'pounce' : 'charge';
+  popText(W / 2, H * 0.2, `It’s going to ${how}!`, look.core, 1.6);
+  announce(`${look.name} is about to ${how === 'pounce' ? 'pounce on' : 'charge'} you. Barrel roll as it reaches you.`);
   tone(140, 520, REAR, 'sawtooth', 0.06);
 }
 /** how long until a charging boss reaches you (null: it isn't charging, or it's past) */

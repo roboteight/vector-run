@@ -7,9 +7,9 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { Pack, V3 } from '../types';
 import { ALLY, SAT_LOCK, satFront } from '../game/support';
-import { CHEST_FALL, crateAt } from '../game/special';
+import { CHEST_FALL } from '../game/special';
 import { clipN, cs, pj, seg2, toScr } from './camera';
-import { AID_COL, packAt } from '../game/drops';
+import { flying, AID_COL, packAt } from '../game/drops';
 import { glow } from './canvas';
 import { boom } from './fx';
 import { drawFighter, type FighterLook } from './fighter';
@@ -149,13 +149,11 @@ function recSat(front: number | null) {
 /* ---------- supply crates under a cyan parachute: the ARMED chest, and care packages (game/drops.ts) ----------
    An ammo crate is gold and stencilled AMMO; a first-aid kit is white with a red cross on every side you see. */
 export function drawChest() {
-  const c = G.chest;
-  if (c) {
-    if (c.zw != null && c.zw - G.z > 1) hatch(c.t, 0, c.zw);
-    crate(crateAt(c.t, c.zw), c.t, 0, 'ammo', 0, null, c.zw);
-  }
+  const out = !!flying();
   for (const p of G.packs) {
     p.sx = null;
+    /* (in the open, only the crates hanging out there; on the rail, only the rail's) */
+    if (out !== !!p.wp) continue;
     if (p.zw != null && p.zw - G.z > 1) hatch(p.t, p.x, p.zw);
     if (!p.gone) crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw);
   }
@@ -233,10 +231,13 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     lift = zw != null,
     /* a roadside crate: standing still on the ground, no parachute */
     still = tgt?.gz != null,
-    z = G.z + d,
-    ox = X(z) + across,
-    oy = Y(z) + h,
-    spin = !lift && !still && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
+    /* one hanging under its parachute out in the open, turned to face you */
+    wp = tgt?.wp,
+    you = G.af?.p,
+    z = wp ? wp[2] : G.z + d,
+    ox = wp ? wp[0] : X(z) + across,
+    oy = wp ? wp[1] : Y(z) + h,
+    spin = wp && you ? Math.atan2(you[0] - ox, z - you[2]) + (S.calm ? 0 : Math.sin(c.t * 1.6) * 0.25) : !lift && !still && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
     cy = Math.cos(spin),
     sy = Math.sin(spin),
     /* a point on the chest, in its own frame (x across, y up, z along the track) */
@@ -307,7 +308,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
   if (tgt) {
     /* (still falling on its parachute: the target takes in the crate and the canopy over it, so it can be shot
        down out of the sky) */
-    const air = !lift && !still && c.t < CHEST_FALL,
+    const air = !!wp || (!lift && !still && c.t < CHEST_FALL),
       m = P(0, air ? 1.8 : 0, 0);
     if (m[2] > NEAR * 2) {
       [tgt.sx, tgt.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
@@ -415,7 +416,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     return;
   }
   /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
-  const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
+  const fold = wp ? 0 : Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
   if (fold < 1) {
     const top = 6.5 - fold * 4,
       R = 4.2 * (1 - fold * 0.7),

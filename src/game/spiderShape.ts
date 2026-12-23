@@ -1,7 +1,8 @@
 /* The Widow: a walking spider as tall as a tower. Where its legs, weapons and reactor are, shared by the game
    (spider.ts) and the drawing (render/bossSpider.ts). Boss frame: x across, y up, its head toward -z; its middle stands
    STAND above the ground.
-   What you shoot: the armoured knee of each of its eight legs (0 to 7: even ones on its left, front to back); on the
+   What you shoot: the joints of each of its eight legs (0 to 7: even ones on its left, front to back), one at a time from the bottom
+   up: ankle, knee, then shoulder, which takes the leg off; on the
    canopy over its back, two missile racks (8, 9), two gun turrets (10, 11) and a mortar (12); and the laser under its
    belly (13). Once it's down, two big missile turrets rise out of its back (14, 15). Its reactor is in the tail of its body, and only opens once it's down. */
 import type { Boss, V3 } from '../types';
@@ -69,7 +70,10 @@ const TOP: V3[] = [
 export const isTurret = (i: number) => i >= 14;
 /** (stowed inside it, then up clear of the canopy) */
 const turretAt = (b: Boss, i: number): V3 => [sideOf(i) * 11.5, 12 + (b.tur ?? 0) * 20, 28];
-export const spiderPos = (i: number, b: Boss): V3 => (isLeg(i) ? legAt(b, i).knee : isTurret(i) ? turretAt(b, i) : TOP[i - 8]);
+/** the joints of a leg you shoot, from the bottom up */
+export const JOINTS = ['ankle', 'knee', 'root'] as const;
+export const jointAt = (b: Boss, i: number): V3 => legAt(b, i)[JOINTS[b.segs?.[i]?.stg ?? 0]];
+export const spiderPos = (i: number, b: Boss): V3 => (isLeg(i) ? jointAt(b, i) : isTurret(i) ? turretAt(b, i) : TOP[i - 8]);
 export const SPIDER_BOX = (i: number): V3 => (isLeg(i) ? [6, 6, 6] : isTurret(i) ? [5.4, 4.4, 8] : i < 10 ? [4.4, 3.6, 4.4] : i < 12 ? [3.8, 3.2, 3.8] : i === 12 ? [4.2, 4, 4.2] : [4.4, 4.2, 4.4]);
 export const SPIDER_CORE: V3 = [0, 8, 53];
 export const spiderYaw = (b: Boss, i: number) => b.segs?.[i]?.yw ?? (i < 12 ? sideOf(i) * 0.5 : 0);

@@ -105,7 +105,7 @@ export function meters(vr = false): Meter[] {
 }
 /** (in the headset, which has no meter along the top) a boss's own, floating over it: always there while you fight it */
 function bossMeter(): Meter | null {
-  const b = G.boss;
+  const b = G.nk ? null : G.boss;
   if (!b || b.phase !== 'fight') return null;
   const w = bWorld(0, 32, -8, 0),
     /* (while it's underwater, just over the surface) */
@@ -127,7 +127,7 @@ export interface Mark {
   hit: boolean;
 }
 export function marks(): Mark[] {
-  const b = G.boss;
+  const b = G.nk ? null : G.boss;
   if (!b || b.phase !== 'fight' || !G.af?.bs) return [];
   const out: Mark[] = [],
     add = (o: Target, core: boolean) => {

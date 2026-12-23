@@ -271,12 +271,12 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
 
 /** each boss's reach from its centre and how far its middle sits above the core, in boss units */
 const FRAME: Record<BossKind, [number, number]> = {
-  bastion: [52, 0],
+  bastion: [46, -6],
   maw: [56, 3],
   widow: [92, -24],
   reaper: [50, 0],
-  hydra: [56, 14],
-  kraken: [74, -38],
+  hydra: [56, 2],
+  kraken: [66, -6],
   vesper: [76, 0],
   gyre: [66, 0],
   ironclad: [40, 0],
@@ -340,6 +340,11 @@ function drawBoss(c: BossCard, t: number) {
   B.rot = t * 0.35;
   B.rot2 = -t * 0.5;
   B.open = c.open ? 1 : 0;
+  if (c.kind === 'kraken') {
+    B.cleft = B.open;
+    B.crip = c.open ? 'down' : undefined;
+    for (const g of B.segs) g.gone = c.open ? 1 : undefined;
+  }
   B.lg = c.reach ? 1 : 0;
   for (const g of B.segs) g.hit = hitFx ? 0.1 : 0;
   B.core.hit = hitFx && c.open ? 0.1 : 0;
@@ -608,7 +613,7 @@ rows.forEach((tr, i) => {
     kind = BORDER[(n - 1) % BORDER.length],
     def = BDEF[kind];
   const [each, core] = bossHits(kind, n);
-  tr.cells[4].textContent = def.hard ? `8 knees × ${Math.round(each * def.hard(0))}, 6 × ${Math.round(each * def.hard(9))}, 2 × ${Math.round(each * def.hard(14))}` : `${armsOf(kind, bossLoop(n))} × ${each}`;
+  tr.cells[4].textContent = def.hard ? `24 joints × ${Math.round(each * def.hard(0))}, 6 × ${Math.round(each * def.hard(9))}, 2 × ${Math.round(each * def.hard(14))}` : `${armsOf(kind, bossLoop(n))} × ${each}`;
   tr.cells[5].textContent = String(core);
 });
 

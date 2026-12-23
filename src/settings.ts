@@ -41,6 +41,8 @@ export interface Settings {
   pal: 'red' | 'bone';
   sound: boolean;
   music: boolean;
+  /** the music stops while the game is paused, and picks up where it left off */
+  musPause: boolean;
   mvol: number;
 }
 
@@ -85,6 +87,7 @@ export const S: Settings = {
   pal: 'red',
   sound: true,
   music: true,
+  musPause: true,
   mvol: 0.6,
 };
 try {

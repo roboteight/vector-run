@@ -122,6 +122,8 @@ export interface Enemy extends Target {
   /** a drone going straight up off the train's flatbed, full size, instead of out of a bay */
   rise?: 1;
   /** a fighter called in for a boss's second battle: fires faster */
+  /** half of a Hydra's head: its reactor stays shut while any are flying */
+  split?: 1;
   fierce?: 1;
   /** a drone's launch point (offsets from the track, like ox and oy): where it came out of the Leviathan's bay */
   fx?: number;
@@ -201,6 +203,9 @@ export interface Bullet extends Target {
   big?: 1;
   /** a lift fan thrown at you in the open: when it's due to reach you */
   due?: number;
+  /** (the Bastion) a grenade, which seeks you, and a round from its Gatling guns */
+  gr?: 1;
+  gt?: 1;
   /** a heat seeker: it steers after you */
   hm?: 1;
   /** lured away by a flare: it can no longer hit you */
@@ -537,7 +542,8 @@ export interface Train {
     refills your cannons. x is its place across the track. */
 export interface Pack extends Target {
   pk: 1;
-  kind: 'aid' | 'ammo';
+  /** (chest: the ARMED cheat's ammo chest, which is yours if you reach it, too) */
+  kind: 'aid' | 'ammo' | 'chest';
   t: number;
   x: number;
   /** seconds since it was shot open */
@@ -546,6 +552,9 @@ export interface Pack extends Target {
   zw?: number;
   /** a roadside crate: standing on the ground beside the rail at this point along the track (x across) */
   gz?: number;
+  /** out in the open (a dogfight, or a boss fought there): hanging under its parachute here in the world, and which side of you it came */
+  wp?: V3;
+  sd?: 1 | -1;
 }
 
 /** A building across the track on the open range. You climb over either kind by aiming up (higher for a tall
@@ -693,6 +702,8 @@ export interface Bolt {
 export interface BossDef {
   dist: number;
   name: string;
+  /** what it's known as, shown with its name when it appears */
+  title: string;
   col: string;
   core: string;
   n: number;
@@ -747,8 +758,16 @@ export interface BossSeg extends Target {
   el?: number;
   /** out of reach and out of sight for now (a weapon stowed inside the hull) */
   hide?: number;
+  /** a Widow's leg: how many of its three joints are broken (from the bottom up), and what the unbroken ones above can take */
+  stg?: number;
+  more?: number;
+  /** how far a Hydra's head is reaching out to strike, or a Kraken's arm is raised to slap the water, 0 to 1 */
+  out?: number;
   /** how far a hatch or door on this piece is open, 0 to 1 */
   door?: number;
+  /** (the Bastion's revolver launchers) how many missiles have gone, so which chamber is next, and how far its cylinder has turned (radians) */
+  chm?: number;
+  spn?: number;
 }
 export interface BossCore extends Target {
   core: 1;
@@ -858,6 +877,31 @@ export interface Boss {
   /** the Leviathan crippled (two lift fans shot off): falling, then down (floating on the lagoon, or on its treads
       over land); cy and cvy its height (rail-relative, before dives) and how fast it's falling */
   crip?: 'fall' | 'down';
+  /** seconds to the Hydra's next charge, or to the Widow's next pounce once it's on the ground, and whether it's dropping back out of one */
+  pncT?: number;
+  /** the Hydra: coming in at you, or falling back; for how long; seconds to its next pass; and the flights of drones it has launched */
+  wave?: 'in' | 'out';
+  wvT?: number;
+  wvIn?: number;
+  wvN?: number;
+  /** the Kraken: reaching for you or holding you, since when, how far its arms are out (0 to 1), and the damage its arms have taken since it caught you;
+      how far its beak is open; seconds to its next big move, and how many it has made; to its next torpedoes */
+  grb?: 'aim' | 'held';
+  grT?: number;
+  gr?: number;
+  grH?: number;
+  bk?: number;
+  actT?: number;
+  actN?: number;
+  tpT?: number;
+  /** how far it has split open, 0 to 1, and the drone that came out of it (world place; seconds to its next swoop and squadron) */
+  cleft?: number;
+  dr?: { p: V3; v: V3; yaw: number; pitch: number; bank: number; a: number; t: number };
+  /** the satellite strike the drone is calling down: how long it has been guiding it, the last warning given, and once it fires, for how long */
+  sky?: { t: number; said: number; hit?: number };
+  /** it can't turn until then (b.t): it's just landed */
+  stun?: number;
+  air?: 1;
   /** how many of its lift fans have been shot off (for the warnings) */
   fanL?: number;
   cy?: number;
@@ -881,6 +925,22 @@ export interface Boss {
   /** (the Widow) how high its middle is; each leg's foot (now, in its own frame; planted in the world; and mid-step, from
       where to where); and the legs shot off, falling, then lying where they fell */
   hgt?: number;
+/** the Bastion: which way its hips and legs point, how long it's been bracing, and whether that barrage has gone */
+  hips?: number;
+  brc?: number;
+  volley?: 1;
+  /** (the Bastion) which way its hips pointed last frame */
+  hipWas?: number;
+  /** (the Bastion) seconds since a leg was broken and it fell, still fighting with whatever weapons it has left, and which side it lies toward */
+  downT?: number;
+  lame?: number;
+  /** (it, once down) the Guard fighter it's shooting at instead of you: for how long, and when it last fired; and when it next picks one */
+  aly?: { s: AirAlly; t: number; n: number; hit?: 1 } | null;
+  alyT?: number;
+  /** (the Bastion) how many turns its shoulder launchers have had: every other one is a chain */
+  chn?: number;
+  /** seconds since it blew up: a small mushroom cloud stands where it fell */
+  cloud?: number;
   legs?: { now: V3; at: V2; from: V2; to: V2; t: number }[];
   wreck?: { a: V3; m: V3; b: V3; t: number }[];
   /** (the Widow) how far its missile turrets have risen, 0 to 1, and whose turn it is */
@@ -1020,6 +1080,10 @@ export interface AirAlly {
 export interface AirFight {
   /** a boss fought in the open (game/open.ts): you fly free, or you're carried round it in a ring; and whether it's a lagoon */
   bs?: 'free' | 'ring';
+  /** the boss is down, and its last planes are left to shoot down: how you were flying round it */
+  mop?: 'free' | 'ring';
+  /** (flying free round a boss) you've taken the controls */
+  flown?: 1;
   sea?: boolean;
   /** (it) your speed while carried round it, and how long the controls have been let go */
   cv?: V3;
@@ -1227,8 +1291,6 @@ export interface Game {
   sats: number;
   sat?: Sat | null;
   /** the ARMED supply drop on its way in: seconds since it was called */
-  /** the ARMED cheat's chest: seconds since it came, and where it rises from the floor (under a roof) */
-  chest?: { t: number; zw?: number } | null;
   /** care packages falling or sliding in, and how many of the level's drops have come */
   packs: Pack[];
   pi?: number;
@@ -1288,6 +1350,8 @@ export interface Game {
   sky?: boolean;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
   afk?: number;
+  /** a nuclear strike has landed: seconds since, and where (see game/nuke.ts) */
+  nk?: { t: number; at: V3 } | null;
   /** banking over to a cracked wall to smash into a hidden path: seconds so far of len, and along the track from z0 to z1 */
   dive?: { s: Secret; t: number; len: number; z0: number; z1: number } | null;
   /** coming round again for a roadblock (game/circle.ts): seconds, which way, where you rejoin, and once you're back */

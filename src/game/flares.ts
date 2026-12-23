@@ -31,8 +31,9 @@ export const flarePos = (f: Flare): [number, number, number] => {
   return [X(z) + f.x, Y(z) + f.y, z];
 };
 
-/** shots near enough to be dangerous, and not already lured away */
-const threats = () => G.bul.filter((b) => !b.gone && !b.dec && away(b) < 70).length;
+/** shots near enough to be dangerous, and not already lured away (a Gatling gun's stream doesn't count, or it would use
+    up every salvo by itself) */
+const threats = () => G.bul.filter((b) => !b.gone && !b.dec && !b.gt && away(b) < 70).length;
 /** how far off a shot is: down the track, or in a dogfight from any side */
 const away = (b: Bullet) => (airOn() ? Math.hypot(b.x - G.af!.p[0], b.y - G.af!.p[1], b.z - G.af!.p[2]) : b.z - G.z);
 

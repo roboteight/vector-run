@@ -950,9 +950,8 @@ export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 1
   }
 }
 
-/** the water round the Leviathan: splashes where it goes in and comes out, water streaming off it as it climbs
-    out, and the spray its lift fans blow up off the lagoon */
-function levWater(b: Boss, fade: number) {
+/** splashes where a boss goes into the water or comes out of it */
+export function splashes(b: Boss, fade: number) {
   const S0 = b.S || 1;
   /* splashes: a burst of spray up and out, falling back, and a ring of foam spreading on the surface */
   for (const sp of b.spl ?? []) {
@@ -980,6 +979,11 @@ function levWater(b: Boss, fade: number) {
       });
     wLines([ring], '#cfffff', 1.4, 0.5, (1 - k) * 0.8 * fade);
   }
+}
+/** the water round the Leviathan: splashes where it goes in and comes out, water streaming off it as it climbs
+    out, and the spray its lift fans blow up off the lagoon */
+function levWater(b: Boss, fade: number) {
+  splashes(b, fade);
   /* water streaming off its hull as it climbs out, for a while after */
   const dvT = b.dvT ?? 0;
   if ((b.dv === 'rise' && dvT > 0.8) || (b.dv === 'up' && dvT < 2.2)) {

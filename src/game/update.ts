@@ -1,4 +1,5 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { stepNuke } from './nuke';
 import { keysFly } from './fly';
 import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
@@ -29,7 +30,7 @@ import { isGround } from './groundShape';
 import { stepArmour } from './armour';
 import { startTrain, stepTrain } from './train';
 import { T } from './trophies';
-import { stepSpecial, stepChest, stepLoaded } from './special';
+import { stepSpecial, stepLoaded } from './special';
 import { stepGates } from './gate';
 import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
@@ -838,6 +839,7 @@ function devCheats() {
 }
 export function update(dt: number, rdt: number) {
   const on = G.live && mode === 'play';
+  if (stepNuke(rdt)) return;
   stepLoaded();
   devCheats();
   devDogfight();
@@ -985,7 +987,6 @@ export function update(dt: number, rdt: number) {
   if (on) {
     alliesDue();
     stepSat(dt);
-    stepChest(dt);
   }
   stepGates(dt);
   if (!air) stepCity(dt, on);

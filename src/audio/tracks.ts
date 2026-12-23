@@ -56,11 +56,13 @@ let T: {
   failed: Set<string>;
 } | null = null;
 
+/** paused, with the music set to play on (but not once you've left the tab or taken the headset off) */
+export const throughPause = () => mode === 'pause' && !S.musPause && !document.hidden;
 /** what should be playing now, or null for silence */
 export function wantTrack(): Track | null {
   if (!S.music || !G?.live) return null;
   /* (the music carries on over a dogfight offer, and over the Sector clear screen into the next sector) */
-  if (mode !== 'play' && mode !== 'clear') return null;
+  if (mode !== 'play' && mode !== 'clear' && !throughPause()) return null;
   const pair = SECTOR_TRACKS[Math.floor((Math.max(1, G.sector) - 1) / 3) % SECTOR_TRACKS.length];
   if (G.af && !G.af.bs && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
   if ((G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
@@ -132,7 +134,7 @@ function tracksTick() {
     cur = T.decks[T.cur];
   /* in a tunnel, hall or cave the music comes at you mostly off the walls (not in a dogfight's open sky); so do the
      guns and explosions, whether or not the music is on */
-  const inside = !!G?.L && !G.af && mode === 'play' && (!!G.cave || INSIDE.includes(biomeAt(G.z)));
+  const inside = !!G?.L && !G.af && (mode === 'play' || throughPause()) && (!!G.cave || INSIDE.includes(biomeAt(G.z)));
   T.dry.gain.setTargetAtTime(inside ? 0.5 : 1, now, 0.15);
   T.tun.send.gain.setTargetAtTime(inside ? 0.5 : 0, now, 0.15);
   soundInside(a, inside);

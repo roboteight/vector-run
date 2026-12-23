@@ -1,6 +1,7 @@
 /* The Widow in the open: a spider as tall as a tower, walking on eight legs with room to fly between them. Its feet stay
-   planted and step one set at a time as its body moves over them. Shoot out a knee and that leg comes off; with four gone
-   it can't stand, and comes down on its belly. That crushes its laser, and lets its reactor open. */
+   planted and step one set at a time as its body moves over them. Break a leg's joints from the bottom up and it comes off;
+   with four gone it can't stand, and comes down on its belly. That crushes its laser, and lets its reactor open. But it
+   fights on: missile turrets rise from its back, it spits fire, and it pounces on you with the legs it has left. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -13,6 +14,7 @@ import { airVel } from './airfight';
 import { beamAt } from './beam';
 import { bLocal, bWorld, levAim, look } from './bossShape';
 import { shootAt } from './combat';
+import { ramming, startRam } from './gunship';
 import { bigMissile } from './ironclad';
 import { heightOf, isLeg, isTurret, spiderMuzzle, legAt, LEGS_TO_FALL, LIES, restAt, spiderLens, spiderPos, STAND } from './spiderShape';
 
@@ -21,7 +23,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
 const RANGE = 90,
   WALK = 8,
   TURN = 0.11,
-  DRAG = 0.17,
+  DRAG = 0.2,
   /** a foot this far from where it should rest takes a step, lasting this long, this high */
   STRETCH = 17,
   STEP_T = 0.95,
@@ -38,16 +40,19 @@ export function spiderWalk(b: Boss, f: AirFight, dt: number): number {
   const S = b.S || 1,
     at = b.at!,
     down = !!b.crip || b.phase !== 'fight';
+  if ((b.ram || b.air) && b.phase === 'fight') return leap(b, f, dt);
   if (!b.goal || Math.hypot(b.goal[0] - at[0], b.goal[1] - at[1]) < 20) {
     const a = Math.random() * 6.283,
       r = Math.sqrt(Math.random()) * RANGE;
     b.goal = [f.c[0] + Math.sin(a) * r, f.c[2] + Math.cos(a) * r];
   }
   const y = b.yaw ?? 0,
-    /* (on the ground it drags itself round on the legs it has left, to face you) */
+    /* (on the ground it drags itself round on the legs it has left, to face you: slower with each one gone, and not at all
+       for a moment after it lands, which is your chance to get behind it) */
+    drag = b.t < (b.stun ?? 0) ? 0 : DRAG * Math.min(1, (8 - legsLost(b)) / 4),
     turn =
       b.crip === 'down' && b.phase === 'fight'
-        ? clamp(wrap(Math.atan2(at[0] - f.p[0], at[1] - f.p[2]) - y), -DRAG * dt, DRAG * dt)
+        ? clamp(wrap(Math.atan2(at[0] - f.p[0], at[1] - f.p[2]) - y), -drag * dt, drag * dt)
         : down
           ? 0
           : clamp(wrap(Math.atan2(at[0] - b.goal[0], at[1] - b.goal[1]) - y), -TURN * dt, TURN * dt),
@@ -84,6 +89,53 @@ export function spiderWalk(b: Boss, f: AirFight, dt: number): number {
   return b.hgt * S;
 }
 
+/** how long between pounces, and how far from the middle one may end */
+const POUNCE = 10,
+  EDGE = 125;
+/** on the ground, it gathers its legs and throws itself at you: roll as it reaches you. It comes down with a crash that
+    sends fire out at you */
+function leap(b: Boss, f: AirFight, dt: number): number {
+  const S = b.S || 1;
+  if (b.ram) {
+    b.hgt = (b.hgt ?? LIES) * S;
+    ramming(b, f, dt);
+    b.hgt /= S;
+    if (b.ram === 'aim') b.hgt = LIES;
+    else b.air = 1;
+    b.cvy = 0;
+  } else {
+    const v = (b.mv ??= [0, 0]),
+      slow = Math.max(0, 1 - dt * 1.6);
+    v[0] *= slow;
+    v[1] *= slow;
+    b.at = [b.at![0] + v[0] * dt, b.at![1] + v[1] * dt];
+    b.cvy = (b.cvy ?? 0) - 90 * dt;
+    b.hgt = (b.hgt ?? LIES) + (b.cvy * dt) / S;
+    b.pitch = (b.pitch ?? 0) * Math.max(0, 1 - dt * 3);
+    if (b.hgt <= LIES) {
+      b.hgt = LIES;
+      b.air = undefined;
+      b.stun = b.t + 3.5;
+      b.pitch = 0;
+      b.mv = [0, 0];
+      b.pncT = POUNCE * (b.loop ? 0.75 : 1) + Math.random() * 3;
+      crunch(0.7, 1.1, 400);
+      tone(60, 30, 0.8, 'sawtooth', 0.14);
+      if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.4);
+      for (let k = 0; k < 10; k++) (b.rip ??= []).push({ at: b.t + 0.15 + k * 0.03, i: -1, k, sp: (k - 4.5) * 7 });
+    }
+  }
+  /* (never out of the arena) */
+  const x = b.at![0] - f.c[0],
+    z = b.at![1] - f.c[2],
+    d = Math.hypot(x, z);
+  if (d > EDGE && b.ram !== 'go') {
+    const k = 1 - Math.min(1, dt * 3) * (1 - EDGE / d);
+    b.at = [f.c[0] + x * k, f.c[2] + z * k];
+  }
+  return b.hgt! * S;
+}
+
 /** its feet, once its body is in place: planted ones stay put in the world, and those left behind step */
 export function spiderFeet(b: Boss, f: AirFight, dt: number) {
   const S = b.S || 1,
@@ -101,6 +153,13 @@ export function spiderFeet(b: Boss, f: AirFight, dt: number) {
     const l = legs[i];
     if (b.segs[i].gone) continue;
     const r = rest(i);
+    /* (in the air, its legs hang under it, ready to land on) */
+    if (b.air) {
+      l.at = r;
+      l.t = 1;
+      l.now = bLocal([r[0], f.ground + Math.max(0, (b.hgt ?? LIES) - 30) * S, r[1]]);
+      continue;
+    }
     if (l.t >= 1) {
       const off = Math.hypot(r[0] - l.at[0], r[1] - l.at[1]);
       if (off > (b.crip ? 3 : STRETCH * S) && (b.crip || !busy[1 - set(i)])) {
@@ -128,7 +187,25 @@ export function spiderFeet(b: Boss, f: AirFight, dt: number) {
   for (const w of b.wreck ?? []) w.t += dt;
 }
 
-/** a knee has been shot out: the shin comes down where it stood. Called before the leg is marked gone */
+/** a joint has been shot out. The lower two leave the leg on, limp below the break, with the next joint up to go for: true
+    then. The top one takes the leg off */
+export function jointOff(g: BossSeg): boolean {
+  if (!isLeg(g.i) || (g.stg ?? 0) > 1) return false;
+  const next = (g.more ?? 0) / (2 - (g.stg ?? 0));
+  g.stg = (g.stg ?? 0) + 1;
+  g.gone = undefined;
+  g.hp = next;
+  g.more = (g.more ?? 0) - next;
+  G.score += 150;
+  if (g.sx != null) {
+    boom(g.sx, g.sy!, 24, look.core, true);
+    popText(g.sx, g.sy! - 26, g.stg === 1 ? 'Now its knee' : 'Now its shoulder', '#fff3e6');
+  }
+  announce(g.stg === 1 ? 'Bottom joint broken. Shoot the knee next.' : 'Knee broken. The top joint takes the leg off.');
+  crunch(0.3, 0.6, 700);
+  return true;
+}
+/** the top joint has been shot out: the shin comes down where it stood. Called before the leg is marked gone */
 export function legOff(b: Boss, i: number) {
   const l = legAt(b, i);
   (b.wreck ??= []).push({ a: bWorld(...l.knee, 0), m: bWorld(...l.ankle, 0), b: bWorld(...l.foot, 0), t: 0 });
@@ -173,6 +250,7 @@ function turrets(b: Boss, dt: number) {
   if (!was) {
     tone(90, 260, RISE, 'sawtooth', 0.06);
     b.mslT = RISE + 1.8;
+    b.pncT = RISE + 6;
   }
   b.tur = Math.min(1, was + dt / RISE);
   const up = b.segs.filter((g) => isTurret(g.i) && !g.gone);
@@ -181,6 +259,7 @@ function turrets(b: Boss, dt: number) {
     popText(W / 2, H * 0.2, 'Missile turrets!', look.core, 2);
     announce('Two missile turrets have risen from its back. Their missiles chase you: roll as one closes in, or shoot it down.');
   }
+  if (b.ram || b.air) return;
   b.mslT = (b.mslT ?? 2) - dt;
   if (!up.length || b.tur < 1) return;
   const g = up[(b.turN ?? 0) % up.length];
@@ -193,7 +272,7 @@ function turrets(b: Boss, dt: number) {
   g.reload = 6;
   g.mf = 0.2;
   b.turN = (b.turN ?? 0) + 1;
-  b.mslT = (up.length > 1 ? 5 : 7) * (b.loop ? 0.8 : 1) + Math.random() * 1.5;
+  b.mslT = (up.length > 1 ? 4.2 : 6) * (b.loop ? 0.8 : 1) + Math.random() * 1.5;
 }
 
 /** its weapons turning */
@@ -264,10 +343,12 @@ function laser(b: Boss, f: AirFight, dt: number) {
 
 /** down, it spits a fan of fire from its jaws between its other attacks, whenever you're in front of it */
 function spit(b: Boss, dt: number) {
-  if (b.crip !== 'down' || (b.tur ?? 0) < 1) return;
+  if (b.crip !== 'down' || (b.tur ?? 0) < 1 || b.ram || b.air) return;
+  b.pncT = (b.pncT ?? 5) - dt;
+  if (b.pncT <= 0 && legsLost(b) < 8) return startRam(b);
   b.gunT = (b.gunT ?? 1.5) - dt;
-  if (b.gunT > 0 || Math.abs(wrap(levAim(b, [0, 0, 0]))) > 1.1) return;
-  b.gunT = 3.4 + Math.random();
+  if (b.gunT > 0 || Math.abs(wrap(levAim(b, [0, 0, 0]))) > 1.5) return;
+  b.gunT = 2.6 + Math.random();
   const dir = Math.random() < 0.5 ? -1 : 1;
   for (let k = 0; k < 9; k++) (b.rip ??= []).push({ at: b.t + 0.3 + k * 0.09, i: -1, k, sp: dir * (k - 4) * 3.2 });
   tone(260, 90, 0.35, 'sawtooth', 0.05);

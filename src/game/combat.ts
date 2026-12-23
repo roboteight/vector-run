@@ -13,7 +13,7 @@ import { blastAt } from './blast';
 import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
 import { aimYou, inOpen } from './open';
-import type { TrainPart, CarrierGun } from '../types';
+import type { BossSeg, TrainPart, CarrierGun } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -37,6 +37,7 @@ import type {
 } from '../types';
 import { over } from '../ui/menu';
 import { warded } from './bossShape';
+import { spared } from './krakenShape';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
 import { hint } from '../ui/hints';
@@ -387,7 +388,7 @@ export function landBolt(b: (typeof G.bo)[number]) {
   }
   if (o && !o.gone && o.seg && warded(o) && !(G.boss!.tip! > 0)) {
     G.boss!.tip = 3;
-    popText(b.x1, b.y1 - 30, 'Armoured: hit its turbines', look.col, 1.2);
+    popText(b.x1, b.y1 - 30, G.boss!.kind === 'kraken' ? 'Armoured: hit its other arms first' : 'Armoured: hit its turbines', look.col, 1.2);
   }
   if (o && o.core && !o.gone && !coreOpen()) {
     /* the shielded core deflects shots */
@@ -460,7 +461,7 @@ function breakRock(o: OnScreen) {
 
 export function kill(o: Target) {
   /* (armoured: it's only been worn down, see bossStep) */
-  if (warded(o)) return;
+  if (warded(o) || (o.seg && G.boss && spared(G.boss, (o as BossSeg).i))) return;
   if (o.ff) return shatter(o as Gate, false);
   if (o.tw) return topple(o as Tower, false);
   if (o.pk) return openPack(o as Pack);

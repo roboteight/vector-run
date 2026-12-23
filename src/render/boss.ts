@@ -1,8 +1,13 @@
 /* Drawing the boss. The parts you can shoot (armour blocks, the open core) are solid fluorescent;
    everything else is outline. */
+import { drawBastion } from './bossBastion';
 import { levBeam, levFar, levHides, levStands } from './bossLev';
 import { drawGunship } from './bossGunship';
 import { drawIronclad } from './bossIron';
+import { drawHydra } from './bossHydra';
+import { CLOUD_T } from '../game/bastionShape';
+import { drawCloud, drawNuke } from './nuke';
+import { drawKraken } from './bossKraken';
 import { drawReaper } from './bossReaper';
 import { drawSpider } from './bossSpider';
 import { hidden } from '../game/bossBody';
@@ -15,14 +20,14 @@ import { G } from '../state';
 import type { Boss, BossSeg, Mesh3, V3 } from '../types';
 import { C, cs, toScr } from './camera';
 import { glow } from './canvas';
-import { ico, merge, spike, type Mesh } from './meshes';
+import { ico, type Mesh } from './meshes';
 import { circ } from './shapes';
 import { aboveWater, bLines, flushLayers, layers, paint, plates, projV, strokeQ, water, occ } from './bossKit';
 import { newBossExtras } from './bossNew';
 import { milOver } from './bossMil';
 import { rec } from './record';
 
-/** boss meshes: an armour block, the Bastion's spikes and wing pods, a core-ring block, and the crystal core */
+/** boss meshes: an armour block and the crystal core */
 const BM = (() => {
   const seg: Mesh = { v: [], e: [] },
     A = [-22, 0, 22].map((d) => (d * Math.PI) / 180);
@@ -47,33 +52,11 @@ const BM = (() => {
     );
   for (let i = 0; i < 6; i++) seg.e.push(i, i + 6);
   seg.e.push(I(0, 1, 0), I(0, 0, 1), I(0, 1, 0), I(0, 2, 1), I(0, 1, 0), I(0, 1, 1));
-  const deco = merge(
-    ...(
-      [
-        [1, 1, 0],
-        [-1, 1, 0],
-        [-1, -1, 0],
-        [1, -1, 0],
-      ] as V3[]
-    ).map((d) => spike(d, 25, 44, 3.2)),
-    ...[-1, 1].map((s): Mesh => {
-      const v: V3[] = [];
-      for (const z of [-2, 2]) v.push([s * 26, -7, z], [s * 38, -9, z], [s * 49, 0, z], [s * 38, 9, z], [s * 26, 7, z]);
-      const e: number[] = [];
-      for (let i = 0; i < 5; i++) e.push(i, (i + 1) % 5, i + 5, 5 + ((i + 1) % 5), i, i + 5);
-      e.push(0, 2, 4, 2);
-      return { v, e };
-    }),
-  );
-  const blk: Mesh = { v: [], e: [] },
-    a8 = (8 * Math.PI) / 180;
-  for (const z of [-2, 2]) for (const a of [-a8, a8]) for (const rr of [0, 4]) blk.v.push([a, rr, z]);
-  blk.e = [0, 1, 2, 3, 0, 2, 1, 3, 4, 5, 6, 7, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
   const core = ico(7, 0.2, 99),
     n = core.v.length;
   core.v.push([0, 0, 0]);
   for (let i = 0; i < 12; i++) core.e.push(i, n);
-  return { seg, deco, blk, core };
+  return { seg, core };
 })();
 
 /** convex hull of screen points (for filling the core) */
@@ -96,25 +79,16 @@ function hull(P: [number, number][]) {
 function bossExtras(b: Boss, fade: number) {
   const C1 = look.col;
   if (newBossExtras(b, fade)) {
-    /* the Hydra, Kraken, Vesper and Gyre draw themselves (bossNew.ts) */
-  } else if (b.kind === 'bastion') {
-    strokeQ(
-      projV(BM.deco.v, (v) => {
-        const w = bWorld(v[0], v[1], v[2], b.rot);
-        return cs(w[0], w[1], w[2]);
-      }),
-      BM.deco.e,
-      C1,
-      1.6,
-      0,
-      fade,
-    );
-  } else if (b.kind === 'ironclad') drawIronclad(b, fade);
+    /* the Vesper and Gyre draw themselves (bossNew.ts) */
+  } else if (b.kind === 'bastion') drawBastion(b, fade);
+  else if (b.kind === 'ironclad') drawIronclad(b, fade);
   else if (b.kind === 'maw') drawGunship(b, fade);
   else if (b.kind === 'widow') {
     drawSpider(b, fade);
     levBeam(b, fade, spiderLens(b), 13);
-  } else drawReaper(b, fade);
+  } else if (b.kind === 'hydra') drawHydra(b, fade);
+  else if (b.kind === 'kraken') drawKraken(b, fade);
+  else drawReaper(b, fade);
   /* Prime and Omega grow a spiked outer ring (the military bosses get armour of their own instead) */
   if (b.loop > 0 && !b.def.mil) {
     const R: V3[][] = [],
@@ -161,7 +135,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'reaper' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
+const solid = (b: Boss) => b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);
@@ -301,6 +275,21 @@ export function bossDraw() {
   }
 }
 function drawBoss() {
+  /* (nothing left of it but the cloud) */
+  if (G.boss!.cloud != null) {
+    const b = G.boss!;
+    /* (gone: just the cloud over where it fell) */
+    b.core.sx = null;
+    for (const g of b.segs) g.sx = null;
+    const f = G.af;
+    if (f && b.at) drawCloud([b.at[0], f.ground + 0.2, b.at[1]], 0.75 + (b.cloud ?? 0) * 1.1, 0.42, Math.min(1, (CLOUD_T - (b.cloud ?? 0)) / 0.9));
+    return;
+  }
+  if (G.nk && G.nk.t > 0.2) {
+    G.boss!.core.sx = null;
+    for (const g of G.boss!.segs) g.sx = null;
+    return drawNuke();
+  }
   /* (the Maw, away out of the arena) */
   if (G.boss!.ret === 'away') {
     G.boss!.core.sx = null;
@@ -309,7 +298,8 @@ function drawBoss() {
   }
   const b = G.boss!,
     dying = b.phase === 'die',
-    fade = dying ? Math.max(0, b.dieT / 2.2) : 1;
+    /* (the Bastion stays solid as it falls, then blows up) */
+    fade = dying && b.kind !== 'bastion' ? Math.max(0, b.dieT / 2.2) : 1;
   const co = b.def.coreAt ? b.def.coreAt(b) : ([0, 0, 0] as V3),
     cc = cs(...bWorld(co[0], co[1], co[2], 0));
   /* (in the open its middle can be behind you while its bow is still ahead, and nothing's a target until it's drawn) */
@@ -398,19 +388,12 @@ function drawBoss() {
   /* (in the open: weapons round the far side of its hull are out of reach, in VR too, and so is a core behind its tower) */
   if (wide && rec.on && occ.test) for (const g of b.segs) if (g.sx != null && occ.test(b.def.pos!(g.i, b))) g.sx = null;
   if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
-  /* the inner ring around the core (Bastion) */
+  /* (the Bastion, fighting on without its reactor) */
+  if (b.kind === 'bastion' && b.core.gone) {
+    b.core.sx = null;
+    return;
+  }
   const ro = 9 + b.open * 6;
-  if (b.kind === 'bastion')
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5 + b.rot2;
-      const Q = projV(BM.blk.v, (v) => {
-        const aa = a + v[0],
-          rr = ro + v[1];
-        const w = bWorld(Math.cos(aa) * rr, Math.sin(aa) * rr, v[2], 0);
-        return cs(w[0], w[1], w[2]);
-      });
-      strokeQ(Q, BM.blk.e, BCOL, 1.6, 0.25, fade);
-    }
   /* the core: an outline while shielded, solid when open */
   const spin = b.t * 0.6,
     cs1 = Math.cos(spin),

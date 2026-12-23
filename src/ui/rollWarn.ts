@@ -186,7 +186,7 @@ export function stepRollWarn(dt: number) {
   /* in a dogfight shots come from every side, so there's no roll warning: the screen's edges glow instead when
      you near the edge of the combat area (both sides, yellow turning red; on whatever the glow option says) */
   const af = G.af && G.af.ph !== 'offer' ? G.af : null;
-  airGuide(af && af.ph === 'fight' ? af : null, dt);
+  airGuide(af && af.ph === 'fight' && !G.nk ? af : null, dt);
   if (af) {
     const k = Math.min(1, af.warn),
       v = k > 0.01 ? 0.12 + 0.33 * k : 0,

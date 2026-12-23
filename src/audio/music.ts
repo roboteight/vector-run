@@ -13,7 +13,7 @@
 import { S } from '../settings';
 import { G, mode } from '../state';
 import { AC, ac, speakers } from './sfx';
-import { tracksFallback, tracksInit, tracksVolume } from './tracks';
+import { throughPause, tracksFallback, tracksInit, tracksVolume } from './tracks';
 
 interface Tune {
   bpm: number;
@@ -120,7 +120,7 @@ interface Mu {
 export let MU: Mu | null = null;
 
 /* (the synthesised score only plays when the recorded soundtrack can't: offline before a track was heard) */
-const musicOn = () => S.music && mode === 'play' && G && G.live && tracksFallback();
+const musicOn = () => S.music && (mode === 'play' || throughPause()) && G && G.live && tracksFallback();
 export const muVol = () => S.mvol * 0.55;
 
 const driveCurve = (k: number) => {

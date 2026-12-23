@@ -10,10 +10,12 @@
    In VR the offer and the steering are the headset's own (vr/vr.ts): you steer with a thumbstick, so the reticle
    only aims; the view stays level and eases after your craft's nose, turns are gentler, and the trip back to the rail
    happens in the dark, all for comfort. */
+import { heldStep, krakenHolds } from './kraken';
 import { F, H, KINDS, pickSpecial, W } from '../config';
 import { sendArmour } from './armour';
 import { hullPush, placeBoss, ringFor } from './open';
-import { keysFly, keyStick } from './fly';
+import { sectorWon } from './boss';
+import { flies, keysFly, keyStick } from './fly';
 import { byTouch } from '../ui/hints';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce, $ } from '../dom';
@@ -22,7 +24,7 @@ import { cs, toScr } from '../render/camera';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimX, aimY, G, inp, mode } from '../state';
-import type { AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../types';
+import type { AirAlly, AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { vr } from '../vr/flag';
 import { hurt, kill, makePu, rate, target } from './combat';
@@ -137,10 +139,10 @@ export function offerBoss() {
   f.sea = !!b.def.sea;
   if (!S.dogfight) return enter();
   offerText(true);
-  $('#h-dfo-t').textContent = look.name;
+  $('#h-dfo-t').textContent = `${look.name}: ${b.def.title}`;
   $('#h-dfo').hidden = false;
   $<HTMLButtonElement>('#dfo-join').focus({ preventScroll: true });
-  announce(`Warning. ${look.name} is ahead: ${b.def.intro}. The game is paused. Fly free round it, or stay on the rail and circle it.`);
+  announce(`Warning. ${look.name}, ${b.def.title}, is ahead: ${b.def.intro}. The game is paused. Fly free round it, or stay on the rail and circle it.`);
 }
 /** the offer's words: for a dogfight, or for a boss */
 function offerText(boss: boolean) {
@@ -279,7 +281,11 @@ function enter() {
   f.pitch = 0;
   f.bank = 0;
   f.roll0 = G.off || 0;
-  if (f.bs) placeBoss(f);
+  if (f.bs) {
+    placeBoss(f);
+    /* (no climb out: circling starts at once, or the controls are yours at once) */
+    f.ph = 'fight';
+  }
   /* the rail's own shots and enemies wait (the shots just go) */
   G.bul = [];
   f.stash = G.en.filter((e) => !isFoe(e) && !e.gone);
@@ -340,9 +346,12 @@ function enter() {
   /* vehicles on the ground below, wherever there is any */
   if (!f.wm && !f.bs && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
   if (f.bs && G.boss?.kind === 'leviathan') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Its guns are armoured. Take out two of its turbines first!');
-  else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its knees. Take out four legs and it comes down!');
+  else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its legs, bottom joint first. Take out four and it comes down!');
+  else if (f.bs && G.boss?.kind === 'bastion') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Break one of its knees to bring it down, then hit the reactor in its chest. If it squats, get ready to roll!');
   else if (f.bs && G.boss?.kind === 'maw') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Stay off its nose. Strip its guns, then hit the reactor behind the rotor.');
   else if (f.bs && G.boss?.kind === 'ironclad') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the big missile on its back: it follows you. Shoot it down, or roll.');
+  else if (f.bs && G.boss?.kind === 'kraken') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Shoot off its arms, and roll when it reaches for you!');
+  else if (f.bs && G.boss?.kind === 'hydra') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Three heads, and they strike in turn. Take them off one at a time.');
   else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
   else radio(
@@ -359,6 +368,7 @@ function enter() {
         : ` Steer with ${vr.on ? 'the left thumbstick: click it to boost, hold the click to brake' : `${wasd ? 'W A S D, and aim with the mouse or arrow keys' : 'the reticle'}. Tap T to boost, hold it to brake`}.`),
   );
   if (wasd && !f.wm) popText(W / 2, H * 0.3, 'W A S D flies. Mouse aims', '#2ee8ff', 3);
+  if (f.bs && !flying) popText(W / 2, H * 0.3, 'Circling it. Just aim and shoot', '#2ee8ff', 3);
   if (vr.on && flying) popText(W / 2, H * 0.3, 'Left stick flies. Click: boost. Hold: brake', '#2ee8ff', 3);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
@@ -782,7 +792,7 @@ const BOOST_SPD = 115,
 /** are you the one flying (not with Auto-follow, nor on the way in or out) */
 export const youFly = () => {
   const f = G.af;
-  return !!f && f.ph === 'fight' && !f.wm && (f.bs ? f.bs === 'free' : S.pilot !== 'auto');
+  return !!f && f.ph === 'fight' && !f.wm && flies(f);
 };
 /** a burst of speed; says whether it started (not while the last one is still recharging) */
 export function boost() {
@@ -851,6 +861,8 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
       busy = (byStick ? !!(ax || ay) : k > 0) || !!f.boost || !!f.brake || (f.bump ?? 0) > 0,
       tight = f.brake ? BRAKE_TURN : 1;
     f.rest = busy ? 0 : (f.rest ?? 0) + rdt;
+    if (busy) f.flown = 1;
+    if (!f.flown && f.t < 8) return glide(dt), null;
     if (f.rest < 0.4 || !G.boss) {
       f.way = undefined;
       /* (coming off the ring, your sideways drift dies away rather than stopping dead) */
@@ -870,6 +882,24 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
   carry(G.boss.hub ?? G.boss.at, dt, rdt);
   return null;
 }
+/** flying free, before you've touched the controls: level and straight on, then hovering to wait for you a little way out,
+    nose on the boss (and backing off if it comes at you) */
+function glide(dt: number) {
+  const f = G.af!,
+    b = G.boss?.at,
+    far = b ? Math.hypot(b[0] - f.p[0], b[1] - f.p[2]) - ringFor(G.boss).r : 99;
+  f.spd = (f.spd ?? YOU_SPD) + (clamp(far * 0.8, -20, YOU_SPD) - (f.spd ?? YOU_SPD)) * Math.min(1, dt * 2);
+  f.p[0] += Math.sin(f.yaw) * f.spd * dt;
+  f.p[2] += Math.cos(f.yaw) * f.spd * dt;
+  f.p[1] += clamp((f.ground + 28 - f.p[1]) * 0.5, -7, 7) * dt;
+  if (b) f.yaw = wrap(f.yaw + clamp(wrap(Math.atan2(b[0] - f.p[0], b[1] - f.p[2]) - f.yaw), -0.5 * dt, 0.5 * dt));
+  f.pitch -= f.pitch * Math.min(1, dt * 3);
+  f.bank -= f.bank * Math.min(1, dt * 3);
+  f.warn = 0;
+  f.yr = 0;
+  hullPush(f.p);
+  rollSwoop();
+}
 /** slide round a boss with your nose turned in to it, easing into it from however you were flying */
 function carry(at: [number, number], dt: number, rdt: number) {
   const f = G.af!,
@@ -883,7 +913,7 @@ function carry(at: [number, number], dt: number, rdt: number) {
     sp = vr.on ? VR_ORBIT : 50,
     out = clamp((ring.r - r) * 0.7, -sp * 1.3, sp),
     y = f.ground + ring.y + Math.sin(f.t * 0.5) * 8,
-    want: V3 = [(x / r) * out + (z / r) * way * sp, clamp((y - f.p[1]) * 0.8, -20, 20), (z / r) * out - (x / r) * way * sp],
+    want: V3 = [(x / r) * out + (z / r) * way * sp, clamp((y - f.p[1]) * 0.8, -20, f.t < 4 ? 9 : 20), (z / r) * out - (x / r) * way * sp],
     most = vr.on ? VR_VIEW : 1.2,
     turn = clamp(wrap(Math.atan2(-x, -z) - f.yaw) * 2.5, -most, most);
   for (let i = 0; i < 3; i++) {
@@ -911,19 +941,21 @@ function stepYou(dt: number, rdt: number) {
     const wy = Math.atan2(f.c[0] - f.p[0], f.c[2] - f.p[2]);
     yr = clamp(wrap(wy - f.yaw) * 1.2, -0.8, 0.8);
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
+  } else if (f.ph === 'fight' && krakenHolds()) {
+    return heldStep(krakenHolds()!, f, dt, vr.on);
   } else if (f.ph === 'fight' && f.bs) {
     const go = roundBoss(dt, rdt);
     if (!go) return;
     [yr, pr] = go;
   } else if (f.ph === 'fight') {
     f.own = 0;
-    if (S.pilot !== 'auto' || f.wm) f.lock = null;
+    if (flies(f) || f.wm) f.lock = null;
     else autoLock(rdt);
     f.gun = !!f.lock && isGun(f.lock);
     /* (flying free, the one you were on is remembered from frame to frame) */
-    if (S.pilot === 'auto' || f.wm) f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
+    if (!flies(f) || f.wm) f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
     if (!f.tgt) f.lv = undefined;
-    if (S.pilot !== 'auto' && !f.wm) {
+    if (flies(f) && !f.wm) {
       /* the reticle steers: outside a small middle zone, the further out, the harder the turn */
       const dz = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88)),
         byKey = keysFly(),
@@ -1002,7 +1034,8 @@ function stepYou(dt: number, rdt: number) {
     f.p[2] += Math.cos(f.away!) * 45 * dt;
   }
   /* the edge of the arena: you follow its curve; the floor and ceiling pull your nose up or down */
-  const kF = clamp((f.floor + 25 - f.p[1]) / 25, 0, 1),
+  const low = f.bs ? 12 : 25,
+    kF = clamp((f.floor + low - f.p[1]) / low, 0, 1),
     kC = clamp((f.p[1] - (f.ceil - 25)) / 25, 0, 1);
   yr = f.ph === 'fight' ? alongWall(yr, dt) : yr;
   f.yr = yr;
@@ -1140,11 +1173,7 @@ export function airFoe(e: Enemy, dt: number) {
           /* at a Guard fighter: a tracer, and one may have to pull out for repairs */
           G.fx.push({ k: 'tracer', x: e.sx, y: e.sy!, x2: v.sx, y2: v.sy!, col: '#ff3d6e', t: 0, life: 0.16 });
           if (!f.lost && f.t > 8 && Math.random() < 0.18) {
-            f.lost = 1;
-            v.down = 0;
-            crunch(0.3, 0.6, 700);
-            announce('A Guard fighter is hit and pulling out for repairs. It will be back.');
-            radio('guard', 'Guard Two is hit!', 'Pulling out for repairs. Hold them off until I’m back.');
+            guardHit(f, v);
           }
         }
       }
@@ -1178,6 +1207,14 @@ export function airFoe(e: Enemy, dt: number) {
   e.ang = a.bank;
 }
 
+/** one of them's hit: it pulls out for repairs, and is back a while later */
+export function guardHit(f: AirFight, v: AirAlly) {
+  f.lost = 1;
+  v.down = 0;
+  crunch(0.3, 0.6, 700);
+  announce('A Guard fighter is hit and pulling out for repairs. It will be back.');
+  radio('guard', 'Guard Two is hit!', 'Pulling out for repairs. Hold them off until I’m back.');
+}
 /** a Guard fighter that's hit: how long it takes to climb out of sight, and when it's back from repairs */
 export const AWAY_T = 5,
   REPAIR_T = 20;
@@ -1326,6 +1363,11 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
          still flying) */
       cv = G.cv && G.cv.ph !== 'gone' && !(G.cv.ph === 'down' && G.cv.t > 3);
     if (!cv && !left) {
+      if (f.mop) {
+        /* (its boss went first: that's the sector) */
+        radio('guard', 'All bandits down.', 'Outstanding, Guard Vector One.');
+        return sectorWon();
+      }
       /* every bandit down: an All clear banner while you fly back to the rail */
       radio('guard', 'All bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
       $('#h-clear').hidden = false;
@@ -1362,6 +1404,23 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
   } else f.vw = undefined;
   /* (your view banks with your turns; not with Reduce motion, or in VR) */
   G.roll = S.calm || vr.on ? 0 : f.bank;
+}
+
+/** a boss fought in the open is gone, but its planes aren't: shoot down the last of them to clear the sector. You go on flying the
+    way you chose (circling, your craft now goes after them one at a time) */
+export function mopUp(f: AirFight, n: number) {
+  f.mop = f.bs;
+  f.bs = undefined;
+  f.t = 0;
+  f.lock = f.cand = null;
+  f.tgt = null;
+  f.way = undefined;
+  f.cv = undefined;
+  f.dry = 0;
+  const what = n === 1 ? 'its last plane' : `its last ${n} planes`;
+  popText(W / 2, H * 0.24, `Now shoot down ${what}`, '#2ee8ff', 3);
+  announce(`The boss is destroyed. Now shoot down ${what} to clear the sector.`);
+  radio('guard', 'That’s the big one down!', 'Its planes are still up. Finish them off.');
 }
 
 /** back on the rail: the track's enemies come back and it carries on */

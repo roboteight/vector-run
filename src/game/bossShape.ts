@@ -1,10 +1,13 @@
 /* Boss definitions and geometry, kept apart from the boss's behaviour so the renderer (and the enemy
    viewer, bestiary.html) can draw a boss without pulling in the game's menus and HUD. */
+import { bastionBox, bastionCore, BASTION_H, bastionMuzzle, bastionPos } from './bastionShape';
 import { X, Y } from '../level/track';
 import { G } from '../state';
 import { WATER } from './eel';
 import { ironBox, ironCore, ironMuzzle, IRON_POS } from './ironShape';
 import { GUNSHIP_BOX, gunshipCore, gunshipMuzzle, GUNSHIP_POS, isBox } from './gunshipShape';
+import { hydraBox, hydraCore, hydraMuzzle, hydraPos } from './hydraShape';
+import { isArm, spared, krakenBox, krakenCore, krakenMuzzle, krakenPos } from './krakenShape';
 import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
@@ -17,19 +20,30 @@ export const look = { col: '#ff3d7f', core: '#ffe9a8', name: 'Bastion' };
 
 export const BDEF: Record<BossKind, BossDef> = {
   bastion: {
-    dist: 1,
+    dist: 1.6,
     name: 'Bastion',
+    title: 'The Walking Fortress',
     col: '#ff3d7f',
     core: '#ffe9a8',
-    n: 6,
-    ang: (i) => i * 60 + 30,
+    n: 10,
+    ang: (i) => i * 45,
     rs: 1,
-    spin: 1,
-    intro: 'a ring fortress',
+    spin: 0,
+    intro:
+      'a fortress that walks on two legs, with a missile turret turning on its back, a launcher on each shoulder, a heat-seeking grenade launcher each side, and Gatling guns on its thighs and under its hips; break one of its knees to bring it down, and the doors over the reactor in its chest open',
+    mil: 'ground',
+    base: BASTION_H + 0.3,
+    sz: 0.85,
+    cr: 0.8,
+    hard: (i) => (i < 3 ? 1.2 : i < 5 ? 0.8 : i < 8 ? 0.7 : 5),
+    pos: (i, b) => bastionPos(i, b),
+    box: (i) => bastionBox(i),
+    coreAt: (b) => bastionCore(b),
   },
   maw: {
     dist: 1.6,
     name: 'Maw',
+    title: 'The Flying Jaws',
     col: '#b6ff3d',
     core: '#ff4a3a',
     n: 10,
@@ -48,6 +62,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   widow: {
     dist: 1.8,
     name: 'Widow',
+    title: 'The Towering Terror',
     col: '#c04dff',
     core: '#ff2a4a',
     n: 16,
@@ -59,8 +74,8 @@ export const BDEF: Record<BossKind, BossDef> = {
     mil: 'ground',
     base: STAND,
     cr: 0.8,
-    /* (its knees take a little more than its guns) */
-    hard: (i) => (isLeg(i) ? 2.6 : isTurret(i) ? 2.4 : 1.2),
+    /* (each of a leg's three joints takes a little less than a gun) */
+    hard: (i) => (isLeg(i) ? 0.95 : isTurret(i) ? 2.4 : 1.2),
     pos: (i, b) => spiderPos(i, b),
     box: (i) => SPIDER_BOX(i),
     coreAt: () => SPIDER_CORE,
@@ -68,6 +83,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   reaper: {
     dist: 1.6,
     name: 'Reaper',
+    title: 'The Harvester of War',
     col: '#ff2a55',
     core: '#ffd9b0',
     n: 10,
@@ -84,30 +100,47 @@ export const BDEF: Record<BossKind, BossDef> = {
     coreAt: (b) => reaperCore(b),
   },
   hydra: {
-    dist: 1.55,
+    dist: 1.65,
     name: 'Hydra',
+    title: 'The Three-Headed Carrier',
     col: '#2dff9e',
     core: '#ff8a3d',
-    n: 6,
-    ang: (i) => [132, 132, 90, 90, 48, 48][i],
+    n: 12,
+    ang: (i) => i * 30,
     rs: 1,
     spin: 0,
-    intro: 'a three-headed serpent, its armour on the necks and heads',
+    intro:
+      'a three-headed sky carrier whose heads snake out and strike in turn, with a railgun on its back, artillery on its wings, two missile pods and two quick turrets; shoot a head off and it splits into two drones, and the reactor in its chest stays shut until they’re down',
+    sz: 0.95,
+    mil: 'air',
+    pos: (i, b) => hydraPos(i, b),
+    box: (i) => hydraBox(i),
+    coreAt: (b) => hydraCore(b),
   },
   kraken: {
     dist: 1.6,
     name: 'Kraken',
-    col: '#4d8dff',
+    title: 'The Terror of the Deep',
+    col: '#00e6d0',
     core: '#ffb03d',
-    n: 8,
-    ang: (i) => 22.5 + 45 * i,
-    rs: 1.25,
-    spin: 0.3,
-    intro: 'a giant jellyfish whose tentacles lash and spray fire',
+    n: 10,
+    ang: (i) => i * 36,
+    rs: 1,
+    spin: 0,
+    intro:
+      'a giant mechanical octopus that hovers over the lagoon, with eight armoured arms, a rocket launcher and a battery of guns; it grabs you and drags you toward its beak, and dives to fire torpedoes; its two front arms are the last you can destroy; then it splits open, and you have to shoot down its drone before it calls in a satellite strike',
+    sz: 1,
+    mil: 'air',
+    sea: true,
+    hard: (i) => (isArm(i) ? 1 : 1.3),
+    pos: (i, b) => krakenPos(i, b),
+    box: (i) => krakenBox(i),
+    coreAt: (b) => krakenCore(b),
   },
   vesper: {
     dist: 1.6,
     name: 'Vesper',
+    title: 'The Wings of Night',
     col: '#ffb43d',
     core: '#ff3dd0',
     n: 8,
@@ -119,6 +152,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   gyre: {
     dist: 1.8,
     name: 'Gyre',
+    title: 'The Burning Wheel',
     col: '#ffd84d',
     core: '#ff3355',
     n: 9,
@@ -130,6 +164,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   ironclad: {
     dist: 1.75,
     name: 'Ironclad',
+    title: 'The Rolling Arsenal',
     col: '#5ee8ff',
     core: '#ff5a2e',
     n: 6,
@@ -148,6 +183,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   stormcrow: {
     dist: 1.65,
     name: 'Storm Crow',
+    title: 'The Black Squall',
     col: '#7fc4ff',
     core: '#ff4d6d',
     n: 12,
@@ -166,6 +202,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   juggernaut: {
     dist: 1.8,
     name: 'Juggernaut',
+    title: 'The Unstoppable Siege',
     col: '#a6ff5c',
     core: '#ffb020',
     n: 8,
@@ -186,6 +223,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   warmachine: {
     dist: 2.15,
     name: 'War Machine',
+    title: 'The Hound of War',
     col: '#4fa8ff',
     core: '#ff2e4d',
     n: 11,
@@ -208,6 +246,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   leviathan: {
     dist: 2.05,
     name: 'Leviathan',
+    title: 'The Drowned Dreadnought',
     col: '#4ff0d0',
     core: '#ff5ac8',
     n: 17,
@@ -354,6 +393,22 @@ export function milShot(
     const p = gunshipMuzzle(b, i, k);
     if (isBox(i)) return { p, how: 'rocket', arc: 2, T: 2.3 };
     if (i === 2 || i === 3) return { p, how: 'rocket', arc: 0.8, T: 2 };
+    return { p, how: 'tracer' };
+  }
+  if (b.kind === 'kraken') {
+    const p = krakenMuzzle(b, i, k);
+    return i === 8 ? { p, how: 'rocket', arc: 7, T: 2.7 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'hydra') {
+    const p = hydraMuzzle(b, i, k);
+    if (i > 9) return { p, how: 'rocket', arc: 22 + Math.random() * 5, T: 3.5 };
+    return i === 3 ? { p, how: 'rail' } : i === 4 || i === 5 ? { p, how: 'rocket', arc: 6, T: 2.7 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'bastion') {
+    const p = bastionMuzzle(b, i, k);
+    if (!i) return { p, how: 'rocket', arc: 13 + Math.random() * 3, T: 3.2 };
+    if (i === 1 || i === 2) return { p, how: 'rocket', arc: 3, T: 2.6 };
+    if (i === 3 || i === 4) return { p, how: 'rocket', arc: 13 + Math.random() * 3, T: 3.3 };
     return { p, how: 'tracer' };
   }
   if (b.kind === 'reaper') {
@@ -555,33 +610,6 @@ export function bLocal(w: V3): V3 {
   return [x / S, y / S, z / S];
 }
 /* ---------- the newer bosses' moving anatomy, shared by the renderer and the boss's guns ---------- */
-/** a Hydra neck: its base on the body, and where the neck's middle and the head are now */
-export function hydraNeck(j: number, b: Boss): { base: V3; mid: V3; head: V3; a: number } {
-  const a = ((90 + (1 - j) * 42) * Math.PI) / 180 + Math.sin(b.t * 1.3 + j * 2.1) * 0.16,
-    L = 34 + Math.sin(b.t * 0.9 + j) * 3,
-    /* each head strikes toward you in turn, and all of them during a lunge */
-    strike = Math.max(0, Math.sin(b.t * 1.7 - j * 2.1)) ** 6 * 14 + b.lg * 10,
-    base: V3 = [(j - 1) * 12, 4, 0],
-    head: V3 = [base[0] + Math.cos(a) * L, base[1] + Math.sin(a) * L, -strike],
-    bend = Math.sin(b.t * 1.3 + j * 2.1 + 1) * 6;
-  return {
-    base,
-    head,
-    mid: [
-      base[0] + Math.cos(a) * L * 0.5 - Math.sin(a) * bend,
-      base[1] + Math.sin(a) * L * 0.5 + Math.cos(a) * bend,
-      -strike * 0.4,
-    ],
-    a,
-  };
-}
-/** the Kraken's bell pulses */
-export const krakenPulse = (b: Boss) => 1 + Math.sin(b.t * 2.2) * 0.08;
-/** a point on the rim of the Kraken's bell (seen slightly from below, so the rim is an ellipse) */
-export const krakenRim = (a: number, b: Boss, k = 1): V3 => {
-  const p = krakenPulse(b) * k;
-  return [Math.cos(a) * 50 * p, -6 + Math.sin(a) * 3, Math.sin(a) * 16 * p];
-};
 /** how far the Vesper's wings are spread: folded over its heart while the core is shut, wide open to strike */
 export const vesperSpread = (b: Boss) => 0.42 + 0.58 * b.open + Math.sin(b.t * 5) * 0.05;
 /** the Vesper's eight eyespots, two on each wing, before the wings are folded */
@@ -615,7 +643,7 @@ export const gyreTh = (i: number, b: Boss) =>
   ((i % 3) * 2.094 + b.t * 0.35 * (1 + Math.floor(i / 3) * 0.4)) * (i % 2 ? -1 : 1);
 
 /** where an armour block actually sits, as an offset from its place on the plain ring: the Maw's ride on its
-    jaws, the Hydra's on its necks and heads, the Vesper's on its folding wings, the Gyre's on its gimbals */
+    jaws, the Vesper's on its folding wings, the Gyre's on its gimbals */
 export function segOff(g: BossSeg, b: Boss): V3 {
   const ring = (): V3 => [Math.cos(g.a) * 21.5 * b.def.rs, Math.sin(g.a) * 21.5 * b.def.rs, 0],
     to = (p: V3): V3 => {
@@ -623,13 +651,6 @@ export function segOff(g: BossSeg, b: Boss): V3 {
       return [p[0] - r[0], p[1] - r[1], p[2]];
     };
   switch (b.kind) {
-    case 'hydra': {
-      const n = hydraNeck(Math.floor(g.i / 2), b);
-      return to(g.i % 2 ? n.head : n.mid);
-    }
-    case 'kraken':
-      /* the blocks ride the rim of the bell as it pulses */
-      return to(krakenRim(g.a, b));
     case 'vesper':
       return to(vesperFold(VEYE[g.i], b));
     case 'gyre':
@@ -717,6 +738,10 @@ export const warded = (o: Target) => {
   const b = G.boss;
   /* (the Widow's reactor is shut in its tail until it falls) */
   if (b?.kind === 'widow') return (b.crip !== 'down' && o === b.core) || (!!o.seg && !!(o as BossSeg).hide);
+  /* (the Bastion's reactor is sealed until it's brought down) */
+  if (b?.kind === 'bastion') return b.downT == null && o === b.core;
+  /* (the Kraken's front arms, unless they've got hold of you: then you can shoot at them to get free) */
+  if (b?.kind === 'kraken') return !!o.seg && !b.grb && spared(b, (o as BossSeg).i);
   return !!b && b.kind === 'leviathan' && !b.crip && (o === b.core || (!!o.seg && !LEV_FANS.includes((o as BossSeg).i)));
 };
 /** the missile turrets' armour pieces */
@@ -1043,5 +1068,5 @@ export const LEV_TORP_Z = 5;
 export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
   const def = BDEF[kind],
     tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
 }

@@ -121,7 +121,7 @@ export function play() {
 /** a new run replaces your saved checkpoint: past the first sector, ask first */
 function askNew() {
   const c = loadCp();
-  if (!c || !(c.sector > 1)) return newRun();
+  if (!c || !(c.sector > 1) || (import.meta.env.DEV && devParam('boss'))) return newRun();
   show('Start a new run?', `It replaces your saved checkpoint: ${cpName(c)}${c.start ? '' : ` in sector ${c.sector}`}.`, [
     ['Keep my checkpoint', 'back'],
     ['Start a new run', 'new!'],
@@ -150,9 +150,12 @@ export function titleMenu() {
   hudEl.hidden = true;
   const b: [string, Action][] = [['Start run', 'new']];
   b.push(['Dogfight mode (beta)', 'dfm']);
-  if (saved.sector) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
+  /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
+  const linked = import.meta.env.DEV && devParam('boss');
+  if (linked) b[0][0] = `Fight the ${linked}`;
+  if (saved.sector && !linked) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
   const c = loadCp();
-  if (c && c.sector)
+  if (c && c.sector && !linked)
     b.unshift([
       c.start
         ? `Continue from the start of sector ${c.sector}`

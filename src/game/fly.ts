@@ -3,11 +3,17 @@
    you choose it in Options, your aim steers instead: out toward an edge turns you that way. */
 import { S } from '../settings';
 import { G, inp } from '../state';
+import type { AirFight } from '../types';
 import { byTouch } from '../ui/hints';
 import { vr } from '../vr/flag';
 
+/** do you fly it yourself: what you chose before a boss (and for its last planes), or in a dogfight, the setting */
+export const flies = (f: AirFight) => {
+  const c = f.bs ?? f.mop;
+  return c ? c === 'free' : S.pilot !== 'auto';
+};
 /** W A S D are flying your craft right now */
-export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && (G.af.bs ? G.af.bs === 'free' : S.pilot !== 'auto') && S.steer === 'keys' && S.letters && !byTouch();
+export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && flies(G.af) && S.steer === 'keys' && S.letters && !byTouch();
 /** what those keys are asking for: right and down are positive, as for the VR stick */
 export const keyStick = (): [number, number] => {
   const k = inp.keys;

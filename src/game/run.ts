@@ -261,7 +261,6 @@ export function enter() {
   G.heat = G.lock = G.rest = 0;
   G.cave = null;
   G.sat = null;
-  G.chest = null;
   G.rise = null;
   G.enter = null;
   G.dive = null;

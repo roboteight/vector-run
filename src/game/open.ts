@@ -5,6 +5,8 @@
    Everything about the boss is still kept in track terms (b.z along the track, b.ox and b.oy off its line), so its model,
    its weapons and your aim work out here as they do on the rail: this only decides where it is and which way it faces.
    Fighters fly in to help it. */
+import { bastionFeet, bastionWalk } from './bastion';
+import { BASTION_H } from './bastionShape';
 import { FAR, H, TYPES, W } from '../config';
 import { howl, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -22,12 +24,15 @@ import { WATER } from './eel';
 import { solids } from './bossBody';
 import { gunshipFly } from './gunship';
 import { ironDrive } from './ironclad';
+import { krakenMove } from './kraken';
+import { HOVER } from './krakenShape';
+import { hydraFly } from './hydra';
 import { reaperFly } from './reaper';
 import { spiderFeet, spiderWalk } from './spider';
 import { STAND } from './spiderShape';
 
 /** the bosses fought in the open so far */
-export const OPEN: Boss['kind'][] = ['maw', 'widow', 'reaper', 'ironclad', 'leviathan'];
+export const OPEN: Boss['kind'][] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'ironclad', 'leviathan'];
 /** the fight in the open, if one is on (past the choice) */
 export const inOpen = (): AirFight | null => (G.af?.bs && G.af.ph !== 'offer' ? G.af : null);
 
@@ -48,14 +53,17 @@ export function placeBoss(f: AirFight) {
   b.at = [f.c[0], f.c[2]];
   b.yaw = wrap(f.yaw + Math.PI / 2);
   b.goal = undefined;
-  settle(b, f, b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'ironclad' ? rides(b) : 7);
+  settle(b, f, b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'bastion' ? BASTION_H * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'hydra' ? 33 : b.kind === 'kraken' ? HOVER + WATER : b.kind === 'ironclad' ? rides(b) : 7);
 }
 /** how high a vehicle's middle is over the ground */
 const rides = (b: Boss) => ((b.def.base ?? 0) - 0.3) * (b.S || 1);
 /** how high you ride as you circle it, how far out, and the height you look at */
 export function ringFor(b: Boss | null): { y: number; r: number; look: number } {
   if (b?.kind === 'widow') return b.crip ? { y: 44, r: 135, look: 18 } : { y: 58, r: 175, look: 62 };
+  if (b?.kind === 'bastion') return { y: 40, r: 104, look: 33 };
   if (b?.kind === 'maw') return { y: 38, r: 105, look: 28 };
+  if (b?.kind === 'kraken') return { y: b.crip ? 36 : 40, r: 108, look: b.crip ? 28 : 26 };
+  if (b?.kind === 'hydra') return { y: 44, r: 122, look: 32 };
   if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
   return { y: 34, r: 125, look: 12 };
@@ -72,9 +80,15 @@ function settle(b: Boss, f: AirFight, h: number) {
     up somewhere new, sometimes close by you */
 export function moveBoss(b: Boss, h: number, dt: number) {
   const f = inOpen()!;
-  if (b.kind === 'maw' || b.kind === 'widow' || b.kind === 'reaper') {
-    settle(b, f, b.kind === 'maw' ? gunshipFly(b, f, dt) : b.kind === 'reaper' ? reaperFly(b, f, dt) : spiderWalk(b, f, dt));
+  if (b.kind === 'maw' || b.kind === 'widow' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken') {
+    settle(b, f, b.kind === 'maw' ? gunshipFly(b, f, dt) : b.kind === 'reaper' ? reaperFly(b, f, dt) : b.kind === 'hydra' ? hydraFly(b, f, dt) : b.kind === 'kraken' ? krakenMove(b, f, dt) + WATER : spiderWalk(b, f, dt));
     if (b.kind === 'widow') spiderFeet(b, f, dt);
+    strikes(b, dt);
+    return;
+  }
+  if (b.kind === 'bastion') {
+    settle(b, f, bastionWalk(b, f, dt));
+    bastionFeet(b, f, dt);
     strikes(b, dt);
     return;
   }
@@ -126,7 +140,7 @@ function inside(f: AirFight, p: [number, number], r: number): [number, number] {
     out of the water under you, too) */
 export function hullPush(p: V3): number | null {
   const b = G.boss;
-  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under' || b.ret === 'away' || b.ram) return null;
+  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under' || b.ret === 'away' || b.ram || b.grb) return null;
   if (b.kind !== 'leviathan') return partPush(b, p);
   const q = bLocal(p),
     end = Math.max(0, Math.abs(q[2]) - 48),
@@ -176,9 +190,9 @@ function partPush(b: Boss, p: V3): number | null {
 }
 
 /** a fighter or a Screamer flies out into the arena from p, and joins the fight */
-export function sendFoe(p: V3, yaw: number, type: 'raider' | 'drone') {
+export function sendFoe(p: V3, yaw: number, type: 'raider' | 'drone', split = false) {
   const f = inOpen();
-  if (!f || G.en.filter((e) => e.ap && !e.gone).length >= MOST) return;
+  if (!f || (!split && G.en.filter((e) => e.ap && !e.gone).length >= MOST)) return;
   const e: Enemy = {
     type,
     z: p[2],
@@ -196,6 +210,7 @@ export function sendFoe(p: V3, yaw: number, type: 'raider' | 'drone') {
     life: 1,
     hit: 0,
     dog: 1,
+    ...(split ? { split: 1 as const } : {}),
     ap: {
       x: p[0],
       y: p[1],
@@ -249,8 +264,8 @@ export function chaseYou(b: Bullet) {
     b.due = undefined;
     return;
   }
-  /* (the Ironclad's missile steers a little longer: you circle that boss closer in, so you curve away faster) */
-  if (left <= (b.big ? 0.36 : COMMIT)) return;
+  /* (the Ironclad's missile and the Bastion's grenades steer a little longer: you circle that boss closer in, so you curve away faster) */
+  if (left <= (b.gr || b.hm ? 0.26 : b.big ? 0.36 : COMMIT)) return;
   const v = f.vel ?? [0, 0, 0];
   b.vx = (f.p[0] + v[0] * left - b.x) / left;
   b.vy = (f.p[1] + v[1] * left - b.y) / left - ((b.ay ?? 0) * left) / 2;
@@ -303,9 +318,9 @@ export function begin(b: Boss) {
   b.t = 0;
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
-  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Shoot out its knees' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : 'then its reactor, when it rises', look.core, 2.6);
-  const first = lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Shoot out its knees: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
+  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : 'Shoot its weapons', look.col, 2.6);
+  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : 'then its reactor, when it rises', look.core, 2.6);
+  const first = lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   announce(
     (G.af!.bs === 'free'
       ? `${look.name} holds its ground. Fly round it: ${vr.on ? 'let go of the left thumbstick' : 'let go of the controls'} and you circle it.`

@@ -10,25 +10,27 @@
    Roadside crates are the same two kinds standing on the ground off to the left or right of the rail, wherever
    the sky is open, at random through every level; and all through a boss fight one comes along every few
    seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
+   Out in the open (a dogfight, or a boss fought there) there's no track to bring them to you, so a crate hangs under
+   its parachute ahead of you, off to one side, for a while: one shot opens it, or fly into it.
+   The ARMED cheat's ammo chest comes the same ways, and is yours if you reach it, too.
    (Drawing: render/support.ts.) */
-import { inOpen, leave } from './open';
 import { magazine, maxShield } from './upgrades';
 import { H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { boom, popText } from '../render/fx';
 import { G, mode } from '../state';
-import type { Pack } from '../types';
+import type { Pack, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { biomeAt, groundAt, openSky } from '../level/track';
-import { CHEST_FALL, crateAt, riseAt } from './special';
+import { CHEST_FALL, crateAt, openChest, riseAt } from './special';
 
 /** where a crate is: how far ahead of you, and its height from the rail (a roadside crate sits on the ground) */
 export const packAt = (p: Pack): [number, number] =>
   p.gz != null ? [p.gz - G.z, groundAt(p.gz) + 1.1] : crateAt(p.t, p.zw);
 /** a crate still coming down on its parachute (not landed, not on a lift, not by the roadside): one hit bursts it
     open in mid-air, and its target covers the crate and the canopy over it */
-export const packFalling = (p: Pack) => p.gz == null && p.zw == null && p.t < CHEST_FALL;
+export const packFalling = (p: Pack) => !p.wp && p.gz == null && p.zw == null && p.t < CHEST_FALL;
 /** bonus points for shooting one open in mid-air */
 const MIDAIR = 150;
 /** how far ahead a roadside crate appears, and how far ahead one comes in a boss fight */
@@ -43,6 +45,70 @@ function sideCrate(z: number, boss: boolean) {
     /* off the rail, on the ground: further out on the open range and the lagoon, closer in a crevasse */
     x = side * (biomeAt(z) === 'canyon' || biomeAt(z) === 'road' ? 4.5 + Math.random() * 1.5 : 7 + Math.random() * 4);
   G.packs.push({ pk: 1, kind, t: 0, x, gz: z, hp: PACK_HP, hit: 0 });
+}
+
+/** you're off the rail, flying in the open */
+export const flying = () => (G.af && G.af.ph !== 'offer' ? G.af : null);
+/** out in the open: how long a crate hangs there, and how close you fly to take it */
+const HANG = 11,
+  TAKE = 10;
+/** the place ahead of you a crate hangs, off to one side: between you and a boss, further off in a dogfight */
+function ahead(side: number): V3 {
+  const f = flying()!,
+    s = Math.sin(f.yaw),
+    c = Math.cos(f.yaw),
+    d = G.boss ? 45 : 75,
+    x = side * (G.boss ? 12 : 16);
+  return [f.p[0] + s * d + c * x, Math.max(f.ground + 6, Math.min(f.ceil, f.p[1] + 9 + Math.tan(f.pitch) * d)), f.p[2] + c * d - s * x];
+}
+/** a crate under a parachute ahead of you in the open, off to the side you're heading */
+function openCrate(kind: Pack['kind']) {
+  const f = flying()!,
+    v = f.vel ?? [0, 0, 0],
+    /* (circling, you slide sideways: it goes on the side you're sliding to) */
+    slide = v[0] * Math.cos(f.yaw) - v[2] * Math.sin(f.yaw),
+    side = Math.abs(slide) > 4 ? (slide > 0 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1;
+  G.packs.push({ pk: 1, kind, t: 0, x: 0, hp: 1, hit: 0, sd: side, wp: ahead(side) });
+  const what = kind === 'aid' ? 'First-aid kit' : kind === 'ammo' ? 'Ammo crate' : 'Ammo chest';
+  popText(W / 2, H * 0.3, `${what}: shoot it`, kind === 'aid' ? AID_COL : AMMO_COL, 2);
+  announce(`${what} by parachute ahead, to the ${side < 0 ? 'left' : 'right'}. Shoot it open.`);
+  tone(520, 780, 0.25, 'triangle', 0.05);
+}
+
+/** every frame in the open: the crates hanging there, and the next one */
+function stepOpen(dt: number, on: boolean) {
+  const f = flying()!;
+  /* (in a dogfight you turn hard and fast, so it has to keep up; round a boss it lags, and stays put when you do) */
+  const go = Math.hypot(...(f.vel ?? [0, 0, 0])) * (f.bs ? 0.85 : 2.4) * dt;
+  for (const p of G.packs) {
+    if (!p.wp || p.gone) continue;
+    /* it's carried along with you as you turn, so there's time to shoot it */
+    const to = ahead(p.sd ?? 1),
+      far = Math.hypot(to[0] - p.wp[0], to[1] - p.wp[1], to[2] - p.wp[2]) || 1,
+      k = Math.min(1, go / far);
+    for (let i = 0; i < 3; i++) p.wp[i] += (to[i] - p.wp[i]) * k;
+    const near = Math.hypot(p.wp[0] - f.p[0], p.wp[1] - f.p[1], p.wp[2] - f.p[2]) < TAKE;
+    if (near || (p.t > HANG && p.kind === 'chest')) openPack(p);
+    else if (p.t > HANG) p.gone = 1;
+  }
+  if (!on || f.ph !== 'fight' || G.nk || G.boss?.phase === 'die') return;
+  /* round a boss, one every 8 to 11 seconds; in a dogfight, half as often. Sooner if you're running out of ammo */
+  const low = G.tier > 1 && G.ammo < magazine(G.tier) * 0.25;
+  G.sideT = Math.min((G.sideT ?? 5) - dt, low ? 4 : 99);
+  if (G.sideT > 0 || G.packs.some((p) => p.wp && !p.gone)) return;
+  G.sideT = (8 + Math.random() * 3) * (G.boss ? 1 : 2);
+  openCrate(G.shield < maxShield() && Math.random() < (G.shield <= 2 ? 0.75 : 0.5) ? 'aid' : 'ammo');
+}
+
+/** the ARMED cheat's ammo chest: where it rises from the floor, under a roof */
+export function dropChest(): number | undefined {
+  if (flying()) {
+    openCrate('chest');
+    return undefined;
+  }
+  const zw = riseAt();
+  G.packs.push({ pk: 1, kind: 'chest', t: 0, x: 0, hp: 1, hit: 0, zw });
+  return zw;
 }
 
 /** hits to break a crate open */
@@ -69,13 +135,15 @@ function dropPack() {
 
 /** every frame: drops coming due, crates falling and sliding in, and missed ones going past */
 export function stepPacks(dt: number, on: boolean) {
-  const L = G.L;
-  while (on && (G.pi ?? 0) < L.drops.length && L.drops[G.pi ?? 0] <= G.z) {
+  const L = G.L,
+    out = !!flying();
+  if (out) stepOpen(dt, on);
+  while (on && !out && (G.pi ?? 0) < L.drops.length && L.drops[G.pi ?? 0] <= G.z) {
     G.pi = (G.pi ?? 0) + 1;
     dropPack();
   }
   /* roadside crates along the way, wherever the sky is open (not in a hidden path) */
-  if (on && !G.boss && !G.cave) {
+  if (on && !out && !G.boss && !G.cave) {
     G.sideZ = G.sideZ ?? 300;
     if (G.z + SIDE_AHEAD >= G.sideZ) {
       if (G.sideZ < L.len - 60 && openSky(G.sideZ)) sideCrate(G.sideZ, false);
@@ -83,21 +151,27 @@ export function stepPacks(dt: number, on: boolean) {
     }
   }
   /* in a boss fight, one every 8 to 11 seconds, and after 4 if your upgraded cannon is running out of ammo */
-  if (on && G.boss && G.boss.phase !== 'die') {
+  if (on && !out && G.boss && G.boss.phase !== 'die') {
     const low = G.tier > 1 && G.ammo < magazine(G.tier) * 0.25;
     G.sideT = Math.min((G.sideT ?? 5) - dt, low ? 4 : 99);
     if (G.sideT <= 0) {
       G.sideT = 8 + Math.random() * 3;
-      const f = inOpen();
-      /* (in the open there's no roadside: a power-up drifts to you instead, a shield if you need one, else more firepower) */
-      if (f) leave(G.shield < maxShield() ? 'shield' : 'rapid', [f.p[0] + Math.sin(f.yaw) * 50, f.p[1] + 4, f.p[2] + Math.cos(f.yaw) * 50]);
-      else sideCrate(G.z + BOSS_AHEAD, true);
+      sideCrate(G.z + BOSS_AHEAD, true);
     }
   }
   for (const p of G.packs) {
+    /* (the rail's own crates wait while you're away in the open) */
+    if (out && !p.wp) continue;
     p.t += dt;
     p.hit = Math.max(0, p.hit - dt);
-    if (!p.gone && packAt(p)[0] < 1.5) {
+    if (p.wp) {
+      /* back on the rail: one still hanging out there is left behind (the ammo chest is yours) */
+      if (!out && !p.gone) {
+        if (p.kind === 'chest') openPack(p);
+        else p.gone = 1;
+      }
+    } else if (!p.gone && p.kind === 'chest' && packAt(p)[0] <= 1.5) openPack(p);
+    else if (!p.gone && packAt(p)[0] < 1.5) {
       p.gone = 1;
       if (mode === 'play' && p.gz == null) announce(`The ${p.kind === 'aid' ? 'first-aid kit' : 'ammo crate'} ${p.zw == null ? 'slid' : 'went'} past.`);
     }
@@ -119,6 +193,7 @@ export function openPack(p: Pack) {
   boom(x, y, 26, col, false);
   G.fx.push({ k: 'ring', x, y, r: 12, gr: 260, col, t: 0, life: 0.5 });
   crunch(0.2, 0.3, 1400);
+  if (p.kind === 'chest') return openChest();
   let msg: string;
   if (p.kind === 'aid') {
     const was = G.shield;

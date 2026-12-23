@@ -1,5 +1,6 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
+import { drawSplit } from './bossHydra';
 import { drawDrone, FAN_THROWN, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
@@ -205,7 +206,7 @@ function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
   }
   /* the body: a fixed length along the way it's flying */
   const sp = Math.hypot(o.vx, o.vy, o.vz) || 1,
-    L = o.big ? 9 : 2.4,
+    L = o.big ? 9 : o.gr ? 1.5 : 2.4,
     tail = pj2([o.x - (o.vx / sp) * L, o.y - (o.vy / sp) * L, o.z - (o.vz / sp) * L]);
   if (tail) {
     ctx.globalCompositeOperation = 'lighter';
@@ -214,8 +215,8 @@ function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
     ctx.drawImage(glow('#ff7a1a'), tail[0] - r, tail[1] - r, r * 2, r * 2);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = hot ? HIT : '#e8c3a0';
-    ctx.lineWidth = Math.min(o.big ? 26 : 7, Math.max(2.5, 0.8 * k));
+    ctx.strokeStyle = hot ? HIT : o.gr ? '#ff9a4a' : '#e8c3a0';
+    ctx.lineWidth = Math.min(o.big ? 26 : o.gr ? 15 : 7, Math.max(o.gr ? 4 : 2.5, (o.gr ? 1.9 : 0.8) * k));
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(tail[0], tail[1]);
@@ -224,7 +225,7 @@ function drawRocket(o: Bullet, sx: number, sy: number, k: number) {
     ctx.lineCap = 'butt';
     ctx.fillStyle = '#ff3d2e';
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.min(o.big ? 13 : 4, Math.max(1.6, 0.4 * k)), 0, 6.283);
+    ctx.arc(sx, sy, Math.min(o.big ? 13 : o.gr ? 7 : 4, Math.max(o.gr ? 2.4 : 1.6, (o.gr ? 0.85 : 0.4) * k)), 0, 6.283);
     ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -389,7 +390,8 @@ export function drawObj(o: Enemy | Bullet) {
   if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) {
     /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
-    if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, 1.1, o.ap.yaw, o.ap.pitch);
+    if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
+    else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, 1.1, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'raider') drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap.yaw, o.ap.pitch);
     return;
   }
@@ -401,6 +403,7 @@ export function drawObj(o: Enemy | Bullet) {
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
+  if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (o.type === 'drone') {
     /* the Leviathan's drones: ball cockpit, long hexagonal wings */
     /* (launching, it starts small inside the bay and grows to full size as it comes out) */
