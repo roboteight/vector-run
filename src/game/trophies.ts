@@ -44,7 +44,7 @@ export const TROPHIES: Def[] = [
   { id: 'bastion', name: 'Fortress fallen', goal: 'Destroy the Bastion.', tier: 'silver' },
   { id: 'maw', name: 'Grounded', goal: 'Destroy the Maw.', tier: 'silver' },
   { id: 'widow', name: 'Off its legs', goal: 'Destroy the Widow.', tier: 'silver' },
-  { id: 'reaper', name: 'Crown broken', goal: 'Destroy the Reaper.', tier: 'silver' },
+  { id: 'reaper', name: 'Harvest over', goal: 'Destroy the Reaper.', tier: 'silver' },
   { id: 'hydra', name: 'No more heads', goal: 'Destroy the Hydra.', tier: 'silver' },
   { id: 'kraken', name: 'Release the Kraken', goal: 'Destroy the Kraken.', tier: 'silver' },
   { id: 'vesper', name: 'Lights out', goal: 'Destroy the Vesper.', tier: 'silver' },

@@ -4,8 +4,9 @@ import { X, Y } from '../level/track';
 import { G } from '../state';
 import { WATER } from './eel';
 import { ironBox, ironCore, ironMuzzle, IRON_POS } from './ironShape';
-import { GUNSHIP_BOX, gunshipCore, gunshipMuzzle, GUNSHIP_POS } from './gunshipShape';
-import { isLeg, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
+import { GUNSHIP_BOX, gunshipCore, gunshipMuzzle, GUNSHIP_POS, isBox } from './gunshipShape';
+import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
+import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
 /** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
@@ -49,31 +50,38 @@ export const BDEF: Record<BossKind, BossDef> = {
     name: 'Widow',
     col: '#c04dff',
     core: '#ff2a4a',
-    n: 14,
-    ang: (i) => i * 25,
+    n: 16,
+    ang: (i) => i * 22,
     rs: 1,
     spin: 0,
     intro:
-      'a spider as tall as a tower, walking on eight legs you can fly between, with a canopy of missile racks, gun turrets and a mortar over its back and a laser under its belly; shoot out four of its knees and it falls, and the reactor in its tail opens',
+      'a spider as tall as a tower, walking on eight legs you can fly between, with a canopy of missile racks, gun turrets and a mortar over its back and a laser under its belly; shoot out four of its knees and it falls, two missile turrets rise from its back, and the reactor in its tail opens',
     mil: 'ground',
     base: STAND,
     cr: 0.8,
     /* (its knees take a little more than its guns) */
-    hard: (i) => (isLeg(i) ? 2.6 : 1.2),
+    hard: (i) => (isLeg(i) ? 2.6 : isTurret(i) ? 2.4 : 1.2),
     pos: (i, b) => spiderPos(i, b),
     box: (i) => SPIDER_BOX(i),
     coreAt: () => SPIDER_CORE,
   },
   reaper: {
-    dist: 1.45,
+    dist: 1.6,
     name: 'Reaper',
-    col: '#ff1f3d',
-    core: '#ffffff',
+    col: '#ff2a55',
+    core: '#ffd9b0',
     n: 10,
     ang: (i) => i * 36,
-    rs: 1.15,
-    spin: 1,
-    intro: 'a horned crown of spinning blades around a single eye',
+    rs: 1,
+    spin: 0,
+    intro:
+      'a hovering war harvester behind a spinning drum of blades, with a gatling cannon each side, two missile turrets, and two scythe arms that wind up and slash; its reactor rises from the ribcage at its back, and it charges you',
+    mil: 'ground',
+    base: 17.8,
+    sz: 0.85,
+    pos: (i, b) => reaperPos(i, b),
+    box: (i) => reaperBox(i),
+    coreAt: (b) => reaperCore(b),
   },
   hydra: {
     dist: 1.55,
@@ -344,9 +352,13 @@ export function milShot(
 ): { p: V3; how: 'rocket' | 'missile' | 'tracer' | 'rail'; arc?: number; T?: number } {
   if (b.kind === 'maw') {
     const p = gunshipMuzzle(b, i, k);
-    if (i >= 0 && i < 2) return { p, how: 'rocket', arc: 2, T: 2.3 };
-    if (i >= 0 && i < 4) return { p, how: 'rocket', arc: 0.8, T: 2 };
+    if (isBox(i)) return { p, how: 'rocket', arc: 2, T: 2.3 };
+    if (i === 2 || i === 3) return { p, how: 'rocket', arc: 0.8, T: 2 };
     return { p, how: 'tracer' };
+  }
+  if (b.kind === 'reaper') {
+    const p = reaperMuzzle(b, i, k);
+    return i === 2 || i === 3 ? { p, how: 'rocket', arc: 5, T: 2.6 } : { p, how: 'tracer' };
   }
   if (b.kind === 'widow') {
     const p = spiderMuzzle(b, i, k);
@@ -481,6 +493,8 @@ function jugBox(a: number): Mesh3 {
 export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
+/** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more */
+export const armsOf = (kind: BossKind, loop: number) => (kind === 'maw' && loop ? GUNSHIP_POS.length : BDEF[kind].n);
 
 /** boss-local point → world, following the boss's weave, bank and size */
 export function bWorld(lx: number, ly: number, lz: number, rot: number): V3 {
@@ -702,7 +716,7 @@ export const ARMOURED = 0.25,
 export const warded = (o: Target) => {
   const b = G.boss;
   /* (the Widow's reactor is shut in its tail until it falls) */
-  if (b?.kind === 'widow') return b.crip !== 'down' && o === b.core;
+  if (b?.kind === 'widow') return (b.crip !== 'down' && o === b.core) || (!!o.seg && !!(o as BossSeg).hide);
   return !!b && b.kind === 'leviathan' && !b.crip && (o === b.core || (!!o.seg && !LEV_FANS.includes((o as BossSeg).i)));
 };
 /** the missile turrets' armour pieces */
@@ -1029,5 +1043,5 @@ export const LEV_TORP_Z = 5;
 export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
   const def = BDEF[kind],
     tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / def.n) * tough), Math.round((30 + n * 10) * tough)];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
 }

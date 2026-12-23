@@ -10,6 +10,15 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[0, 0, -30], [0, 0, 24], 11],
       [[0, 1.5, 24], [0, 3, 66], 5],
       [[-21, -1.5, 0], [21, -1.5, 0], 6.5],
+      ...(b.loop ? ([[[-17, 4, 23], [17, 4, 23], 5.5]] as [V3, V3, number][]) : []),
+    ];
+  if (b.kind === 'reaper')
+    return [
+      [[-28, -5, -29], [28, -5, -29], 12],
+      [[-20, -5, -14], [-20, -5, 14], 13],
+      [[20, -5, -14], [20, -5, 14], 13],
+      [[-14, 9, 5], [14, 9, 5], 9],
+      [[0, 0, 5], [0, 0, 20], 12],
     ];
   if (b.kind === 'ironclad')
     return [
@@ -22,7 +31,7 @@ export function solids(b: Boss): [V3, V3, number][] {
   for (let i = 0; i < 8; i++) {
     if (b.segs[i]?.gone) continue;
     const l = legAt(b, i);
-    out.push([l.hip, l.knee, 5.5], [l.knee, l.foot, 5]);
+    out.push([l.hip, l.root, 5], [l.root, l.knee, 5.5], [l.knee, l.ankle, 5], [l.ankle, l.foot, 4.5]);
   }
   return out;
 }
@@ -30,6 +39,7 @@ export function solids(b: Boss): [V3, V3, number][] {
 const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
   maw: [[0, -0.5, 0], [5.8, 6.6, 24]],
   ironclad: [[0, -13.5, 8], [28, 6, 38]],
+  reaper: [[0, -2, 0], [21, 9.5, 27]],
   widow: [[0, 4, 9], [14, 13, 34]],
 };
 /** is p hidden from eye (both in the boss's frame) by its hull */

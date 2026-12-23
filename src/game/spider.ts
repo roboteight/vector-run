@@ -13,17 +13,21 @@ import { airVel } from './airfight';
 import { beamAt } from './beam';
 import { bLocal, bWorld, levAim, look } from './bossShape';
 import { shootAt } from './combat';
-import { heightOf, isLeg, legAt, LEGS_TO_FALL, LIES, restAt, spiderLens, spiderPos, STAND } from './spiderShape';
+import { bigMissile } from './ironclad';
+import { heightOf, isLeg, isTurret, spiderMuzzle, legAt, LEGS_TO_FALL, LIES, restAt, spiderLens, spiderPos, STAND } from './spiderShape';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const RANGE = 90,
   WALK = 8,
   TURN = 0.11,
+  DRAG = 0.17,
   /** a foot this far from where it should rest takes a step, lasting this long, this high */
   STRETCH = 17,
   STEP_T = 0.95,
-  LIFT = 17;
+  LIFT = 17,
+  /** how long its missile turrets take to rise */
+  RISE = 2.4;
 
 export const legsLost = (b: Boss) => b.segs.filter((g) => isLeg(g.i) && g.gone).length;
 /** how many more knees until it falls */
@@ -40,7 +44,13 @@ export function spiderWalk(b: Boss, f: AirFight, dt: number): number {
     b.goal = [f.c[0] + Math.sin(a) * r, f.c[2] + Math.cos(a) * r];
   }
   const y = b.yaw ?? 0,
-    turn = down ? 0 : clamp(wrap(Math.atan2(at[0] - b.goal[0], at[1] - b.goal[1]) - y), -TURN * dt, TURN * dt),
+    /* (on the ground it drags itself round on the legs it has left, to face you) */
+    turn =
+      b.crip === 'down' && b.phase === 'fight'
+        ? clamp(wrap(Math.atan2(at[0] - f.p[0], at[1] - f.p[2]) - y), -DRAG * dt, DRAG * dt)
+        : down
+          ? 0
+          : clamp(wrap(Math.atan2(at[0] - b.goal[0], at[1] - b.goal[1]) - y), -TURN * dt, TURN * dt),
     /* (slower on fewer legs) */
     top = down ? 0 : WALK * (1 - legsLost(b) * 0.15);
   b.yaw = wrap(y + turn);
@@ -121,7 +131,7 @@ export function spiderFeet(b: Boss, f: AirFight, dt: number) {
 /** a knee has been shot out: the shin comes down where it stood. Called before the leg is marked gone */
 export function legOff(b: Boss, i: number) {
   const l = legAt(b, i);
-  (b.wreck ??= []).push({ a: bWorld(...l.knee, 0), b: bWorld(...l.foot, 0), t: 0 });
+  (b.wreck ??= []).push({ a: bWorld(...l.knee, 0), m: bWorld(...l.ankle, 0), b: bWorld(...l.foot, 0), t: 0 });
   crunch(0.6, 1, 500);
 }
 /** after a leg goes: say how it stands, and bring it down once it can't */
@@ -153,13 +163,43 @@ function landed(b: Boss) {
   if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.6);
   popText(W / 2, H * 0.2, look.name + ' is down!', look.col, 2.4);
   announce(`${look.name} is down, and its laser is crushed. Shoot the reactor in its tail whenever it opens.`);
-  radio('copilot', 'It’s down! Its reactor is in the tail.', 'Hit it whenever it opens, and finish off those guns.');
+  radio('copilot', 'It’s down, but its back is opening! Missile turrets!', 'Take them out, and hit the reactor in its tail whenever it opens.');
+}
+
+/** once it's down, two big missile turrets rise out of its back, and take turns sending a missile after you */
+function turrets(b: Boss, dt: number) {
+  if (b.crip !== 'down') return;
+  const was = b.tur ?? 0;
+  if (!was) {
+    tone(90, 260, RISE, 'sawtooth', 0.06);
+    b.mslT = RISE + 1.8;
+  }
+  b.tur = Math.min(1, was + dt / RISE);
+  const up = b.segs.filter((g) => isTurret(g.i) && !g.gone);
+  for (const g of up) g.hide = b.tur < 0.6 ? 1 : 0;
+  if (was < 1 && b.tur >= 1) {
+    popText(W / 2, H * 0.2, 'Missile turrets!', look.core, 2);
+    announce('Two missile turrets have risen from its back. Their missiles chase you: roll as one closes in, or shoot it down.');
+  }
+  b.mslT = (b.mslT ?? 2) - dt;
+  if (!up.length || b.tur < 1) return;
+  const g = up[(b.turN ?? 0) % up.length];
+  /* (it swings onto you and lifts its box first, so you see it coming) */
+  if (b.mslT < 1.4) g.lock = b.t + 0.3;
+  if (b.mslT > 0) return;
+  const k = (g.empty ?? 0) & 1 ? 1 : 0;
+  bigMissile(bWorld(...spiderMuzzle(b, g.i, k), 0));
+  g.empty = (g.empty ?? 0) | (1 << k);
+  g.reload = 6;
+  g.mf = 0.2;
+  b.turN = (b.turN ?? 0) + 1;
+  b.mslT = (up.length > 1 ? 5 : 7) * (b.loop ? 0.8 : 1) + Math.random() * 1.5;
 }
 
 /** its weapons turning */
 export function spiderAim(b: Boss, f: AirFight, dt: number) {
   for (const g of b.segs) {
-    if (g.gone || g.i < 8 || g.i > 11) continue;
+    if (g.gone || g.i < 8 || g.i === 12 || g.i === 13 || g.hide) continue;
     const o = spiderPos(g.i, b),
       on = (g.lock ?? 0) > b.t,
       side = g.i % 2 ? 1 : -1,
@@ -168,9 +208,11 @@ export function spiderAim(b: Boss, f: AirFight, dt: number) {
       sp = (on ? 4 : 1) * dt;
     g.yw = wrap(y + clamp(wrap(want - y), -sp, sp));
     const q = bLocal(f.p),
-      el = g.i < 10 ? (on ? 1 : 0) : on ? clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), -0.6, 1) : 0;
+      el = g.i < 10 || isTurret(g.i) ? (on ? 1 : 0) : on ? clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), -0.6, 1) : 0;
     g.el = (g.el ?? 0) + (el - (g.el ?? 0)) * Math.min(1, dt * 4);
   }
+  turrets(b, dt);
+  spit(b, dt);
   laser(b, f, dt);
 }
 /** the laser under its belly: it follows you as it charges, then sweeps across the course you were on */
@@ -220,6 +262,17 @@ function laser(b: Boss, f: AirFight, dt: number) {
   }
 }
 
+/** down, it spits a fan of fire from its jaws between its other attacks, whenever you're in front of it */
+function spit(b: Boss, dt: number) {
+  if (b.crip !== 'down' || (b.tur ?? 0) < 1) return;
+  b.gunT = (b.gunT ?? 1.5) - dt;
+  if (b.gunT > 0 || Math.abs(wrap(levAim(b, [0, 0, 0]))) > 1.1) return;
+  b.gunT = 3.4 + Math.random();
+  const dir = Math.random() < 0.5 ? -1 : 1;
+  for (let k = 0; k < 9; k++) (b.rip ??= []).push({ at: b.t + 0.3 + k * 0.09, i: -1, k, sp: dir * (k - 4) * 3.2 });
+  tone(260, 90, 0.35, 'sawtooth', 0.05);
+}
+
 /** its attacks in turn: the missile racks, the gun turrets, the mortar */
 export function spiderFire(b: Boss, alive: BossSeg[], bare: boolean) {
   const rip = (b.rip = b.rip || []),
@@ -244,6 +297,7 @@ export function spiderFire(b: Boss, alive: BossSeg[], bare: boolean) {
       for (let k = 0; k < 9; k++) rip.push({ at: at + k * 0.09, i, k: k % 2, sp: (Math.random() - 0.5) * 5 });
     } else for (let k = 0; k < 5; k++) rip.push({ at: b.t + 0.2 + k * 0.24, i, k: k % 4, sp: (Math.random() - 0.5) * 24 });
   });
-  b.fireT *= 0.9;
+  /* (on the ground it fires faster, not slower) */
+  b.fireT *= b.crip === 'down' ? 0.65 : 0.9;
 }
 export const spiderTall = (b: Boss) => heightOf(b) * (b.S || 1);

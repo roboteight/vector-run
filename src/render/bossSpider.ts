@@ -58,27 +58,35 @@ export function drawSpider(b: Boss, fade: number) {
     m.tube([s * 3.4, -2, -30], [s * 4.4, -6, -37], 2.2, 1.7, 6, C, { lit: 0.38 });
     m.tube([s * 4.4, -6, -37], [s * 1.8, -12, -36], 1.5, 0.2, 5, R, { lit: 0.5 });
   }
-  /* legs: the thigh, the armoured knee you shoot, and the long shin down to a claw */
+  /* legs in four parts: hip to shoulder, thigh up to the armoured knee you shoot, shin down to the ankle, and a claw */
   for (let i = 0; i < 8; i++) {
-    const { hip, knee, foot } = legAt(b, i);
-    m.tube([hip[0] * 0.8, hip[1], hip[2]], hip, 4.6, 4.2, 8, STEEL, { lit: 0.36 });
+    const { hip, root, knee, ankle, foot, side } = legAt(b, i),
+      /* (a hinge: a drum across the leg, with a pin through it) */
+      hinge = (p: V3, r: number, w: number) => {
+        const at = (k: number): V3 => [p[0] + side[0] * k, p[1], p[2] + side[2] * k];
+        m.tube(at(-w), at(w), r, r, 9, STEEL, { dark: 0.16, lit: 0.44, bias: 1 });
+        m.tube(at(-w - 1.2), at(w + 1.2), r * 0.42, r * 0.42, 6, C, { lit: 0.5, bias: 0.8 });
+      };
+    m.tube([hip[0] * 0.8, hip[1], hip[2]], hip, 4.8, 4.4, 8, STEEL, { lit: 0.36 });
+    m.tube(hip, root, 4, 3.6, 8, C, { dark: 0.12, lit: 0.36 });
+    hinge(root, 4.4, 4);
     if (!has(i)) {
       /* (a torn stump) */
-      const st = mix(hip, knee, 0.35);
-      m.tube(hip, st, 3.6, 2.6, 7, C);
+      const st = mix(root, knee, 0.35);
+      m.tube(root, st, 3.6, 2.6, 7, C);
       m.glow(st, 5, '#ff9a4a', 0.45, 1);
       continue;
     }
-    m.tube(hip, mix(hip, knee, 0.86), 3.8, 3, 8, C, { dark: 0.1, lit: 0.34 });
-    m.tube(mix(hip, knee, 0.25), mix(hip, knee, 0.62), 4.6, 4.2, 8, C, { dark: 0.14, lit: 0.38, bias: 0.4 });
-    const a1 = mix(knee, foot, 0.08),
-      a2 = mix(knee, foot, 0.5),
-      a3 = mix(knee, foot, 0.9);
-    m.tube(a1, a2, 3.2, 2.5, 7, C, { dark: 0.1, lit: 0.34 });
-    m.tube(a2, a3, 2.9, 1.6, 7, C, { dark: 0.12, lit: 0.36 });
-    m.tube(a3, foot, 1.8, 0.4, 5, STEEL, { lit: 0.45 });
-    /* a ram along the shin */
-    m.lines([[mix(knee, foot, 0.12), mix(knee, foot, 0.45)].map((p) => [p[0], p[1], p[2] - 4] as V3)], STEEL, 1.4, 0.7);
+    m.tube(mix(root, knee, 0.08), mix(root, knee, 0.86), 3.6, 3, 8, C, { dark: 0.1, lit: 0.34 });
+    m.tube(mix(root, knee, 0.28), mix(root, knee, 0.66), 4.6, 4.2, 8, C, { dark: 0.14, lit: 0.38, bias: 0.4 });
+    m.tube(mix(knee, ankle, 0.08), mix(knee, ankle, 0.55), 3.4, 2.7, 7, C, { dark: 0.1, lit: 0.34 });
+    m.tube(mix(knee, ankle, 0.5), mix(knee, ankle, 0.95), 3, 2.2, 7, C, { dark: 0.12, lit: 0.36 });
+    hinge(ankle, 3.2, 3);
+    m.tube(ankle, mix(ankle, foot, 0.62), 2.5, 1.9, 7, C, { dark: 0.14, lit: 0.38 });
+    m.tube(mix(ankle, foot, 0.62), foot, 1.9, 0.4, 5, STEEL, { lit: 0.45 });
+    /* a ram along the shin, to the claw */
+    const off = (p: V3, k: number): V3 => [p[0] + side[0] * k, p[1], p[2] + side[2] * k];
+    m.lines([-3.4, 3.4].map((k) => [off(mix(knee, ankle, 0.5), k), off(mix(ankle, foot, 0.3), k)]), STEEL, 1.4, 0.7);
     /* (a rounded cap over the joint, with a collar round it) */
     const w = m.sub((p) => [knee[0] + p[0], knee[1] + p[1], knee[2] + p[2]], lit(i)),
       cap = (r: number, y: number): V3[] => Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.7854 + 0.39) * r, y, Math.sin(k * 0.7854 + 0.39) * r]);
@@ -118,6 +126,28 @@ export function drawSpider(b: Boss, fade: number) {
     w.block([-4, 4, -4, 4], -5.4, [-3.4, 3.4, -3.4, 3.4], 1.6, C, { dark: 0.15, lit: 0.44, bias: 1.2 }, { left: seams(0.5), right: seams(0.5), back: seams(0.5), front: seams(0.5) });
     for (let k = 0; k < 4; k++) w.tube([((k % 2) - 0.5) * 3.4, 1.4, (k >> 1 ? 1 : -1) * 1.7], [((k % 2) - 0.5) * 3.4, 5.6, (k >> 1 ? 1 : -1) * 1.7], 1.25, 1.4, 7, STEEL, { lit: 0.46, bias: 1.4 });
   }
+  /* down: two hatches on its back swing out, and a big missile turret rises from each */
+  const tur = b.tur ?? 0;
+  for (const i of [14, 15]) {
+    const s = i % 2 ? 1 : -1,
+      o = spiderPos(i, b),
+      sw = Math.min(1, tur * 2.5) * 1.9,
+      x0 = s * 17.5;
+    /* (the hatch: hinged on its outer edge) */
+    if (tur > 0) m.face([[x0, 19, 20], [x0, 19, 36], [x0 - s * Math.cos(sw) * 11, 20 + Math.sin(sw) * 11, 36], [x0 - s * Math.cos(sw) * 11, 20 + Math.sin(sw) * 11, 20]], [0, 0, 28], C, { two: true, lit: 0.4, bias: 1, det: seams(0.33, 0.66) });
+    if (!has(i) || tur < 0.25) continue;
+    m.tube([o[0], 17, o[2]], [o[0], o[1] - 3, o[2]], 3.6, 3, 9, STEEL, { bias: 1.4 });
+    const w = m.sub((p) => swivel(o, spiderYaw(b, i), spiderEl(b, i), p), lit(i));
+    for (const q of [-1, 1]) w.block([q * 5.9 - 0.7, q * 5.9 + 0.7, -2.6, 3], -5, [q * 5.9 - 0.7, q * 5.9 + 0.7, -1.4, 1.8], 2, STEEL, { bias: 2 });
+    w.box([-5.2, 5.2, -7.6, 7.6], -3.4, 3.4, C, { dark: 0.16, lit: 0.46, bias: 2.4 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 4), right: louvres(0.2, 0.8, 0.2, 0.8, 4), top: seams(0.3, 0.7), front: seams(0.5) });
+    for (const k of [0, 1]) {
+      const x = k ? 2.5 : -2.5;
+      w.tube([x, 0, -8.4], [x, 0, -7.4], 2.3, 2.3, 9, STEEL, { lit: 0.4, bias: 2.8 });
+      /* the missile's nose, showing until it's fired */
+      if (!((b.segs[i].empty ?? 0) & (1 << k))) w.tube([x, 0, -11.6], [x, 0, -8.2], 0.2, 1.8, 8, R, { dark: 0.3, lit: 0.6, bias: 3.2 });
+    }
+    if ((b.segs[i].mf ?? 0) > 0) w.glow([0, 0, -11], 6, '#ffc46a', 0.6, 3);
+  }
   /* the laser under its belly, on a ball: its lens brightens as it charges */
   if (has(13)) {
     const o = spiderPos(13, b),
@@ -135,8 +165,9 @@ export function drawSpider(b: Boss, fade: number) {
       floor = (G.af?.ground ?? 0) + 2;
     for (const w of b.wreck) {
       const drop = Math.min(1, w.t / 1.5) ** 2,
-        a: V3 = [w.a[0], w.a[1] + (floor - w.a[1]) * drop, w.a[2]];
-      g.tube(a, w.b, 3.4, 1.2, 7, C, { dark: 0.07, lit: 0.22 });
+        fall = (p: V3): V3 => [p[0], p[1] + (floor - p[1]) * drop, p[2]];
+      g.tube(fall(w.a), fall(w.m), 3.4, 2.4, 7, C, { dark: 0.07, lit: 0.22 });
+      g.tube(fall(w.m), w.b, 2.4, 0.6, 7, C, { dark: 0.07, lit: 0.22 });
     }
     g.paint();
   }

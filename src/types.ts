@@ -772,6 +772,23 @@ export interface Boss {
   rot2: number;
   fireT: number;
   minT: number;
+  /** (the Maw) breaking off: flying out, away while its planes cover it (nothing on it can be hit), or coming back;
+      seconds in this stage, how many times it has, and when it last did */
+  ret?: 'out' | 'away' | 'back';
+  /** (the Maw) charging you: rearing up to face you, coming, or past you; seconds in this stage; whether the roll warning has
+      shown; and seconds since you last rolled */
+  ram?: 'aim' | 'go' | 'past';
+  ramT?: number;
+  ramW?: 1;
+  ramR?: number;
+  retT?: number;
+  retN?: number;
+  retAt?: number;
+  /** where you circle meanwhile */
+  hub?: V2;
+  /** (the Maw) when its cannon turrets next fire on their own, and whose turn it is */
+  gunT?: number;
+  gunN?: number;
   wasOpen: number;
   dieT: number;
   nextBoom: number;
@@ -865,7 +882,10 @@ export interface Boss {
       where to where); and the legs shot off, falling, then lying where they fell */
   hgt?: number;
   legs?: { now: V3; at: V2; from: V2; to: V2; t: number }[];
-  wreck?: { a: V3; b: V3; t: number }[];
+  wreck?: { a: V3; m: V3; b: V3; t: number }[];
+  /** (the Widow) how far its missile turrets have risen, 0 to 1, and whose turn it is */
+  tur?: number;
+  turN?: number;
   /** (the Maw) its speed across the arena, the seconds left of a gun run, and to the next */
   mv?: V2;
   dash?: number;

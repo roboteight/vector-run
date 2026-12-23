@@ -4,7 +4,7 @@
 import './style.css';
 import { F, H, TYPES, W, WARDEN_BIG } from '../config';
 import { ctx, cv } from '../dom';
-import { BDEF, BORDER, bossHits, look } from '../game/bossShape';
+import { armsOf, BDEF, BORDER, bossHits, bossLoop, look } from '../game/bossShape';
 import { makeCarrier } from '../game/carrierShape';
 import { floor, GROUND } from '../game/groundShape';
 import { makeCars, PITCH } from '../game/trainShape';
@@ -274,7 +274,7 @@ const FRAME: Record<BossKind, [number, number]> = {
   bastion: [52, 0],
   maw: [56, 3],
   widow: [92, -24],
-  reaper: [82, 20],
+  reaper: [50, 0],
   hydra: [56, 14],
   kraken: [74, -38],
   vesper: [76, 0],
@@ -311,7 +311,7 @@ function makeBoss(kind: BossKind, loop: number): Boss {
     dieT: 0,
     nextBoom: 0,
     emit: 0,
-    segs: Array.from({ length: def.n }, (_, i) => ({
+    segs: Array.from({ length: armsOf(kind, loop) }, (_, i) => ({
       seg: 1 as const,
       i,
       a: (def.ang(i) * Math.PI) / 180,
@@ -608,7 +608,7 @@ rows.forEach((tr, i) => {
     kind = BORDER[(n - 1) % BORDER.length],
     def = BDEF[kind];
   const [each, core] = bossHits(kind, n);
-  tr.cells[4].textContent = `${def.n} × ${each}`;
+  tr.cells[4].textContent = def.hard ? `8 knees × ${Math.round(each * def.hard(0))}, 6 × ${Math.round(each * def.hard(9))}, 2 × ${Math.round(each * def.hard(14))}` : `${armsOf(kind, bossLoop(n))} × ${each}`;
   tr.cells[5].textContent = String(core);
 });
 

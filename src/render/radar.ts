@@ -1,6 +1,6 @@
 /* The radar: you in the middle, the way you're facing at the top, and everyone else round you. The carrier is
    the big pulsing dot (steady with Reduce motion). Told apart by shape as well as colour: bandits are solid dots, your
-   Guard squadron hollow ones, heat seekers small diamonds. A tick over a dot means it's well above you, under it, well
+   Guard squadron (and friendly artillery) green ones with a ring round them, heat seekers small diamonds. A tick over a dot means it's well above you, under it, well
    below. Anything past the edge of the radar sits on its rim, to show which way it is. On the rail the track is straightened out (ahead is up) and spread
    sideways, with what's coming on it (forks, crossings into the next street or valley, tunnels, roadblocks, the train and which
    side it's on, but never a hidden path), and a squadron on its way shows as blinking rings before it arrives, with how far off it is. Drawn on the flat view
@@ -21,7 +21,7 @@ const YOU = '#2ee8ff',
   BANDIT = '#ff5a6e',
   CARRIER = '#ff8ad8',
   SEEKER = '#ffb347',
-  PAL = '#dff6ff',
+  PAL = '#5dff8f',
   EDGE = '#ffd23d';
 
 const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
@@ -200,6 +200,14 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
       x.arc(p.x, p.y, m, 0, 7);
       x.stroke();
     },
+    /* a friend: a green dot with a ring round it (so it isn't told from an enemy by colour alone) */
+    pal = (p: Dot) => {
+      x.fillStyle = PAL;
+      x.beginPath();
+      x.arc(p.x, p.y, 2.1 * u, 0, 7);
+      x.fill();
+      hollow(p, PAL, 4.2 * u);
+    },
     cv = G.cv;
   if (cv && cv.ph !== 'gone' && cv.em > 0.2) {
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);
@@ -207,9 +215,10 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
   }
   if (f?.bs && G.boss?.at && G.boss.phase !== 'die') huge(at(G.boss.at[0], G.boss.at[1], 8 * u), 0, false, CARRIER);
   if (!f && G.boss && G.boss.phase !== 'die') huge(on(G.boss.ox, G.boss.z - G.z, 8 * u), 0, false, CARRIER);
-  if (f) for (const a of f.allies) if (a.down == null) hollow(at(a.a.x, a.a.z, 3 * u), PAL, 2.3 * u);
+  if (f) for (const a of f.allies) if (a.down == null) pal(at(a.a.x, a.a.z, 5 * u));
   if (!f) {
-    for (const a of G.dog?.ships ?? []) if (a.down == null) hollow(on(a.x, a.dz, 3 * u), PAL, 2.3 * u);
+    for (const a of G.dog?.ships ?? []) if (a.down == null) pal(on(a.x, a.dz, 5 * u));
+    for (const q of G.art?.guns ?? []) pal(on((G.off || 0) + q.s * 14, q.z - G.z, 5 * u));
     /* a squadron on its way */
     x.globalAlpha = S.calm ? 1 : 0.35 + 0.65 * beat;
     for (const q of inbound()) for (let i = 0; i < q.n; i++) hollow(on((i - (q.n - 1) / 2) * 11, q.dz, 5 * u), BANDIT, 2.8 * u);

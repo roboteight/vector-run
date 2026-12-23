@@ -112,7 +112,7 @@ const airSpot = (o: Target): V3 | null => {
     b = G.boss;
   if (b && G.af?.bs && (o.seg || o.core)) {
     /* (a boss fought in the open: its weapons, and its core once that's open, but nothing under water) */
-    if (b.phase !== 'fight' || b.dv === 'under' || (o.core ? !coreOpen() : (o as BossSeg).hide)) return null;
+    if (b.phase !== 'fight' || b.dv === 'under' || b.ret === 'away' || (o.core ? !coreOpen() : (o as BossSeg).hide)) return null;
     const q = o.core ? b.def.coreAt!(b) : b.def.pos!((o as BossSeg).i, b);
     return bWorld(q[0], q[1], q[2], 0);
   }

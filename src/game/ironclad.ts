@@ -6,7 +6,7 @@ import { announce } from '../dom';
 import { popText } from '../render/fx';
 import { S as PS } from '../settings';
 import { G } from '../state';
-import type { AirFight, Boss, BossSeg } from '../types';
+import type { AirFight, Boss, BossSeg, V3 } from '../types';
 import { bLocal, bWorld, levAim, look } from './bossShape';
 import { shootAt } from './combat';
 import { ironArc, ironNose, IRON_POS } from './ironShape';
@@ -48,6 +48,16 @@ export function ironDrive(b: Boss, f: AirFight, dt: number) {
 }
 
 /** the big missile: raised, launched, and a new one slid into place */
+/** a big missile leaves p and chases you: roll as it closes in, or shoot it down */
+export function bigMissile(p: V3) {
+  const T = 3.6;
+  shootAt(p, 0, T, 0.4, { rk: true, arc: 12 });
+  const m = G.bul[G.bul.length - 1];
+  m.big = 1;
+  m.hp = 4;
+  m.due = aimYou(p, 0, T, 0).T;
+  crunch(0.5, 0.9, 700);
+}
 export function ironMissile(b: Boss, dt: number) {
   b.mslT = (b.mslT ?? 9) - dt;
   if (b.mslT <= 0 && !b.msl) {
@@ -61,16 +71,10 @@ export function ironMissile(b: Boss, dt: number) {
     b.msl = Math.min(1, b.msl + dt / RAISE);
     if (b.msl < 1) return;
     const n = ironNose(b),
-      p = bWorld(n[0], n[1], n[2], 0),
-      T = 3.6;
-    shootAt(p, 0, T, 0.4, { rk: true, arc: 12 });
-    const m = G.bul[G.bul.length - 1];
-    m.big = 1;
-    m.hp = 4;
-    m.due = aimYou(p, 0, T, 0).T;
+      p = bWorld(n[0], n[1], n[2], 0);
+    bigMissile(p);
     (b.smk ??= []).push({ p: [0, 6, 22], t: 0 }, { p: [3, 2, 20], t: 0 }, { p: [-3, 2, 20], t: 0 });
     b.gone1 = 1;
-    crunch(0.5, 0.9, 700);
     return;
   }
   /* (the empty arm comes down, and loads again) */

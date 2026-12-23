@@ -3,6 +3,7 @@
 import { levBeam, levFar, levHides, levStands } from './bossLev';
 import { drawGunship } from './bossGunship';
 import { drawIronclad } from './bossIron';
+import { drawReaper } from './bossReaper';
 import { drawSpider } from './bossSpider';
 import { hidden } from '../game/bossBody';
 import { spiderLens } from '../game/spiderShape';
@@ -113,60 +114,7 @@ function bossExtras(b: Boss, fade: number) {
   else if (b.kind === 'widow') {
     drawSpider(b, fade);
     levBeam(b, fade, spiderLens(b), 13);
-  } else {
-    const L: V3[][] = [],
-      sr = -b.rot * 2.5;
-    for (let i = 0; i < 10; i++) {
-      const a = (i * 36 * Math.PI) / 180 + sr,
-        p = (r: number, da: number, z = 0): V3 => [Math.cos(a + da) * r, Math.sin(a + da) * r, z];
-      L.push([p(34, 0), p(50, 0.25), p(58, 0.55, -4), p(46, 0.42), p(36, 0.16), p(34, 0)]);
-    }
-    bLines(L, 0, C1, 1.7, 0.25, fade);
-    const H2: V3[][] = [];
-    for (const s of [-1, 1])
-      H2.push(
-        [
-          [s * 16, 32, 0],
-          [s * 34, 52, -4],
-          [s * 40, 74, -8],
-          [s * 30, 94, -10],
-          [s * 14, 102, -12],
-        ],
-        [
-          [s * 34, 52, -4],
-          [s * 44, 50, -4],
-        ],
-        [
-          [s * 40, 74, -8],
-          [s * 50, 76, -8],
-        ],
-      );
-    for (let i = 0; i < 5; i++) {
-      const a = ((66 + i * 12) * Math.PI) / 180,
-        r2 = 54 + (i === 2 ? 10 : 0);
-      H2.push([
-        [Math.cos(a) * 36, Math.sin(a) * 36, 0],
-        [Math.cos(a) * r2, Math.sin(a) * r2, -3],
-      ]);
-    }
-    bLines(H2, 0, C1, 2.2, 0.35, fade);
-    bLines(
-      [
-        [
-          [-15, 0, -9],
-          [0, 7, -9],
-          [15, 0, -9],
-          [0, -7, -9],
-          [-15, 0, -9],
-        ],
-      ],
-      0,
-      C1,
-      2.4,
-      0.5,
-      fade,
-    );
-  }
+  } else drawReaper(b, fade);
   /* Prime and Omega grow a spiked outer ring (the military bosses get armour of their own instead) */
   if (b.loop > 0 && !b.def.mil) {
     const R: V3[][] = [],
@@ -213,7 +161,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
+const solid = (b: Boss) => b.kind === 'reaper' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);
@@ -353,6 +301,12 @@ export function bossDraw() {
   }
 }
 function drawBoss() {
+  /* (the Maw, away out of the arena) */
+  if (G.boss!.ret === 'away') {
+    G.boss!.core.sx = null;
+    for (const g of G.boss!.segs) g.sx = null;
+    return;
+  }
   const b = G.boss!,
     dying = b.phase === 'die',
     fade = dying ? Math.max(0, b.dieT / 2.2) : 1;
@@ -444,9 +398,9 @@ function drawBoss() {
   /* (in the open: weapons round the far side of its hull are out of reach, in VR too, and so is a core behind its tower) */
   if (wide && rec.on && occ.test) for (const g of b.segs) if (g.sx != null && occ.test(b.def.pos!(g.i, b))) g.sx = null;
   if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
-  /* the inner ring around the core (Bastion and Reaper) */
+  /* the inner ring around the core (Bastion) */
   const ro = 9 + b.open * 6;
-  if (b.kind === 'bastion' || b.kind === 'reaper')
+  if (b.kind === 'bastion')
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5 + b.rot2;
       const Q = projV(BM.blk.v, (v) => {

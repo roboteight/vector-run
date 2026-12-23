@@ -22,11 +22,12 @@ import { WATER } from './eel';
 import { solids } from './bossBody';
 import { gunshipFly } from './gunship';
 import { ironDrive } from './ironclad';
+import { reaperFly } from './reaper';
 import { spiderFeet, spiderWalk } from './spider';
 import { STAND } from './spiderShape';
 
 /** the bosses fought in the open so far */
-export const OPEN: Boss['kind'][] = ['maw', 'widow', 'ironclad', 'leviathan'];
+export const OPEN: Boss['kind'][] = ['maw', 'widow', 'reaper', 'ironclad', 'leviathan'];
 /** the fight in the open, if one is on (past the choice) */
 export const inOpen = (): AirFight | null => (G.af?.bs && G.af.ph !== 'offer' ? G.af : null);
 
@@ -47,7 +48,7 @@ export function placeBoss(f: AirFight) {
   b.at = [f.c[0], f.c[2]];
   b.yaw = wrap(f.yaw + Math.PI / 2);
   b.goal = undefined;
-  settle(b, f, b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'ironclad' ? rides(b) : 7);
+  settle(b, f, b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'ironclad' ? rides(b) : 7);
 }
 /** how high a vehicle's middle is over the ground */
 const rides = (b: Boss) => ((b.def.base ?? 0) - 0.3) * (b.S || 1);
@@ -55,6 +56,7 @@ const rides = (b: Boss) => ((b.def.base ?? 0) - 0.3) * (b.S || 1);
 export function ringFor(b: Boss | null): { y: number; r: number; look: number } {
   if (b?.kind === 'widow') return b.crip ? { y: 44, r: 135, look: 18 } : { y: 58, r: 175, look: 62 };
   if (b?.kind === 'maw') return { y: 38, r: 105, look: 28 };
+  if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
   return { y: 34, r: 125, look: 12 };
 }
@@ -70,8 +72,8 @@ function settle(b: Boss, f: AirFight, h: number) {
     up somewhere new, sometimes close by you */
 export function moveBoss(b: Boss, h: number, dt: number) {
   const f = inOpen()!;
-  if (b.kind === 'maw' || b.kind === 'widow') {
-    settle(b, f, b.kind === 'maw' ? gunshipFly(b, f, dt) : spiderWalk(b, f, dt));
+  if (b.kind === 'maw' || b.kind === 'widow' || b.kind === 'reaper') {
+    settle(b, f, b.kind === 'maw' ? gunshipFly(b, f, dt) : b.kind === 'reaper' ? reaperFly(b, f, dt) : spiderWalk(b, f, dt));
     if (b.kind === 'widow') spiderFeet(b, f, dt);
     strikes(b, dt);
     return;
@@ -124,7 +126,7 @@ function inside(f: AirFight, p: [number, number], r: number): [number, number] {
     out of the water under you, too) */
 export function hullPush(p: V3): number | null {
   const b = G.boss;
-  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under') return null;
+  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under' || b.ret === 'away' || b.ram) return null;
   if (b.kind !== 'leviathan') return partPush(b, p);
   const q = bLocal(p),
     end = Math.max(0, Math.abs(q[2]) - 48),
@@ -216,10 +218,10 @@ export function sendFoe(p: V3, yaw: number, type: 'raider' | 'drone') {
   else tone(200, 600, 0.3, 'sawtooth', 0.04);
 }
 /** n fighters fly in from beyond the edge of the arena, ahead of you or behind */
-export function flyIn(n: number) {
+export function flyIn(n: number, from?: number) {
   const f = inOpen();
   if (!f) return;
-  const a = Math.random() * 6.283;
+  const a = from ?? Math.random() * 6.283;
   for (let i = 0; i < n; i++) {
     const q = a + i * 0.09;
     sendFoe([f.c[0] + Math.sin(q) * (f.R - 70), f.floor + 40 + i * 6, f.c[2] + Math.cos(q) * (f.R - 70)], wrap(q + Math.PI), 'raider');
@@ -280,7 +282,7 @@ function strikes(b: Boss, dt: number) {
     const at = 1.6 + i * 0.4;
     if (!(was < at && b.strk >= at)) continue;
     for (const g of [...b.segs, ...(coreOpen() ? [b.core] : [])]) {
-      if (g.gone || mode !== 'play' || b.phase !== 'fight') continue;
+      if (g.gone || (g as { hide?: number }).hide || mode !== 'play' || b.phase !== 'fight') continue;
       g.hp -= 2;
       g.hit = 0.2;
       if (g.hp <= 0) {
@@ -302,7 +304,7 @@ export function begin(b: Boss) {
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
   popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Shoot out its knees' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : 'then its reactor, when it rises', look.core, 2.6);
+  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : 'then its reactor, when it rises', look.core, 2.6);
   const first = lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Shoot out its knees: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   announce(
     (G.af!.bs === 'free'

@@ -85,7 +85,8 @@ export function makeRun(
   /* dev only: ?boss=ironclad starts a fresh run in that boss's sector, a few seconds before the fight */
   const devBoss = import.meta.env.DEV && sector === 1 ? devParam('boss') : null,
     bi = devBoss ? BORDER.indexOf(devBoss as BossKind) : -1;
-  if (bi >= 0) sector = bi + 1;
+  /* (and &prime=1 for its Prime version) */
+  if (bi >= 0) sector = bi + 1 + (devParam('prime') ? BORDER.length : 0);
   /* dev only: ?sector=7 starts a fresh run at the start of that sector */
   const devSector = import.meta.env.DEV && sector === 1 ? Number(devParam('sector')) : 0;
   if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);

@@ -3,7 +3,7 @@
    STAND above the ground.
    What you shoot: the armoured knee of each of its eight legs (0 to 7: even ones on its left, front to back); on the
    canopy over its back, two missile racks (8, 9), two gun turrets (10, 11) and a mortar (12); and the laser under its
-   belly (13). Its reactor is in the tail of its body, and only opens once it's down. */
+   belly (13). Once it's down, two big missile turrets rise out of its back (14, 15). Its reactor is in the tail of its body, and only opens once it's down. */
 import type { Boss, V3 } from '../types';
 import { swivel } from './gunshipShape';
 
@@ -12,8 +12,10 @@ export const STAND = 72,
   LIES = 17;
 /** how many legs it can lose before it falls */
 export const LEGS_TO_FALL = 4;
-const THIGH = 40,
-  SHIN = 102;
+const COXA = 13,
+  THIGH = 42,
+  SHIN = 72,
+  CLAW = 28;
 export const isLeg = (i: number) => i < 8;
 const sideOf = (i: number) => (i % 2 ? 1 : -1),
   rowOf = (i: number) => i >> 1;
@@ -24,12 +26,25 @@ export function restAt(i: number, down: boolean): [number, number] {
   return [sideOf(i) * [62, 82, 82, 64][rowOf(i)] * k, [-80, -30, 28, 82][rowOf(i)] * k];
 }
 export const heightOf = (b: Boss) => b.hgt ?? STAND;
-/** a leg now: hip, knee and foot */
-export function legAt(b: Boss, i: number): { hip: V3; knee: V3; foot: V3 } {
+/** a leg now, in four parts: from the hip a short one out to the shoulder, up to the knee you shoot, down to the ankle,
+    and a claw that stands nearly upright. All three joints between them bend as it walks */
+export function legAt(b: Boss, i: number): { hip: V3; root: V3; knee: V3; ankle: V3; foot: V3; side: V3 } {
   const hip = hipAt(i),
-    r = restAt(i, b.crip === 'down'),
-    foot: V3 = b.legs?.[i]?.now ?? [r[0], -heightOf(b), r[1]],
-    d: V3 = [foot[0] - hip[0], foot[1] - hip[1], foot[2] - hip[2]],
+    down = b.crip === 'down',
+    r = restAt(i, down),
+    l = b.legs?.[i],
+    foot: V3 = l?.now ?? [r[0], -heightOf(b), r[1]],
+    w = Math.hypot(foot[0] - hip[0], foot[2] - hip[2]) || 1,
+    /* the way it reaches, seen from above, and how far through lifting a step it is */
+    ox = (foot[0] - hip[0]) / w,
+    oz = (foot[2] - hip[2]) / w,
+    up = l && l.t < 1 ? Math.sin(l.t * Math.PI) : 0,
+    e = (down ? 0.75 : 0.45) + up * 0.45,
+    /* (lifting, it folds its claw under) */
+    q = (down ? 0.55 : 0.3) - up * 0.85,
+    root: V3 = [hip[0] + ox * Math.cos(e) * COXA, hip[1] + Math.sin(e) * COXA, hip[2] + oz * Math.cos(e) * COXA],
+    ankle: V3 = [foot[0] - ox * Math.sin(q) * CLAW, foot[1] + Math.cos(q) * CLAW, foot[2] - oz * Math.sin(q) * CLAW],
+    d: V3 = [ankle[0] - root[0], ankle[1] - root[1], ankle[2] - root[2]],
     raw = Math.hypot(...d) || 1,
     L = Math.max(SHIN - THIGH + 1, Math.min(SHIN + THIGH - 1, raw)),
     u: V3 = [d[0] / raw, d[1] / raw, d[2] / raw],
@@ -38,7 +53,7 @@ export function legAt(b: Boss, i: number): { hip: V3; knee: V3; foot: V3 } {
     /* (the knee bends up) */
     n: V3 = [-u[1] * u[0], 1 - u[1] * u[1], -u[1] * u[2]],
     m = Math.hypot(...n) || 1;
-  return { hip, knee: [hip[0] + u[0] * a + (n[0] / m) * h, hip[1] + u[1] * a + (n[1] / m) * h, hip[2] + u[2] * a + (n[2] / m) * h], foot };
+  return { hip, root, knee: [root[0] + u[0] * a + (n[0] / m) * h, root[1] + u[1] * a + (n[1] / m) * h, root[2] + u[2] * a + (n[2] / m) * h], ankle, foot, side: [-oz, 0, ox] };
 }
 /** the deck its weapons stand on */
 export const DECK = 19;
@@ -50,14 +65,19 @@ const TOP: V3[] = [
   [0, DECK + 5.5, 1],
   [0, -14.5, 2],
 ];
-export const spiderPos = (i: number, b: Boss): V3 => (isLeg(i) ? legAt(b, i).knee : TOP[i - 8]);
-export const SPIDER_BOX = (i: number): V3 => (isLeg(i) ? [6, 6, 6] : i < 10 ? [4.4, 3.6, 4.4] : i < 12 ? [3.8, 3.2, 3.8] : i === 12 ? [4.2, 4, 4.2] : [4.4, 4.2, 4.4]);
+/** the missile turrets that rise out of its back once it's down */
+export const isTurret = (i: number) => i >= 14;
+/** (stowed inside it, then up clear of the canopy) */
+const turretAt = (b: Boss, i: number): V3 => [sideOf(i) * 11.5, 12 + (b.tur ?? 0) * 20, 28];
+export const spiderPos = (i: number, b: Boss): V3 => (isLeg(i) ? legAt(b, i).knee : isTurret(i) ? turretAt(b, i) : TOP[i - 8]);
+export const SPIDER_BOX = (i: number): V3 => (isLeg(i) ? [6, 6, 6] : isTurret(i) ? [5.4, 4.4, 8] : i < 10 ? [4.4, 3.6, 4.4] : i < 12 ? [3.8, 3.2, 3.8] : i === 12 ? [4.2, 4, 4.2] : [4.4, 4.2, 4.4]);
 export const SPIDER_CORE: V3 = [0, 8, 53];
 export const spiderYaw = (b: Boss, i: number) => b.segs?.[i]?.yw ?? (i < 12 ? sideOf(i) * 0.5 : 0);
 export const spiderEl = (b: Boss, i: number) => (i < 10 ? 0.15 + (b.segs?.[i]?.el ?? 0) * 0.5 : (b.segs?.[i]?.el ?? 0));
 /** where weapon i's barrel or tube k fires from */
 export function spiderMuzzle(b: Boss, i: number, k: number): V3 {
   if (i < 0) return [k % 2 ? 3 : -3, -2, -37];
+  if (isTurret(i)) return swivel(turretAt(b, i), spiderYaw(b, i), spiderEl(b, i), [k % 2 ? 2.5 : -2.5, 0, -9]);
   const o = TOP[i - 8];
   if (i < 10) return swivel(o, spiderYaw(b, i), spiderEl(b, i), [((k % 3) - 1) * 2.5, (Math.floor(k / 3) - 0.5) * 2.6, -5]);
   if (i < 12) return swivel(o, spiderYaw(b, i), spiderEl(b, i), [k % 2 ? 1.2 : -1.2, 0.4, -12]);

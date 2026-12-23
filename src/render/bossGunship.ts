@@ -1,6 +1,6 @@
 /* The Maw: an armoured attack helicopter, jaws painted on its nose. One solid model, so near parts hide far ones. */
 import { bWorld, look } from '../game/bossShape';
-import { gunshipEl, GUNSHIP_POS, gunshipYaw, swivel } from '../game/gunshipShape';
+import { gunshipEl, GUNSHIP_POS, gunshipYaw, isChin, swivel } from '../game/gunshipShape';
 import { S } from '../settings';
 import type { Boss, V3 } from '../types';
 import { dets, louvres, piping, seams, Solid, type Look } from './solid';
@@ -58,7 +58,7 @@ export function drawGunship(b: Boss, fade: number) {
     R = look.core,
     m = new Solid((p) => bWorld(p[0], p[1], p[2], 0), false, fade),
     lit = (i: number) => b.segs[i].hit > 0,
-    has = (i: number) => !b.segs[i].gone;
+    has = (i: number) => !!b.segs[i] && !b.segs[i].gone;
   skin(m, HULL.map(ring), C, { dark: 0.1, lit: 0.3 }, (i, j) =>
     i === 4 && (j === 2 || j === 6) ? louvres(0.2, 0.8, 0.2, 0.8, 4) : i >= 2 && i < 6 && (j === 1 || j === 7) ? dets(seams(0.5), piping(0.4)) : i > 6 ? seams(0.5) : undefined,
   );
@@ -103,8 +103,18 @@ export function drawGunship(b: Boss, fade: number) {
     m.face([[s * 5.6, 0.8, 5.4], [s * 5.6, -1.2, 5.4], [s * 20.6, -1, 3.4], [s * 20.6, 0, 3.4]], [s * 12, -0.5, 0], C, {});
     for (const x of [11.5, 17]) m.block([s * x - 0.5, s * x + 0.5, -3, 3], -3, [s * x - 0.5, s * x + 0.5, -3, 3], -0.8, STEEL);
   }
+  /* Prime and Omega: a second pair of wings behind the engines, guns standing on top of them */
+  if (b.loop)
+    for (const s of [-1, 1]) {
+      const mid: V3 = [s * 10, 3.1, 23];
+      m.face([[s * 4, 4, 18], [s * 4, 4, 28], [s * 16.4, 3.8, 26], [s * 16.4, 3.8, 20]], mid, C, { lit: 0.36, det: seams(0.3, 0.7) });
+      m.face([[s * 4, 2.2, 18], [s * 4, 2.2, 28], [s * 16.4, 2.8, 26], [s * 16.4, 2.8, 20]], mid, C, {});
+      m.face([[s * 4, 4, 18], [s * 4, 2.2, 18], [s * 16.4, 2.8, 20], [s * 16.4, 3.8, 20]], mid, C, {});
+      m.face([[s * 4, 4, 28], [s * 4, 2.2, 28], [s * 16.4, 2.8, 26], [s * 16.4, 3.8, 26]], mid, C, {});
+      m.block([s * 11.5 - 0.5, s * 11.5 + 0.5, 20.5, 24.5], 3.8, [s * 11.5 - 0.5, s * 11.5 + 0.5, 20.5, 24.5], 5, STEEL);
+    }
   /* missile boxes on the tips: four tubes each */
-  for (const i of [0, 1]) {
+  for (const i of [0, 1, 10, 11]) {
     if (!has(i)) continue;
     const [x, y, z] = GUNSHIP_POS[i],
       w = m.sub((p) => [x + p[0], y + p[1], z + p[2]], lit(i));
@@ -122,7 +132,7 @@ export function drawGunship(b: Boss, fade: number) {
     w.lines([dot(0, 0), ...Array.from({ length: 6 }, (_, k) => dot(Math.cos(k * 1.047) * 1.3, Math.sin(k * 1.047) * 1.3))], R, 1.1, 0.9, 1);
   }
   /* gun pods: twin barrels */
-  for (const i of [4, 5]) {
+  for (const i of [4, 5, 12, 13]) {
     if (!has(i)) continue;
     const [x, y, z] = GUNSHIP_POS[i],
       w = m.sub((p) => [x + p[0], y + p[1], z + p[2]], lit(i));
@@ -130,21 +140,21 @@ export function drawGunship(b: Boss, fade: number) {
     for (const s of [-0.6, 0.6]) w.tube([s, 0, -9], [s, 0, -4], 0.35, 0.4, 5, STEEL, { lit: 0.5 });
   }
   /* the turning guns: under the chin, in each side door, under the tail */
-  for (const i of [6, 7, 8, 9]) {
+  for (const i of [6, 7, 8, 9, 14]) {
     if (!has(i)) continue;
     const o = GUNSHIP_POS[i],
       ya = gunshipYaw(b, i),
       el = gunshipEl(b, i),
       w = m.sub((p) => swivel(o, ya, el, p), lit(i)),
-      k = i === 6 ? 1.25 : 0.95,
-      far = i === 6 ? -10 : -7.5;
+      k = isChin(i) ? 1.25 : 0.95,
+      far = isChin(i) ? -10 : -7.5;
     w.block([-2.2 * k, 2.2 * k, -2.6 * k, 2.8 * k], -2 * k, [-1.5 * k, 1.5 * k, -1.8 * k, 2.2 * k], 1.8 * k, C, { dark: 0.16, lit: 0.45, bias: 1 }, { left: seams(0.5), right: seams(0.5) });
     for (const s of [-0.7, 0.7]) {
       w.tube([s, -0.4, far], [s, -0.4, -2.4 * k], 0.4, 0.55, 6, STEEL, { lit: 0.5, bias: 1 });
       if ((b.segs[i].mf ?? 0) > 0) w.glow([s, -0.4, far - 0.6], 2.6, '#ffc46a', 0.7, 2);
     }
   }
-  for (const i of [4, 5]) if (has(i) && (b.segs[i].mf ?? 0) > 0) m.glow([GUNSHIP_POS[i][0], GUNSHIP_POS[i][1], -10], 3, '#ffc46a', 0.7, 2);
+  for (const i of [4, 5, 12, 13]) if (has(i) && (b.segs[i].mf ?? 0) > 0) m.glow([GUNSHIP_POS[i][0], GUNSHIP_POS[i][1], GUNSHIP_POS[i][2] - 9.5], 3, '#ffc46a', 0.7, 2);
   /* tail: the fin, the tailplane and the tail rotor */
   const flat = (pts: V3[], x: number, col = C) => {
     for (const s of [-1, 1]) m.face(pts.map((p) => [p[0] + s * x, p[1], p[2]] as V3), pts[0].map((_, i) => pts.reduce((a, p) => a + p[i] / pts.length, 0)) as V3, col, { det: s > 0 ? seams(0.5) : undefined });

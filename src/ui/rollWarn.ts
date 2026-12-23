@@ -6,6 +6,7 @@
 import { cvWorld } from '../game/carrierShape';
 import { tone } from '../audio/sfx';
 import { airVel, isGun } from '../game/airfight';
+import { ramIn } from '../game/gunship';
 import { $, announce } from '../dom';
 import { X, Y } from '../level/track';
 import { G, mode } from '../state';
@@ -133,6 +134,9 @@ function airGuide(f: AirFight | null, dt: number) {
       }
       break;
     }
+  /* (the Maw charging you: either way will do) */
+  const ram = ramIn();
+  if (ram != null && ram < 1 && !G.brl) evadeT = Math.max(evadeT, 0.2);
   const evade = evadeT > 0;
   $('#roll-l').classList.toggle('flash', evade && S.rollFlash && evadeDir < 0);
   $('#roll-r').classList.toggle('flash', evade && S.rollFlash && evadeDir > 0);

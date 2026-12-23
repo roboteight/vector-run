@@ -343,6 +343,7 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its knees. Take out four legs and it comes down!');
   else if (f.bs && G.boss?.kind === 'maw') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Stay off its nose. Strip its guns, then hit the reactor behind the rotor.');
   else if (f.bs && G.boss?.kind === 'ironclad') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the big missile on its back: it follows you. Shoot it down, or roll.');
+  else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
   else radio(
     'guard',
@@ -865,7 +866,8 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
     }
   }
   if (!G.boss?.at) return [0, 0];
-  carry(G.boss.at, dt, rdt);
+  /* (while it's away you circle the middle of the arena, among its planes) */
+  carry(G.boss.hub ?? G.boss.at, dt, rdt);
   return null;
 }
 /** slide round a boss with your nose turned in to it, easing into it from however you were flying */
@@ -1051,8 +1053,10 @@ function stepYou(dt: number, rdt: number) {
   if (carrierPush(f.p) && youFly()) strike();
 }
 
+/** planes that fly in during a boss fight circle the boss, and keep breaking off to come at you until it's destroyed */
+const escorts = () => G.af?.bs && G.boss?.phase === 'fight' && (G.boss.hub ?? G.boss.at);
 /** the last few, with the carrier out of it: they stop circling and come after you, so you never have to hunt for them */
-const lastFew = () => airLeft() <= 3 && (!G.cv || ['crash', 'down', 'leave', 'gone'].includes(G.cv.ph));
+const lastFew = () => !escorts() && airLeft() <= 3 && (!G.cv || ['crash', 'down', 'leave', 'gone'].includes(G.cv.ph));
 /** an enemy fighter: circling, making an attack run on you or a Guard fighter, or breaking away */
 export function airFoe(e: Enemy, dt: number) {
   const a = e.ap!,
@@ -1065,6 +1069,8 @@ export function airFoe(e: Enemy, dt: number) {
     const th = Math.atan2(a.x - a.cx!, a.z - a.cz!) + a.dir! * 0.6;
     fly(a, [a.cx! + Math.sin(th) * a.lr!, a.cy!, a.cz! + Math.cos(th) * a.lr!], 1.1, 0.8, dt);
   } else if (a.mode === 'loop') {
+    const hub = escorts();
+    if (hub) [a.cx, a.cy, a.cz] = [hub[0], f.floor + 38 + (e.ph % 1) * 24, hub[1]];
     const th = Math.atan2(a.x - a.cx!, a.z - a.cz!) + a.dir! * 0.6;
     fly(
       a,
@@ -1076,7 +1082,7 @@ export function airFoe(e: Enemy, dt: number) {
     if (a.mt <= 0) {
       /* an attack run: usually on you, sometimes on one of your squadron (which draws them off you) */
       const up = f.allies.filter((s) => s.down == null);
-      a.vic = up.length && !lastFew() && Math.random() < 0.4 ? up[Math.floor(Math.random() * up.length)] : null;
+      a.vic = up.length && !lastFew() && Math.random() < (escorts() ? 0.15 : 0.4) ? up[Math.floor(Math.random() * up.length)] : null;
       a.mode = 'run';
       a.mt = 6;
       /* (a Screamer howls as it dives in) */
@@ -1112,7 +1118,7 @@ export function airFoe(e: Enemy, dt: number) {
         off = Math.acos(clamp(af[0] * to[0] + af[1] * to[1] + af[2] * to[2], -1, 1));
       e.fire -= dt;
       if (d < 180 && off < 0.35 && e.fire <= 0) {
-        e.fire = rate(e) * 0.8;
+        e.fire = rate(e) * (escorts() ? 0.5 : 0.8);
         if (!v)
           for (const s of [-1, 1]) {
             /* twin cannons at where you'll be */
@@ -1154,8 +1160,8 @@ export function airFoe(e: Enemy, dt: number) {
     fly(a, [a.cx!, a.cy!, a.cz!], 1.3, 1, dt);
     if (a.mt <= 0) {
       a.mode = 'loop';
-      a.mt = 3 + Math.random() * 4;
-      a.lr = 60 + Math.random() * 50;
+      a.mt = (escorts() ? 2.5 : 3) + Math.random() * (escorts() ? 3 : 4);
+      a.lr = (escorts() ? 75 : 60) + Math.random() * 50;
       a.dir = Math.random() < 0.5 ? 1 : -1;
     }
   }

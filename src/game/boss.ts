@@ -15,13 +15,15 @@ import { X, Y } from '../level/track';
 import { makePu, shootAt } from './combat';
 import { clear } from '../ui/menu';
 import { radio } from '../ui/radio';
-import { ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, hydraNeck, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, WAR_STRIDE, WAR_WADE, warPhase, warFoot, warPos, warTurretAim, LEV_BAYS, LEV_TORP_Z } from './bossShape';
+import { ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, armsOf, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, hydraNeck, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, WAR_STRIDE, WAR_WADE, warPhase, warFoot, warPos, warTurretAim, LEV_BAYS, LEV_TORP_Z } from './bossShape';
 import { spawnWave } from './update';
 import { carrierAtBoss } from './carrier';
 import { airOff, airVel, offerBoss } from './airfight';
 import { beamAt } from './beam';
-import { gunshipAim, gunshipFire } from './gunship';
+import { isBox } from './gunshipShape';
+import { gunshipAim, gunshipFire, gunshipHarry } from './gunship';
 import { ironAim, ironFire, ironMissile } from './ironclad';
+import { reaperAim, reaperFire } from './reaper';
 import { kneesLeft, legCheck, legOff, spiderAim, spiderFire } from './spider';
 import { isLeg } from './spiderShape';
 import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe } from './open';
@@ -43,13 +45,14 @@ export function startBoss(mid = false) {
   look.name = def.name + (loop === 1 ? ' Prime' : loop > 1 ? ' Omega' : '');
   /* (tougher if you turn up with the big cannons and a chest full of shots for them) */
   const [shp, chp] = bossHits(kind, n, mid, G.tier > 2 && G.ammo > 60 ? 1.6 : 1);
-  const segs: BossSeg[] = Array.from({ length: def.n }, (_, i) => ({
+  const segs: BossSeg[] = Array.from({ length: armsOf(kind, loop) }, (_, i) => ({
     seg: 1,
     i,
     a: (def.ang(i) * Math.PI) / 180,
     hp: Math.round(shp * (def.hard?.(i) ?? 1)),
     hit: 0,
     sx: null,
+    ...(kind === 'widow' && i > 13 ? { hide: 1 } : {}),
   }));
   const core = { core: 1 as const, hp: chp, max: chp, hit: 0, sx: null };
   const b: Boss = {
@@ -719,6 +722,8 @@ export function bossDoing() {
   if (b.phase !== 'fight') return '';
   const under = b.dv === 'down' ? 'diving' : b.dv === 'under' ? 'underwater' : b.dv === 'rise' ? 'surfacing' : '';
   if (under) return under;
+  if (b.ram === 'aim' || b.ram === 'go') return 'charging: roll';
+  if (b.ret) return b.ret === 'back' ? 'coming back' : b.ret === 'out' ? 'breaking off' : 'away: shoot its planes';
   if (b.kind === 'leviathan') {
     if (b.crip === 'fall') return 'going down';
     const need = 2 - LEV_FANS.filter((i) => b.segs[i]?.gone).length;
@@ -823,6 +828,7 @@ export function bossStep(dt: number, rdt: number) {
     moveBoss(b, oy, dt);
     if (b.phase === 'fight' && b.kind === 'maw') gunshipAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'widow') spiderAim(b, open, dt);
+    if (b.phase === 'fight' && b.kind === 'reaper') reaperAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'ironclad') {
       ironAim(b, open, dt);
       ironMissile(b, dt);
@@ -954,7 +960,7 @@ export function bossStep(dt: number, rdt: number) {
     const alive = b.segs.filter((g) => !g.gone),
       bare = !alive.length,
       /* (its core stays open for less of the time from the fourth sector) */
-      w = (bare || b.t % 5.5 > (G.sector > 3 ? 3 : 2.5)) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !b.crip)) && !(b.kind === 'widow' && b.crip !== 'down') ? 1 : 0;
+      w = (bare || b.t % 5.5 > (G.sector > 3 ? 3 : 2.5)) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !b.crip)) && !(b.kind === 'widow' && b.crip !== 'down') && !b.ret && b.ram !== 'go' ? 1 : 0;
     b.open += (w - b.open) * Math.min(1, dt * 5);
     if (w && !b.wasOpen && b.core.sx != null) {
       popText(b.core.sx, b.core.sy! - b.core.sr! - 14, 'Core exposed', look.core);
@@ -969,6 +975,7 @@ export function bossStep(dt: number, rdt: number) {
       stepCharge(b, dt);
       if (b.wc || G.af) b.fireT = Math.max(b.fireT, 1.2);
     }
+    if (b.kind === 'maw') gunshipHarry(b, dt);
     b.fireT -= dt;
     if (b.fireT <= 0) {
       b.fireT = Math.max(1.4, 2.6 - G.sector * 0.1) * (0.85 + Math.random() * 0.3);
@@ -1111,16 +1118,11 @@ export function bossStep(dt: number, rdt: number) {
         b.fireT *= 0.8;
       } else if (b.kind === 'ironclad') ironFire(b, alive, bare);
       else if (b.kind === 'maw') gunshipFire(b, alive, bare);
+      else if (b.kind === 'reaper') reaperFire(b, alive, bare);
       else if (b.kind === 'widow') spiderFire(b, alive, bare);
       else if (bare) {
         const c = bWorld(0, 0, -4, 0);
         for (const sp of [-6, 0, 6]) shootAt(c, sp, 2.8, 2.5);
-      } else if (b.kind === 'reaper') {
-        /* spiralling round the blades */
-        for (let i = 0; i < 3; i++) {
-          const g = alive[b.emit++ % alive.length];
-          shootAt(from(g), (i - 1) * 5, 2.8, 3.5);
-        }
       } else {
         const g = alive[Math.floor(Math.random() * alive.length)],
           m = from(g);
@@ -1145,12 +1147,17 @@ export function bossStep(dt: number, rdt: number) {
           g!.mf = 0.12;
           continue;
         }
-        const w = milShot(b, q.i, q.k),
+        /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
+        const chase = b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || (b.kind === 'reaper' && (q.i === 2 || q.i === 3) && q.k < (b.loop ? 2 : 1)),
+          w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')
           /* a rocket leaves its tube (which stays empty until the pod reloads) in a burst of smoke, climbing
              before it arcs down onto you */
-          shootAt(at, q.sp ?? (Math.random() - 0.5) * 18, w.T ?? 3.3, 3, { rk: true, arc: w.arc ?? 3 });
+        {
+          shootAt(at, chase ? 0 : (q.sp ?? (Math.random() - 0.5) * 18), w.T ?? 3.3, chase ? 0.4 : 3, { rk: true, arc: w.arc ?? 3 });
+          if (chase && open) G.bul[G.bul.length - 1].due = aimYou(at, 0, w.T ?? 3.3, 0).T;
+        }
         /* a missile: fast and nearly straight */
         else if (w.how === 'missile') shootAt(at, q.sp ?? 0, 1.9, 1, { rk: true, arc: 0.6 });
         else if (w.how === 'rail') {
@@ -1186,11 +1193,18 @@ export function bossStep(dt: number, rdt: number) {
       b.smk = b.smk.filter((s) => s.t < 1.6);
     }
     /* dart ships launch once half the armour is gone */
-    if (alive.length <= Math.ceil((b.def.n * 2) / 3) || (b.kind === 'widow' && alive.length < 13) || (b.kind === 'ironclad' && alive.length < 6)) b.minT -= dt;
+    /* (in the open, planes come from the start and keep coming until it's destroyed) */
+    if (open || alive.length <= Math.ceil((b.def.n * 2) / 3)) b.minT -= dt;
     if (b.minT <= 0) {
       b.minT = Math.max(6.5, 11 - G.sector * 0.45);
-      if (open) flyIn(2);
-      else for (const s of [-1, 1])
+      if (open) {
+        b.minT = (b.loop ? 8 : 10) + Math.random() * 4;
+        if (G.en.filter((e) => e.ap && !e.gone).length < (b.loop ? 5 : 4)) {
+          flyIn(b.loop ? 3 : 2);
+          announce('Enemy planes are flying in to circle it.');
+        }
+      } else
+        for (const s of [-1, 1])
         G.en.push({
           type: 'imp',
           z: b.z - 4,
