@@ -493,9 +493,8 @@ export interface TrainCar {
 export interface Train {
   /** crossings over it you've been told about */
   xs?: number;
-  /** one you catch up with and overtake, from its last car to its engine; and how long you've held level with the engine */
+  /** one you catch up with, and work along from its last car to its engine */
   pass?: 1;
-  held?: number;
   /** its own speed along the track */
   v: number;
   /** how far you've moved up alongside it from its tail; whether you're gaining on it; seconds since that changed;
@@ -998,6 +997,10 @@ export interface AirFight {
   want?: number;
   lkT?: number;
   brk?: number;
+  /** (flat screen) how long another fighter has been clearly closer than the one you're following; and how far you're
+      steering for yourself instead, 0 to 1 */
+  swap?: number;
+  own?: number;
   /** your velocity while carried along behind it */
   lv?: V3;
   /** following the curve of the arena's edge: which way round; and your turn last frame */

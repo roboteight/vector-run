@@ -51,8 +51,8 @@ export const MUZ: Record<'gat' | 'msl' | 'can', V3[]> = {
 };
 /** (overtaking it) a car you've already gone past */
 export const passed = (c: TrainCar) => !!G.train?.pass && c.z < G.z + 8;
-/** is the engine the only car left to fight? (every car behind it wrecked or, when you're overtaking, passed) */
-export const engineAlone = () => !!G.train && G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null || passed(c));
+/** is the engine the only car left to fight? (every car behind it wrecked) */
+export const engineAlone = () => !!G.train && G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null);
 /** can the engine's reactor be hit yet? Only once it's alone, and its own guns are gone as well */
 export const engineBare = () =>
   !!G.train && (!!G.train.bare || (engineAlone() && G.train.cars.every((c) => c.kind !== 'loco' || c.parts.every((p) => p.gone || p.kind === 'eng'))));
@@ -74,7 +74,7 @@ export function makeCars(n: number, pass: boolean, z0: (cars: number) => number)
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
       flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 7.6, z], TYPES.drone.hp))],
     },
-    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(8, 3 + Math.ceil(n / 2)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],
+    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],
     z = z0(kinds.length);
   return kinds.map((kind, i) => ({ kind, z: z - i * PITCH, parts: make[kind](), fireT: 1 + (i % 3) * 0.8, launchT: 2 }));
 }

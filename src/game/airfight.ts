@@ -509,17 +509,62 @@ function autoLock(rdt: number) {
     f.idle = was.hit > 0 || t === was ? 0 : (f.idle ?? 0) + rdt;
     f.want = t && t !== was && isGun(t) && firing ? (f.want ?? 0) + rdt : 0;
     if (f.want > 0.6) return lockOn(t!);
+    /* (flat screen: always the closest fighter, unless you're busy with one of the guns) */
+    if (!vr.on && !(isGun(was) && f.idle < 3)) {
+      f.tgt = isGun(was) ? null : was;
+      const e = closest(rdt);
+      if (e && e !== was) return lockOn(e);
+    }
     if (f.idle < 25) return;
   }
   const near = (l: Mark[]) =>
       l.filter((o) => o !== was && lockable(o)).sort((a, b) => dist(spot(a), f.p) - dist(spot(b), f.p))[0],
     gun = near(carrierTargets()),
     foe = near(G.en);
-  const next = (was && isGun(was) ? foe : gun) ?? gun ?? foe;
+  const next = (!vr.on || (was && isGun(was)) ? foe : gun) ?? gun ?? foe;
   if (next) lockOn(next);
   /* (nothing else left: keep at it) */
   else if (was && lockable(was)) f.idle = 0;
   else f.lock = null;
+}
+
+/** (flat screen) the closest live fighter: one in front of you before any behind, and one running away only if there's no
+    other. Another has to be clearly closer for a moment to take over, so it doesn't flicker between two. Never the
+    carrier's guns */
+function closest(rdt: number): Enemy | null {
+  const f = G.af!,
+    was = f.tgt && !f.tgt.gone && f.tgt.ap ? f.tgt : null,
+    far = (e: Enemy) => {
+      const a = e.ap!,
+        off = Math.abs(wrap(Math.atan2(a.x - f.p[0], a.z - f.p[2]) - f.yaw));
+      return dist(at(a), f.p) + (off > (e === was ? 1.3 : 0.85) ? 400 : 0) + (a.mode === 'flee' ? 2000 : 0);
+    };
+  let best: Enemy | null = null,
+    bd = Infinity;
+  for (const e of G.en)
+    if (e.ap && !e.gone && isFoe(e)) {
+      const d = far(e);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+  if (!was || !best || best === was) {
+    /* (after a change it settles for a moment before it can change again) */
+    f.swap = Math.min(0, (f.swap ?? 0) + rdt);
+    return best;
+  }
+  f.swap = bd < far(was) * 0.75 || (f.swap ?? 0) < 0 ? (f.swap ?? 0) + rdt : 0;
+  if (f.swap < 0.15) return was;
+  f.swap = -1;
+  tone(880, 1320, 0.07, 'square', 0.03);
+  return best;
+}
+/** (flat screen) how far you're steering for yourself, 0 to 1: not at all while your aim is near the fighter you're
+    following or anywhere round the middle, and fully once it's well out toward the edge */
+function steering(e: Enemy): number {
+  if (e.sx != null && Math.hypot(e.sx - inp.rx, e.sy! - inp.ry) < 110) return 0;
+  return clamp((Math.max(Math.abs(inp.rx / W - 0.5), Math.abs(inp.ry / H - 0.5)) * 2 - 0.5) / 0.22, 0, 1);
 }
 
 /** (Chase assist) the fighter you're on the tail of: near the middle of your view and close. The one you're already
@@ -731,10 +776,12 @@ function stepYou(dt: number, rdt: number) {
     yr = clamp(wrap(wy - f.yaw) * 1.2, -0.8, 0.8);
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
   } else if (f.ph === 'fight') {
+    f.own = 0;
     if (S.pilot !== 'auto' || f.wm) f.lock = null;
     else autoLock(rdt);
     f.gun = !!f.lock && isGun(f.lock);
-    f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
+    /* (flying free, the one you were on is remembered from frame to frame) */
+    if (S.pilot === 'auto' || f.wm) f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
     if (!f.tgt) f.lv = undefined;
     if (S.pilot !== 'auto' && !f.wm) {
       /* the reticle steers: outside a small middle zone, the further out, the harder the turn */
@@ -748,9 +795,18 @@ function stepYou(dt: number, rdt: number) {
       if (!ay) pr = -f.pitch * 0.5;
       /* on a fighter's tail: its speed is matched below, and with the controls let go you turn gently with it. Any
          steering of your own takes over at once */
-      f.tgt = S.chase ? tail() : null;
+      f.tgt = !S.chase ? null : vr.on ? tail() : closest(rdt);
       const t = f.tgt?.ap;
-      if (t && !ax && !ay) {
+      f.own = t && !vr.on ? steering(f.tgt!) : 1;
+      if (t && !vr.on) {
+        /* on a flat screen your aim and your steering are the same thing, so you're flown after it while you aim round
+           the middle or at it, and steer for yourself by pushing your aim out toward an edge */
+        const dx = t.x - f.p[0],
+          dz2 = t.z - f.p[2],
+          k = f.own;
+        yr = yr * k + clamp(wrap(Math.atan2(dx, dz2) - f.yaw) * 3, -1.9, 1.9) * tight * (1 - k);
+        pr = pr * k + clamp((Math.atan2(t.y - f.p[1], Math.hypot(dx, dz2)) - f.pitch) * 2.4, -0.9, 0.9) * (1 - k);
+      } else if (t && !ax && !ay) {
         const dx = t.x - f.p[0],
           dz2 = t.z - f.p[2];
         yr = clamp(wrap(Math.atan2(dx, dz2) - f.yaw) * 1.6, -0.45, 0.45);
@@ -771,7 +827,13 @@ function stepYou(dt: number, rdt: number) {
         railBehind(t, dt, rdt);
         return;
       }
-      if (t) {
+      if (t && !vr.on) {
+        /* nose on it, so it stays in front of you (your speed holds you a little behind) */
+        const dx = t.x - f.p[0],
+          dz = t.z - f.p[2];
+        yr = clamp(wrap(Math.atan2(dx, dz) - f.yaw) * 3, -1.9, 1.9);
+        pr = clamp((Math.atan2(t.y - f.p[1], Math.hypot(dx, dz)) - f.pitch) * 2.4, -0.9, 0.9);
+      } else if (t) {
         /* sit a little behind and above it, so it stays in front of you */
         const tf = fwd(t),
           aim: V3 = [t.x - tf[0] * 38, t.y - tf[1] * 38 + 5, t.z - tf[2] * 38],
@@ -810,7 +872,10 @@ function stepYou(dt: number, rdt: number) {
       : f.boost
         ? BOOST_SPD
         : t
-          ? YOU_SPD + clamp((dist(at(t), f.p) - 42) * 0.6, -18, 40)
+          ? /* (one well off to the side or behind: slower, to come round on it) */
+            !vr.on && Math.abs(wrap(Math.atan2(t.x - f.p[0], t.z - f.p[2]) - f.yaw)) > 1
+            ? YOU_SPD - 14
+            : YOU_SPD + clamp((dist(at(t), f.p) - 42) * 0.6, -18, 40)
           : YOU_SPD;
   f.spd = (f.spd ?? YOU_SPD) + (want - (f.spd ?? YOU_SPD)) * Math.min(1, dt * (f.boost || f.brake ? 4 : 1.5));
   const v = fwd(f);

@@ -6,8 +6,8 @@
    comes off and falls behind, bringing the next one closer. With every car wrecked and the engine's own guns gone, its reactor is bare:
    destroy that and the whole train goes up. Now and then you pull ahead of it, moving up alongside car by car, then it
    draws away again. Part-way through, your rail crosses right over it: you climb over its roof and come down on its
-   other side. In some sectors you catch up with one from behind instead and overtake it: shoot what you can off
-   each car as you pass, then you're level with the engine for a few seconds before you leave it behind. Run out of railway and it pulls away. Drawn by render/train.ts. */
+   other side. In some sectors you catch up with one from behind instead and work your way
+   along it, held beside each car until its weapons are gone, up to the engine. Run out of railway and it pulls away. Drawn by render/train.ts. */
 import { ECOL, H, KINDS, pickSpecial, TYPES, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -46,7 +46,7 @@ export function startTrain() {
   G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
   G.train.total = trainLeft();
   const left = G.L.train!.side < 0 ? 'left' : 'right';
-  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Hit each car as you overtake. Then the engine: guns first, then its reactor.');
+  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Shoot the weapons off every car to reach the engine.');
   else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   popText(W / 2, H * 0.16, 'Armoured train!', TRAIN_COL, 2.4);
   /* its horn */
@@ -101,22 +101,20 @@ function wreck(c: TrainCar, quiet = false) {
   const left = G.train!.cars.filter((q) => q.kind !== 'loco' && q.wreck == null && !passed(q)).length;
   if (left) announce(`${NAME[c.kind]} wrecked. ${left} left.`);
 }
-/** overtaking it: you close in fast, go along it at a varying pace, hold level with its engine, then leave it behind.
+/** one you catch up with: you close in fast, then work along it from the back. You're held beside the last car that still
+    has weapons, so you never get near the engine until every one of them is gone; then you stay level with the engine.
     Returns how much faster than it you are */
-function passSpeed(t: Train, n: number, dt: number) {
-  const tail = t.z - (n - 1) * PITCH - G.z,
-    lead = t.z - G.z;
-  if (tail > 48) return Math.min(30, 12 + (tail - 48) * 0.5);
-  /* (once level with the engine you stay with it, though the car behind it may draw a little ahead again) */
-  if (t.held == null && t.cars.some((c) => c.kind !== 'loco' && c.wreck == null && !passed(c))) return 13 + Math.sin(t.t * 0.9) * 5;
-  t.held = (t.held ?? 0) + dt;
-  /* (long enough to take its guns off and then its reactor, unless the railway runs out first) */
-  return t.held < 15 && G.z < G.L.train!.end - G.v * 4 ? Math.max(-10, Math.min(14, (lead - 44) * 0.8)) : 26;
+function passSpeed(t: Train) {
+  const back = Math.min(t.z, ...t.cars.filter((c) => c.kind !== 'loco' && c.wreck == null).map((c) => c.z)),
+    lead = back - G.z,
+    keep = back === t.z ? 44 : 34;
+  return lead > keep + 20 ? Math.min(30, 12 + (lead - keep - 14) * 0.5) : Math.max(-10, Math.min(14, (lead - keep) * 0.8));
 }
 /** in the main battle: a while at its tail, then you gain on it and move up alongside (further the second time), hold
     there, and it draws ahead again */
 function surge(t: Train, n: number, dt: number) {
-  const most = Math.max(0, (n - 1) * PITCH - 12),
+  /* (never nearer than three cars to the engine: that waits until all the others are wrecked) */
+  const most = Math.max(0, (n - 4) * PITCH - 12),
     /* (with a crossing coming up you move up alongside for it, and stay there until you're over, so the train is
        under you as you go) */
     soon = G.L.train!.cross.some((c) => c - G.z < G.v * 9 && c - G.z > -G.v * 1.5),
@@ -190,15 +188,8 @@ export function stepTrain(dt: number, on: boolean) {
   if (t.ph === 'in' || t.ph === 'fight') {
     let rel: number;
     if (t.pass) {
-      rel = -passSpeed(t, joined.length, dt);
+      rel = -passSpeed(t);
       if (t.ph === 'in' && t.z - (joined.length - 1) * PITCH - G.z < 150) t.ph = 'fight';
-      if (t.z < G.z - 34) {
-        /* overtaken */
-        radio('base', 'Base to Guard Vector One, you are past the train.', 'Good shooting. Carry on down the track.');
-        G.train = null;
-        G.trainDone = 1;
-        return;
-      }
     } else {
       if (t.ph === 'fight') surge(t, joined.length, dt);
       const gap = G.z + 27 + HALF + (joined.length - 1) * PITCH + Math.sin(t.t * 0.5) * 4 - t.adv - t.z;
@@ -218,7 +209,7 @@ export function stepTrain(dt: number, on: boolean) {
       announce('The engine is exposed: hit its reactor.');
       tone(880, 1320, 0.2, 'triangle', 0.07);
     }
-    if (G.z > G.L.train!.end && !t.pass) {
+    if (G.z > G.L.train!.end - (t.pass ? G.v * 3 : 0)) {
       t.ph = 'out';
       t.t = 0;
       t.q = [];

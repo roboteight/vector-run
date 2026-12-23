@@ -223,8 +223,8 @@ export function airScene() {
 }
 
 const at = (a: AirPilot): V3 => [a.x, a.y, a.z];
-/** (not flying free) the bandit or carrier gun you're locked on to: a cyan diamond round it, and Locked under it; while you hold your
-    aim at the screen's edge to break the lock, a bar runs down */
+/** the bandit (or, with Auto-follow, carrier gun) your craft is after: a cyan diamond round it, and under it Following
+    while you're being flown after it, or Closest while you steer for yourself */
 function drawLock() {
   const f = G.af!;
   /* (the headset draws its own) */
@@ -253,7 +253,7 @@ function drawLock() {
   y += r + 16;
   ctx.font = "600 14px 'Chakra Petch', system-ui, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText(f.lock ? 'Following' : 'Chasing', x, y);
+  ctx.fillText((f.own ?? 0) < 0.5 ? 'Following' : 'Closest', x, y);
 }
 
 /** your Guard squadron in the arena */
