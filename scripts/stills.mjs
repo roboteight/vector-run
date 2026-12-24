@@ -1,7 +1,6 @@
 /* Render the enemy viewer's still pictures into public/enemies/ (run with `npm run stills`).
    Starts a Vite dev server, loads bestiary.html?stills in headless Chrome, and saves the pictures the page
-   draws with the game's own renderer, in both looks: the lines (name.webp) and Three.js (name-3d.webp, drawn
-   with Chrome's software WebGL). Run it again whenever an enemy or boss changes. */
+   draws from the game's own models in Three.js (name-3d.webp, drawn with Chrome's software WebGL). Run it again whenever an enemy or boss changes. */
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

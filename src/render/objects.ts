@@ -1,5 +1,7 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
+import { isUnit } from '../game/fliers';
+import { drawUnit } from './units';
 import { drawSplit } from './bossHydra';
 import { drawDrone, FAN_THROWN, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
@@ -382,6 +384,8 @@ function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+/** how far a plane has wound up its attack, 0 to 1 */
+const wound = (o: Enemy) => (o.chg ? Math.min(1, 1 - o.chg / 1.8 + 0.15) : o.type === 'lifter' && o.brood != null && o.brood < 2 ? 1 - o.brood / 2 : 0);
 export function drawObj(o: Enemy | Bullet) {
   const isEnemy = 'ox' in o;
   const w: V3 = isEnemy ? [X(o.z) + o.ox, Y(o.z) + o.oy, o.z] : [o.x, o.y, o.z],
@@ -390,7 +394,8 @@ export function drawObj(o: Enemy | Bullet) {
   if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) {
     /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
-    if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
+    if (isUnit(o.type)) drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch, wound(o));
+    else if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, 1.1, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'raider') drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap.yaw, o.ap.pitch);
     return;
@@ -404,6 +409,7 @@ export function drawObj(o: Enemy | Bullet) {
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
   if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
+  if (isUnit(o.type)) return drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0, wound(o));
   if (o.type === 'drone') {
     /* the Leviathan's drones: ball cockpit, long hexagonal wings */
     /* (launching, it starts small inside the bay and grows to full size as it comes out) */

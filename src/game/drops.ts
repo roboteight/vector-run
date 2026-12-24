@@ -1,6 +1,6 @@
 /* Care packages: before an enemy-heavy stretch (laid out in level/generate.ts), base drops a crate by parachute
    onto the rail ahead, the way the ARMED cheat's chest comes in. It lands and slides down the track at you; shoot
-   it open (3 hits, or 1 while it's still falling: a mid-air bonus) to get what's inside straight away, with nothing more to collect:
+   it open (3 hits, or 1 while it's still falling: a mid-air bonus), or fly into it, to get what's inside straight away, with nothing more to collect:
    - first-aid (white, with a red cross): 2 shield cells
    - ammunition (gold, stencilled AMMO): your cannon's shots refilled and half again, or Mk II cannons if you
      only have the Mk I
@@ -10,9 +10,9 @@
    Roadside crates are the same two kinds standing on the ground off to the left or right of the rail, wherever
    the sky is open, at random through every level; and all through a boss fight one comes along every few
    seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
-   Out in the open (a dogfight, or a boss fought there) there's no track to bring them to you, so a crate hangs under
-   its parachute ahead of you, off to one side, for a while: one shot opens it, or fly into it.
-   The ARMED cheat's ammo chest comes the same ways, and is yours if you reach it, too.
+   Out in the open (a dogfight, or a boss fought there) there's no track to bring them to you, so health or ammo
+   floats ahead of you as a small coin, off to one side, for a while: one shot takes it, or fly into it.
+   The ARMED cheat's ammo chest floats there the same way (as a chest), and is yours if you reach it, too.
    (Drawing: render/support.ts.) */
 import { magazine, maxShield } from './upgrades';
 import { H, TIER, W } from '../config';
@@ -61,7 +61,7 @@ function ahead(side: number): V3 {
     x = side * (G.boss ? 12 : 16);
   return [f.p[0] + s * d + c * x, Math.max(f.ground + 6, Math.min(f.ceil, f.p[1] + 9 + Math.tan(f.pitch) * d)), f.p[2] + c * d - s * x];
 }
-/** a crate under a parachute ahead of you in the open, off to the side you're heading */
+/** a coin (or the ammo chest) ahead of you in the open, off to the side you're heading */
 function openCrate(kind: Pack['kind']) {
   const f = flying()!,
     v = f.vel ?? [0, 0, 0],
@@ -69,9 +69,9 @@ function openCrate(kind: Pack['kind']) {
     slide = v[0] * Math.cos(f.yaw) - v[2] * Math.sin(f.yaw),
     side = Math.abs(slide) > 4 ? (slide > 0 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1;
   G.packs.push({ pk: 1, kind, t: 0, x: 0, hp: 1, hit: 0, sd: side, wp: ahead(side) });
-  const what = kind === 'aid' ? 'First-aid kit' : kind === 'ammo' ? 'Ammo crate' : 'Ammo chest';
+  const what = kind === 'aid' ? 'Health' : kind === 'ammo' ? 'Ammo' : 'Ammo chest';
   popText(W / 2, H * 0.3, `${what}: shoot it`, kind === 'aid' ? AID_COL : AMMO_COL, 2);
-  announce(`${what} by parachute ahead, to the ${side < 0 ? 'left' : 'right'}. Shoot it open.`);
+  announce(`${what} floating ahead, to the ${side < 0 ? 'left' : 'right'}. Shoot it, or fly into it.`);
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -111,6 +111,8 @@ export function dropChest(): number | undefined {
   return zw;
 }
 
+/** on the rail, how close you have to pass to take a crate by flying into it */
+const CATCH = 4.4;
 /** hits to break a crate open */
 const PACK_HP = 3;
 export const AID_COL = '#ff2d3d',
@@ -171,7 +173,10 @@ export function stepPacks(dt: number, on: boolean) {
         else p.gone = 1;
       }
     } else if (!p.gone && p.kind === 'chest' && packAt(p)[0] <= 1.5) openPack(p);
-    else if (!p.gone && packAt(p)[0] < 1.5) {
+    else if (!p.gone && packAt(p)[0] < 1.5 && on && Math.hypot(p.x - (G.off || 0), packAt(p)[1] - (G.lift || 0)) < CATCH) {
+      /* flown into: it's yours, just as if you'd shot it */
+      openPack(p);
+    } else if (!p.gone && packAt(p)[0] < 1.5) {
       p.gone = 1;
       if (mode === 'play' && p.gz == null) announce(`The ${p.kind === 'aid' ? 'first-aid kit' : 'ammo crate'} ${p.zw == null ? 'slid' : 'went'} past.`);
     }

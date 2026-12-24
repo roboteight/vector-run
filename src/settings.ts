@@ -22,6 +22,8 @@ export interface Settings {
   radar: boolean;
   /** power meters over big enemies, bandits and damaged obstacles */
   meters: boolean;
+  /** target markers on bosses, carriers and trains always solid, not only near your aim */
+  marks: boolean;
   /** hold the game still, with no countdown, while you make a choice that would otherwise be live (the War Machine's charge) */
   wait: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
@@ -30,9 +32,7 @@ export interface Settings {
       aim (auto) */
   pilot: 'free' | 'auto';
   /** (flying yourself, with a keyboard and mouse) W A S D fly and the mouse aims, or the mouse does both */
-  steer: 'keys' | 'mouse';
-  /** (flying yourself) with a fighter ahead of you and the controls let go, turn gently with it and match its speed */
-  chase: boolean;
+  fly: 'mouse' | 'keys';
   /** (VR) darken the edges of the view while it turns in a dogfight, for comfort */
   vig: boolean;
   /** a true barrel roll turns the whole view right round; a simulated one keeps it level: you swoop out to the side, and
@@ -77,11 +77,11 @@ export const S: Settings = {
   edgeGlow: true,
   radar: true,
   meters: true,
+  marks: false,
   wait: false,
   dogfight: true,
   pilot: 'free',
-  steer: 'keys',
-  chase: true,
+  fly: 'mouse',
   vig: true,
   rolls: 'true',
   pal: 'red',
@@ -95,7 +95,7 @@ try {
   const { freeFly: _a, fly: _b, flyVR: _c, ...was } = JSON.parse(read('vector-run-settings', 'rail-shooter-settings', 'rr-settings') || '{}');
   Object.assign(S, was);
   if (S.pilot !== 'auto') S.pilot = 'free';
-  if (S.steer !== 'mouse') S.steer = 'keys';
+  if (S.fly !== 'keys') S.fly = 'mouse';
   if (S.rolls !== 'sim') S.rolls = 'true';
 } catch {
   /* corrupt settings: keep defaults */

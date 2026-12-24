@@ -46,7 +46,7 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8 };
 /** dev only: the first seed from this one whose layout has everything the link asks for */
 function devSeed(seed: number, n: number, sky: boolean) {
   const asks: [string, (L: Level) => unknown][] = [
@@ -56,6 +56,7 @@ function devSeed(seed: number, n: number, sky: boolean) {
     ['valley', (L) => L.hops?.some((h) => h.valley)],
     ['slide', (L) => L.slides?.[0]],
     ['train', (L) => L.train],
+    ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
   const on = asks.filter(([k]) => devParam(k));
   if (!on.length) return seed;
@@ -189,6 +190,15 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?orb=1 starts just before the first time the Gyre rolls past close to you (?orb=far: far off) */
+  if (import.meta.env.DEV && devParam('orb')) {
+    const o = G.L.orbs?.find((q) => q.kind === (devParam('orb') === 'far' ? 'far' : 'chase'));
+    if (o) {
+      for (const q of G.L.orbs!) if (q.z < o.z) q.done = 1;
+      G.z = o.z - G.v * 2;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    }
+  }
   /* dev only: ?slide=1 starts just before the first rockslide */
   if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
     G.z = G.L.slides[0].z - G.v * 6;
@@ -270,6 +280,7 @@ export function enter() {
   G.wing = null;
   G.dog = null;
   G.con = null;
+  G.orb = null;
   G.turn = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
   G.sats = Math.max(1, G.sats);

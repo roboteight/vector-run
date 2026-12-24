@@ -87,6 +87,8 @@ export function drawSpider(b: Boss, fade: number) {
     m.tube(mix(root, knee, 0.28), mix(root, knee, 0.66), 4.6, 4.2, 8, C, { dark: 0.14, lit: 0.38, bias: 0.4 });
     m.tube(mix(knee, ankle, 0.08), mix(knee, ankle, 0.55), 3.4, 2.7, 7, SC, { dark: 0.1, lit: 0.34 });
     m.tube(mix(knee, ankle, 0.5), mix(knee, ankle, 0.95), 3, 2.2, 7, SC, { dark: 0.12, lit: 0.36 });
+    /* (the joint it bends at: a hinge, until it's the one to shoot, when it has the red cap below) */
+    if (stg !== 1) hinge(knee, 4.6, 4.2);
     hinge(ankle, 3.2, 3);
     m.tube(ankle, mix(ankle, foot, 0.62), 2.5, 1.9, 7, AC, { dark: 0.14, lit: 0.38 });
     m.tube(mix(ankle, foot, 0.62), foot, 1.9, 0.4, 5, stg ? BURNT : STEEL, { lit: 0.45 });

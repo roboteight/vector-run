@@ -3,6 +3,7 @@
 import { drawBastion } from './bossBastion';
 import { levBeam, levFar, levHides, levStands } from './bossLev';
 import { drawGunship } from './bossGunship';
+import { drawGyre } from './bossGyre';
 import { drawIronclad } from './bossIron';
 import { drawHydra } from './bossHydra';
 import { CLOUD_T } from '../game/bastionShape';
@@ -14,7 +15,7 @@ import { hidden } from '../game/bossBody';
 import { spiderLens } from '../game/spiderShape';
 import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { bLocal, boxMesh, bWorld, look, segOff, segPos } from '../game/bossShape';
+import { bLocal, boxMesh, bWorld, look, segPos } from '../game/bossShape';
 import { mixW, shade } from '../settings';
 import { G } from '../state';
 import type { Boss, BossSeg, Mesh3, V3 } from '../types';
@@ -23,7 +24,10 @@ import { glow } from './canvas';
 import { ico, type Mesh } from './meshes';
 import { circ } from './shapes';
 import { aboveWater, bLines, flushLayers, layers, paint, plates, projV, strokeQ, water, occ } from './bossKit';
-import { newBossExtras } from './bossNew';
+import { milExtras } from './bossMil';
+import { drawCrow } from './bossCrow';
+import { drawVesper } from './bossVesper';
+import { vesperLens, V_LASER } from '../game/vesperShape';
 import { milOver } from './bossMil';
 import { rec } from './record';
 
@@ -78,11 +82,16 @@ function hull(P: [number, number][]) {
 /** each boss's own silhouette: spikes and wings, jaws and fangs, legs and eyes, or blades and horns */
 function bossExtras(b: Boss, fade: number) {
   const C1 = look.col;
-  if (newBossExtras(b, fade)) {
-    /* the Vesper and Gyre draw themselves (bossNew.ts) */
+  if (b.kind === 'vesper') {
+    drawVesper(b, fade);
+    levBeam(b, fade, vesperLens(b), V_LASER);
+  } else if (b.kind === 'stormcrow') drawCrow(b, fade);
+  else if (milExtras(b, fade)) {
+    /* (the military bosses draw themselves: bossMil.ts) */
   } else if (b.kind === 'bastion') drawBastion(b, fade);
   else if (b.kind === 'ironclad') drawIronclad(b, fade);
   else if (b.kind === 'maw') drawGunship(b, fade);
+  else if (b.kind === 'gyre') drawGyre(b, fade);
   else if (b.kind === 'widow') {
     drawSpider(b, fade);
     levBeam(b, fade, spiderLens(b), 13);
@@ -135,7 +144,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
+const solid = (b: Boss) => b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);
@@ -325,9 +334,8 @@ function drawBoss() {
     }
     const ca = Math.cos(g.a),
       sa = Math.sin(g.a),
-      o = segOff(g, b),
       Q = projV(BM.seg.v, (v) => {
-        const w = bWorld((v[0] * ca - v[1] * sa) * rs + o[0], (v[0] * sa + v[1] * ca) * rs + o[1], v[2] + o[2], rot);
+        const w = bWorld((v[0] * ca - v[1] * sa) * rs, (v[0] * sa + v[1] * ca) * rs, v[2], rot);
         return cs(w[0], w[1], w[2]);
       });
     if (Q) {
@@ -388,6 +396,11 @@ function drawBoss() {
   /* (in the open: weapons round the far side of its hull are out of reach, in VR too, and so is a core behind its tower) */
   if (wide && rec.on && occ.test) for (const g of b.segs) if (g.sx != null && occ.test(b.def.pos!(g.i, b))) g.sx = null;
   if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
+  /* (the Gyre, with its plates shut over it) */
+  if (b.kind === 'gyre' && b.orb) {
+    b.core.sx = null;
+    return;
+  }
   /* (the Bastion, fighting on without its reactor) */
   if (b.kind === 'bastion' && b.core.gone) {
     b.core.sx = null;

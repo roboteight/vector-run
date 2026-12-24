@@ -1,6 +1,8 @@
 /* The dogfight arena: open sky over a neon ground grid, a ring of beacon pylons with a fence line marking the
    edge of the combat area (the beacons blink; steady with Reduce motion), a ring of mountains beyond, and your
    Guard squadron. The track isn't drawn out here: you can face any way. */
+import { isUnit } from '../game/fliers';
+import { drawUnit } from './units';
 import { F, FAR, H, W } from '../config';
 import { ctx } from '../dom';
 import { P, S } from '../settings';
@@ -8,6 +10,7 @@ import { G } from '../state';
 import type { AirPilot, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
 import { AWAY_T, isGun } from '../game/airfight';
+import { isBoss, leadAt } from '../game/follow';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
 import { drawDrone } from './drone';
@@ -232,20 +235,20 @@ export function airScene() {
 }
 
 const at = (a: AirPilot): V3 => [a.x, a.y, a.z];
-/** the bandit (or, with Auto-follow, carrier gun) your craft is after: a cyan diamond round it, and under it Following
-    while you're being flown after it, or Closest while you steer for yourself */
+/** what you're locking on to or following: a cyan diamond round it, and under it Following once you are */
 function drawLock() {
   const f = G.af!;
   /* (the headset draws its own) */
-  const lock = f.lock ?? f.tgt;
-  if (rec.on || !lock || f.ph !== 'fight') return;
-  const gun = isGun(lock),
-    a = isGun(lock) ? cvWorld(G.cv!, lock.l) : at(lock.ap!),
+  const lead = f.fol ?? f.seek?.o,
+    lock = lead ? null : (f.lock ?? f.tgt);
+  if (rec.on || (!lock && !lead) || f.ph !== 'fight') return;
+  const gun = !!lock && isGun(lock),
+    a: V3 = lead ? leadAt(lead) : isGun(lock!) ? cvWorld(G.cv!, lock.l) : at(lock!.ap!),
     c = cs(...a);
   ctx.strokeStyle = ctx.fillStyle = '#2ee8ff';
   ctx.lineWidth = 2;
   if (c[2] < 4) return;
-  const r = Math.max(22, Math.min(90, ((gun ? 9 : 5.5) * F) / c[2])),
+  const r = lead && isBoss(lead) ? Math.max(60, Math.min(210, (34 * F) / c[2])) : Math.max(22, Math.min(90, ((gun ? 9 : 5.5) * F) / c[2])),
     x = W / 2 + (c[0] / c[2]) * F;
   let y = H / 2 - (c[1] / c[2]) * F;
     ctx.beginPath();
@@ -262,7 +265,7 @@ function drawLock() {
   y += r + 16;
   ctx.font = "600 14px 'Chakra Petch', system-ui, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText((f.own ?? 0) < 0.5 ? 'Following' : 'Closest', x, y);
+  if (f.fol || lock) ctx.fillText('Following', x, y);
 }
 
 /** your Guard squadron in the arena */
@@ -283,7 +286,8 @@ export function drawAirAllies() {
   /* shot-down bandits, spinning down in flames */
   for (const w of f.wrecks ?? []) {
     const a = w.a;
-    if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, 1.1, a.yaw, a.pitch);
+    if (isUnit(w.type)) drawUnit(w.type, at(a), a.bank, w.t, false, a.yaw, a.pitch);
+    else if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, 1.1, a.yaw, a.pitch);
     else drawFighter(a.x, a.y, a.z, a.bank, w.t, w.seed, RAIDER_LOOK, 1.3, a.yaw, a.pitch);
   }
   drawLock();

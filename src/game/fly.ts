@@ -1,6 +1,6 @@
-/* Who steers in a dogfight on a flat screen. With the keyboard and mouse, W A S D fly and the mouse (or the arrow keys)
-   only aims, so reaching for a button on the screen never turns you. On a touch screen, with letter shortcuts off, or if
-   you choose it in Options, your aim steers instead: out toward an edge turns you that way. */
+/* Who steers in open flight on a flat screen. Your aim does: out from the middle turns you that way, but never while it's over a
+   button. W A S D fly as well. An option leaves it all to those keys, with the mouse only aiming (not by touch, or with letter
+   shortcuts off, when there are no such keys). */
 import { S } from '../settings';
 import { G, inp } from '../state';
 import type { AirFight } from '../types';
@@ -12,8 +12,8 @@ export const flies = (f: AirFight) => {
   const c = f.bs ?? f.mop;
   return c ? c === 'free' : S.pilot !== 'auto';
 };
-/** W A S D are flying your craft right now */
-export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && flies(G.af) && S.steer === 'keys' && S.letters && !byTouch();
+/** W A S D fly your craft right now (rather than moving your aim) */
+export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && flies(G.af) && S.letters && !byTouch();
 /** what those keys are asking for: right and down are positive, as for the VR stick */
 export const keyStick = (): [number, number] => {
   const k = inp.keys;

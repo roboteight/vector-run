@@ -155,7 +155,9 @@ export function drawChest() {
     /* (in the open, only the crates hanging out there; on the rail, only the rail's) */
     if (out !== !!p.wp) continue;
     if (p.zw != null && p.zw - G.z > 1) hatch(p.t, p.x, p.zw);
-    if (!p.gone) crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw);
+    if (p.gone) continue;
+    if (p.wp && p.kind !== 'chest') coin(p);
+    else crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw);
   }
 }
 
@@ -224,6 +226,68 @@ function lineSet(col: string, pairs: [V3, V3][], al = 1, lw = 2) {
   ctx.globalAlpha = 1;
 }
 
+/** health or ammo floating in the open: a thick coin turning in the air, as the special weapons' diamonds do. White with a red
+    cross for health; gold, with three rounds on it, for ammo */
+const COIN = 2.3;
+function coin(p: Pack) {
+  const w = p.wp!,
+    you = G.af?.p ?? [w[0], w[1], w[2] - 1],
+    aid = p.kind === 'aid',
+    /* (it swings from side to side rather than right round, so you can always see what it is) */
+    a = Math.atan2(you[0] - w[0], w[2] - you[2]) + (S.calm ? 0.25 : Math.sin(p.t * 2) * 0.85),
+    ca = Math.cos(a),
+    sa = Math.sin(a),
+    y0 = w[1] + (S.calm ? 0 : Math.sin(p.t * 1.7) * 0.4),
+    P = (x: number, y: number, d: number): V3 => cs(w[0] + x * ca - d * sa, y0 + y, w[2] + x * sa + d * ca),
+    n = aid ? 16 : 6,
+    ring = (r: number, d: number) => Array.from({ length: n }, (_, i) => P(Math.sin(((i + 0.5) / n) * 6.2832) * r, Math.cos(((i + 0.5) / n) * 6.2832) * r, d)),
+    front = ring(COIN, -0.35),
+    back = ring(COIN, 0.35),
+    m = P(0, 0, 0),
+    col = p.hit > 0 ? HIT : aid ? AID_COL : ECOL_GOLD;
+  if (m[2] <= NEAR * 2) return;
+  const fill = (v: V3[], c: string, faces?: number[][]) => {
+      if (rec.on) rec.parts.push({ v, e: [], col: c, lw: 0, solid: false, faces: faces ?? [v.map((_, i) => i)], fill: c });
+      else {
+        const q = clipN(v);
+        if (q.length < 3) return;
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        q.forEach((s, i) => (i ? ctx.lineTo(...(pj(s).slice(0, 2) as [number, number])) : ctx.moveTo(...(pj(s).slice(0, 2) as [number, number]))));
+        ctx.closePath();
+        ctx.fill();
+      }
+    },
+    line = (v: V3[], c: string, lw: number, shut = true) => {
+      const k = v.length - (shut ? 0 : 1);
+      if (rec.on) rec.parts.push({ v, e: Array.from({ length: k }, (_, i) => [i, (i + 1) % v.length]).flat(), col: c, lw: lw / 2, solid: false });
+      else {
+        ctx.beginPath();
+        for (let i = 0; i < k; i++) seg2(v[i], v[(i + 1) % v.length]);
+        ctx.strokeStyle = c;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+    };
+  fill(back, aid ? '#9aa8b4' : '#7a5c10');
+  for (let i = 0; i < n; i++) fill([back[i], back[(i + 1) % n], front[(i + 1) % n], front[i]], aid ? '#9aa8b4' : '#7a5c10');
+  fill(front, aid ? '#e6edf2' : '#2a2006');
+  line(back, col, 1.4);
+  line(front, col, 2.4);
+  if (aid) {
+    const s = 0.48,
+      b = 1.45,
+      v = ([[-s, b], [s, b], [s, s], [b, s], [b, -s], [s, -s], [s, -b], [-s, -b], [-s, -s], [-b, -s], [-b, s], [-s, s]] as const).map(([x, y]) => P(x, y, -0.4));
+    fill(v, AID_COL, [[0, 1, 6, 7], [10, 3, 4, 9]]);
+  } else
+    for (const x of [-1, 0, 1]) {
+      const v = ([[-0.32, -1.1], [0.32, -1.1], [0.32, 0.5], [0, 1.25], [-0.32, 0.5]] as const).map(([u, y]) => P(x * 0.95 + u, y, -0.4));
+      fill(v, ECOL_GOLD);
+    }
+  [p.sx, p.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
+  p.sr = Math.max(24, (COIN * 1.3 * F) / m[2]);
+  p.cz = m[2];
+}
 function crate(dh: [number, number], t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null, zw?: number) {
   const c = { t },
     [d, h] = dh,
@@ -231,7 +295,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     lift = zw != null,
     /* a roadside crate: standing still on the ground, no parachute */
     still = tgt?.gz != null,
-    /* one hanging under its parachute out in the open, turned to face you */
+    /* the ammo chest floating out in the open, turned to face you (no parachute, since it isn't falling) */
     wp = tgt?.wp,
     you = G.af?.p,
     z = wp ? wp[2] : G.z + d,
@@ -308,7 +372,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
   if (tgt) {
     /* (still falling on its parachute: the target takes in the crate and the canopy over it, so it can be shot
        down out of the sky) */
-    const air = !!wp || (!lift && !still && c.t < CHEST_FALL),
+    const air = !wp && !lift && !still && c.t < CHEST_FALL,
       m = P(0, air ? 1.8 : 0, 0);
     if (m[2] > NEAR * 2) {
       [tgt.sx, tgt.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
@@ -389,6 +453,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     lineSet(LIFT_COL, SL, 1, 1.6);
     return;
   }
+  if (wp) return;
   if (still) {
     /* a beacon on a short mast, blinking (steady with Reduce motion), so you spot it in time to shoot it */
     const on = S.calm || Math.sin(c.t * 7) > -0.2,
@@ -416,7 +481,7 @@ function crate(dh: [number, number], t: number, across: number, kind: Pack['kind
     return;
   }
   /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
-  const fold = wp ? 0 : Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
+  const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
   if (fold < 1) {
     const top = 6.5 - fold * 4,
       R = 4.2 * (1 - fold * 0.7),

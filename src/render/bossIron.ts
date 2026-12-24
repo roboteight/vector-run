@@ -8,6 +8,7 @@ import type { Boss, V2, V3 } from '../types';
 import { skin } from './bossGunship';
 import { shadow } from './bossMil';
 import { dets, louvres, piping, seams, Solid, type Look } from './solid';
+import { tyre } from './tyre';
 
 const GLASS = '#bff6ff',
   STEEL = '#8fa9b5',
@@ -40,13 +41,7 @@ export function drawIronclad(b: Boss, fade: number) {
   const roll = (b.mv?.[1] ?? b.t * 3) / 5.4;
   for (const s of [-1, 1]) {
     for (const z of [-16, -4.6, 6.8, 18.2, 29.6, 41]) {
-      m.tube([s * 28, -14.4, z], [s * 34, -14.4, z], 5.4, 5.4, 12, C, { dark: 0.05, lit: 0.16, lw: 0.9 });
-      const spoke: V3[][] = [];
-      for (let k = 0; k < 5; k++) {
-        const a = -roll + k * 1.2566;
-        spoke.push([[s * 34.2, -14.4 + Math.sin(a) * 1.2, z + Math.cos(a) * 1.2], [s * 34.2, -14.4 + Math.sin(a) * 3.8, z + Math.cos(a) * 3.8]]);
-      }
-      m.lines(spoke, STEEL, 1.4, 0.8, 1.5);
+      tyre(m, s * 28, s * 34, -14.4, z, 5.4, C, -roll, { n: 16, bias: 0.5 });
     }
     for (let z = -25; z < 46; z += 14.2)
       m.box([Math.min(s * 34.4, s * 35.6), Math.max(s * 34.4, s * 35.6), z, z + 14.2], -13.6, -8, C, { dark: 0.12, lit: 0.3, bias: 1 }, { left: louvres(0.15, 0.85, 0.25, 0.8, 3), right: louvres(0.15, 0.85, 0.25, 0.8, 3) });

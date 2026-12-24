@@ -3,7 +3,9 @@
 import type { Boss, V3 } from '../types';
 import { bLegAt, lower } from './bastionShape';
 import { headAt, neckAt } from './hydraShape';
+import { BALL, gLegAt, legsOut } from './gyreShape';
 import { legAt } from './spiderShape';
+import { tilted } from './vesperShape';
 
 /** what you can fly into: fat lines from one point to another (radius last) */
 export function solids(b: Boss): [V3, V3, number][] {
@@ -13,6 +15,21 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[0, 1.5, 24], [0, 3, 66], 5],
       [[-21, -1.5, 0], [21, -1.5, 0], 6.5],
       ...(b.loop ? ([[[-17, 4, 23], [17, 4, 23], 5.5]] as [V3, V3, number][]) : []),
+    ];
+  if (b.kind === 'stormcrow')
+    return [
+      [[0, -1, -52], [0, 0, -20], 7],
+      [[0, 0, -20], [0, 0, 44], 13],
+      ...[-1, 1].map((s): [V3, V3, number] => [[s * 12, 2, 10], [s * 48, -1, 30], 6]),
+      ...[-1, 1].map((s): [V3, V3, number] => [[s * 10, 4, 38], [s * 16, 20, 47], 4]),
+    ];
+  if (b.kind === 'vesper')
+    return [
+      [[0, 0, -34], [0, 0, 20], 12],
+      [[0, 2, 20], [0, 3, 46], 6],
+      [[-40, 3.5, 0], [40, 3.5, 0], 7],
+      [[-18, 6, 43], [18, 6, 43], 7],
+      ...[-1, 1].map((s): [V3, V3, number] => [tilted(s, b.tlt ?? 0, [0, -10, 0]), tilted(s, b.tlt ?? 0, [0, 13, 0]), 8]),
     ];
   if (b.kind === 'bastion')
     return [
@@ -48,6 +65,16 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[0, 0, -4], [0, 0, 8], 12],
       [[-20, 6, 17], [20, 6, 17], 9],
     ];
+  if (b.kind === 'gyre') {
+    const o: [V3, V3, number][] = [[[-4, 0, 0], [4, 0, 0], BALL - 1]];
+    if (legsOut(b) > 0.5)
+      for (let i = 0; i < 6; i++) {
+        if (b.segs[i]?.gone) continue;
+        const l = gLegAt(b, i);
+        o.push([l.root, l.knee, 4.6], [l.knee, l.ankle, 4], [l.ankle, l.foot, 3]);
+      }
+    return o;
+  }
   const out: [V3, V3, number][] = [[[0, 5, -24], [0, 6, 42], 20]];
   for (let i = 0; i < 8; i++) {
     if (b.segs[i]?.gone) continue;
@@ -58,19 +85,52 @@ export function solids(b: Boss): [V3, V3, number][] {
 }
 /** the hull, as an egg: its middle and half sizes */
 const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
+  stormcrow: [[0, 0, 0], [9, 5.6, 40]],
+  vesper: [[0, -0.6, -4], [10, 6.4, 30]],
   maw: [[0, -0.5, 0], [5.8, 6.6, 24]],
   bastion: [[0, 2.5, 0], [12.5, 11.5, 10]],
   ironclad: [[0, -13.5, 8], [28, 6, 38]],
   kraken: [[0, 8, 0], [13, 15, 14]],
   hydra: [[0, 1, 1], [18, 10.5, 17]],
   reaper: [[0, -2, 0], [21, 9.5, 27]],
+  gyre: [[0, -2, 0], [24, 13, 24]],
   widow: [[0, 4, 9], [14, 13, 34]],
 };
-/** is p hidden from eye (both in the boss's frame) by its hull */
+/** a boss's wings, as flat panels on each side: across, height, and front and back edge at the inner end, then at the outer. The
+    weapons on top can't be hit from beneath, nor the ones slung below from above */
+type Edge = [number, number, number, number];
+type Panel = [Edge, Edge];
+const WINGS: Partial<Record<Boss['kind'], Panel[]>> = {
+  stormcrow: [
+    [[9.5, 1.6, -11, 33], [22, 2.6, -2, 36]],
+    [[22, 2.6, -2, 36], [34, 1.4, 9, 40]],
+    [[34, 1.4, 9, 40], [48, -1, 22, 43]],
+  ],
+  vesper: [[[9, 3.2, -11.5, 10.5], [39, 4, -7.5, 6.5]]],
+};
+function byWing(b: Boss, eye: V3, p: V3): boolean {
+  for (const [i, o] of WINGS[b.kind] ?? [])
+    for (const s of [-1, 1]) {
+      const [x0, y0, a0, z0] = i,
+        [x1, y1, a1, z1] = o,
+        /* how far a point is above the panel */
+        up = (q: V3) => q[1] - y0 - ((q[0] * s - x0) * (y1 - y0)) / (x1 - x0),
+        h0 = up(eye),
+        h1 = up(p);
+      if (h0 * h1 >= 0) continue;
+      const t = h0 / (h0 - h1),
+        k = ((eye[0] + (p[0] - eye[0]) * t) * s - x0) / (x1 - x0),
+        z = eye[2] + (p[2] - eye[2]) * t;
+      if (k > 0 && k < 1 && z > a0 + (a1 - a0) * k && z < z0 + (z1 - z0) * k) return true;
+    }
+  return false;
+}
+/** is p hidden from eye (both in the boss's frame) by its hull or its wings */
 export function hidden(b: Boss, eye: V3, p: V3): boolean {
   const g = EGG[b.kind];
   /* (split open, there's nothing left to hide behind) */
   if (!g || (b.kind === 'kraken' && b.crip)) return false;
+  if (byWing(b, eye, p)) return true;
   const [c, r] = g,
     e = eye.map((v, i) => (v - c[i]) / r[i]),
     d = p.map((v, i) => (v - c[i]) / r[i] - e[i]),

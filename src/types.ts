@@ -8,7 +8,9 @@ export interface Mesh3 {
   f: number[][];
 }
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | GroundType | 'pu';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | UnitType | GroundType | 'pu';
+/** the bigger enemy planes (game/fliers.ts) */
+export type UnitType = 'lifter' | 'hornet' | 'vortex' | 'rook';
 /** vehicles that drive on the open range and through grid halls (game/ground.ts) */
 export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck';
 /** enemies built from a chain of segments that all have to be shot down */
@@ -89,6 +91,16 @@ export interface Target {
   fl?: number;
   flc?: number;
 }
+/** a flare off a boss. The ones it drops to break your lock (bait) are targets too: your reticle takes them for the real thing,
+    until you've been fooled by that one (known) */
+export interface Decoy extends Target {
+  p: V3;
+  v: V3;
+  t: number;
+  life: number;
+  bait?: 1;
+  known?: 1;
+}
 /** A target the renderer has placed on screen this frame. */
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
@@ -124,6 +136,13 @@ export interface Enemy extends Target {
   /** a fighter called in for a boss's second battle: fires faster */
   /** half of a Hydra's head: its reactor stays shut while any are flying */
   split?: 1;
+  /** a Vortex winding up (seconds left), and whether it's been called out; a Broodlifter's next Stinger, and how many it has let go;
+      a Rook's heat seekers fired on this run */
+  chg?: number;
+  told?: 1;
+  brood?: number;
+  kids?: number;
+  shot?: 1;
   fierce?: 1;
   /** a drone's launch point (offsets from the track, like ox and oy): where it came out of the Leviathan's bay */
   fx?: number;
@@ -185,7 +204,7 @@ export interface Missile {
   gone?: 1;
   /** in a dogfight it flies through the arena, not across the screen: where it is, its velocity, where it has been, and
       what it's after (which may be behind you) */
-  air?: { p: V3; v: V3; tr: V3[]; o: Target | null };
+  air?: { p: V3; v: V3; tr: V3[]; o: Target | null; fl?: Decoy };
 }
 
 /** a decoy flare: across and up from the rail, how far ahead of you, its drift, and how long it's burned */
@@ -208,6 +227,8 @@ export interface Bullet extends Target {
   gt?: 1;
   /** a heat seeker: it steers after you */
   hm?: 1;
+  /** (one fired by a plane) */
+  sk?: 1;
   /** lured away by a flare: it can no longer hit you */
   dec?: 1;
   x: number;
@@ -313,7 +334,9 @@ export interface Block {
   mid?: 1;
   prop?: 1;
 }
-export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover';
+export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover' | 'taxi' | 'bigsuv' | 'offroad' | 'offroadopen' | 'police' | 'policesuv' | 'ambulance' | 'firetruck';
+/** every civilian, aircraft too */
+export type CivKind = CarKind2 | 'newsheli' | 'airliner' | 'privatejet';
 /** something to shoot in a city: a rooftop gun, a roadblock's gun post or barrier, a dish or tank, an air bridge, or
     a car. x across from the rail, y from its height. foe: it fires at you */
 export interface CityBit extends Target {
@@ -461,6 +484,10 @@ export interface Level {
       way it goes */
   hops?: Hop[];
   slides?: Slide[];
+  /** where the Gyre rolls by before its fight (level/orbs.ts): far off, or close enough to chase */
+  orbs?: { z: number; kind: 'far' | 'chase'; done?: 1 }[];
+  /** the stretch it does that in, in place of a train */
+  chase?: { z: number; end: number; open: number };
   /** where you catch up with a supply convoy, and where it gets away */
   convoy?: { z: number; end: number; done?: 1 };
   /** how many layouts were tried to get this one */
@@ -816,7 +843,22 @@ export interface Boss {
   /** rockets waiting to leave their tubes in a ripple: when (in boss time), which pod and which tube */
   rip?: { at: number; i: number; k: number; sp?: number }[];
   /** launch smoke hanging where rockets left their tubes: boss-local points, and seconds since */
-  smk?: { p: V3; t: number }[];
+  smk?: { p: V3; t: number; hurt?: 1 }[];
+  /** (flying, every weapon on one side gone) how far that has tipped it, which side, and seconds to the next puff of smoke */
+  sag?: number;
+  sagS?: number;
+  sagT?: number;
+  /** what's streaming off its wrecked side, in the world: smoke, fire and sparks */
+  wr?: { k: 'smoke' | 'fire' | 'spark'; p: V3; v: V3; t: number; life: number; r: number }[];
+  /** (the Storm Crow) flares it has dropped to draw off your missiles, each good for one, and seconds till it can drop more */
+  flr?: Decoy[];
+  flrT?: number;
+  /** a run of flares still to come (waves left, seconds to the next) as it breaks your lock; and what it had when you started
+      following: which lock that was, its weapons, and all its strength */
+  slv?: { n: number; t: number };
+  led?: { at: number; n: number; hp: number };
+  /** how much its toughest weapon takes */
+  one?: number;
   /** a ground boss turns a little as it swerves (radians, about the vertical) */
   yaw?: number;
   /** a jump jet's nozzles: 0 pointing down at the ground (hovering), 1 pointing back (flying) */
@@ -849,6 +891,9 @@ export interface Boss {
   cvAsk?: 1;
   cvFlee?: 1;
   gait?: number;
+  /** the War Machine: how far it's down on its treads (0 to 1), and how far they've run */
+  knl?: number;
+  run?: number;
   wade?: number;
   steps?: { p: V3; t: number; wet: number }[];
   lph?: number[];
@@ -868,6 +913,19 @@ export interface Boss {
       it, which way it points, the sweep's start and how far it has swept, and the time to its next attack */
   lz?: 'out' | 'aim' | 'fire' | 'back';
   lzE?: number;
+  /** the Vesper: how far its rotors are tipped forward, and how many passes it has made */
+  tlt?: number;
+  /** the Storm Crow in the open: what it's doing, for how long and until when, which side it favours, the height it's making for, and
+      how long you've been on its tail */
+  man?: 'loop' | 'run' | 'break' | 'hang' | 'lead' | 'dash';
+  /** (the Storm Crow) where it has been, newest last: you fly along this when you follow it */
+  path?: V3[];
+  manT?: number;
+  manN?: number;
+  tack?: 1 | -1;
+  climb?: number;
+  onIt?: number;
+  runs?: number;
   lzT?: number;
   lzY?: number;
   lzB?: number;
@@ -899,6 +957,15 @@ export interface Boss {
   dr?: { p: V3; v: V3; yaw: number; pitch: number; bank: number; a: number; t: number };
   /** the satellite strike the drone is calling down: how long it has been guiding it, the last warning given, and once it fires, for how long */
   sky?: { t: number; said: number; hit?: number };
+  /** (the Gyre) how far shut it is (1 a ball, 0 open on its legs), what it's doing and for how long, how far the ball has turned, which way its
+      top half points, how high it was as it began to fold, and how many times it has charged this roll */
+  orb?: number;
+  orbP?: 'walk' | 'shut' | 'roll' | 'open';
+  orbT?: number;
+  rla?: number;
+  tw?: number;
+  from?: number;
+  rams?: number;
   /** it can't turn until then (b.t): it's just landed */
   stun?: number;
   air?: 1;
@@ -1072,6 +1139,8 @@ export interface AirAlly {
   tgt: Enemy | null;
   /** seconds since it was hit, while it's away for repairs */
   down?: number;
+  /** heading home for good, not hit */
+  home?: 1;
   sx?: number | null;
   sy?: number;
 }
@@ -1082,6 +1151,9 @@ export interface AirFight {
   bs?: 'free' | 'ring';
   /** the boss is down, and its last planes are left to shoot down: how you were flying round it */
   mop?: 'free' | 'ring';
+  /** (then) how many of them the Guard may still finish off, and whether it has gone home and left you the last */
+  quota?: number;
+  solo?: 1;
   /** (flying free round a boss) you've taken the controls */
   flown?: 1;
   sea?: boolean;
@@ -1132,6 +1204,19 @@ export interface AirFight {
   /** (W A S D) the stick those keys stand for, easing across */
   stick?: [number, number];
   own?: number;
+  /** (flying free) what you've chosen to follow, how long you've been steering out of it, and when you began; what's in your reticle that could be,
+      for how long, and how long since it left; when that was last read out; and whether you've been told how to steer */
+  fol?: Enemy | Boss | null;
+  folT?: number;
+  folAt?: number;
+  /** following a boss: how far above (1) or below (-1) it you've slid */
+  rise?: number;
+  /** shots at something else while following (three quick ones end it), and set when what you followed has shaken you off */
+  astray?: number;
+  shook?: 1;
+  seek?: { o: Enemy | Boss | Decoy; t: number; off: number; said?: 1 } | null;
+  toldAt?: number;
+  told?: 1;
   /** your velocity while carried along behind it */
   lv?: V3;
   /** following the curve of the arena's edge: which way round; and your turn last frame */
@@ -1179,7 +1264,7 @@ export interface AirFight {
 /** a shot-down bandit falling in flames: it explodes when it hits the ground */
 export interface AirWreck {
   a: AirPilot;
-  type: 'raider' | 'drone';
+  type: EnemyType;
   seed: number;
   t: number;
   vy: number;
@@ -1333,7 +1418,7 @@ export interface Game {
   /** the traffic in view, how far ahead it has been filled in, and the traffic lights' clock */
   /** when you last shot a civilian vehicle, and when you were last told off for it (seconds) */
   civ?: { last: number; told: number };
-  traf?: { cars: Car[]; z: number; t: number } | null;
+  traf?: { cars: Car[]; z: number; t: number; airT?: number; air?: { k: CivKind; reg: string; x: number; y: number; z: number; vx: number; vz: number; t: number } } | null;
   /** friendly fighters on the scene */
   wing?: Wing | null;
   dog?: Dog | null;
@@ -1372,6 +1457,9 @@ export interface Game {
     shells: { g: number; o: Target; t: number; from: V3; to: V3; out?: 1; done?: 1 }[];
   } | null;
   artDone?: 0 | 1;
+  /** the Gyre rolling by on the rail (game/orb.ts): seconds, how long it's here, which side it came from, how far ahead it is, to its next
+      burst, the shots still to come, and how many bursts */
+  orb?: { b: Boss; kind: 'far' | 'chase'; t: number; T: number; side: number; d: number; fire: number; q: { at: number; i: number; sp: number }[]; x: number } | null;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */
   con?: { side: number; rows: number; t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */

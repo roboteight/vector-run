@@ -4,7 +4,7 @@
    (the guns) are drawn as solid boxes in boss.ts; this draws the body and legs under them (warBody) and the guns'
    own detail over them (warOver). In a lagoon its legs stand in the water: everything is cut off at the surface
    (water.on, set in boss.ts), and each footfall splashes. */
-import { WAR_AXIS, WAR_BASE, WAR_WADE, warEl, warHip, warKnee, warFoot, warMuzzle, warPos, warPt, warTurn, warYaw, warBarrel, warDip, look } from '../game/bossShape';
+import { WAR_AXIS, WAR_BASE, WAR_DROP, WAR_WADE, warEl, warHip, warKnee, warFoot, warMuzzle, warPos, warPt, warTurn, warYaw, look } from '../game/bossShape';
 import { S } from '../settings';
 import type { Boss, V3 } from '../types';
 import { bLines, diam, glowAt, plates, prism } from './bossKit';
@@ -73,6 +73,59 @@ function torsoAt(z: number): [number, number, number] {
   return [6, 6, 1];
 }
 
+/** the tread on the back of a lower leg, from the knee to the ankle: folded away as it walks, under it when it kneels.
+    Road wheels, a sprocket at each end, an armoured skirt, and links that run round it */
+function tread(b: Boss, kn: V3, an: V3, fade: number) {
+  const C1 = look.col,
+    L = Math.hypot(an[1] - kn[1], an[2] - kn[2]) || 1,
+    d = [(an[1] - kn[1]) / L, (an[2] - kn[2]) / L],
+    n = [d[1], -d[0]],
+    /* (u along the leg from the knee, v away from it) */
+    at = (u: number, v: number): [number, number] => [kn[1] + d[0] * u + n[0] * v, kn[2] + d[1] * u + n[1] * v],
+    r = 2.35,
+    a0 = 0.6,
+    a1 = L + 1.2,
+    mid = (a0 + a1) / 2,
+    x0 = an[0] - 3,
+    x1 = an[0] + 3,
+    end = (c: number, from: number): [number, number][] => Array.from({ length: 6 }, (_, i) => at(c + Math.cos(from + (i / 5) * Math.PI) * r, r + Math.sin(from + (i / 5) * Math.PI) * r)),
+    prof = [...end(a1 - r, -Math.PI / 2), ...end(a0 + r, Math.PI / 2)],
+    cen: V3 = [an[0], ...at(mid, r)];
+  plates(prism(prof, x0, x1), cen, C1, fade, { dark: 0.07, lit: 0.28, lw: 1.1 });
+  plates(prism([at(a0 + 1, -0.3), at(a1 - 1, -0.3), at(a1 - 2, 1.5), at(a0 + 2, 1.5)], x0 - 0.5, x1 + 0.5), [an[0], ...at(mid, 0.6)], C1, fade, { dark: 0.12, lit: 0.42, lw: 1 });
+  const disc = (x: number, u: number, v: number, q: number, k = 9): V3[] => Array.from({ length: k }, (_, i): V3 => [x, ...at(u + Math.cos((i / k) * 6.283) * q, v + Math.sin((i / k) * 6.283) * q)]),
+    wheels: V3[][] = [],
+    fine: V3[][] = [],
+    spin = S.calm ? 0 : -(b.run ?? 0) / r;
+  for (const x of [x0 - 0.15, x1 + 0.15]) {
+    for (let k = 0; k < 4; k++) {
+      const u = a0 + r + (k * (a1 - a0 - 2 * r)) / 3,
+        a = spin + k;
+      wheels.push(disc(x, u, r + 0.5, k % 3 ? 1.45 : 1.8));
+      fine.push([[x, ...at(u - Math.cos(a) * 1.3, r + 0.5 - Math.sin(a) * 1.3)], [x, ...at(u + Math.cos(a) * 1.3, r + 0.5 + Math.sin(a) * 1.3)]]);
+    }
+  }
+  plates(wheels, cen, C1, fade, { dark: 0.16, lit: 0.42, lw: 0.9 });
+  bLines(fine, 0, look.core, 1, 0.4, fade * 0.8);
+  /* the links across the outside of the track */
+  const seg = prof.map((p, i) => Math.hypot(p[0] - prof[(i + 1) % prof.length][0], p[1] - prof[(i + 1) % prof.length][1])),
+    tot = seg.reduce((a, c) => a + c, 0),
+    gap = tot / Math.round(tot / 1.9),
+    links: V3[][] = [];
+  for (let s = S.calm ? 0 : (b.run ?? 0) % gap; s < tot; s += gap) {
+    let i = 0,
+      q = s;
+    while (q > seg[i] && i < seg.length - 1) q -= seg[i++];
+    const p = prof[i],
+      c = prof[(i + 1) % prof.length],
+      u = q / (seg[i] || 1),
+      y = p[0] + (c[0] - p[0]) * u,
+      z = p[1] + (c[1] - p[1]) * u;
+    links.push([[x0, y, z], [x1, y, z]]);
+  }
+  bLines(links, 0, C1, 1, 0.2, fade * 0.6);
+}
+
 /** one leg: hip drum, armoured thigh, knee, shin, ankle and a splayed foot, with hydraulic rams and cables */
 function leg(b: Boss, k: number, fade: number) {
   const C1 = look.col,
@@ -86,6 +139,7 @@ function leg(b: Boss, k: number, fade: number) {
   plates(drum([h[0] + sx * 1.5, h[1], h[2]], 5, 4.5), [h[0] + sx * 1.5, h[1], h[2]], C1, fade, o);
   /* the thigh: thick at the hip, tapering to the knee, with an armour plate on its outer face */
   plates(limb(h, kn, 4.4, 3, 6, 1.15), mix(h, kn, 0.5), C1, fade, o);
+  tread(b, kn, an, fade);
   /* the shin: slimmer, down to the ankle; a short ankle and the foot */
   plates(limb(kn, an, 2.8, 2, 6), mix(kn, an, 0.5), C1, fade, { dark: 0.09, lit: 0.36, lw: 1 });
   plates(limb(an, f, 1.9, 1.5, 6), mix(an, f, 0.5), C1, fade, { dark: 0.1, lit: 0.36, lw: 1 });
@@ -131,7 +185,7 @@ function leg(b: Boss, k: number, fade: number) {
 
 /** dust (on land) or a splash and spreading rings on the water (wading) where each foot came down */
 function footfalls(b: Boss, fade: number) {
-  const wl = -WAR_BASE + 0.3 + (b.wade ?? 0) * WAR_WADE - 0.6 / (b.S || 1);
+  const wl = -WAR_BASE + 0.3 + (b.knl ?? 0) * WAR_DROP + (b.wade ?? 0) * WAR_WADE - 0.6 / (b.S || 1);
   for (const q of b.steps ?? []) {
     const u = q.t / 1.4;
     if (q.wet) {
@@ -181,7 +235,7 @@ export function warBody(b: Boss, fade: number) {
     C2 = look.core,
     t = b.t,
     calm = S.calm;
-  if ((b.wade ?? 0) < 0.3) shadow(-26, 26, -42, 40, -WAR_BASE + 0.3, fade * (1 - (b.wade ?? 0) * 3));
+  if ((b.wade ?? 0) < 0.3) shadow(-26, 26, -42, 40, -WAR_BASE + 0.3 + (b.knl ?? 0) * WAR_DROP, fade * (1 - (b.wade ?? 0) * 3));
   const legs = [0, 1, 2, 3].sort((u, v) => depth(warKnee(b, v)) - depth(warKnee(b, u)));
   /* (the two legs on the far side, then the body over them, then the near two) */
   const far = legs.filter((k) => depth(warHip(k)) > depth([0, -6, warHip(k)[2]]));
@@ -347,9 +401,8 @@ export function warBody(b: Boss, fade: number) {
   const ty = b.ty ?? 0,
     top0 = torsoAt(WAR_AXIS)[1],
     Tn = (p: V3) => warTurn(p, ty),
-    dip = warDip(b),
-    /* (a point on a siege cannon: dipped to aim down at you, then turned with the turret) */
-    Bn = (p: V3) => warTurn(warBarrel(p, dip), ty);
+    /* (a point on a siege cannon, turned with the turret: the barrels stay level with it) */
+    Bn = (p: V3) => warTurn(p, ty);
   plates(cylY(0, WAR_AXIS, top0 - 0.5, top0 + 2.2, 7.5, 12), [0, top0 + 1, WAR_AXIS], C1, fade, { dark: 0.1, lit: 0.4, lw: 1.1 });
   plates(
     prism(

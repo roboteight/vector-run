@@ -19,11 +19,10 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
     label: () => `Dogfights: ${S.pilot === 'free' ? 'Free flight' : 'Auto-follow'}`,
     next: () => (S.pilot = S.pilot === 'free' ? 'auto' : 'free'),
   },
-  steer: {
-    label: () => `Desktop flying: ${S.steer === 'keys' ? 'W A S D, mouse aims' : 'Mouse does both'}`,
-    next: () => (S.steer = S.steer === 'keys' ? 'mouse' : 'keys'),
+  fly: {
+    label: () => `Desktop flying: ${S.fly === 'mouse' ? 'Mouse or W A S D' : 'W A S D, mouse aims'}`,
+    next: () => (S.fly = S.fly === 'mouse' ? 'keys' : 'mouse'),
   },
-  chase: tick('chase', 'Chase assist'),
   vig: tick('vig', 'Darken edges in turns'),
   wait: tick('wait', 'Pause for big choices'),
   dogfight: tick('dogfight', 'Offer dogfights'),
@@ -35,6 +34,7 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
   heat: tick('heat', 'Cannons overheat'),
   radar: tick('radar', 'Radar'),
   meters: tick('meters', 'Power meters'),
+  marks: tick('marks', 'Bright target markers'),
   rollFlash: tick('rollFlash', 'Flash roll button'),
   edgeGlow: tick('edgeGlow', 'Glow edge for shots'),
   sound: tick('sound', 'Sound effects'),
@@ -54,7 +54,7 @@ export function stepOption(k: OptKey) {
     for (const el of document.querySelectorAll<HTMLInputElement>('[name=pal]')) el.checked = el.value === S.pal;
     return;
   }
-  const el = $<HTMLInputElement | HTMLSelectElement>({ pilot: '#o-fly' }[k as string] ?? `#o-${k}`),
+  const el = $<HTMLInputElement | HTMLSelectElement>({ pilot: '#o-fly', fly: '#o-steer' }[k as string] ?? `#o-${k}`),
     v = S[k];
   if (typeof v === 'boolean') (el as HTMLInputElement).checked = v;
   else el.value = String(k === 'mvol' ? Math.round(S.mvol * 100) : v);
@@ -101,9 +101,9 @@ export function initOptions() {
     save();
   });
   const st = $<HTMLSelectElement>('#o-steer');
-  st.value = S.steer;
+  st.value = S.fly;
   st.addEventListener('change', () => {
-    S.steer = st.value as Settings['steer'];
+    S.fly = st.value as Settings['fly'];
     save();
   });
   const ro = $<HTMLSelectElement>('#o-rolls');
@@ -123,9 +123,9 @@ export function initOptions() {
     'edgeGlow',
     'radar',
     'meters',
+    'marks',
     'wait',
     'dogfight',
-    'chase',
     'vig',
     'sound',
     'music',

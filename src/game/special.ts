@@ -155,14 +155,24 @@ function stepAirMissile(m: Missile, dt: number, on: boolean) {
   }
   if (a.o && (a.o.gone || !airSpot(a.o))) a.o = null;
   a.o ??= airFoes().sort((u, v) => apart(airSpot(u)!, a.p) - apart(airSpot(v)!, a.p))[0] ?? null;
-  const to = a.o && airSpot(a.o),
+  /* (drawn off by a flare: it goes for that, and is spent on it) */
+  if (a.fl && (a.fl.hit || a.fl.t > 2.1)) a.fl = undefined;
+  const to = a.fl ? a.fl.p : a.o && airSpot(a.o),
     /* (it picks up speed as it goes, and turns harder the longer it's out) */
     sp = Math.min(260, 100 + m.t * 220);
   if (to) {
     const d = apart(to, a.p) || 1,
       k = Math.min(1, dt * (3 + m.t * 6));
     for (let i = 0; i < 3; i++) a.v[i] += (((to[i] - a.p[i]) / d) * sp - a.v[i]) * k;
-    if (d < (a.o!.cg || a.o!.seg || a.o!.core ? 6 : TYPES[(a.o as Enemy).type].r) + 2 + sp * dt) {
+    if (a.fl) {
+      if (d < 4 + sp * dt) {
+        m.gone = 1;
+        a.fl.hit = 1;
+        const c = cs(...to);
+        if (c[2] > 1) boom(...toScr(...pj(c)), 12, '#ffd27a', false);
+        return;
+      }
+    } else if (d < (a.o!.cg || a.o!.seg || a.o!.core ? 6 : TYPES[(a.o as Enemy).type].r) + 2 + sp * dt) {
       m.gone = 1;
       if (!on) return;
       /* (one out of view goes up off the side of the screen) */

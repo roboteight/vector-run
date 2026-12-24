@@ -6,6 +6,7 @@ import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from '.
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { orbsIn } from './orbs';
 import { convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { besieged, buildCity, districts, isCity, roadSide, smallCity } from './city';
@@ -17,6 +18,11 @@ const TRAIN_ON = 500,
 /** a sector's layout, always the same for a seed: the first one tried that keeps to every rule in rules.ts (or, should
     none of them, the one that comes closest) */
 export function level(seed: number, n: number, sky = false): Level {
+  const L = pickLevel(seed, n, sky);
+  if (!sky) L.orbs = orbsIn(L, n);
+  return L;
+}
+function pickLevel(seed: number, n: number, sky: boolean): Level {
   let best: Level | null = null,
     least = Infinity;
   const ex = extrasOf(seed, n),

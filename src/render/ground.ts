@@ -6,8 +6,9 @@ import { GROUND, pose, turretYaw } from '../game/groundShape';
 import { S } from '../settings';
 import type { Enemy, GroundType, V3 } from '../types';
 import { dets, louvres, piping, rotY, seams, Solid } from './solid';
+import { spareTyre, tyre } from './tyre';
 
-/** a road wheel seen on its side: a short drum across the hull */
+/** a wheel inside a track, seen on its side: a short drum across the hull (tyres are in tyre.ts) */
 function wheel(m: Solid, x: number, y: number, z: number, r: number, col: string, spin: number, w = 0.5) {
   const s = Math.sign(x);
   m.tube([x, y, z], [x + s * w, y, z], r, r, 8, col, { dark: 0.07, lit: 0.18, lw: 0.9 });
@@ -53,11 +54,11 @@ const flash = (m: Solid, p: V3, mf: number, r: number) => mf > 0 && m.glow(p, r,
 const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string) => void> = {
   jeep(m, t, e, col) {
     const run = S.calm ? 0 : e.t * 14;
-    for (const x of [-1.85, 1.85]) for (const z of [-2.6, 2.5]) wheel(m, x, 0.9, z, 0.95, col, run, x > 0 ? 0.55 : 0.55);
+    for (const x of [-1.85, 1.85]) for (const z of [-2.6, 2.5]) tyre(m, x, x + Math.sign(x) * 0.6, 0.95, z, 0.95, col, run);
     /* the tub, bonnet and open bed, spare wheel and jerrycans on the tailgate */
     m.block([-1.8, 1.8, -3.8, 3.9], 0.9, [-1.9, 1.9, -3.9, 3.7], 2.1, col, {}, { back: dets(louvres(0.06, 0.28, 0.2, 0.8, 3), louvres(0.72, 0.94, 0.2, 0.8, 3)), left: piping(0.3), right: piping(0.3) });
     m.block([-1.6, 1.6, 1.2, 3.8], 2.1, [-1.4, 1.4, 1.2, 3.6], 2.7, col, { bias: 0.2 }, { top: louvres(0.2, 0.8, 0.3, 0.8, 4) });
-    m.tube([0, 1.9, -4], [0, 1.9, -4.45], 0.8, 0.8, 8, col, { dark: 0.08, lit: 0.2, bias: 0.6 });
+    spareTyre(m, 0, 1.9, -4, 0.8, 0.42, col);
     for (const s of [-1, 1]) m.glow([s * 1.5, 1.3, -4], 0.5, '#ff3b30', 0.8, 1);
     /* windscreen, roll cage and whip aerial */
     const cage: V3[][] = [
@@ -80,7 +81,7 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string) => vo
   apc(m, t, e, col) {
     const run = S.calm ? 0 : e.t * 11,
       open = e.gv!.ramp ?? 0;
-    for (const s of [-1, 1]) for (const z of [-4, -1.4, 1.4, 4]) wheel(m, s * 2.3, 1.05, z, 1.05, col, run, 0.6);
+    for (const s of [-1, 1]) for (const z of [-4, -1.4, 1.4, 4]) tyre(m, s * 2.3, s * 2.95, 1.05, z, 1.05, col, run, { n: 12 });
     /* a boat-shaped hull, sloped all round, with an engine grille, exhaust pipes and a hatch row */
     m.block([-2.2, 2.2, -5, 4.4], 0.8, [-2.8, 2.8, -5.6, 5.8], 2.6, col, { dark: 0.09 }, { left: piping(0.55), right: piping(0.55) });
     m.block([-2.8, 2.8, -5.6, 5.8], 2.6, [-2, 2, -5.1, 3.4], 4.6, col, { lit: 0.4 }, {
@@ -126,7 +127,7 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string) => vo
   /* a supply truck: six wheels, a cab, and a canvas-topped bed stacked with lit crates you see from behind */
   truck(m, _t, e, col) {
     const run = S.calm ? 0 : e.t * 12;
-    for (const s of [-1, 1]) for (const z of [-3.6, -1.4, 4]) wheel(m, s * 1.9, 1, z, 1, col, run, 0.6);
+    for (const s of [-1, 1]) for (const z of [-3.6, -1.4, 4]) tyre(m, s * 1.8, s * 2.45, 1, z, 1, col, run, { n: 12 });
     m.block([-2, 2, -5, 5.6], 1.1, [-2, 2, -5, 5.6], 1.8, col, { dark: 0.08 }, { left: piping(0.5), right: piping(0.5) });
     m.block([-2.1, 2.1, 2.6, 5.7], 1.8, [-1.8, 1.8, 2.8, 4.9], 4.6, col, { lit: 0.35 }, { left: seams(0.5), right: seams(0.5), top: louvres(0.2, 0.8, 0.2, 0.8, 3) });
     /* the load, then the canvas over it on its hoops, open at the back */

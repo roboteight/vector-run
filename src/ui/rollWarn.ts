@@ -3,6 +3,7 @@
    you clear. It's hard to judge how far off a shot is, so this gives you the moment. Screen readers hear it too,
    through the game's live region (the toast itself is hidden from them, so nothing is read twice), and a quick
    two-note blip sounds with it. Not shown while you can't be hurt or can't roll. */
+import { bWorld, look } from '../game/bossShape';
 import { cvWorld } from '../game/carrierShape';
 import { tone } from '../audio/sfx';
 import { airVel, isGun } from '../game/airfight';
@@ -153,6 +154,10 @@ function airGuide(f: AirFight | null, dt: number) {
   if (o) {
     best = isGun(o) ? cs(...cvWorld(G.cv!, o.l)) : cs(o.ap!.x, o.ap!.y, o.ap!.z);
     what = isGun(o) ? 'Gun' : 'Bandit';
+  } else if (f.bs === 'free' && G.boss?.kind === 'stormcrow' && G.boss.phase === 'fight') {
+    /* (it flies off, so you're shown which way to turn for it) */
+    best = cs(...bWorld(0, 0, 0, 0));
+    what = look.name;
   } else if ((G.cv?.ph === 'fight' || G.cv?.ph === 'pull') && !G.en.some((e) => e.ap && !e.gone)) {
     best = cs(...G.cv.p);
     what = 'Carrier';

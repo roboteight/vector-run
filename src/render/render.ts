@@ -1,5 +1,6 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { drawBurn, placeBaits } from './burn';
 import { flashNow } from './nuke';
 import { circleView } from '../game/circle';
 import { ECOL, F, GUN, H, PAL, W } from '../config';
@@ -10,6 +11,7 @@ import { G, mode } from '../state';
 import { lastShield, target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
+import { drawOrb } from './orb';
 import { setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
@@ -112,6 +114,8 @@ export function render() {
     airScene();
     /* (circling the War Machine: it's out there with you) */
     if (G.boss && (af.wm || af.bs)) bossDraw();
+    drawBurn(true);
+    drawBurn(false);
     drawCarrier();
     drawObjects();
     drawChest();
@@ -131,7 +135,10 @@ export function render() {
     dust();
     /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
        than it, and its solid armour must not hide them */
+    drawOrb();
     if (G.boss) bossDraw();
+    drawBurn(true);
+    drawBurn(false);
     drawTrain();
     drawArtillery();
     drawObjects();
@@ -259,6 +266,7 @@ function renderVR() {
     /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
     startRecording();
     if (G.boss && (G.af.wm || G.af.bs)) bossDraw();
+    placeBaits();
     drawCarrier();
     drawObjects();
     drawChest();
@@ -271,6 +279,7 @@ function renderVR() {
   world();
   startRecording();
   drawCity();
+  drawOrb();
   drawCarrier();
   drawTrain();
   drawArtillery();

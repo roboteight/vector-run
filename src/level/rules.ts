@@ -91,7 +91,7 @@ export function extrasOf(seed: number, n: number): Extra[] {
 export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
 
 /** the stretches its battles take up (the train you overtake too, for keeping other things clear) */
-export const battles = (L: Level) => [L.mid, L.train].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
+export const battles = (L: Level) => [L.mid, L.train, L.chase].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
 
 /** how long a carrier takes from its portal opening to its offer, with a little to spare */
 const CARRIER_T = 7.5;

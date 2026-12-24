@@ -3,7 +3,6 @@
    the shared hidden game canvas, bloomed like the game does it, and the middle square copied into its card. */
 import './style.css';
 import { F, H, TYPES, W, WARDEN_BIG } from '../config';
-import { ctx, cv } from '../dom';
 import { armsOf, BDEF, BORDER, bossHits, bossLoop, look } from '../game/bossShape';
 import { makeCarrier } from '../game/carrierShape';
 import { floor, GROUND } from '../game/groundShape';
@@ -13,11 +12,13 @@ import { drawTrain } from '../render/train';
 import { EEL_LAG, EEL_N, EEL_POSE, eelAng, eelAt } from '../game/eel';
 import { bossDraw } from '../render/boss';
 import { setCam } from '../render/camera';
-import { sm, sm2, sm2x, smx } from '../render/canvas';
 import { drawObjects } from '../render/objects';
+import { drawUnit } from '../render/units';
 import { setG } from '../state';
-import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game, GroundType, V3 } from '../types';
+import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game, GroundType, UnitType, V3 } from '../types';
 import { makeStage } from '../render3d/stage';
+import { BALL, G_LIES, G_STAND } from '../game/gyreShape';
+import { startHangar } from './hangar';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
@@ -185,6 +186,14 @@ for (const [id, r] of [
     drawObjects();
   };
 }
+/* the bigger planes, turned a little to show their shape, their attacks winding up now and then */
+for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 9, 2.5], ['vortex', 12.6, 2.7], ['rook', 14, 0.6]] as [UnitType, number, number][]) {
+  const d = reach(r);
+  ENEMY[k] = (t) => {
+    home();
+    drawUnit(k, [0, k === 'lifter' ? -5 : 0, d], Math.sin(t * 1.1) * 0.12, t, hitFx, yaw + Math.sin(t * 0.4) * 0.35, 0.12, Math.max(0, Math.sin(t * 0.9 - 1)));
+  };
+}
 {
   /* the Warden: the violet hulk at its full mini-boss size, with the yellow mines that flank it for scale */
   const d = reach(3.5 * WARDEN_BIG * 1.15),
@@ -269,6 +278,8 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
   };
 }
 
+/** (with Reduce motion the pictures hold still, so show it standing) */
+const calmCard = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('stills');
 /** each boss's reach from its centre and how far its middle sits above the core, in boss units */
 const FRAME: Record<BossKind, [number, number]> = {
   bastion: [46, -6],
@@ -277,10 +288,10 @@ const FRAME: Record<BossKind, [number, number]> = {
   reaper: [50, 0],
   hydra: [56, 2],
   kraken: [66, -6],
-  vesper: [76, 0],
-  gyre: [66, 0],
+  vesper: [76, 4],
+  gyre: [60, -14],
   ironclad: [40, 0],
-  stormcrow: [32, 2],
+  stormcrow: [84, 4],
   juggernaut: [42, 0],
   leviathan: [50, -4],
   warmachine: [42, -4],
@@ -345,6 +356,17 @@ function drawBoss(c: BossCard, t: number) {
     B.crip = c.open ? 'down' : undefined;
     for (const g of B.segs) g.gone = c.open ? 1 : undefined;
   }
+  if (c.kind === 'gyre') {
+    /* (it rolls, opens, stands, and folds up again; with its core open it's down) */
+    const u = t % 14,
+      e = (a: number) => Math.max(0, Math.min(1, a));
+    B.crip = c.open ? 'down' : undefined;
+    B.orb = c.open || calmCard ? 0 : 1 - e((u - 3) / 2) + e((u - 11) / 1.6);
+    B.rla = B.orb < 1 ? 0 : u < 3 ? u * 2.0944 : 0;
+    B.hgt = c.open ? G_LIES : BALL + (G_STAND - BALL) * (1 - B.orb) ** 2 * (3 - 2 * (1 - B.orb));
+    B.legs = undefined;
+    B.segs.forEach((g) => (g.gone = c.open && [1, 2, 5].includes(g.i) ? 1 : undefined));
+  }
   B.lg = c.reach ? 1 : 0;
   for (const g of B.segs) g.hit = hitFx ? 0.1 : 0;
   B.core.hit = hitFx && c.open ? 0.1 : 0;
@@ -359,49 +381,11 @@ function drawBoss(c: BossCard, t: number) {
   G.boss = null;
 }
 
-/** draw one subject the way the game does: black frame, the model, then the two-step bloom */
-function frame(scale: number, draw: () => void) {
-  const w = Math.round(W * scale),
-    h = Math.round(H * scale);
-  if (cv.width !== w || cv.height !== h) {
-    cv.width = w;
-    cv.height = h;
-  }
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, W, H);
-  draw();
-  smx.clearRect(0, 0, sm.width, sm.height);
-  smx.drawImage(cv, 0, 0, sm.width, sm.height);
-  sm2x.clearRect(0, 0, sm2.width, sm2.height);
-  sm2x.drawImage(sm, 0, 0, sm2.width, sm2.height);
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.7;
-  ctx.drawImage(sm, 0, 0, W, H);
-  ctx.globalAlpha = 0.85;
-  ctx.drawImage(sm2, 0, 0, W, H);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-}
-/** the centre H×H square of the frame (the wide worm card takes a wider strip) */
-const crop = (scale: number, wide: boolean) => {
-  const cw = (wide ? W * 0.9 : H) * scale,
-    ch = (wide ? H * 0.6 : H) * scale;
-  return [(W * scale - cw) / 2, (H * scale - ch) / 2, cw, ch] as const;
-};
 
-/* the Three.js look, if this browser has WebGL. pick3 is the look chosen; the live models need WebGL for it,
-   but the still pictures come in both looks either way */
+/* the live models need WebGL; without it the cards show their still pictures */
 const stage = makeStage(),
   S3: Record<string, Scene3> = stage ? scenes(stage, reach) : {};
-let look3 = !!stage,
-  pick3 = look3;
-/** point a card's still picture at the right file for the chosen look */
-const showStill = (img: HTMLImageElement, file: string) =>
-  (img.src = `${import.meta.env.BASE_URL}enemies/${file}${pick3 ? '-3d' : ''}.webp`);
+const showStill = (img: HTMLImageElement, file: string) => (img.src = `${import.meta.env.BASE_URL}enemies/${file}-3d.webp`);
 
 interface Card {
   el: HTMLElement;
@@ -409,7 +393,7 @@ interface Card {
   img: HTMLImageElement;
   draw: Draw;
   draw3?: Scene3;
-  /** the still picture's file name, without the look suffix */
+  /** the still picture's file name */
   file: () => string;
   wide: boolean;
   name: string;
@@ -474,16 +458,9 @@ function paintCard(c: Card) {
     c.canvas.width = pw;
     c.canvas.height = ph;
   }
-  const g = c.canvas.getContext('2d')!;
-  if (look3 && c.draw3 && stage) {
-    render3(c, pw, ph);
-    g.drawImage(stage.renderer.domElement, 0, 0, pw, ph);
-    return;
-  }
-  const [, , cw] = crop(1, c.wide),
-    scale = Math.min(3, Math.max(1, pw / cw));
-  frame(scale, () => c.draw(clock));
-  g.drawImage(cv, ...crop(scale, c.wide), 0, 0, pw, ph);
+  if (!c.draw3 || !stage) return;
+  render3(c, pw, ph);
+  c.canvas.getContext('2d')!.drawImage(stage.renderer.domElement, 0, 0, pw, ph);
 }
 function render3(c: Card, w: number, h: number) {
   stage!.size(w, h, c.wide ? FOV_WIDE : FOV_SQUARE);
@@ -496,23 +473,11 @@ function paint() {
 
 /** export a 2048-pixel picture on pure black (the worm card exports wide) */
 function save(c: Card) {
-  if (look3 && c.draw3 && stage) {
-    const h = 2048,
-      w = c.wide ? Math.round((h * 0.9 * W) / (0.6 * H)) : h;
-    render3(c, w, h);
-    stage.renderer.domElement.toBlob((blob) => download(blob, c.name + ' 3d'), 'image/png');
-    paint();
-    return;
-  }
-  const scale = 2048 / (c.wide ? H * 0.6 : H);
-  frame(scale, () => c.draw(clock));
-  const [x, y, w, h] = crop(scale, c.wide),
-    out = document.createElement('canvas');
-  out.width = Math.round(w);
-  out.height = Math.round(h);
-  out.getContext('2d')!.drawImage(cv, x, y, w, h, 0, 0, out.width, out.height);
-  out.toBlob((blob) => download(blob, c.name), 'image/png');
-  frame(1, () => {});
+  if (!c.draw3 || !stage) return;
+  const h = 2048,
+    w = c.wide ? Math.round((h * 0.9 * W) / (0.6 * H)) : h;
+  render3(c, w, h);
+  stage.renderer.domElement.toBlob((blob) => download(blob, c.name), 'image/png');
   paint();
 }
 function download(blob: Blob | null, name: string) {
@@ -553,19 +518,6 @@ pose.addEventListener('input', () => {
   clock = +pose.value / 100;
   paint();
 });
-/* the look: current 2D lines or the new Three.js models */
-const setLook = (v: boolean) => {
-  pick3 = v;
-  look3 = v && !!stage;
-  for (const c of cards) showStill(c.img, c.file());
-  paint();
-};
-for (const r of document.querySelectorAll<HTMLInputElement>('[name=look]')) {
-  if (!stage && r.value === '3d') r.closest('label')!.append(' (still pictures only: this browser has no WebGL)');
-  r.checked = (r.value === '3d') === pick3;
-  r.addEventListener('change', () => r.checked && setLook(r.value === '3d'));
-}
-setLook(pick3);
 hit.addEventListener('change', () => {
   hitFx = hit.checked;
   paint();
@@ -573,8 +525,7 @@ hit.addEventListener('change', () => {
 
 /* still pictures instead of the live canvases: the default with reduced motion, and remembered */
 const stillsBox = document.querySelector<HTMLInputElement>('#stills')!,
-  liveOnly = [play, pose, hit],
-  look3Radio = document.querySelector<HTMLInputElement>('[name=look][value="3d"]')!;
+  liveOnly = [play, pose, hit];
 let stills = calm;
 try {
   const v = localStorage.getItem('vector-run-bestiary-stills');
@@ -590,9 +541,6 @@ const setStills = (v: boolean) => {
     c.canvas.hidden = v;
   }
   for (const el of liveOnly) el.disabled = v;
-  /* without WebGL the Three.js look is there only as still pictures */
-  look3Radio.disabled = !v && !stage;
-  if (look3Radio.disabled && look3Radio.checked) document.querySelector<HTMLInputElement>('[name=look][value="2d"]')!.click();
   setPlay(!v && !calm);
   paint();
 };
@@ -604,7 +552,16 @@ stillsBox.addEventListener('change', () => {
     /* storage blocked */
   }
 });
-setStills(stills);
+setStills(stills || !stage);
+if (!stage) {
+  /* (no WebGL: stills are all there is) */
+  stillsBox.disabled = true;
+  document.querySelector('#stills-help')!.textContent = "This browser can't show the live 3D models, so you're seeing still pictures.";
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.save')) b.disabled = true;
+}
+
+/* the big 3D viewer, and a way to it from every card */
+startHangar(makeBoss, ENEMY, reach);
 
 /* keep the sector table in step with the boss data */
 const rows = document.querySelectorAll<HTMLTableRowElement>('#sectors tr');
@@ -646,19 +603,8 @@ requestAnimationFrame((t) => {
    what this writes into #stills-out as public/enemies/*.webp: every enemy, and every boss in each version
    and pose its card offers, drawn at the same fixed pose. */
 function renderStills() {
-  const out: Record<string, string> = {},
-    shot = (name: string, wide: boolean, draw: () => void) => {
-      /* 720 pixels tall: sharp at twice the card size */
-      const scale = 720 / (wide ? H * 0.6 : H);
-      frame(scale, draw);
-      const [x, y, w, h] = crop(scale, wide),
-        o = document.createElement('canvas');
-      o.width = Math.round(w);
-      o.height = Math.round(h);
-      o.getContext('2d')!.drawImage(cv, x, y, w, h, 0, 0, o.width, o.height);
-      out[name] = o.toDataURL('image/webp', 0.9);
-    };
-  /* the Three.js look: the same subject rendered by the stage at the same size */
+  const out: Record<string, string> = {};
+  /* 720 pixels tall: sharp at twice the card size */
   const shot3 = (name: string, wide: boolean, scene: Scene3) => {
     if (!stage) return;
     const h = 720,
@@ -670,7 +616,6 @@ function renderStills() {
   };
   hitFx = false;
   for (const id of Object.keys(ENEMY)) {
-    shot(stillName(id), WIDE.has(id), () => ENEMY[id](STILL_T));
     shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id], undefined, dimOf(id)));
   }
   for (const kind of BORDER)
@@ -678,7 +623,6 @@ function renderStills() {
       for (const open of [false, true])
         for (const reach of [false]) {
           const c: BossCard = { kind, loop, open, reach, b: makeBoss(kind, loop) };
-          shot(stillName(kind, loop, open, reach), false, () => drawBoss(c, STILL_T));
           if (stage)
             shot3(
               stillName(kind, loop, open, reach),

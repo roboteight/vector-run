@@ -1542,6 +1542,40 @@ select {
   border-radius: 4px;
   cursor: pointer;
 }
+#h-fol {
+  position: absolute;
+  left: 50%;
+  top: 21%;
+  transform: translateX(-50%);
+}
+#h-fol[hidden],
+#h-fol [hidden] {
+  display: none;
+}
+#h-fol span,
+#h-fol button {
+  display: block;
+  min-height: 32px;
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #2ee8ff;
+  background: #020a0ce6;
+  border: 2px solid #2ee8ff;
+  border-radius: 6px;
+}
+#h-fol button {
+  pointer-events: auto;
+  cursor: pointer;
+  color: #ffffff;
+}
+#h-fol button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
 #dfo-join {
   color: #1a0f00;
   border: 2px solid #ffd23d;

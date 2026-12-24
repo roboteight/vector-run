@@ -48,7 +48,7 @@ export const TROPHIES: Def[] = [
   { id: 'hydra', name: 'No more heads', goal: 'Destroy the Hydra.', tier: 'silver' },
   { id: 'kraken', name: 'Release the Kraken', goal: 'Destroy the Kraken.', tier: 'silver' },
   { id: 'vesper', name: 'Lights out', goal: 'Destroy the Vesper.', tier: 'silver' },
-  { id: 'gyre', name: 'Clockstopper', goal: 'Destroy the Gyre.', tier: 'silver' },
+  { id: 'gyre', name: 'Wrecking Ball', goal: 'Destroy the Gyre.', tier: 'silver' },
   { id: 'ironclad', name: 'Scrap metal', goal: 'Destroy the Ironclad.', tier: 'silver' },
   { id: 'stormcrow', name: 'Wings clipped', goal: 'Destroy the Storm Crow.', tier: 'silver' },
   { id: 'juggernaut', name: 'Stopped in its tracks', goal: 'Destroy the Juggernaut.', tier: 'silver' },

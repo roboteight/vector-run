@@ -42,6 +42,7 @@ import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
 import { bossDoing, bossLeft, look } from '../game/boss';
 import { isGun, thrust, youFly } from '../game/airfight';
+import { followText, isBoss, leadAt, pressFollow } from '../game/follow';
 import { drawRadar, radarText } from '../render/radar';
 import { corners, MARK, MARK_CORE, marks, METER_H, meterCol, meters } from '../render/meters';
 import { askHop } from '../game/city';
@@ -766,11 +767,17 @@ function drawGuide() {
     r = shownEl('h-turn-r'),
     t = l ?? r,
     say = roll?.querySelector('b')?.textContent ?? '';
+  const fol = followText();
   let side = 0,
     text = '',
     sub = '',
     hot = false;
-  if (roll) {
+  if (!roll && fol && !t?.classList.contains('evade')) {
+    /* (locking on, or how to follow it: no arrow) */
+    side = 1;
+    text = fol.replace(' to ', '\n').split('\n')[0];
+    sub = fol.includes(' to ') ? `to ${fol.split(' to ')[1]}` : '';
+  } else if (roll) {
     side = say.includes('left') ? -1 : 1;
     text = side < 0 ? 'Roll left' : 'Roll right';
     sub = roll.querySelector('small')?.textContent ?? '';
@@ -805,7 +812,7 @@ function drawGuide() {
   x.strokeStyle = col;
   x.lineWidth = 18;
   x.lineCap = x.lineJoin = 'round';
-  for (const o of [-34, 34]) {
+  if (!fol || hot) for (const o of [-34, 34]) {
     x.beginPath();
     x.moveTo(cx + o - side * 26, 20);
     x.lineTo(cx + o + side * 26, 72);
@@ -1138,11 +1145,12 @@ const brush: Brush = {
 /** a cyan diamond round the fighter you're chasing, or (Auto-follow) whatever your craft is going after */
 function buildLock() {
   const f = G.af;
-  const o = f?.lock ?? f?.tgt;
-  if (!f || !o || f.ph !== 'fight') return;
-  const a: V3 = isGun(o) ? cvWorld(G.cv!, o.l) : [o.ap!.x, o.ap!.y, o.ap!.z],
+  const lead = f?.fol ?? f?.seek?.o,
+    o = f?.lock ?? f?.tgt;
+  if (!f || (!o && !lead) || f.ph !== 'fight') return;
+  const a: V3 = lead ? leadAt(lead) : isGun(o!) ? cvWorld(G.cv!, o.l) : [o!.ap!.x, o!.ap!.y, o!.ap!.z],
     c = cs(...a),
-    r = Math.max(5.5, Math.hypot(...c) * 0.06),
+    r = Math.max(lead && isBoss(lead) ? 30 : 5.5, Math.hypot(...c) * 0.06),
     col = rgb(GUN),
     at = (u: number, v: number): V3 => [c[0] + u * r, c[1] + v * r, c[2]];
   for (const [u, v] of [
@@ -1191,6 +1199,8 @@ const FC = new THREE.Color(),
 const ROCKET = new THREE.Color('#ffe0c2'),
   FLAME = new THREE.Color('#ff7a1a'),
   SMOKE = new THREE.Color('#ffd2b0'),
+  FIRE_A = new THREE.Color('#ffd27a'),
+  FIRE_B = new THREE.Color('#ff6a1f'),
   TRACER = new THREE.Color('#fff6c2');
 
 /** the power meters: flat bars that face you, just above each target */
@@ -1201,7 +1211,7 @@ function buildMeters() {
     for (const [a, b, c, d] of corners(m.r)) {
       const p = scr(m.x + a, m.y + b, m.cz).map((v) => v * 0.93) as V3,
         q = scr(m.x + c, m.y + d, m.cz).map((v) => v * 0.93) as V3;
-      core.add(p, q, col, m.core ? 2.4 : 1.6);
+      core.add(p, q, col, (m.core ? 2.4 : 1.6) * m.a);
     }
   }
   for (const m of meters(true)) {
@@ -1251,6 +1261,23 @@ function buildObjects(gun: V3) {
     core.poly(ring, WHITE, 1, true);
     halo.poly(ring, sp ? gc : pu, 0.8, true);
     glows.add(c, 3, sp ? gc : pu, 0.35);
+  }
+  /* fire, smoke and sparks off a boss's stripped side, and the flares it drops */
+  for (const w of G.boss?.wr ?? []) {
+    const k = w.t / w.life,
+      c = cs(...w.p);
+    if (c[2] < 0.3) continue;
+    if (w.k === 'smoke') glows.add(c, w.r + k * 9, SMOKE, 0.3 * (1 - k));
+    else if (w.k === 'fire') glows.add(c, w.r * (1 - k * 0.6), k < 0.35 ? FIRE_A : FIRE_B, 0.95 * (1 - k));
+    else core.add(cs(w.p[0] - w.v[0] * 0.05, w.p[1] - w.v[1] * 0.05, w.p[2] - w.v[2] * 0.05), c, FIRE_A, 1 - k);
+  }
+  for (const f of G.boss?.flr ?? []) {
+    const c = cs(...f.p),
+      fade = Math.min(1, (f.life - f.t) / 0.5);
+    if (c[2] < 0.3) continue;
+    glows.add(c, 4, rgb(FLARE_COL), fade);
+    glows.add(c, 1.2, WHITE, fade);
+    core.add(cs(f.p[0] - f.v[0] * 0.3, f.p[1] - f.v[1] * 0.3, f.p[2] - f.v[2] * 0.3), c, FIRE_B, 0.6 * fade);
   }
   const bul = rgb(ECOL.bul),
     hot = rgb('#ffb36b');
@@ -1700,7 +1727,8 @@ function pollInput(): V3 {
         else if (h === helm && youFly()) thrust(true);
         else dodge();
       }
-      if (press(4)) right ? nova() : callSatellite();
+      /* (X, or A with only one controller, follows what you've locked on to; the satellite is no use out there) */
+      if (press(4) && !((!right || hands.filter((x) => x.src?.gamepad).length < 2) && pressFollow())) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
     } else {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */

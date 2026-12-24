@@ -10,19 +10,22 @@ import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimX, G, inp, mode } from '../state';
-import type { Car, CarKind2, CityBit, Enemy, Hop, Span, V3 } from '../types';
+import type { Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3 } from '../types';
 import { hint } from '../ui/hints';
 import { onAir, radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
 import { LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
+import { civLen, tailNumber } from './civShape';
 import { hurt, shootAt } from './combat';
 import { maxShield } from './upgrades';
 
-const KINDS: CarKind2[] = ['sedan', 'sport', 'van', 'pickup', 'suv'];
+/** what's on the roads, and how common each is (emergency vehicles only now and then) */
+const MIX: [CarKind2, number][] = [['sedan', 5], ['taxi', 3], ['suv', 3], ['pickup', 3], ['sport', 3], ['van', 3], ['bigsuv', 2], ['offroad', 2], ['offroadopen', 2], ['police', 1], ['policesuv', 0.7], ['ambulance', 0.7], ['firetruck', 0.6]];
 /** how far ahead traffic goes */
 const AHEAD = 235;
-const SPEED: Record<CarKind2, number> = { sedan: 16, sport: 24, van: 13, pickup: 14, suv: 15, hover: 22 };
+const SPEED: Record<CarKind2, number> = { sedan: 16, taxi: 17, sport: 24, van: 13, pickup: 14, suv: 15, bigsuv: 14, offroad: 15, offroadopen: 16, police: 20, policesuv: 19, ambulance: 18, firetruck: 15, hover: 22 };
+const TOUGH: Record<CarKind2, number> = { sedan: 2, taxi: 2, sport: 2, van: 3, pickup: 3, suv: 4, bigsuv: 4, offroad: 3, offroadopen: 3, police: 3, policesuv: 4, ambulance: 5, firetruck: 7, hover: 2 };
 
 /** everything here you can shoot that's on screen */
 export function cityTargets(): CityBit[] {
@@ -48,10 +51,13 @@ export function civilianHit() {
 }
 function car(kind: CarKind2, x: number, y: number, z: number, dir: -1 | 1, more: Partial<Car> = {}): Car {
   const v = SPEED[kind] * (0.85 + Math.random() * 0.3),
-    hp = { sedan: 2, sport: 2, van: 3, pickup: 3, suv: 4, hover: 2 }[kind];
+    hp = TOUGH[kind];
   return { ct: 1, kind: 'car', car: kind, x, y, z, v, want: v, dir, cx: 0, col: Math.floor(Math.random() * 6), hp, max: hp, hit: 0, t: Math.random() * 6, ...more };
 }
-const any = () => KINDS[Math.floor(Math.random() * KINDS.length)];
+const any = () => {
+  let r = Math.random() * MIX.reduce((s, m) => s + m[1], 0);
+  return (MIX.find((m) => (r -= m[1]) < 0) ?? MIX[0])[0];
+};
 function traffic(dt: number) {
   const T = (G.traf ??= { cars: [], z: G.z + 10, t: 0 }),
     c = G.L.city!;
@@ -136,7 +142,8 @@ function traffic(dt: number) {
       for (const o of T.cars) {
         if (o === a || o.gone || o.cross || o.dir !== a.dir || (a.ln != null ? o.ln !== a.ln : Math.abs(o.x - a.x) > 1)) continue;
         const d = (o.z - a.z) * a.dir;
-        if (d > 0 && d < 12) go = Math.min(go, o.v * (d < 8 ? 0.6 : 1));
+        const long = Math.max(0, civLen(a.car) + civLen(o.car) - 6);
+        if (d > 0 && d < 12 + long) go = Math.min(go, o.v * (d < 8 + long ? 0.6 : 1));
       }
       /* armour goes straight through the traffic */
       if (foes.some((e) => Math.abs(e.z - a.z) < 6 && Math.abs(e.ox + hopOff(G.L, e.z) - a.x) < 4)) {
@@ -154,6 +161,27 @@ function traffic(dt: number) {
     }
   }
   T.cars = T.cars.filter((a) => !a.gone);
+  overhead(T, dt);
+}
+/** now and then something civilian in the air, well clear of the fight: a news helicopter holding station over the
+    roofs, or an airliner or private jet crossing high up. You can't lock on to them or hit them */
+function overhead(T: NonNullable<Game['traf']>, dt: number) {
+  T.airT = (T.airT ?? 4) - dt;
+  if (T.air) {
+    const a = T.air;
+    a.t += dt;
+    a.x += a.vx * dt;
+    a.z += a.vz * dt;
+    if (a.z < G.z + 12 || Math.abs(a.x) > 330 || a.t > 40) T.air = undefined;
+  } else if (T.airT <= 0) {
+    const s = Math.random() < 0.5 ? -1 : 1,
+      big = Math.random() < 0.55,
+      heli = biomeAt(G.z + 150) === 'city' && Math.random() < 0.5;
+    T.airT = 14 + Math.random() * 14;
+    T.air = heli
+      ? { k: 'newsheli', reg: tailNumber(), x: s * (30 + Math.random() * 10), y: 34 + Math.random() * 8, z: G.z + 210, vx: s * -0.6, vz: 9, t: 0 }
+      : { k: big ? 'airliner' : 'privatejet', reg: tailNumber(), x: s * 190, y: (big ? 74 : 56) + Math.random() * 10, z: G.z + (big ? 290 : 220), vx: -s * 34, vz: 20, t: 0 };
+  }
 }
 
 /* ---------- guns and roadblocks ---------- */

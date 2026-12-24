@@ -1,5 +1,7 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { isFlier, isPlane, pickPlane } from './fliers';
 import { stepNuke } from './nuke';
+import { stepOrb } from './orb';
 import { keysFly } from './fly';
 import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
@@ -126,16 +128,18 @@ export function spawnWave(w: Wave) {
       dog = w.type === 'raider' && openAt(w.z),
       /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
       head = w.type === 'raider' && headOn(w);
-    w.offs.forEach((o, i) =>
+    w.offs.forEach((o, i) => {
+      /* (now and then one of a flight of raiders is something else) */
+      const type = w.type === 'raider' && !w.boss ? pickPlane('raider', true) : w.type;
       G.en.push({
-        type: w.type,
+        type,
         z: w.z + (w.dz ? w.dz[i] : w.type === 'imp' ? i * 7 : 0),
         ...(w.to ? { tx: w.to[i][0], ty: w.to[i][1], sq } : {}),
         ox: o[0],
         oy: o[1],
         bx: o[0],
         by: o[1],
-        hp: flierHp(w.type),
+        hp: flierHp(type),
         t: w.to ? st : Math.random() * 6,
         ph: i * 1.3,
         /* crystals wait a little before their first shot (fierce fighters hardly wait at all) */
@@ -164,8 +168,8 @@ export function spawnWave(w: Wave) {
         ...(w.mini ? { big: WARDEN_BIG, hp: wardenHp(), hold: 50, fire: 2.2 } : {}),
         life: 0,
         hit: 0,
-      }),
-    );
+      });
+    });
     if (dog && !w.boss) startDogfight(w.offs.length);
     else if (dog) {
       radio('copilot', 'Enemy fighters looping round us!', 'Catch them as they swing past. Shoot them down.');
@@ -208,7 +212,7 @@ const wardenHp = () => 22 + G.sector * 6;
 const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.type === 'raider' ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : isFlier(e.type) ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 /** an enemy fighter breaks off what it's doing: to climb away over a tunnel, or to come to grief on the rock */
 function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
@@ -290,12 +294,12 @@ function moveEnemies(dt0: number, on: boolean) {
       else e.hp = Math.max(e.hp, 0.01);
       if (e.gone) continue;
     }
-    if ((e.type === 'raider' || e.type === 'drone') && !e.ap && !e.gone) {
+    if (isPlane(e.type) && !e.ap && !e.gone) {
       /* a tunnel or a hall ahead: enemy fighters never follow you under a roof. They break off and climb over it,
          but about one in three leaves it too late and hits the rock round the mouth */
       if (!e.esc && roof != null) breakOff(e, Math.random() < 0.35 && e.z - G.z > 10 ? 'mouth' : undefined);
       /* and between mountains, now and then one misjudges its turn and flies into the wall */
-      else if (!e.esc && e.type === 'raider' && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && !hopAt(G.L, e.z + 60) && Math.random() < dt * 0.12)
+      else if (!e.esc && isFlier(e.type) && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && !hopAt(G.L, e.z + 60) && Math.random() < dt * 0.12)
         breakOff(e, 'wall');
     }
     e.t += dt;
@@ -303,7 +307,7 @@ function moveEnemies(dt0: number, on: boolean) {
     /* lost its nerve: fighters break off and climb away, the rest make off down the track */
     const away = nerve(e);
     if (away && !e.gv && !e.ap && !e.esc) {
-      if (e.type === 'raider' || (e.type === 'drone' && e.life > 1)) breakOff(e);
+      if (isFlier(e.type) || (e.type === 'drone' && e.life > 1)) breakOff(e);
       else flee(e, dt);
       if (e.gone) continue;
     }
@@ -421,7 +425,7 @@ function moveEnemies(dt0: number, on: boolean) {
       e.oy += (p.y - e.oy) * f;
       e.z += (G.z + p.dz - e.z) * f;
       e.ang = p.ang;
-    } else if (e.type === 'raider') {
+    } else if (isFlier(e.type)) {
       /* enemy fighters overtake you, settle ahead and weave, banking into each turn, then break away upward
          after eight seconds */
       const at = G.z + e.hold;
@@ -493,7 +497,7 @@ function moveEnemies(dt0: number, on: boolean) {
         if (e.big)
           /* the Warden: a wide fan of five, more often than any hulk */
           for (const a of [-10, -5, 0, 5, 10]) shoot(e, a);
-        else if (e.type === 'raider' || e.type === 'drone') {
+        else if (isPlane(e.type)) {
           /* twin cannons */
           shoot(e, -2);
           shoot(e, 2);
@@ -506,7 +510,7 @@ function moveEnemies(dt0: number, on: boolean) {
       }
     }
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
-    if (d < 1.2 && !e.dog && !e.ap && !e.wp && !e.esc && !((e.type === 'raider' || e.type === 'jeep') && !e.life)) {
+    if (d < 1.2 && !e.dog && !e.ap && !e.wp && !e.esc && !((isFlier(e.type) || e.type === 'jeep') && !e.life)) {
       /* reached the mech: collect a power-up, or take the hit (checked against where you've side-stepped to) */
       /* (a dragon's bouncing ball hits you if it's in your lane, whatever the height of its bounce, unless you're
          climbing over it) */
@@ -992,6 +996,7 @@ export function update(dt: number, rdt: number) {
   if (!air) stepCity(dt, on);
   if (!air) stepSlides(dt, on);
   if (!air) stepConvoy(dt, on);
+  if (G.orb || !air) stepOrb(dt, on);
   if (!air) stepArtillery(dt, on);
   if (on) stepCircle(rdt);
   stepTowers(dt, rdt, on);

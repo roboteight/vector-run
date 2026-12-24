@@ -3,7 +3,7 @@
    the vehicle they are mounted on (milExtras, before them) and the detail on them (milOver, after them). You meet
    a ground boss almost at ground level, so it is designed to read face on, and it turns as it swerves to show
    you its flanks. */
-import { bWorld, cylMesh, harGun, harPos, harTube, JUG_AXIS, JUG_TK, JUG_MUZZLE, JUG_RAIL_Y, jugLauncherAt, jugLauncherPt, jugLauncherTube, jugMortar, jugPos, jugTurn, jugYaw, look, nozTurn } from '../game/bossShape';
+import { bWorld, JUG_AXIS, JUG_TK, JUG_MUZZLE, JUG_RAIL_Y, jugLauncherAt, jugLauncherPt, jugLauncherTube, jugMortar, jugPos, jugTurn, jugYaw, look } from '../game/bossShape';
 import { S, shade } from '../settings';
 import type { Boss, V3 } from '../types';
 import { paint, bLines, diam, glowAt, plates, prism, prismZ } from './bossKit';
@@ -245,7 +245,6 @@ function launchSmoke(b: Boss, fade: number) {
   ctx.globalAlpha = 1;
 }
 
-/* ---------- Storm Crow: a jump jet hovering on its four nozzles ---------- */
 /** a lofted body: rings of [z, half width, half height, centre height], n points round each, as plates, with a
     pointed or flat end (a single-point first or last ring is a tip) */
 export function loft(R: [number, number, number, number][], n = 10, x0 = 0): V3[][] {
@@ -274,336 +273,7 @@ export function slab(top: V3[], t: V3): V3[][] {
   }
   return out;
 }
-function stormcrow(b: Boss, fade: number) {
-  const C1 = look.col,
-    C2 = look.core,
-    t = b.t,
-    calm = S.calm,
-    o = { dark: 0.1, lit: 0.42 };
-  /* ---- the tall swept fin and the tailplanes, drooping sharply ---- */
-  const fin = slab(
-    [
-      [0, 3.5, 21],
-      [0, 15, 30],
-      [0, 15.5, 34],
-      [0, 3, 35],
-    ],
-    [0.7, 0, 0],
-  );
-  plates(fin, [0.35, 8, 30], C1, fade, o);
-  for (const s of [-1, 1])
-    plates(
-      slab(
-        [
-          [s * 1.5, 2.2, 25],
-          [s * 13, -2.6, 31],
-          [s * 13, -2.6, 34],
-          [s * 1.5, 2.2, 33],
-        ],
-        [0, 0.5, 0],
-      ),
-      [s * 6, 0, 30],
-      C1,
-      fade,
-      o,
-    );
-  /* ---- the bubble canopy, behind the fuselage from below ---- */
-  const can = loft(
-    [
-      [-28, 0.4, 0.4, 3.6],
-      [-25, 2.4, 2.6, 4.3],
-      [-20, 2.9, 3.1, 4.8],
-      [-15, 2.6, 2.7, 4.6],
-      [-11, 1.2, 1.4, 4.2],
-    ],
-    10,
-  );
-  plates(can, [0, 4.3, -19], '#5fd8ff', fade, { dark: 0.2, lit: 0.3, edge: C1, lw: 1 });
-  /* ---- the wings: on the shoulders, swept back and drooping toward the tips, with a root extension ---- */
-  for (const s of [-1, 1]) {
-    const W2: V3[] = [
-      [s * 4.5, 4.2, -10],
-      [s * 28, -1, 9],
-      [s * 28, -1, 15],
-      [s * 4.5, 4.2, 16],
-    ];
-    plates(slab(W2, [0, 0.7, 0]), [s * 15, 1.5, 6], C1, fade, o);
-    /* the root extension, the flap line and the wingtip puffer jet */
-    bLines(
-      [
-        [
-          [s * 4.5, 4.25, -14],
-          [s * 8, 3.6, -6],
-        ],
-        [
-          [s * 9, 3.3, 15.6],
-          [s * 24, 0, 14.4],
-        ],
-        [
-          [s * 5, 4.3, 10],
-          [s * 26, -0.6, 12.5],
-        ],
-      ],
-      0,
-      C1,
-      1,
-      0.2,
-      fade * 0.8,
-    );
-    glowAt([s * 28, -1.4, 12], 1.6, C2, (0.4 + (calm ? 0 : Math.sin(t * 9 + s) * 0.2)) * fade);
-  }
-  /* ---- the fuselage: a long pointed nose, swelling round the intakes and the engine, tapering to the tail ---- */
-  const fus = loft(
-    [
-      [-42, 0.25, 0.25, 0.2],
-      [-36, 1.9, 1.7, 0.3],
-      [-29, 3.2, 3, 0.6],
-      [-21, 4, 3.9, 0.8],
-      [-12, 4.6, 4.4, 0.6],
-      [-3, 5.3, 4.8, 0.4],
-      [7, 5.2, 4.6, 0.6],
-      [17, 4, 3.6, 1.1],
-      [27, 2.6, 2.5, 1.8],
-      [36, 1.4, 1.4, 2.2],
-    ],
-    12,
-  );
-  plates(fus, [0, 0.6, 0], C1, fade, { dark: 0.1, lit: 0.45, lw: 1.3 });
-  /* ---- the fuselage's detail: louvres on the spine behind the canopy, twin pipes down the spine to the fin,
-     louvred gills and a hot vent on each flank behind the wing, and a strapped pipe run along each flank ---- */
-  louvre(face([0, 5.28, -6.5], [1, 0, 0], [0, 0, -1], [0, 1, 0]), 3.4, 5, 5, C1, fade);
-  if (facing(face([0, 5.2, 8], [0, 0, 1], [1, 0, 0], [0, 1, 0])))
-    pipe(
-      [-1, 1].map((k): V3[] => [
-        [k * 1, 5.45, -2.5],
-        [k * 1, 5.55, 7],
-        [k * 0.9, 5.0, 17],
-        [k * 0.7, 4.3, 24],
-      ]),
-      C1,
-      fade,
-      0.7,
-    );
-  for (const s of [-1, 1]) {
-    const fl = face([s * 3.62, 0.4, 21], [0, 0, 1], [0, 1, 0], [s, 0, 0]);
-    louvre(fl, 5, 2.4, 4, C1, fade);
-    vent(face([s * 2.15, 1.9, 29.5], [0, 0, 1], [0, 1, 0], [s, 0, 0]), 0.6, C1, fade, calm ? 0.2 : 0.2 + Math.sin(t * 7 + s) * 0.08);
-    if (!facing(fl)) continue;
-    const run: V3[] = [
-      [s * 5.3, -1.2, 5],
-      [s * 4.75, -1.2, 12],
-      [s * 4.15, -1.15, 17],
-      [s * 3.4, -1, 22],
-      [s * 2.4, -0.6, 28],
-    ];
-    pipe([run, run.map((q): V3 => [q[0] - s * 0.15, q[1] - 0.9, q[2]])], C1, fade, 0.6);
-    bLines(
-      [8, 15, 21].map((z): V3[] => {
-        const x = s * (z < 10 ? 5.2 : z < 18 ? 4.5 : 3.6);
-        return [
-          [x - s * 0.5, -0.1, z],
-          [x + s * 0.25, -0.6, z],
-          [x + s * 0.25, -2.6, z],
-          [x - s * 0.5, -3, z],
-        ];
-      }),
-      0,
-      C1,
-      1,
-      0.3,
-      fade * 0.85,
-    );
-  }
-  const fine: V3[][] = [];
-  /* panel lines, the radome's seam and the refuelling probe along the nose */
-  for (const z of [-30, -8, 14])
-    fine.push(Array.from({ length: 13 }, (_, i): V3 => {
-      const a = Math.PI * (1 + i / 12);
-      return [Math.cos(a) * (z < -20 ? 3.25 : z < 0 ? 4.9 : 4.6), 0.6 + Math.sin(a) * (z < -20 ? 3.05 : 4.5), z];
-    }));
-  fine.push([
-    [-3.2, 2.6, -28],
-    [-3.6, 3, -40],
-  ]);
-  /* ---- the intakes: big half-round mouths either side of the canopy, the engine's fan turning inside ---- */
-  for (const s of [-1, 1]) {
-    const lip = (z: number, rx: number, ry: number): V3[] =>
-      Array.from({ length: 9 }, (_, i) => {
-        const a = -Math.PI / 2 + (i / 8) * Math.PI;
-        return [s * (4.2 + Math.cos(a) * rx), 0.9 + Math.sin(a) * ry, z];
-      });
-    const L0 = lip(-16, 3.4, 4.4),
-      L1 = lip(-6, 3.5, 4.3),
-      L2 = lip(4, 1.4, 3.4),
-      walls: V3[][] = [];
-    for (let i = 0; i < 8; i++) walls.push([L0[i], L0[i + 1], L1[i + 1], L1[i]], [L1[i], L1[i + 1], L2[i + 1], L2[i]]);
-    plates(walls, [s * 4, 0.9, -5], C1, fade, o);
-    /* the mouth: dark, with the fan's blades turning in it */
-    plates([L0], [s * 4.2, 0.9, -12], C1, fade, { dark: 0.02, lit: 0.02, lw: 1.6 });
-    const fan: V3[][] = [],
-      sp = calm ? 0 : t * 9;
-    for (let k = 0; k < 6; k++) {
-      const a = sp + (k * Math.PI) / 3;
-      fan.push([
-        [s * 4.8, 0.9, -15.6],
-        [s * (4.8 + Math.cos(a) * 2.2), 0.9 + Math.sin(a) * 3, -15.6],
-      ]);
-    }
-    bLines(fan, 0, C2, 1, 0.3, fade * 0.55);
-    bLines([L0], 0, C1, 2, 0.5, fade);
-  }
-  /* ---- the front (cold) nozzles, turned down to hover, blowing pale air; the hot pair are armour (boss.ts) ---- */
-  const n = b.noz ?? 0;
-  for (const s of [-1, 1]) {
-    const m = cylMesh('y', 2, -5.2, -1.8, 10),
-      pv: V3 = [s * 6.9, -2, -3];
-    plates(
-      m.f.map((f) => f.map((j): V3 => nozTurn([m.v[j][0] + s * 6.9, m.v[j][1], m.v[j][2] - 3], pv, n))),
-      nozTurn([s * 6.9, -3.5, -3], pv, n),
-      C1,
-      fade,
-      o,
-    );
-  }
-  /* exhaust plumes under all four nozzles: pale from the front pair, hot orange from the back (gone with a
-     destroyed nozzle) */
- for (const [x, z, hot, i] of [
-    [-6.9, -3, false, -1],
-    [6.9, -3, false, -1],
-    [-6.9, 8, true, 6],
-    [6.9, 8, true, 7],
-  ] as [number, number, boolean, number][]) {
-    /* (the plume streams out the way the nozzle points) */
-    const pv: V3 = [x, hot ? -2.3 : -2, z],
-      at = (d: number) => nozTurn([x, pv[1] - d, z], pv, n);
-    if (i >= 0 && b.segs[i].gone) {
-      glowAt(at(5), 3, '#8d8478', 0.3 * fade);
-      continue;
-    }
-    const fl = calm ? 1 : 0.85 + Math.sin(t * 30 + x) * 0.15;
-    for (let k = 0; k < 4; k++)
-      glowAt(at(5 + k * 2.2), (hot ? 2 : 1.6) + k * 0.6, hot ? '#ff8a2e' : '#6fb6e8', (hot ? 0.34 : 0.2) * (1 - k * 0.22) * fl * fade);
-  }
-  /* ---- the belly doors over the engine, swinging open to bare it ---- */
-  const op = b.open * 1.25;
-  for (const s of [-1, 1]) {
-    const hx = s * 2.2,
-      hy = -4.6,
-      ex = hx - s * Math.cos(op) * 2.2,
-      ey = hy - Math.sin(op) * 2.2;
-    plates(
-      [
-        [
-          [hx, hy, -3],
-          [ex, ey, -3],
-          [ex, ey, 6],
-          [hx, hy, 6],
-        ],
-      ],
-      [0, 0, 1.5],
-      C1,
-      fade,
-      { dark: 0.16, lit: 0.4, lw: 1.2 },
-    );
-  }
-  glowAt([0, -4.6, 1.5], 4, C2, (0.1 + b.open * 0.45) * fade);
-  /* Prime and Omega carry wingtip missiles */
-  if (b.loop)
-    for (const s of [-1, 1])
-      fine.push(
-        [
-          [s * 28.5, -1.5, 4],
-          [s * 28.5, -1.5, 15],
-        ],
-        [
-          [s * 28.5, -1.5, 4],
-          [s * 28.5, -1.5, 1.5],
-        ],
-      );
-  bLines(fine, 0, C1, 1, 0.2, fade * 0.8);
-  /* the pylons holding the pods and missiles under the wings */
-  const py: V3[][] = [];
-  for (const i of [0, 1, 2, 3, 10, 11]) {
-    if (b.segs[i].gone) continue;
-    const p = harPos(i),
-      rise = i < 2 || i > 9 ? 1.9 : 1;
-    py.push([
-      [p[0], p[1] + rise, p[2] - 3],
-      [p[0], 2.6 - (Math.abs(p[0]) - 5) * 0.2, p[2] - 4],
-      [p[0], 2.6 - (Math.abs(p[0]) - 5) * 0.2, p[2] + 4],
-      [p[0], p[1] + rise, p[2] + 3],
-    ]);
-  }
-  bLines(py, 0, C1, 1.4, 0.25, fade);
-}
 
-/** the Storm Crow's armour, over its solids: launch tubes on the rocket pods' faces, the missiles' fins, the
-    cannon's barrel, the hot nozzles' vanes */
-function stormcrowOver(b: Boss, fade: number) {
-  const C1 = look.col,
-    C2 = look.core,
-    fine: V3[][] = [],
-    noses: V3[][] = [];
-  for (const g of b.segs) {
-    if (g.gone) continue;
-    const p = harPos(g.i);
-    if (g.i === 8 || g.i === 9) {
-      /* an artillery turret: twin raised barrels with muzzle brakes, kicking back as they fire */
-      for (const k of [0, 1]) {
-        const m = harGun(g.i, k),
-          f = g.mk === k ? (g.mf ?? 0) / 0.12 : 0,
-          r = S.calm ? 0 : f * 0.25,
-          root: V3 = [m[0], p[1] + 1, p[2] - 1.5],
-          at = (q: number, dx = 0, dy = 0): V3 => [root[0] + dx, root[1] + (m[1] - root[1]) * (q - r) + dy, root[2] + (m[2] - root[2]) * (q - r)];
-        for (const [dx, dy] of [[-0.45, 0], [0.45, 0], [0, 0.45], [0, -0.45]]) fine.push([at(0.1, dx, dy), at(1, dx, dy)]);
-        for (const [q, w] of [[0.5, 0.55], [0.86, 0.8], [1, 0.8]])
-          fine.push([at(q, -w), at(q, 0, w), at(q, w), at(q, 0, -w), at(q, -w)]);
-        noses.push(diam(...at(1), 0.35));
-        if (f > 0) glowAt(m, 3.4, '#ff7a1a', f * fade);
-      }
-    } else if (g.i < 2 || g.i >= 10) {
-      for (let k = 0; k < 7; k++) {
-        const c = harTube(g.i, k),
-          ring = ngon(6, 0.45, c[0], c[1]).map(([x, y]): V3 => [x, y, c[2]]);
-        fine.push([...ring, ring[0]]);
-        if (g.mk === k && (g.mf ?? 0) > 0) glowAt(c, 2.4, '#ff7a1a', ((g.mf ?? 0) / 0.12) * fade);
-        if (!((g.empty ?? 0) & (1 << k))) noses.push(diam(c[0], c[1], c[2] - 0.1, 0.3));
-      }
-    } else if (g.i < 4) {
-      /* the missile's cross fins near its tail and canards near the nose */
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as [number, number][])
-        for (const z of [6, -4])
-          fine.push([
-            [p[0] + dx, p[1] + dy, p[2] + z],
-            [p[0] + dx * 2.4, p[1] + dy * 2.4, p[2] + z + 1.5],
-            [p[0] + dx, p[1] + dy, p[2] + z + 2.5],
-          ]);
-      noses.push(diam(p[0], p[1], p[2] - 11.2, 0.4));
-    } else if (g.i < 6) {
-      const f = (g.mf ?? 0) / 0.12;
-      fine.push([
-        [p[0], p[1] - 0.4, p[2] - 10.6],
-        [p[0], p[1] - 0.4, p[2] - 14 + (S.calm ? 0 : f * 0.8)],
-      ]);
-      if (f > 0) glowAt([p[0], p[1] - 0.4, p[2] - 14.5], 2.4, '#ffe14d', f * fade);
-    } else
-      for (let k = -1; k <= 1; k++) {
-        const pv: V3 = [p[0], p[1] + 2, p[2]],
-          n = b.noz ?? 0;
-        fine.push([
-          nozTurn([p[0] - 1.8, p[1] - 2.2, p[2] + k * 0.9], pv, n),
-          nozTurn([p[0] + 1.8, p[1] - 2.2, p[2] + k * 0.9], pv, n),
-        ]);
-      }
-  }
-  bLines(fine, 0, C1, 1, 0.3, fade * 0.9);
-  bLines(noses, 0, C2, 1.3, 0.8, fade);
-}
 
 /* ---------- Juggernaut: a super-heavy tank on four splayed tracks ---------- */
 /** a stadium outline (a track unit's side profile): round ends of radius r, centre height yc, from z0 to z1, as
@@ -1231,8 +901,7 @@ function juggernautOver(b: Boss, fade: number) {
 
 /** draw a military boss's body; false if this isn't one */
 export function milExtras(b: Boss, fade: number): boolean {
-  if (b.kind === 'stormcrow') stormcrow(b, fade);
-  else if (b.kind === 'juggernaut') juggernaut(b, fade);
+  if (b.kind === 'juggernaut') juggernaut(b, fade);
   else if (b.kind === 'leviathan') levBody(b, fade);
   else if (b.kind === 'warmachine') warBody(b, fade);
   else return false;
@@ -1240,8 +909,7 @@ export function milExtras(b: Boss, fade: number): boolean {
 }
 /** detail drawn over a military boss's armour boxes */
 export function milOver(b: Boss, fade: number) {
-  if (b.kind === 'stormcrow') stormcrowOver(b, fade);
-  else if (b.kind === 'juggernaut') juggernautOver(b, fade);
+  if (b.kind === 'juggernaut') juggernautOver(b, fade);
   else if (b.kind === 'leviathan') levOver(b, fade);
   else if (b.kind === 'warmachine') warOver(b, fade);
   paint(null, () => launchSmoke(b, fade));

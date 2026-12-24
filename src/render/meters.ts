@@ -2,6 +2,7 @@
    a dogfight, a Warden and a train's reactor always carry one; fighters on the rail, ground vehicles, the train's guns and a city's guns show theirs
    once you've damaged them, until you've left them alone for a couple of seconds. A pale strip marks what your last shots took off, then drains away. Bosses have the
    meter at the top of the screen, and a carrier's guns their own. The headset draws the same list (vr/vr.ts). */
+import { isPlane } from '../game/fliers';
 import { ECOL, F, H, HIT, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { allT, target } from '../game/combat';
@@ -12,6 +13,7 @@ import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G, inp } from '../state';
 import type { BossSeg, Enemy, Target, V3 } from '../types';
+import { nearAim } from './nearAim';
 import { cs, toScr } from './camera';
 
 export interface Meter {
@@ -48,7 +50,7 @@ function wants(o: Target): 0 | 1 | 2 {
     if (e.sub) return 0;
     /* (a Warden is a boss of a kind) */
     if (e.ap || e.big) return 2;
-    return e.type === 'raider' || e.type === 'drone' || isGround(e.type) ? 1 : 0;
+    return isPlane(e.type) || isGround(e.type) ? 1 : 0;
   }
   /* (a weapon on a boss you're flying round) */
   if (G.af?.bs && G.boss?.segs.includes(o as BossSeg)) return 1;
@@ -125,6 +127,8 @@ export interface Mark {
   cz: number;
   core: boolean;
   hit: boolean;
+  /** how solid: faint until your aim comes near */
+  a: number;
 }
 export function marks(): Mark[] {
   const b = G.nk ? null : G.boss;
@@ -134,7 +138,9 @@ export function marks(): Mark[] {
       if (o.sx == null || o.gone) return;
       const rc = o.rc,
         [x, y] = rc ? toScr((rc[0] + rc[2]) / 2, (rc[1] + rc[3]) / 2) : [o.sx, o.sy!];
-      out.push({ x, y, r: Math.max(9, Math.min(46, (rc ? Math.max(rc[2] - rc[0], rc[3] - rc[1]) / 2 : o.sr ?? 10) * 1.1)), cz: o.cz ?? 100, core, hit: o.hit > 0 });
+      const r = Math.max(9, Math.min(46, (rc ? Math.max(rc[2] - rc[0], rc[3] - rc[1]) / 2 : o.sr ?? 10) * 1.1));
+      /* (its core, the one thing that finishes it, never goes as faint) */
+      out.push({ x, y, r, cz: o.cz ?? 100, core, hit: o.hit > 0, a: nearAim(x, y, r, core ? 0.45 : undefined) });
     };
   for (const g of b.segs) if (!g.hide && !warded(g)) add(g, false);
   if (coreOpen()) add(b.core, true);
@@ -157,6 +163,7 @@ export const METER_H = 6;
 /** the flat view's: level whatever the view is doing, and kept clear of the display along the top */
 export function drawMeters() {
   for (const m of marks()) {
+    ctx.globalAlpha = m.a;
     ctx.beginPath();
     for (const [a, b, c, d] of corners(m.r)) {
       ctx.moveTo(m.x + a, m.y + b);
@@ -170,6 +177,7 @@ export function drawMeters() {
     ctx.lineWidth = m.core ? 2.6 : 1.8;
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
   /* (far to near) */
   for (const m of meters().sort((a, b) => b.cz - a.cz)) {
     if (m.x < 0 || m.x > W || m.y > H || m.y < -160) continue;

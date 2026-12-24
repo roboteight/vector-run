@@ -1,5 +1,7 @@
 /* Boss definitions and geometry, kept apart from the boss's behaviour so the renderer (and the enemy
    viewer, bestiary.html) can draw a boss without pulling in the game's menus and HUD. */
+import { CROW_BOX, crowCore, crowMuzzle, CROW_N, CROW_POS, isCBox, isCPod, isHow } from './crowShape';
+import { isVPod, VESPER_BOX, vesperCore, vesperMuzzle, VESPER_POS } from './vesperShape';
 import { bastionBox, bastionCore, BASTION_H, bastionMuzzle, bastionPos } from './bastionShape';
 import { X, Y } from '../level/track';
 import { G } from '../state';
@@ -10,6 +12,7 @@ import { hydraBox, hydraCore, hydraMuzzle, hydraPos } from './hydraShape';
 import { isArm, spared, krakenBox, krakenCore, krakenMuzzle, krakenPos } from './krakenShape';
 import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
+import { BALL, gyreBox, gyreCore, gyreMuzzle, gyrePos, isGLeg, isGPod } from './gyreShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
 /** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
@@ -138,28 +141,44 @@ export const BDEF: Record<BossKind, BossDef> = {
     coreAt: (b) => krakenCore(b),
   },
   vesper: {
-    dist: 1.6,
+    dist: 1.9,
     name: 'Vesper',
     title: 'The Wings of Night',
     col: '#ffb43d',
     core: '#ff3dd0',
-    n: 8,
-    ang: (i) => [30, 60, 120, 150, 210, 240, 300, 330][i],
+    n: 9,
+    ang: (i) => i * 40,
     rs: 1,
     spin: 0,
-    intro: 'a giant moth that folds its wings over its heart and spreads them to strike',
+    intro:
+      'a heavy armoured gunship with a huge rotor on each wing tip, three rotary guns on top of each wing, a missile launcher under each, and a laser cannon under its belly; when its rotors tip forward it’s about to fly at you; its reactor rises from its back',
+    mil: 'air',
+    cr: 0.6,
+    tough: 1.5,
+    pos: (i) => VESPER_POS[i],
+    box: (i) => VESPER_BOX[i],
+    coreAt: (b) => vesperCore(b),
   },
   gyre: {
     dist: 1.8,
     name: 'Gyre',
     title: 'The Burning Wheel',
-    col: '#ffd84d',
+    col: '#ffb52e',
     core: '#ff3355',
-    n: 9,
-    ang: (i) => i * 40,
+    n: 10,
+    ang: (i) => i * 36,
     rs: 1,
     spin: 0,
-    intro: 'an orrery of three gimbal rings turning on different axes around a burning sun',
+    intro:
+      'a giant armoured ball that rolls with a Gatling gun on each side, then slides open and stands up on six legs, two missile turrets rising from its top half, which turns right round; nothing hurts it while it rolls, so break three of its knees, and its reactor can rise',
+    mil: 'ground',
+    base: BALL,
+    cr: 0.6,
+    tough: 1.1,
+    hard: (i) => (isGLeg(i) ? 1.5 : 1.1),
+    pos: (i, b) => gyrePos(i, b),
+    box: (i) => gyreBox(i),
+    coreAt: (b) => gyreCore(b),
   },
   ironclad: {
     dist: 1.75,
@@ -181,23 +200,24 @@ export const BDEF: Record<BossKind, BossDef> = {
     coreAt: (b) => ironCore(b),
   },
   stormcrow: {
-    dist: 1.65,
+    dist: 2,
     name: 'Storm Crow',
     title: 'The Black Squall',
     col: '#7fc4ff',
     core: '#ff4d6d',
-    n: 12,
-    tough: 1.3,
-    ang: (i) => [200, 340, 215, 325, 255, 285, 235, 305, 160, 20, 190, 350][i],
+    n: CROW_N,
+    tough: 1.5,
+    ang: (i) => i * 30,
     rs: 1,
     spin: 0,
     intro:
-      'a jump jet hovering on its nozzles, with four rocket pods and missiles under its wings, artillery turrets on top of them and cannons under its belly; its engine sits behind belly doors',
+      'a heavy strike jet that flies like a fighter and can stop dead in the air, with Gatling guns under its wings, its chin and its tail, missile boxes and howitzers on top of the wings and rocket pods beneath; chase it, and its reactor rises out of its spine',
     mil: 'air',
     mid: true,
-    cr: 0.5,
-    pos: (i) => HAR_POS[i],
-    mesh: (i, b) => (i === 6 || i === 7 ? nozMesh(HAR_MESH[i], b.noz ?? 0) : HAR_MESH[i]),
+    cr: 0.55,
+    pos: (i) => CROW_POS[i],
+    box: (i) => CROW_BOX[i],
+    coreAt: (b) => crowCore(b),
   },
   juggernaut: {
     dist: 1.8,
@@ -302,85 +322,29 @@ export function cylMesh(axis: 'y' | 'z', r: number, a0: number, a1: number, n = 
 }
 
 /* ---------- the Storm Crow: a jump jet hovering on its nozzles ---------- */
-/** its armour: rocket pods under the outer wings, missiles on the inner pylons, the two belly pods (the cannon
-    and its ammunition, both firing here), the two hot rear nozzles (the engines), an artillery turret on top of each
-    wing, and a second rocket pod near each wingtip */
-const HAR_POS: V3[] = [
-  [-19, -1.9, 5],
-  [19, -1.9, 5],
-  [-12, -1.8, 4],
-  [12, -1.8, 4],
-  [-3.4, -6, 2],
-  [3.4, -6, 2],
-  [-6.9, -4.3, 8],
-  [6.9, -4.3, 8],
-  [-13.5, 4.3, 5],
-  [13.5, 4.3, 5],
-  [-25, -2.9, 9],
-  [25, -2.9, 9],
-];
-const HAR_MESH: Mesh3[] = [
-  cylMesh('z', 1.9, -6.5, 6.5, 8, 0, 1.5),
-  cylMesh('z', 1.9, -6.5, 6.5, 8, 0, 1.5),
-  cylMesh('z', 1, -8, 8, 6, 3.2),
-  cylMesh('z', 1, -8, 8, 6, 3.2),
-  cylMesh('z', 1.5, -8, 9, 8, 2.6, 1),
-  cylMesh('z', 1.5, -8, 9, 8, 2.6, 1),
-  cylMesh('y', 2.2, -2.2, 2.2, 10),
-  cylMesh('y', 2.2, -2.2, 2.2, 10),
-  cylMesh('y', 2.8, -1.9, 1.7, 8),
-  cylMesh('y', 2.8, -1.9, 1.7, 8),
-  cylMesh('z', 1.9, -6.5, 6.5, 8, 0, 1.5),
-  cylMesh('z', 1.9, -6.5, 6.5, 8, 0, 1.5),
-];
-/** the muzzle of an artillery turret's barrel k (0 or 1): raised steeply to lob its shells */
-export const harGun = (i: number, k: number): V3 => [HAR_POS[i][0] + (k % 2 ? 1.1 : -1.1), HAR_POS[i][1] + 5.2, HAR_POS[i][2] - 7.5];
-export const harPos = (i: number) => HAR_POS[i];
 /** a flying boss's outline across (x) and up (y), in its own units: the points that must stay clear of a
     crevasse's walls (wingtips, pods, nozzles and their plumes, the fin) */
 export const AIR_HULL: Partial<Record<BossKind, [number, number][]>> = {
   stormcrow: [
-    [-29, -1.5],
-    [29, -1.5],
-    [-29, 0.5],
-    [29, 0.5],
-    [-21, -4],
-    [21, -4],
-    [-13, -3],
-    [13, -3],
-    [-7, -11],
-    [7, -11],
-    [-25, -5],
-    [25, -5],
-    [-13.5, 9.5],
-    [13.5, 9.5],
-    [-3.4, -7.5],
-    [3.4, -7.5],
-    [0, 16],
+    [-54, -1.6],
+    [54, -1.6],
+    [-37, -8.5],
+    [37, -8.5],
+    [-27, -9],
+    [27, -9],
+    [-17, -10.5],
+    [17, -10.5],
+    [-17, 13.5],
+    [17, 13.5],
+    [-29, 12],
+    [29, 12],
+    [-17.5, 22.5],
+    [17.5, 22.5],
+    [-10, -6],
+    [10, -6],
+    [0, -12],
   ],
 };
-/** turn a point about a pivot by a nozzle setting n: pointing down at 0, swung back to point behind at 1 */
-export function nozTurn(p: V3, pivot: V3, n: number): V3 {
-  const a = n * 1.45,
-    y = p[1] - pivot[1],
-    z = p[2] - pivot[2];
-  return [p[0], pivot[1] + y * Math.cos(a) + z * Math.sin(a), pivot[2] - y * Math.sin(a) + z * Math.cos(a)];
-}
-/** a hot nozzle turned to its setting (the same faces, so its outline is worked out once) */
-const NOZ = new WeakMap<Mesh3, { n: number; m: Mesh3 }>();
-function nozMesh(M: Mesh3, n: number): Mesh3 {
-  const c = NOZ.get(M);
-  if (c && c.n === n) return c.m;
-  const m = { v: M.v.map((p) => nozTurn(p, [0, 2, 0], n)), f: M.f };
-  NOZ.set(M, { n, m });
-  return m;
-}
-/** a rocket pod's launch tube k (7: one in the middle, six round it) on its front face */
-export function harTube(i: number, k: number): V3 {
-  const p = HAR_POS[i],
-    a = ((k - 1) / 6) * 6.283;
-  return k ? [p[0] + Math.cos(a) * 1.1, p[1] + Math.sin(a) * 1.1, p[2] - 6.6] : [p[0], p[1], p[2] - 6.6];
-}
 
 /** where a military boss's weapon fires from (boss units) and what it fires: armour piece i (-1 for the weapon it
     falls back on once stripped), barrel or tube k */
@@ -415,6 +379,14 @@ export function milShot(
     const p = reaperMuzzle(b, i, k);
     return i === 2 || i === 3 ? { p, how: 'rocket', arc: 5, T: 2.6 } : { p, how: 'tracer' };
   }
+  if (b.kind === 'vesper') {
+    const p = vesperMuzzle(b, i, k);
+    return isVPod(i) ? { p, how: 'rocket', arc: 4, T: 2.5 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'gyre') {
+    const p = gyreMuzzle(b, i, k);
+    return isGPod(i) ? { p, how: 'rocket', arc: 5, T: 2.6 } : i > 9 ? { p, how: 'rocket', arc: 15 + Math.random() * 4, T: 3.2 } : { p, how: 'tracer' };
+  }
   if (b.kind === 'widow') {
     const p = spiderMuzzle(b, i, k);
     if (i === 8 || i === 9) return { p, how: 'rocket', arc: 6, T: 2.8 };
@@ -442,12 +414,11 @@ export function milShot(
     return { p: jugMortar(b, i, k), how: 'rocket', arc: 9 + Math.random() * 4, T: 3 };
   }
   if (b.kind === 'stormcrow') {
-    if (i < 0) return { p: [0, 0.3, -43], how: 'tracer' };
-    const p = HAR_POS[i];
-    if (i < 2 || i >= 10) return { p: harTube(i, k), how: 'rocket', arc: 3 + Math.random() * 2, T: 2.8 };
-    if (i >= 8) return { p: harGun(i, k), how: 'rocket', arc: 12 + Math.random() * 4, T: 3.4 };
-    if (i < 4) return { p: [p[0], p[1], p[2] - 11.5], how: 'missile' };
-    return { p: [p[0], p[1], p[2] - 14], how: 'tracer' };
+    const p = crowMuzzle(b, i, k);
+    if (i >= 0 && isCBox(i)) return { p, how: 'rocket', arc: 4, T: 2.5 };
+    if (isCPod(i)) return { p, how: 'rocket', arc: 2 + Math.random() * 2, T: 2.6 };
+    if (isHow(i)) return { p, how: 'rocket', arc: 12 + Math.random() * 4, T: 3.4 };
+    return { p, how: 'tracer' };
   }
   const p = ironMuzzle(b, i, k);
   if (i < 0) return { p, how: 'rocket', arc: 6, T: 3 };
@@ -548,8 +519,8 @@ function jugBox(a: number): Mesh3 {
 export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
-/** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more */
-export const armsOf = (kind: BossKind, loop: number) => (kind === 'maw' && loop ? GUNSHIP_POS.length : BDEF[kind].n);
+/** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more, Vespers three, Storm Crows four */
+export const armsOf = (kind: BossKind, loop: number) => (kind === 'maw' && loop ? GUNSHIP_POS.length : kind === 'vesper' && loop ? VESPER_POS.length : kind === 'stormcrow' && loop ? CROW_POS.length : BDEF[kind].n + (kind === 'gyre' && loop ? 2 : 0));
 
 /** boss-local point → world, following the boss's weave, bank and size */
 export function bWorld(lx: number, ly: number, lz: number, rot: number): V3 {
@@ -564,10 +535,11 @@ export function bWorld(lx: number, ly: number, lz: number, rot: number): V3 {
       sp = Math.sin(b.pitch);
     [ly, lz] = [ly * cp - lz * sp, ly * sp + lz * cp];
   }
-  if (b.roll) {
+  const lean = (b.roll ?? 0) + (b.sag ?? 0);
+  if (lean) {
     /* (rolled about its own length: a side that lost its lift sags) */
-    const cr = Math.cos(b.roll),
-      sr = Math.sin(b.roll);
+    const cr = Math.cos(lean),
+      sr = Math.sin(lean);
     [lx, ly] = [lx * cr - ly * sr, lx * sr + ly * cr];
   }
   if (b.yaw) {
@@ -597,9 +569,10 @@ export function bLocal(w: V3): V3 {
       s = Math.sin(b.yaw);
     [x, z] = [x * c - z * s, x * s + z * c];
   }
-  if (b.roll) {
-    const c = Math.cos(-b.roll),
-      s = Math.sin(-b.roll);
+  const lean = (b.roll ?? 0) + (b.sag ?? 0);
+  if (lean) {
+    const c = Math.cos(-lean),
+      s = Math.sin(-lean);
     [x, y] = [x * c - y * s, x * s + y * c];
   }
   if (b.pitch) {
@@ -610,60 +583,11 @@ export function bLocal(w: V3): V3 {
   return [x / S, y / S, z / S];
 }
 /* ---------- the newer bosses' moving anatomy, shared by the renderer and the boss's guns ---------- */
-/** how far the Vesper's wings are spread: folded over its heart while the core is shut, wide open to strike */
-export const vesperSpread = (b: Boss) => 0.42 + 0.58 * b.open + Math.sin(b.t * 5) * 0.05;
-/** the Vesper's eight eyespots, two on each wing, before the wings are folded */
-const VEYE: V3[] = [
-  [40, 24, 0],
-  [22, 38, 0],
-  [-22, 38, 0],
-  [-40, 24, 0],
-  [-34, -22, 0],
-  [-18, -36, 0],
-  [18, -36, 0],
-  [34, -22, 0],
-];
-/** fold a point on the Vesper's wings: x pulls in and the wing tips swing toward you */
-export function vesperFold(p: V3, b: Boss): V3 {
-  const s = vesperSpread(b);
-  return [p[0] * s, p[1], p[2] - (1 - s) * Math.abs(p[0]) * 0.75];
-}
-/** the Gyre's three gimbal rings: their radius, and a point at angle th on ring k as they turn */
-export const GYRE_R = [27, 35, 43];
-export function gyrePt(k: number, th: number, b: Boss, r = GYRE_R[k]): V3 {
-  const x = Math.cos(th) * r,
-    y = Math.sin(th) * r,
-    p = b.t * (0.45 + k * 0.2) + k * 1.3;
-  if (k === 0) return [x, y, 0];
-  if (k === 1) return [x * Math.cos(p), y, x * Math.sin(p)];
-  return [x, y * Math.cos(p), y * Math.sin(p)];
-}
-/** a Gyre armour block's angle on its ring */
-export const gyreTh = (i: number, b: Boss) =>
-  ((i % 3) * 2.094 + b.t * 0.35 * (1 + Math.floor(i / 3) * 0.4)) * (i % 2 ? -1 : 1);
-
-/** where an armour block actually sits, as an offset from its place on the plain ring: the Maw's ride on its
-    jaws, the Vesper's on its folding wings, the Gyre's on its gimbals */
-export function segOff(g: BossSeg, b: Boss): V3 {
-  const ring = (): V3 => [Math.cos(g.a) * 21.5 * b.def.rs, Math.sin(g.a) * 21.5 * b.def.rs, 0],
-    to = (p: V3): V3 => {
-      const r = ring();
-      return [p[0] - r[0], p[1] - r[1], p[2]];
-    };
-  switch (b.kind) {
-    case 'vesper':
-      return to(vesperFold(VEYE[g.i], b));
-    case 'gyre':
-      return to(gyrePt(Math.floor(g.i / 3), gyreTh(g.i, b), b));
-    default:
-      return [0, 0, 0];
-  }
-}
 export function segPos(g: BossSeg, b: Boss, r0: number): V3 {
   if (b.def.pos) return b.def.pos(g.i, b);
   const rs = b.def.rs,
-    o = segOff(g, b);
-  return [Math.cos(g.a) * r0 * rs + o[0], Math.sin(g.a) * r0 * rs + o[1], o[2]];
+    r = r0 * rs;
+  return [Math.cos(g.a) * r, Math.sin(g.a) * r, 0];
 }
 
 /* ---------- the Leviathan: a flying submarine carrier ---------- */
@@ -737,6 +661,7 @@ export const ARMOURED = 0.25,
 export const warded = (o: Target) => {
   const b = G.boss;
   /* (the Widow's reactor is shut in its tail until it falls) */
+  if (b?.kind === 'gyre') return (b.crip !== 'down' && o === b.core) || (!!o.seg && !!(o as BossSeg).hide);
   if (b?.kind === 'widow') return (b.crip !== 'down' && o === b.core) || (!!o.seg && !!(o as BossSeg).hide);
   /* (the Bastion's reactor is sealed until it's brought down) */
   if (b?.kind === 'bastion') return b.downT == null && o === b.core;
@@ -915,6 +840,9 @@ const WAR_HIP: V3[] = [
 const WAR_L1 = 17,
   WAR_L2 = 18;
 export const WAR_STRIDE = 10;
+/** how far it drops when it kneels onto the treads on its lower legs, and how high its forearms then lie over the ground */
+export const WAR_DROP = 9;
+export const WAR_KNEEL = 4.7;
 /** the main turret on its back turns about an upright axis through here (z) */
 export const WAR_AXIS = -2;
 export const warHip = (k: number) => WAR_HIP[k];
@@ -924,13 +852,16 @@ export const warPhase = (b: Boss, k: number) => ((b.gait ?? 0) + (k === 0 || k =
 export function warFoot(b: Boss, k: number): V3 {
   const h = WAR_HIP[k],
     ph = warPhase(b, k),
-    gy = -WAR_BASE + 0.3,
+    /* (kneeling, its lower legs lie flat along the ground, treads under them) */
+    d = b.knl ?? 0,
+    gy = -WAR_BASE + 0.3 + (WAR_DROP + WAR_KNEEL) * d,
     x = h[0] + Math.sign(h[0]) * 2.5,
-    z0 = h[2] + (k < 2 ? -2 : 3);
-  if (ph < 0.5) return [x, gy, z0 + WAR_STRIDE * (1 - 4 * ph)];
+    z0 = h[2] + (k < 2 ? -2 : 3) * (1 - d) - 5 * d,
+    far = WAR_STRIDE * (1 - d);
+  if (ph < 0.5) return [x, gy, z0 + far * (1 - 4 * ph)];
   const u = (ph - 0.5) / 0.5,
     e = u * u * (3 - 2 * u);
-  return [x, gy + Math.sin(u * Math.PI) * 6.5, z0 + WAR_STRIDE * (-1 + 2 * e)];
+  return [x, gy + Math.sin(u * Math.PI) * 6.5 * (1 - d), z0 + far * (-1 + 2 * e)];
 }
 /** leg k's knee: bent back (toward its tail), like a dog's */
 export function warKnee(b: Boss, k: number): V3 {
@@ -947,16 +878,6 @@ export function warKnee(b: Boss, k: number): V3 {
     p: V3 = [w[0] - dot * u[0], w[1] - dot * u[1], w[2] - dot * u[2]],
     pm = Math.hypot(p[0], p[1], p[2]) || 1;
   return [h[0] + u[0] * a + (p[0] / pm) * hh, h[1] + u[1] * a + (p[1] / pm) * hh, h[2] + u[2] * a + (p[2] / pm) * hh];
-}
-/** how far its siege cannons dip to aim down at you (radians): their barrels run from the breech at z -13 */
-export function warDip(_b?: Boss) {
-  const w = bWorld(0, 15.5, -13, 0);
-  return Math.max(0, Math.min(0.6, Math.atan2(w[1] - (Y(G.z) + (G.lift || 0)), Math.max(20, w[2] - G.z))));
-}
-/** a point along a siege cannon (turret frame, before turning) dipped down by the barrels' aim */
-export function warBarrel(p: V3, dip: number): V3 {
-  const r = p[2] + 13;
-  return [p[0], p[1] + Math.sin(dip) * r * (r < 0 ? 1 : 0), r < 0 ? -13 + Math.cos(dip) * r : p[2]];
 }
 /** a turret-frame point turned with the main turret (by a) */
 export function warTurn(p: V3, a: number): V3 {
@@ -1034,7 +955,7 @@ function warMesh(i: number, b: Boss): Mesh3 {
 /** where its weapons fire from: a shoulder cannon's 6 rotary barrels (k), a rack's 6 tubes, a mortar's 4, the
     chin gun, a knee gun, a siege cannon's muzzle */
 export function warMuzzle(b: Boss, i: number, k: number): V3 {
-  if (i < 0) return warTurn(warBarrel([k % 2 ? 5 : -5, 15.5, -43], warDip(b)), b.ty ?? 0);
+  if (i < 0) return warTurn([k % 2 ? 5 : -5, 15.5, -43], b.ty ?? 0);
   if (i < 2) {
     const a = (k / 6) * 6.283 + (b.t * 14) % 6.283;
     return warPt(b, i, [Math.cos(a) * 1.3, Math.sin(a) * 1.3, -14]);
@@ -1046,7 +967,7 @@ export function warMuzzle(b: Boss, i: number, k: number): V3 {
   }
   if (i === 6) return warPt(b, i, [k % 2 ? 0.9 : -0.9, 0, -9]);
   if (i < 9) return warPt(b, i, [0, 0, -6]);
-  return warTurn(warBarrel([WAR_POS[i][0], WAR_POS[i][1], -43], warDip(b)), b.ty ?? 0);
+  return warTurn([WAR_POS[i][0], WAR_POS[i][1], -43], b.ty ?? 0);
 }
 /** where the main turret would point to aim at you */
 export function warTurretAim(b: Boss) {
@@ -1063,10 +984,9 @@ export const LEV_TORP_Z = 5;
 
 /** how many hits a boss of sector n takes: each armour piece, and its core. A tough one has more of both, and a boss's
     first, mid-sector attack is half as strong again, since it only has to be driven off. (Nearly every boss has a third
-    to a half as much armour again as it first had, the Storm Crow a little less, since its fighters and shells already
-    soak up so many of your shots.) */
+    to a half as much armour again as it first had.) */
 export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
   const def = BDEF[kind],
-    tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (kind === 'stormcrow' ? 0.9 : def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
+    tough = (def.tough ?? 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
 }

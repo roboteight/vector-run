@@ -5,6 +5,7 @@
    sideways, with what's coming on it (forks, crossings into the next street or valley, tunnels, roadblocks, the train and which
    side it's on, but never a hidden path), and a squadron on its way shows as blinking rings before it arrives, with how far off it is. Drawn on the flat view
    (render.ts) and on a panel in the headset (vr/vr.ts). */
+import { isPlane } from '../game/fliers';
 import { X } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
@@ -53,7 +54,7 @@ export function radarText(): string {
     }
   };
   for (const e of G.en) {
-    if (e.gone || (e.type !== 'raider' && e.type !== 'drone')) continue;
+    if (e.gone || !isPlane(e.type)) continue;
     if (f && e.ap) {
       const dx = e.ap.x - f.p[0],
         dz = e.ap.z - f.p[2];
@@ -209,6 +210,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
       hollow(p, PAL, 4.2 * u);
     },
     cv = G.cv;
+  if (!f && G.orb?.b.z) huge(on(G.orb.b.ox, G.orb.d, 8 * u), 0, false, CARRIER);
   if (cv && cv.ph !== 'gone' && cv.em > 0.2) {
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);
     else huge(on(0, cv.p[2] - G.z, 8 * u), 99, false, CARRIER);
@@ -228,12 +230,12 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     if (e.gone || e.type === 'pu' || (f ? !e.ap : e.z - G.z < -90)) continue;
     const p = f ? at(e.ap!.x, e.ap!.z, 4 * u) : on(e.ox, e.z - G.z, 4 * u),
       /* (on the rail, fighters stand out from everything else) */
-      small = !f && e.type !== 'raider' && e.type !== 'drone' && !e.big;
+      small = !f && !isPlane(e.type) && !e.big;
     if (small && p.far) continue;
     x.fillStyle = BANDIT;
     x.globalAlpha = p.far ? 0.65 : 1;
     x.beginPath();
-    x.arc(p.x, p.y, (small ? 1.7 : e.big ? 4.5 : 3) * u, 0, 7);
+    x.arc(p.x, p.y, (small ? 1.7 : e.big || e.type === 'lifter' ? 4.5 : 3) * u, 0, 7);
     x.fill();
     if (f) tick(p, e.ap!.y - f.p[1], 3 * u);
     else if (!small) tick(p, e.oy, 3 * u);

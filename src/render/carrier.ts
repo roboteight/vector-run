@@ -5,6 +5,7 @@
    rings of light that flash open in the sky and spin, and it leaves through another. Drawn in world space,
    both from the rail and in the dogfight arena; in VR the same faces, lines and glows are recorded for the headset. Faces are
    sorted far to near, since its hull isn't convex. */
+import { nearAim } from './nearAim';
 import { F, H, W } from '../config';
 import { ctx } from '../dom';
 import { CV_RINGS, CV_TUBES, cvAt, cvWorld } from '../game/carrierShape';
@@ -471,7 +472,7 @@ export function drawCarrier() {
             e: v.map((_, i) => i),
             col: g.hit > 0 ? STRUCK : GUN,
             lw: 1.6,
-            k: 1.6 * al,
+            k: 1.6 * al * nearAim(g.sx, g.sy, g.sr),
             solid: false,
           });
         } else marks.push([x, y, r, g.hp / g.max, g.hit > 0]);
@@ -564,7 +565,7 @@ export function drawCarrier() {
     const q = r * 1.15,
       l = q * 0.45;
     ctx.strokeStyle = hit ? STRUCK : GUN;
-    ctx.globalAlpha = 0.85 * al;
+    ctx.globalAlpha = 0.85 * al * nearAim(...toScr(x, y), r);
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (const i of [-1, 1])

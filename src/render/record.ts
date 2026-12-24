@@ -31,6 +31,8 @@ export interface Part {
 
 export const rec = {
   on: false,
+  /** (the boss viewer) every detail, however far off it is */
+  full: false,
   parts: [] as Part[],
   /** the camera-space vertices of the last projected boss mesh, for the stroke that follows */
   last: null as V3[] | null,

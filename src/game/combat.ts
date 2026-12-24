@@ -26,6 +26,7 @@ import type {
   Span,
   Deco,
   Enemy,
+  Decoy,
   Gate,
   GatePylon,
   OnScreen,
@@ -67,6 +68,10 @@ export const rate = (e: Enemy) =>
     manta: 99,
     raider: 2.4,
     drone: 2.1,
+    lifter: 1.7,
+    hornet: 1.9,
+    vortex: 2.6,
+    rook: 2,
     kami: 1e9,
     jeep: 99,
     apc: 99,
@@ -187,6 +192,8 @@ export const allT = (): Target[] => [
   ...carrierTargets(),
   ...trainTargets(),
   ...cityTargets(),
+  /* (flares meant to be taken for the real thing) */
+  ...(G.boss?.flr ?? []).filter((f) => f.bait && f.sx != null && !f.gone),
 ];
 /** is an aim point on a target: within its radius, or for a big one (a tower) inside its outline */
 function reach(o: OnScreen, ax: number, ay: number, pad: number) {
@@ -226,6 +233,14 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
 /** what auto-fire shoots at under the reticle (or another aim point): enemies, and a tower blocking the track,
     with Auto-fire on; power-ups and care packages with Auto-fire at power-ups on. It never shoots crystals or scenery, which are
     yours to choose */
+/** something else (a plane, a vehicle, a power-up or a crate) while you're following one: shooting at it costs you the lock */
+const prize = (o: Target | null) => !!o && (o.type === 'pu' || !!o.pk);
+export function strays(o: Target | null): boolean {
+  const l = G.af?.fol;
+  if (!l || !o || (o as unknown) === l) return false;
+  if (prize(o)) return true;
+  return !!(o as Partial<Enemy>).ap || !!o.cg || (o as Partial<Enemy>).gw != null || (!('segs' in l) && !!(o.seg || o.core));
+}
 export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
   if ((!S.auto && !S.autoPu) || nearHot()) return null;
   const pad = padding();
@@ -234,9 +249,11 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
       (o): o is OnScreen =>
         live(o) &&
         !warded(o) &&
+        /* (auto-fire never breaks your lock for you) */
+        !strays(o) &&
         (o.type === 'pu' || o.pk
           ? S.autoPu
-          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe)) &&
+          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe || !!(o as Decoy).bait)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -283,6 +300,8 @@ export function fire(only?: number) {
     dead = straight(),
     fan = dead ? (G.pw.spread ? [0, -FAN, FAN] : [0]) : [],
     ts = dead ? fan.map((d) => target(ax + d, ay)) : pickTargets(ax, ay);
+  /* (one shot opens a power-up, so that one's enough; a plane crossing your fire takes three) */
+  if (G.af?.fol && ts.some(strays)) G.af.astray = (G.af.astray ?? 0) + (ts.some(prize) ? 4 : 1);
   let n = 0;
   for (const i of guns) {
     G.rec[i] = 1;
@@ -460,6 +479,12 @@ function breakRock(o: OnScreen) {
 }
 
 export function kill(o: Target) {
+  /* a decoy: gone in a puff, and worth nothing */
+  if ((o as Decoy).bait) {
+    o.gone = 1;
+    if (o.sx != null) boom(o.sx, o.sy!, 10, '#ffb36b', false);
+    return;
+  }
   /* (armoured: it's only been worn down, see bossStep) */
   if (warded(o) || (o.seg && G.boss && spared(G.boss, (o as BossSeg).i))) return;
   if (o.ff) return shatter(o as Gate, false);

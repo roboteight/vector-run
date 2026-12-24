@@ -276,19 +276,6 @@ main {
     border: 1px solid CanvasText;
   }
 }
-fieldset.look {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  margin: 0;
-  padding: 2px 12px 6px;
-}
-fieldset.look legend {
-  color: var(--soft);
-  padding: 0 4px;
-}
 input[type='radio'] {
   width: 18px;
   height: 18px;
@@ -305,4 +292,300 @@ input[type='radio'] {
 .aka {
   margin: -0.35rem 0 0.5rem;
   font-weight: 600;
+}
+
+/* ---------- the 3D boss viewer: the model fills the bay, with its controls over it on the left ---------- */
+.hangar[hidden] {
+  display: none;
+}
+.bay {
+  --a: #ff3d7f;
+  position: relative;
+  height: min(86vh, 860px);
+  min-height: 640px;
+  border: 1px solid var(--a);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #05070a;
+}
+.bay:fullscreen {
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+}
+#hg-cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: pan-y;
+}
+#hg-cv.held {
+  cursor: grabbing;
+}
+.bay:fullscreen #hg-cv {
+  touch-action: none;
+}
+.deck {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  width: 330px;
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--a);
+  border-radius: 12px;
+  background: #080a10e0;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--a) 24%, transparent);
+  color: #e6ecf5;
+  font-size: 15px;
+}
+.deck.side {
+  left: auto;
+  right: 14px;
+  width: auto;
+  max-width: 264px;
+}
+.deck-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--a);
+  box-shadow: 0 0 10px var(--a);
+}
+.who {
+  flex: 1;
+  margin: 0;
+  line-height: 1.25;
+}
+.who b {
+  display: block;
+  color: #fff;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.who span {
+  color: #b7c2d3;
+  font-size: 14px;
+}
+.deck button,
+.deck select {
+  background: #10121c;
+  border: 1px solid #7d879a;
+  border-radius: 8px;
+  color: #e6ecf5;
+  padding: 4px 10px;
+  min-height: 34px;
+}
+.deck button:hover,
+.deck select:hover {
+  background: #1b2030;
+  border-color: var(--a);
+}
+#hg-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #fff3;
+}
+#hg-body[hidden],
+.hangar fieldset[hidden] {
+  display: none;
+}
+.pick {
+  display: flex;
+  gap: 6px;
+}
+.pick select {
+  flex: 1;
+}
+.keys {
+  border: 0;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.keys legend,
+.swatches legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #b7c2d3;
+}
+.keys > div {
+  display: grid;
+  gap: 5px;
+}
+.keys.three > div {
+  grid-template-columns: repeat(3, 1fr);
+}
+.keys.two > div {
+  grid-template-columns: 1fr 1fr;
+}
+/* radio buttons drawn as the panel's keys: the real control sits, unseen, over the whole key */
+.keys label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 3px 10px;
+  border: 1px solid #7d879a;
+  border-radius: 8px;
+  background: #10121c;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.keys input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.keys label:hover {
+  border-color: var(--a);
+}
+.keys label:has(:checked) {
+  background: color-mix(in srgb, var(--a) 26%, #10121c);
+  border-color: var(--a);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--a) 60%, transparent), inset 0 0 0 1px var(--a);
+  color: #fff;
+}
+.keys label:has(:focus-visible),
+.swatches label:has(:focus-visible) {
+  outline: 3px solid var(--gun);
+  outline-offset: 2px;
+}
+.keys label:has(:disabled) {
+  border-style: dashed;
+  color: #98a2b3;
+  cursor: not-allowed;
+}
+.ticks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #fff3;
+}
+.swatches {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.swatches > div {
+  display: flex;
+  gap: 8px;
+}
+.swatches label {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--c);
+  border: 2px solid #0008;
+  forced-color-adjust: none;
+}
+.swatches label:has(:checked) {
+  box-shadow: 0 0 0 3px #fff;
+}
+.swatches input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cam {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+.cam button {
+  min-width: 34px;
+}
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 14px;
+  border-radius: 99px;
+  background: #000c;
+  color: #cfd8e6;
+  font-size: 14px;
+  pointer-events: none;
+}
+.card .view {
+  margin-top: 12px;
+  align-self: flex-start;
+}
+.card .view + .save {
+  margin-top: 8px;
+}
+/* narrow, or zoomed in: the model on top, its controls below */
+@media (max-width: 900px) {
+  .bay,
+  .bay:fullscreen {
+    height: auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 10px;
+  }
+  #hg-cv,
+  .deck {
+    position: relative;
+    inset: auto;
+  }
+  #hg-cv {
+    height: 60vw;
+    min-height: 260px;
+    flex: none;
+  }
+  .deck,
+  .deck.side {
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0 10px;
+  }
+  .hint {
+    position: static;
+    transform: none;
+    align-self: center;
+  }
+}
+@media (forced-colors: active) {
+  .keys label:has(:checked) {
+    outline: 3px solid Highlight;
+  }
+  .swatches label:has(:checked) {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+@media print {
+  .hangar {
+    display: none;
+  }
 }

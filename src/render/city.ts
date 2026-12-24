@@ -1,17 +1,20 @@
 /* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
+import { airSize } from '../game/civShape';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
 import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
-import { mixW, P, S, shade } from '../settings';
+import { P, S, shade } from '../settings';
 import { G } from '../state';
-import type { Block, Car, CarKind2, CityBit, Hop, Span, V3 } from '../types';
+import type { Block, Car, CityBit, Hop, Span, V3 } from '../types';
 import { C, cs, toScr } from './camera';
+import { civCol, drawCiv } from './civ';
 import { hidden, near } from './hide';
 import { louvres, piping, seams, Solid } from './solid';
+import { rec } from './record';
 import { queue, type Line, type QItem } from './world';
 
 const h01 = (a: number, b: number) => hsh(a, b) + 0.5;
@@ -440,49 +443,38 @@ function mark(o: CityBit | Car, r: number, up: number) {
   return c[2];
 }
 const CARCOL = ['#58c8ff', '#ff5fae', '#ffd25a', '#8dff9a', '#b69bff', '#ff8a4d'];
-/** body: width, length, sill, waist; cabin: from, to (along), roof, how far it tapers */
-const BODY: Record<CarKind2, { w: number; l: number; y0: number; y1: number; c0: number; c1: number; top: number; nose: number; tail: number }> = {
-  sedan: { w: 1.3, l: 3, y0: 0.45, y1: 1.25, c0: -1.7, c1: 1, top: 2, nose: 0.35, tail: 0.15 },
-  sport: { w: 1.4, l: 3, y0: 0.3, y1: 0.95, c0: -1.6, c1: 0.5, top: 1.45, nose: 0.55, tail: -0.15 },
-  van: { w: 1.4, l: 3.2, y0: 0.5, y1: 1.5, c0: -3, c1: 1.8, top: 2.7, nose: 0.5, tail: 0 },
-  pickup: { w: 1.45, l: 3.4, y0: 0.7, y1: 1.55, c0: -0.4, c1: 1.6, top: 2.6, nose: 0.15, tail: 0 },
-  suv: { w: 1.5, l: 3.2, y0: 0.75, y1: 1.7, c0: -2.9, c1: 1.2, top: 2.75, nose: 0.15, tail: 0 },
-  hover: { w: 1.3, l: 3, y0: 0.5, y1: 1.2, c0: -1.5, c1: 1.4, top: 2, nose: 0.6, tail: 0.3 },
-};
+/** a little bigger than life, so you can tell them apart from up here */
+const BIG = 1.12;
 function drawCar(a: Car, cz: number) {
-  const b = BODY[a.car],
-    col = bone() ? '#efe7da' : CARCOL[a.col],
+  const col = bone() ? '#efe7da' : (civCol(a.car) ?? CARCOL[a.col]),
     wx = BX(a.z) + a.x,
     wy = Y(a.z) + a.y + (a.car === 'hover' && !S.calm ? Math.sin(a.t * 2) * 0.15 : 0),
     /* which way it faces: along the road either way, or across it */
-    [sn, cn] = [Math.sin(a.yaw ?? 0), Math.cos(a.yaw ?? 0)],
-    m = new Solid(a.cross ? (p) => [wx + p[2] * a.dir, wy + p[1], a.z - p[0] * a.dir] : (p) => [wx + (p[0] * cn + p[2] * sn) * a.dir, wy + p[1], a.z + (p[2] * cn - p[0] * sn) * a.dir], a.hit > 0),
-    w = b.w,
-    l = b.l;
-  if (cz > 130) {
-    m.box([-w, w, -l, l], b.y0, (b.y1 + b.top) / 2, col, { lit: 0.4 });
-    return m.paint();
-  }
-  const det = cz < 60;
-  /* sill to waist, pinched in at the nose; a light bar at each end */
-  m.block([-w, w, -l, l], b.y0, [-w * 0.94, w * 0.94, -l + b.tail * 0.5, l - b.nose], b.y1, col, { dark: 0.09 }, det ? { left: seams(0.36, 0.62), right: seams(0.36, 0.62), back: louvres(0.3, 0.7, 0.1, 0.35, 1) } : {});
-  if (a.car === 'pickup') {
-    /* an open bed behind a short cab */
-    m.box([-w * 0.94, w * 0.94, -l + 0.1, -l + 0.3], b.y1, b.y1 + 0.45, col);
-    for (const s of [-1, 1]) m.box([s > 0 ? w * 0.8 : -w * 0.94, s > 0 ? w * 0.94 : -w * 0.8, -l + 0.2, b.c0], b.y1, b.y1 + 0.45, col);
-  }
-  /* the cabin: one wrap of dark glass */
-  m.block([-w * 0.88, w * 0.88, b.c0, b.c1], b.y1, [-w * 0.68, w * 0.68, b.c0 + (a.car === 'van' || a.car === 'suv' ? 0.25 : 0.9), b.c1 - (a.car === 'sport' ? 1.2 : 0.8)], b.top, mixW(col, 0.35), { dark: 0.05, lit: 0.12, edge: mixW(col, 0.3), bias: 0.6 }, det && (a.car === 'van' || a.car === 'suv') ? { left: seams(0.35, 0.65), right: seams(0.35, 0.65) } : {});
-  if (a.car === 'sport') m.lines([[[-w, b.y1 + 0.6, -l + 0.3], [w, b.y1 + 0.6, -l + 0.3]], [[-w * 0.7, b.y1, -l + 0.4], [-w * 0.7, b.y1 + 0.6, -l + 0.3]], [[w * 0.7, b.y1, -l + 0.4], [w * 0.7, b.y1 + 0.6, -l + 0.3]]], col, 1.3);
-  if (a.car === 'suv' && det) for (const s of [-1, 1]) m.lines([[[s * w * 0.6, b.top + 0.12, b.c0 + 0.4], [s * w * 0.6, b.top + 0.12, b.c1 - 1]]], col, 1);
-  m.lines([[[-w * 0.85, b.y1 - 0.2, -l - 0.03], [w * 0.85, b.y1 - 0.2, -l - 0.03]]], '#ff3344', 2, 1, 0.5);
-  m.lines([[[-w * 0.8, b.y0 + 0.35, l + 0.03], [w * 0.8, b.y0 + 0.35, l + 0.03]]], '#eaf6ff', 2, 1, 0.5);
-  if (a.car === 'hover') {
-    for (const s of [-1, 1]) for (const z of [-l * 0.6, l * 0.6]) m.glow([s * w, 0.3, z], 1.2, '#4de8ff', 0.6);
-  } else if (det)
-    for (const s of [-1, 1])
-      for (const z of [-l * 0.62, l * 0.62]) m.tube([s * (w - 0.25), 0.55, z], [s * (w + 0.05), 0.55, z], 0.55, 0.55, 7, col, { dark: 0.05, lit: 0.1, lw: 0.8 });
-  else for (const s of [-1, 1]) for (const z of [-l * 0.62, l * 0.62]) m.lines([[[s * w, 0, z - 0.5], [s * w, 0, z + 0.5]]], col, 1.6);
+    [sn, cn] = [Math.sin(a.yaw ?? 0) * BIG, Math.cos(a.yaw ?? 0) * BIG],
+    m = new Solid(
+      a.cross ? (p) => [wx + p[2] * a.dir * BIG, wy + p[1] * BIG, a.z - p[0] * a.dir * BIG] : (p) => [wx + (p[0] * cn + p[2] * sn) * a.dir, wy + p[1] * BIG, a.z + (p[2] * cn - p[0] * sn) * a.dir],
+      a.hit > 0,
+    );
+  /* (the headset has less to spare: its full detail is kept for the ones close by) */
+  const [near2, near1] = rec.on ? [24, 62] : [48, 105];
+  drawCiv(m, a.car, col, cz < near2 ? 2 : cz < near1 ? 1 : 0, S.calm ? 0 : (a.cross ? a.x : a.z) * a.dir, a.t);
+  m.paint();
+}
+/** the news helicopter or the airliner overhead */
+function drawAir() {
+  const a = G.traf?.air;
+  if (!a) return;
+  const wx = X(G.z) + a.x,
+    wy = Y(G.z) + a.y,
+    c = cs(wx, wy, a.z);
+  if (c[2] < 4 || c[2] > 420 || hidden(wx, wy, a.z)) return;
+  const heli = a.k === 'newsheli',
+    /* (the same scale as the cars below) */
+    k = airSize(a.k) * BIG,
+    y = Math.atan2(a.vx, a.vz) + (heli ? 0.5 * Math.sign(a.x) : 0),
+    [sn, cn] = [Math.sin(y) * k, Math.cos(y) * k],
+    m = new Solid((p) => [wx + p[0] * cn + p[2] * sn, wy + p[1] * k, a.z + p[2] * cn - p[0] * sn]);
+  drawCiv(m, a.k, bone() ? '#efe7da' : civCol(a.k)!, 2, 0, a.t, a.reg);
   m.paint();
 }
 function drawBit(o: CityBit) {
@@ -544,6 +536,7 @@ export function drawCity() {
   const c = G.L.city;
   if (!c) return;
   const L: [number, () => void][] = [];
+  drawAir();
   for (const a of G.traf?.cars ?? []) {
     const d = a.gone ? null : mark(a, 2.6, 1);
     if (d) L.push([d, () => drawCar(a, d)]);

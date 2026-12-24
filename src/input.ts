@@ -4,6 +4,7 @@ import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
 import { CODE_MAX, CODES } from './game/cheats';
 import { boost, thrust } from './game/airfight';
+import { pressFollow } from './game/follow';
 import { barrelRoll, dodge, nova } from './game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
 import { S, save } from './settings';
@@ -112,6 +113,9 @@ export function initInput() {
     } else if (e.key === 't' || e.key === 'T') {
       e.preventDefault();
       if (!e.repeat) thrust(true);
+    } else if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault();
+      if (!e.repeat) pressFollow();
     } else if (e.key === 'v' || e.key === 'V') {
       e.preventDefault();
       if (!e.repeat) callSatellite();

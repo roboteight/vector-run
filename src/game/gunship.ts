@@ -199,6 +199,9 @@ function breakOff(b: Boss, f: AirFight, dt: number, still: boolean): number | nu
     b.ret = b.hub = undefined;
     return null;
   }
+  /* (disarmed, it has nowhere to run: it stays, or comes straight back) */
+  const bare = b.segs.every((g) => g.gone);
+  if (bare && (b.ret === 'out' || b.ret === 'away')) b.ret = 'back';
   if (!b.ret) {
     /* (back in the fight: what you circle eases from the arena's middle to it) */
     if (b.hub) {
@@ -211,7 +214,7 @@ function breakOff(b: Boss, f: AirFight, dt: number, still: boolean): number | nu
     const n = b.retN ?? 0,
       left = bossLeft() / b.total,
       since = b.t - (b.retAt ?? 0);
-    if (n >= 3 || since < 12 || left < 0.12 || !((BREAK_AT[n] ?? 0) > left || since > BREAK_T)) return null;
+    if (n >= 3 || since < 12 || left < 0.12 || bare || !((BREAK_AT[n] ?? 0) > left || since > BREAK_T)) return null;
     b.ret = 'out';
     b.retT = 0;
     b.retN = n + 1;

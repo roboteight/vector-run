@@ -6,6 +6,7 @@
    underneath fire on you. Destroy every gun and it stops launching, opens a new portal and retreats through it.
    The dogfight ends once it has gone and every fighter it launched is down. Never at a boss or in a tunnel, and
    in VR too. A mid-sector boss breaks off when a carrier arrives. */
+import { isUnit, pickPlane, planeSpd, unitHp } from './fliers';
 import { W, H } from '../config';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -88,11 +89,32 @@ export const carrierTargets = (): CarrierGun[] => (!G.cv ? [] : G.cv.ph === 'fig
 /** the enemy fighters it launches are tougher than the rail's: hard to shoot down, so the Guard can't take them
     all before you get a shot in */
 export function foeHp(type: Enemy['type'], lvl: number) {
+  if (isUnit(type)) return unitHp(type, lvl);
   return type === 'drone' ? 4 + Math.floor(lvl / 2) : 5 + Math.floor(lvl / 2);
 }
 
+/** heat seekers steer after you: the carrier's, and those from planes (a boss's have their own way) */
+function steerSeekers(dt: number, cv: boolean) {
+  if (!G.af) return;
+    for (const b of G.bul) {
+      if (!b.hm || b.gone || b.dec || (!cv && !b.sk)) continue;
+      const f = G.af,
+        dx = f.p[0] - b.x,
+        dy = f.p[1] - b.y,
+        dz = f.p[2] - b.z,
+        d = Math.hypot(dx, dy, dz) || 1,
+        sp = Math.hypot(b.vx, b.vy, b.vz) || 1,
+        k = Math.min(1, dt * 1.5),
+        want = 66;
+      b.vx = ((b.vx / sp) * (1 - k) + (dx / d) * k) * want;
+      b.vy = ((b.vy / sp) * (1 - k) + (dy / d) * k) * want;
+      b.vz = ((b.vz / sp) * (1 - k) + (dz / d) * k) * want;
+      if (b.t > 9) b.gone = 1;
+    }
+}
 export function stepCarrier(dt: number, on: boolean, air: boolean) {
   const c = G.cv;
+  if (air) steerSeekers(dt, !!c);
   if (!c) return;
   /* (gone, and you stayed on the rail: forget it, so the sector's next one can come) */
   if (c.ph === 'gone' && !G.af) {
@@ -147,23 +169,6 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
       if (c.t > 5.2) c.ph = 'gone';
     }
   }
-  /* heat seekers steer after you */
-  if (air && G.af)
-    for (const b of G.bul) {
-      if (!b.hm || b.gone || b.dec) continue;
-      const f = G.af,
-        dx = f.p[0] - b.x,
-        dy = f.p[1] - b.y,
-        dz = f.p[2] - b.z,
-        d = Math.hypot(dx, dy, dz) || 1,
-        sp = Math.hypot(b.vx, b.vy, b.vz) || 1,
-        k = Math.min(1, dt * 1.5),
-        want = 66;
-      b.vx = ((b.vx / sp) * (1 - k) + (dx / d) * k) * want;
-      b.vy = ((b.vy / sp) * (1 - k) + (dy / d) * k) * want;
-      b.vz = ((b.vz / sp) * (1 - k) + (dz / d) * k) * want;
-      if (b.t > 9) b.gone = 1;
-    }
 }
 
 /** its guns fire on you when you're in range and on their side of it */
@@ -220,7 +225,7 @@ function stepLaunch(c: Carrier, dt: number) {
     m = cvWorld(c, tb.mouth),
     r = cvWorld(c, tb.root),
     yaw = Math.atan2(m[0] - r[0], m[2] - r[2]),
-    type: Enemy['type'] = Math.random() < 0.4 ? 'drone' : 'raider';
+    type = pickPlane(Math.random() < 0.4 ? 'drone' : 'raider');
   c.tf[i] = 0.6;
   const e: Enemy = {
     type,
@@ -246,7 +251,7 @@ function stepLaunch(c: Carrier, dt: number) {
       yaw,
       pitch: -0.15,
       bank: 0,
-      spd: 54 + Math.random() * 8,
+      spd: planeSpd(type) ?? 54 + Math.random() * 8,
       mode: 'break',
       mt: 1.6,
       cx: f.c[0] + (Math.random() - 0.5) * 200,

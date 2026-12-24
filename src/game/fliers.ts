@@ -1,0 +1,36 @@
+/* The enemy planes, and which of them turn up. Raiders and Screamers from the start; then the rarer, bigger ones. */
+import { TYPES } from '../config';
+import { G } from '../state';
+import type { Enemy, EnemyType, UnitType } from '../types';
+
+export const UNITS: UnitType[] = ['lifter', 'hornet', 'vortex', 'rook'];
+export const isUnit = (t: EnemyType): t is UnitType => (UNITS as string[]).includes(t);
+/** flies like a raider */
+export const isFlier = (t: EnemyType) => t === 'raider' || isUnit(t);
+export const isPlane = (t: EnemyType) => t === 'drone' || isFlier(t);
+/** what it's called, in the middle of a sentence */
+export const planeName = (t: EnemyType) => ({ lifter: 'the Broodlifter', hornet: 'the Stinger', vortex: 'the Vortex', rook: 'the Rook', drone: 'the Screamer' } as Partial<Record<EnemyType, string>>)[t] ?? 'the bandit';
+/** how fast each cruises in the open */
+export const planeSpd = (t: EnemyType) => ({ lifter: 30, hornet: 62, vortex: 44, rook: 56 } as Partial<Record<EnemyType, number>>)[t];
+/** the first sector each turns up in, how often in place of an ordinary plane, and how many can be up at once */
+const MIX: [UnitType, number, number, number][] = [
+  ['hornet', 3, 0.2, 4],
+  ['lifter', 4, 0.12, 1],
+  ['vortex', 5, 0.12, 1],
+  ['rook', 7, 0.12, 2],
+];
+/** (testing: ?unit=rook sends mostly that one) */
+const ONLY = import.meta.env.DEV ? new URLSearchParams(location.search).get('unit') : null;
+/** an ordinary plane, or now and then one of the others. On the rail never the transport, which needs open sky */
+export function pickPlane(t: 'raider' | 'drone', rail = false): Enemy['type'] {
+  if (ONLY && isUnit(ONLY as EnemyType) && !(rail && ONLY === 'lifter') && G.en.filter((e) => e.type === ONLY && !e.gone).length < (ONLY === 'lifter' ? 1 : 3)) return ONLY as UnitType;
+  let u = Math.random();
+  for (const [k, from, p, most] of MIX) {
+    if (G.sector < from || (rail && k === 'lifter')) continue;
+    if ((u -= p) < 0) return G.en.filter((e) => e.type === k && !e.gone).length < most ? k : t;
+  }
+  return t;
+}
+export const unitHp = (t: UnitType, lvl: number) => Math.round(TYPES[t].hp * (1 + lvl * 0.06));
+/** does a transport come along to this dogfight? */
+export const wantLifter = () => ONLY === 'lifter' || (G.sector > 3 && Math.random() < 0.35);

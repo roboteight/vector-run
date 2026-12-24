@@ -294,7 +294,7 @@ export const OPTIONS = 'Options';
 function options() {
   if (vr.on)
     return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
-      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'steer').map(optBtn),
+      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'fly').map(optBtn),
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');

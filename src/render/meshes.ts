@@ -1,6 +1,6 @@
 /* 3D wireframe meshes: faceted and spiky, like the concept art. A mesh is vertices plus edge index pairs. */
 import { rng } from '../level/rng';
-import type { EnemyType, GroundType, V3 } from '../types';
+import type { EnemyType, GroundType, V3, UnitType } from '../types';
 
 export interface Mesh {
   v: V3[];
@@ -293,7 +293,7 @@ export function chainMesh(type: 'worm' | 'dragon' | 'eel', idx: number, n: numbe
 const EHEAD2 = scl(EHEAD, 2.4, 2.4, 2.4),
   EBODY2 = scl(EBODY, 2.2, 2.2, 2.2),
   ETAIL = [0.8, 0.6, 0.42].map((k) => scl(EBODY2, k, k, 1));
-export const MESH: Record<Exclude<EnemyType, GroundType | 'pu' | 'kami' | 'raider' | 'drone' | 'jelly' | 'manta'>, Mesh> = {
+export const MESH: Record<Exclude<EnemyType, GroundType | 'pu' | 'kami' | 'raider' | 'drone' | UnitType | 'jelly' | 'manta'>, Mesh> = {
   grub: merge(ico(1.25, 0.4, 11), spike([0, 1, 0.25], 0.9, 1.8, 0.18), spike([0, -1, 0.25], 0.9, 1.8, 0.18)),
   wisp: merge(
     ico(0.85, 0.25, 23),
