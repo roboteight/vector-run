@@ -7,6 +7,7 @@ import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { orbsIn } from './orbs';
+import { crashAt } from './crash';
 import { convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { besieged, buildCity, districts, isCity, roadSide, smallCity } from './city';
@@ -211,6 +212,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     L.forks = L.forks.filter((f) => f.zc < a - 250 || f.zc > open + 250);
     L.mid = { z, end, open };
   }
+  /* an airliner comes down over this city (level/crash.ts) */
+  if (battle === 'crash') L.crash = crashAt(Math.round(v * (31 + br() * 6)), v, br() < 0.5 ? -1 : 1);
   if (trZ) {
     /* open range all along the railway, with no forks there */
     const a = trZ - 170,

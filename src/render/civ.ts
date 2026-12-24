@@ -35,14 +35,20 @@ export const FLYERS: CivKind[] = ['newsheli', 'airliner', 'privatejet'];
 export const CIVS: [CivKind, string][] = [
   ['sedan', 'Sedan'],
   ['taxi', 'Taxi'],
+  ['coupe', 'Coupe'],
+  ['wagon', 'Station wagon'],
   ['sport', 'Sports car'],
+  ['muscle', 'Muscle car'],
   ['suv', 'SUV'],
   ['bigsuv', 'Large SUV'],
   ['pickup', 'Pickup truck'],
+  ['farmtruck', 'Farm truck'],
   ['van', 'Van'],
+  ['camper', 'Camper van'],
   ['offroad', 'Off-roader'],
   ['offroadopen', 'Off-roader, top off'],
   ['hover', 'Hover car'],
+  ['hoverpod', 'Hover pod'],
   ['police', 'Police car'],
   ['policesuv', 'Police SUV'],
   ['ambulance', 'Ambulance'],
@@ -172,6 +178,93 @@ const SHAPE: Partial<Record<CivKind, Shape>> = {
     lf: [1.14, 2.96],
     lb: [1.24, -2.84],
     mir: [1.74, 0.78],
+  },
+  /* (the city's first cars, their own shapes rebuilt to match the rest) */
+  coupe: {
+    body: [[-2.95, 0.42], [2.95, 0.42], [3.02, 0.82], [2.62, 1.14], [1.05, 1.25], [-1.7, 1.27], [-2.88, 1.16]],
+    w: 1.26,
+    cab: [[-1.75, 1.24], [1, 1.22], [0.2, 1.94], [-0.78, 1.94]],
+    cw: 1.02,
+    wh: [[1.86, 1.26, 0.52, 0.34], [-1.86, 1.26, 0.52, 0.34]],
+    arch: 1,
+    seam: [0.95, -0.7],
+    grip: [-0.42],
+    gy: 1.06,
+    pill: [0.05, -0.72],
+    lf: [0.84, 3],
+    lb: [0.94, -2.96],
+    mir: [1.32, 0.72],
+  },
+  muscle: {
+    body: [[-2.98, 0.34], [2.98, 0.34], [3.04, 0.7], [2.7, 0.9], [0.6, 0.98], [-1.6, 1.04], [-2.94, 1.12], [-3.02, 0.8]],
+    w: 1.36,
+    cab: [[-1.62, 1], [0.52, 0.96], [-0.28, 1.5], [-0.92, 1.5]],
+    cw: 1.04,
+    wh: [[1.88, 1.4, 0.5, 0.4], [-1.86, 1.44, 0.58, 0.46]],
+    arch: 1,
+    seam: [0.5, -0.85],
+    grip: [-0.6],
+    gy: 0.84,
+    lf: [0.66, 3.01],
+    lb: [0.86, -3],
+    mir: [1.12, 0.2],
+  },
+  camper: {
+    body: [[-3.15, 0.5], [3.1, 0.5], [3.2, 1.05], [2.96, 1.5], [2.5, 1.56], [-3.15, 1.56]],
+    w: 1.36,
+    cab: [[-3.1, 1.52], [2.52, 1.52], [1.66, 2.76], [-2.94, 2.76]],
+    cw: 1.24,
+    wh: [[1.98, 1.36, 0.54, 0.34], [-1.98, 1.36, 0.54, 0.34]],
+    seam: [1.5, 0.3, -1.05],
+    grip: [0.5, 0.1],
+    gy: 1.32,
+    pill: [1.4, 0.35, -0.9, -2.1],
+    lf: [1, 3.18],
+    lb: [1.14, -3.17],
+    mir: [1.84, 1.9],
+  },
+  farmtruck: {
+    body: [[-3.36, 0.72], [3.34, 0.72], [3.42, 1.3], [3.1, 1.52], [1.7, 1.6], [-3.36, 1.56]],
+    w: 1.4,
+    cab: [[-0.4, 1.54], [1.62, 1.54], [1, 2.6], [-0.2, 2.6]],
+    cw: 1.18,
+    wh: [[2.1, 1.44, 0.68, 0.42], [-2.1, 1.44, 0.68, 0.42]],
+    arch: 1,
+    seam: [1.3, -0.25],
+    grip: [0],
+    gy: 1.38,
+    pill: [0.8, -0.1],
+    lf: [1.16, 3.42],
+    lb: [1.2, -3.38],
+    mir: [1.86, 1.2],
+  },
+  wagon: {
+    body: [[-3.1, 0.62], [3.1, 0.62], [3.18, 1.2], [2.8, 1.52], [1.3, 1.66], [-3.06, 1.68]],
+    w: 1.4,
+    cab: [[-2.9, 1.64], [1.24, 1.64], [0.5, 2.62], [-2.62, 2.62]],
+    cw: 1.2,
+    wh: [[1.94, 1.42, 0.6, 0.38], [-1.94, 1.42, 0.6, 0.38]],
+    arch: 1,
+    seam: [0.95, -0.3, -1.45],
+    grip: [0.1, -0.95],
+    gy: 1.4,
+    pill: [0.42, -0.36, -1.5],
+    lf: [1.16, 3.17],
+    lb: [1.28, -3.09],
+    mir: [1.8, 0.85],
+  },
+  hoverpod: {
+    body: [[-2.7, 0.5], [2.3, 0.44], [3, 0.72], [2.4, 1.04], [1.36, 1.18], [-1.5, 1.2], [-2.96, 0.96]],
+    w: 1.26,
+    cab: [[-1.46, 1.16], [1.4, 1.14], [0.5, 1.96], [-0.62, 1.96]],
+    cw: 1.02,
+    wh: [],
+    seam: [0.7, -0.75],
+    grip: [-0.5],
+    gy: 0.98,
+    lf: [0.72, 2.94],
+    lb: [0.82, -2.9],
+    mir: [1.24, 0.9],
   },
   offroad: OFFROAD,
   offroadopen: { ...OFFROAD, cab: undefined, pill: undefined },
@@ -306,6 +399,65 @@ export function drawCiv(m: Solid, k: CivKind, col: string, fine: 0 | 1 | 2, run:
       sedan() {
         grille(0.86, 2.74, 0.9, 0.28);
         aerial(-0.72, 2);
+      },
+      coupe() {
+        /* a long louvred bonnet, a lip on the boot, and twin exhausts */
+        grille(0.72, 3, 1.3, 0.24);
+        box(0, 1.2, 1.9, 1.1, 0.07, 1.1, trim, { bias: 1.2 }, { top: louvres(0.14, 0.86, 0.15, 0.85, 4) });
+        box(0, 1.27, -2.62, 2.2, 0.1, 0.34, fit, { bias: 2 });
+        for (const s of [-1, 1]) box(s * 1.27, 0.46, 0, 0.1, 0.12, 2.6, fit);
+        aerial(-1.5, 1.28);
+      },
+      muscle() {
+        /* an intake through the bonnet, stripes, side pipes and a wing on struts */
+        grille(0.62, 3.02, 1.9, 0.24, 2);
+        box(0, 1.12, 1.6, 0.9, 0.3, 1, fit, { bias: 1.6 }, { front: louvres(0.08, 0.92, 0.15, 0.85, 3), top: louvres(0.15, 0.85, 0.2, 0.8, 3) });
+        for (const s of [-1, 1]) {
+          rod([s * 1.42, 0.42, 1.1], [s * 1.42, 0.42, -1.1], 0.1, fit);
+          box(s * 0.95, 1.36, -2.6, 0.08, 0.5, 0.3, fit, { bias: 2 });
+          m.lines([[[s * 0.5, 0.95, 2.7], [s * 0.5, 1, 0.7]], [[s * 0.4, 1.52, -0.3], [s * 0.4, 1.52, -0.9]], [[s * 0.5, 1.07, -1.7], [s * 0.5, 1.14, -2.9]]], fit, 1, 0.8, 1.8);
+        }
+        box(0, 1.62, -2.68, 2.5, 0.08, 0.6, trim, { bias: 2.5 });
+        box(0, 0.32, 3, 2.6, 0.08, 0.4, fit);
+      },
+      camper() {
+        /* a pop-up roof, a stripe down its side, a roof vent and a spare on the back */
+        grille(0.92, 3.18, 1.3, 0.3);
+        box(0, 2.9, -0.9, 1.9, 0.24, 2.6, trim, { bias: 2 }, { left: louvres(0.06, 0.94, 0.2, 0.8, 2), right: louvres(0.06, 0.94, 0.2, 0.8, 2), top: louvres(0.3, 0.7, 0.1, 0.4, 4) });
+        for (const s of [-1, 1]) if (s > 0 ? see.r : see.l) m.lines([[[s * 1.38, 0.96, 2.9], [s * 1.38, 0.96, -3]], [[s * 1.38, 1.08, 2.9], [s * 1.38, 1.08, -3]]], fit, 0.9, 0.8, 3.3);
+        spare(1.2, -3.2, 0.48);
+        box(0, 0.62, 3.26, 2.6, 0.22, 0.24, fit);
+      },
+      farmtruck() {
+        /* a slatted bed behind a short cab, tall exhaust stacks and a heavy bumper */
+        grille(1.14, 3.42, 1.7, 0.42, 4);
+        m.face([[-1.2, 1.58, -3.26], [1.2, 1.58, -3.26], [1.2, 1.58, -0.6], [-1.2, 1.58, -0.6]], [0, 0, -2], trim, { dark: 0.02, lit: 0.03, bias: 0.8, det: louvres(0.05, 0.95, 0.04, 0.96, 6) });
+        for (const s of [-1, 1]) {
+          for (const y of [1.84, 2.14]) box(s * 1.32, y, -1.95, 0.08, 0.16, 2.7, fit, { bias: 1.4 });
+          for (const z of [-3.2, -2, -0.74]) box(s * 1.32, 1.94, z, 0.12, 0.72, 0.12, trim, { bias: 1.5 });
+          rod([s * 1.02, 1.6, -0.52], [s * 1.02, 2.96, -0.52], 0.09, fit);
+          box(s * 1.44, 0.62, 0.3, 0.24, 0.1, 2.2, fit);
+        }
+        for (const y of [1.84, 2.14]) box(0, y, -3.28, 2.6, 0.16, 0.08, fit, { bias: 1.4 });
+        box(0, 0.84, 3.5, 2.8, 0.3, 0.3, trim);
+        for (const x of [-0.6, 0, 0.6]) box(x, 2.68, 0.7, 0.2, 0.12, 0.14, '#ffaa00', { dark: 0.7, bias: 2 });
+      },
+      wagon() {
+        /* loaded roof bars, panelled sides and a step at the back */
+        grille(1.08, 3.16, 1.5, 0.36);
+        rails(1, 2.7, -1.05, 3.1);
+        box(0, 2.86, -1.5, 1.5, 0.34, 1.5, trim, { bias: 2 }, { left: louvres(0.1, 0.9, 0.2, 0.8, 2), right: louvres(0.1, 0.9, 0.2, 0.8, 2) });
+        for (const s of [-1, 1]) if (s > 0 ? see.r : see.l) m.lines([[[s * 1.42, 0.86, 1.1], [s * 1.42, 0.86, -1.2], [s * 1.42, 1.24, -1.2], [s * 1.42, 1.24, 1.1], [s * 1.42, 0.86, 1.1]]], fit, 0.9, 0.7, 3.3);
+        box(0, 0.62, -3.2, 2.5, 0.16, 0.3, fit);
+        aerial(-2.5, 2.64);
+      },
+      hoverpod() {
+        /* a finned tail and intakes along its flanks */
+        grille(0.7, 2.96, 0.9, 0.2, 2);
+        for (const s of [-1, 1]) {
+          box(s * 1.3, 0.82, -1.2, 0.16, 0.34, 1.1, fit, {}, { left: louvres(0.1, 0.9, 0.1, 0.9, 4), right: louvres(0.1, 0.9, 0.1, 0.9, 4) });
+          m.face([[s * 0.9, 1.1, -1.8], [s * 1.05, 1.9, -3], [s * 1.05, 1.62, -3.3], [s * 0.9, 1, -2.9]], [0, 1.2, -2.4], trim, { dark: 0.1, lit: 0.3, two: true, bias: 2 });
+        }
       },
       hover() {
         grille(0.86, 2.74, 0.9, 0.28);
@@ -443,7 +595,7 @@ export function drawCiv(m: Solid, k: CivKind, col: string, fine: 0 | 1 | 2, run:
     box(0, 2.14, -0.2, 0.9, 0.28, 0.3, '#ffdd00', { dark: 0.75, lit: 0.25, bias: 2 });
     if (fine > 1) for (const [z, u, on] of [[-0.37, 1, see.b], [-0.03, -1, see.f]] as [number, number, boolean][]) if (on) m.lines(words('TAXI', [0, 2.14, z], [u, 0, 0], 0.17), '#1a1400', 1, 1, 2.8);
   }
-  if (k === 'hover') {
+  if ((k === 'hover' || k === 'hoverpod')) {
     /* four lift fans out on arms where the wheels would be, blades turning, and two jets at the back */
     for (const s of [-1, 1]) {
       for (const z of [-1.7, 1.7]) {

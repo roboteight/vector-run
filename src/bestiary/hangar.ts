@@ -62,6 +62,11 @@ function batch(list: Part[], px: number, mats: Map<number, LineMaterial>, face: 
     lines = new Map<number, { p: number[]; c: number[] }>(),
     tint = new Map<string, [number, number, number]>();
   let glows = 0;
+  /* (the bloom goes by how bright a colour looks, so blue and purple would barely glow beside green and cyan: every colour's
+     lines are brought to the same brightness, keeping their hue, and its panels kept below where they'd glow themselves) */
+  const luma = (c: [number, number, number]) => Math.max(0.02, 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]),
+    even = (c: [number, number, number]) => Math.max(0.45, Math.min(2.6, 0.4 / luma(c))),
+    calm = (c: [number, number, number]) => Math.min(1, 0.15 / luma(c));
   const rgb = (c: string) => {
     let v = tint.get(c);
     if (!v) {
@@ -72,7 +77,9 @@ function batch(list: Part[], px: number, mats: Map<number, LineMaterial>, face: 
   };
   for (const p of list) {
     if (p.faces && p.fill) {
-      const c = rgb(p.fill);
+      const f0 = rgb(p.fill),
+        q = calm(f0),
+        c = [f0[0] * q, f0[1] * q, f0[2] * q];
       for (const f of p.faces)
         for (let i = 1; i + 1 < f.length; i++)
           for (const j of [f[0], f[i], f[i + 1]]) {
@@ -84,8 +91,8 @@ function batch(list: Part[], px: number, mats: Map<number, LineMaterial>, face: 
       /* (fine detail is thinner and dimmer than an outline) */
       const lw = p.tube ? p.tube / 0.24 : p.lw,
         w = lw <= 0.3 ? 0.8 : lw < 1 ? 1.3 : lw < 2 ? 2 : lw < 4 ? 4 : 8,
-        k = lw <= 0.3 ? 0.45 : 1,
-        c = rgb(p.col);
+        c = rgb(p.col),
+        k = (lw <= 0.3 ? 0.45 : 1) * (p.k === -1 ? 1 : even(c));
       let l = lines.get(w);
       if (!l) lines.set(w, (l = { p: [], c: [] }));
       for (let i = 0; i < p.e.length; i += 2) {
@@ -170,7 +177,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       civ: CIVS.map(([id, name]) => ({
         id,
         name,
-        air: FLYERS.includes(id) || id === 'hover',
+        air: FLYERS.includes(id) || id === 'hover' || id === 'hoverpod',
         col: civCol(id) ?? '#58c8ff',
         draw(t, col) {
           const k = airSize(id),
@@ -286,7 +293,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       }
     R = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
     edge = lo[0];
-    if (f().high == null) rise = -lo[1] + (f().air ? R * 0.3 : 0);
+    /* (a vehicle's weight settles it into the floor a little) */
+    if (f().high == null) rise = -lo[1] + (f().air ? R * 0.3 : -R * 0.012);
     const up = f().high == null ? rise : 0;
     mid = [0, (lo[1] + hi[1]) / 2 + up, Z0];
     [st, atk, show.t] = keep;
@@ -322,7 +330,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     X0 = mid[0];
     Z0 = mid[2];
     /* (a hover car flies as high as your craft beside it) */
-    show.ground = lo[1] - (u.id === 'hover' ? 5 : u.air ? R * 0.45 : 0);
+    show.ground = lo[1] - (u.id.startsWith('hover') ? 5 : u.air ? R * 0.45 : 0);
   }
   /** (a bit of drawing, recorded as shapes in the camera's space) */
   function record(draw: () => void): Part[] {
@@ -435,7 +443,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       if (a[2] < NEAR && c[2] < NEAR) continue;
       if (a[2] < NEAR) a = clip(a, c);
       else if (c[2] < NEAR) c = clip(c, a);
-      rec.parts.push(polyPart([a, c], col, lw));
+      rec.parts.push(polyPart([a, c], col, lw, { k: -1 }));
     }
   };
   const glow = (p: V3, r: number, col: string) => {
@@ -445,7 +453,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   const ring = (c: V3, r: number, n = 48): V3[] => Array.from({ length: n + 1 }, (_, i) => [c[0] + Math.cos((i / n) * 6.2832) * r, c[1], c[2] + Math.sin((i / n) * 6.2832) * r]);
 
   /** where your craft is parked: level with the boss, off its right wing tip, at the same scale */
-  const you = (): V3 => [edge - (unit ? 9 : 13), unit?.id === 'hover' ? mid[1] : show.ground + Math.max(unit ? 3.5 : 8, (mid[1] - show.ground) * 0.6), Z0];
+  const you = (): V3 => [edge - (unit ? 9 : 13), unit?.id.startsWith('hover') ? mid[1] : show.ground + Math.max(unit ? 3.5 : 8, (mid[1] - show.ground) * 0.6), Z0];
   /** the floor it stands on, or the water under it, sliding by as it walks */
   function floor() {
     const cell = R / 4,
@@ -453,6 +461,13 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       y = show.ground,
       base = !unit && f().sea ? '#1f8fb8' : look.col,
       off = scroll % cell;
+    /* (solid, so whatever stands on it is seen to: only just darker than the space round it) */
+    if (unit || !f().sea) {
+      const far = R * 5,
+        d = y - R * 0.004,
+        v = ([[-far, -far], [far, -far], [far, far], [-far, far]] as const).map(([a, c]) => [X0 + a, d, Z0 + c] as V3);
+      rec.parts.push({ v: v.map((q) => cs(...q)), e: [], col: base, lw: 0, solid: false, faces: [[0, 1, 2, 3]], fill: '#000000' });
+    }
     for (let i = -N; i <= N; i++) {
       const x = i * cell;
       for (let j = -N; j < N; j++) {
@@ -466,6 +481,24 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       }
     }
     line(ring([X0, y + R * 0.002, Z0], R * 0.75), shade(base, 0.7), 1);
+  }
+  /** where its wheels, treads or feet meet the floor: bright marks, so you can see its weight on it */
+  function contact(from: number) {
+    const y = show.ground,
+      deep = R * 0.02,
+      seen = new Set<string>();
+    for (const p of rec.parts.slice(from)) {
+      if (p.fill === '#050102') continue;
+      for (let i = 0; i < p.e.length && seen.size < 260; i += 2) {
+        const a = wsOf(p.v[p.e[i]]),
+          b = wsOf(p.v[p.e[i + 1]]);
+        if (a[1] > y + deep || b[1] > y + deep) continue;
+        const k = [a[0], a[2], b[0], b[2]].map((q) => Math.round((q / R) * 60)).join();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        line([[a[0], y + R * 0.003, a[2]], [b[0], y + R * 0.003, b[2]]], shade(p.col, 0.9), 1.6);
+      }
+    }
   }
   function fly() {
     const at = (s: Shot, u: number): V3 => [s.p[0] + (s.to[0] - s.p[0]) * u, s.p[1] + (s.to[1] - s.p[1]) * u + Math.sin(u * Math.PI) * s.arc, s.p[2] + (s.to[2] - s.p[2]) * u],
@@ -534,8 +567,10 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     setCam({ x: look0[0] - dist * cp * sy, y, z: look0[2] - dist * cp * cy, cy, sy, cp, sp, yaw: eye.yaw, pitch: -eye.tilt });
     const parts = record(() => {
       floor();
+      const from = rec.parts.length;
       if (!unit) bossDraw();
       else if (!unit.solid3) unit.draw(show.t, pal || unit.col);
+      if (unit ? !unit.air && !unit.solid3 : !f().air && !f().sea) contact(from);
       if (beside) drawCraft(you(), 0, show.t);
       if (!unit) fly();
     });

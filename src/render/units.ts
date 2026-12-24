@@ -11,7 +11,7 @@ const STEEL = '#8fa0ae',
   TAU = 6.2832;
 export const UNIT_COL: Record<UnitType, string> = { lifter: '#a4d65e', hornet: '#ffe03d', vortex: '#c58bff', rook: '#ff7d6e' };
 /** how big each is drawn: you're about 11 across and 12 long */
-const SIZE: Record<UnitType, number> = { lifter: 2.5, hornet: 1.5, vortex: 1.25, rook: 0.42 };
+const SIZE: Record<UnitType, number> = { lifter: 2.5, hornet: 1.07, vortex: 1.25, rook: 0.42 };
 
 /** at a place in the world, along its heading; w (0 to 1) is how far it has wound up its attack */
 export function drawUnit(type: UnitType, at: V3, bank: number, t: number, hit: boolean, yaw = 0, pitch = 0, w = 0) {

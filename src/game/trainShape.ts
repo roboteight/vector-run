@@ -20,7 +20,7 @@ const ORDER: CarKind[] = ['gat', 'flat', 'msl', 'can', 'gat', 'flat', 'msl', 'ca
 /** how much of a part's strength is its armour plating */
 const PLATING = 0.45;
 /** where a flatbed's drones stand: only as many as fit */
-const BAYS = [-7.4, -1.4, 4.6];
+const BAYS = [-8, -1, 6];
 
 /** a car's place in the world, and which way it heads */
 export function carPose(c: TrainCar) {
@@ -72,7 +72,7 @@ export function makeCars(n: number, pass: boolean, z0: (cars: number) => number)
       gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun), ...more('msl', [0, 8.6, 0])],
       msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun), ...more('gat', [0, 8.4, 0])],
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
-      flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 7.6, z], TYPES.drone.hp))],
+      flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 10.5, z], TYPES.drone.hp))],
     },
     kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],
     z = z0(kinds.length);

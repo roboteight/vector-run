@@ -4,6 +4,7 @@
    street. Also where an expressway's lanes run. Everything here is worked out once the sector's layout is settled, from
    its own random stream. Behaviour is in game/city.ts, drawing in render/city.ts. Positions are across from the rail's
    centre line, heights from the rail. */
+import { inCrash, inRuins } from './crash';
 import type { Block, City, CityBit, District, Hop, Level, RoadBlock, Span, Wave } from '../types';
 import { onConvoy } from './convoy';
 import { BORDER } from '../game/bossShape';
@@ -143,6 +144,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
     free = (z: number, a: number, b: number) =>
       !boss(z) &&
       z > v * 9 &&
+      !inCrash(L, z) &&
       !L.towers.some((t) => z > t.z - a && z < t.z + t.d + b) &&
       !L.flags.some((f) => Math.abs(f.z - z) < 60) &&
       !L.secrets.some((q) => Math.abs(q.z - z) < 90 || (z > q.to - 40 && z < q.to + 170)) &&
@@ -155,7 +157,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
      (takeStreet) */
   const hlen = Math.round(Math.max(215, v * 4.6));
   /* (a supply convoy has its stretch of avenue to itself) */
-  const busy = (p: number, q: number) => onConvoy(L, p, q);
+  const busy = (p: number, q: number) => onConvoy(L, p, q) || inCrash(L, p, q);
   const vales = L.hops ?? [];
   L.hops = [];
   for (let z = v * 10 + r() * v * 3; z < L.len - 270 - hlen; z += 5) {
@@ -231,7 +233,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
           C.blocks.push(b);
           if (!back) here.push(b);
         };
-        if (dt === 'homes') {
+        if (dt === 'homes' && !inRuins(L, z) && !inRuins(L, z + len)) {
           /* rows of houses on a grid of lanes */
           for (let x = f0, row = 0; row < (wide ? 2 : 3); row++, x += 17)
             for (let a = z + 1; a + 11 < z + len; a += 15 + r() * 4) add(x + r() * 2, 9 + r() * 2.5, a, 10 + r() * 2.5, base + 5 + r() * 4.5, 4, row > 0);
@@ -242,7 +244,8 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
               w = dt === 'works' ? 18 + r() * 10 : 12 + r() * 10,
               u = r(),
               top = dt === 'works' ? base + 8 + r() * 9 : u < 0.3 ? base + 9 + r() * 8 : u < 0.72 ? -6 + r() * 22 : 18 + r() * 34;
-            add(f0 + r() * 2.5, w, a, d - 1.5, top, dt === 'works' ? 5 : Math.floor(r() * 4));
+            /* (tall ones where the airliner hits, for it to bring down) */
+            add(f0 + r() * 2.5, w, a, d - 1.5, inRuins(L, a) ? 10 + r() * 28 : top, dt === 'works' ? 5 : Math.floor(r() * 4));
             a += d + (r() < 0.25 ? 4 : 0);
           }
           /* a taller one behind, for the skyline */
@@ -254,7 +257,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
       if (!wide && !by && mid - lastOver > 700 && r() < 0.45 && free(mid, 120, 100) && free(z, 60, 60)) {
         lastOver = mid;
         for (let a = z + 2; a < z + len - 14; a += 24) C.blocks.push({ z: a, d: Math.min(20, z + len - a), x0: c0 - FRONT + 1 + r() * 3, x1: c0 + FRONT - 1 - r() * 3, top: -8.5 + r() * 2.5, st: dt === 'homes' ? 5 : 0, dk, seed: Math.floor(r() * 1e6), over: 1 });
-      } else if (!wide && !two && dt !== 'homes') {
+      } else if (!wide && !two && dt !== 'homes' && !inCrash(L, z, z + len)) {
         /* an air bridge from one side to the other: most are high enough to pass under; a low one is in your way,
            so go over it or duck under */
         const a = z + len * (0.3 + r() * 0.4),
@@ -307,7 +310,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
         }
       }
       /* power lines strung across between masts on two roofs: well over your head, or down below you */
-      if (!wide && !two && r() < (dt === 'works' ? 0.7 : 0.45)) {
+      if (!wide && !two && r() < (dt === 'works' ? 0.7 : 0.45) && !inRuins(L, z) && !inRuins(L, z + len)) {
         const u = r(),
           mast = 2 + r() * 3,
           k = 2 + Math.floor(r() * 3),
@@ -370,6 +373,16 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
       last = b.z;
     }
     L.waves = L.waves.concat(jump).sort((a, b) => a.z - b.z);
+  }
+  /* (nothing else comes at you while the airliner's coming down: the fighters after it are enough) */
+  if (L.crash) {
+    const { z, end } = L.crash;
+    /* (nor stands in your way, or between you and it) */
+    C.blocks = C.blocks.filter((b) => !b.over || !inCrash(L, b.z, b.z + b.d));
+    L.towers = L.towers.filter((t) => t.z > end || t.z + t.d < z);
+    L.allies = L.allies.filter((a) => !inCrash(L, a));
+    L.waves = L.waves.filter((w) => w.type === 'pu' || !inCrash(L, w.z));
+    L.drops = L.drops.filter((d) => !inCrash(L, d - 60, d + 60));
   }
   return C;
 }

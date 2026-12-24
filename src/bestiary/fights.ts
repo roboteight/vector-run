@@ -142,6 +142,15 @@ export const FIGHTS: Record<BossKind, Fight> = {
         S = b.S;
       b.ty = 0;
       s.slide = (17 * S) / 0.6 / 1.7;
+      /* (it dips over the foot it's standing on) */
+      if (b.downT == null) {
+        const up = [0, 1].reduce((n, i) => {
+          const t = step(s, i * 0.5, 17, 7).t;
+          return n + (t < 1 ? (i ? -1 : 1) * Math.sin(t * Math.PI) : 0);
+        }, 0);
+        b.roll = up * 0.11 * s.walk;
+        b.oy -= Math.abs(up) * 1.5 * S * s.walk;
+      }
       b.legs = [0, 1].map((i) => {
         const r = footRest(i),
           f = step(s, i * 0.5, 17, 7);

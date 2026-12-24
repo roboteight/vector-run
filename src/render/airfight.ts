@@ -13,7 +13,7 @@ import { AWAY_T, isGun } from '../game/airfight';
 import { isBoss, leadAt } from '../game/follow';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
-import { drawDrone } from './drone';
+import { drawDrone, SCREAMER } from './drone';
 import { drawFighter } from './fighter';
 import { RAIDER_LOOK } from './objects';
 import { rec } from './record';
@@ -287,7 +287,7 @@ export function drawAirAllies() {
   for (const w of f.wrecks ?? []) {
     const a = w.a;
     if (isUnit(w.type)) drawUnit(w.type, at(a), a.bank, w.t, false, a.yaw, a.pitch);
-    else if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, 1.1, a.yaw, a.pitch);
+    else if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, SCREAMER, a.yaw, a.pitch);
     else drawFighter(a.x, a.y, a.z, a.bank, w.t, w.seed, RAIDER_LOOK, 1.3, a.yaw, a.pitch);
   }
   drawLock();

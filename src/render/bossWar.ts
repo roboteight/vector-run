@@ -8,7 +8,7 @@ import { WAR_AXIS, WAR_BASE, WAR_DROP, WAR_WADE, warEl, warHip, warKnee, warFoot
 import { S } from '../settings';
 import type { Boss, V3 } from '../types';
 import { bLines, diam, glowAt, plates, prism } from './bossKit';
-import { boxL, cylY, depth, face, facing, loft, louvre, pipe, shadow, vent, wires, type Face } from './bossMil';
+import { boxL, cylY, depth, face, facing, loft, louvre, pipe, pressed, shadow, vent, wires, type Face } from './bossMil';
 
 const BRASS = '#ffc65a';
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -127,13 +127,18 @@ function tread(b: Boss, kn: V3, an: V3, fade: number) {
 }
 
 /** one leg: hip drum, armoured thigh, knee, shin, ankle and a splayed foot, with hydraulic rams and cables */
+/** the waterline on it while it wades (boss frame) */
+const waterLine = (b: Boss) => -WAR_BASE + 0.3 + (b.knl ?? 0) * WAR_DROP + (b.wade ?? 0) * WAR_WADE - (b.bob ?? 0) - 0.6 / (b.S || 1);
 function leg(b: Boss, k: number, fade: number) {
   const C1 = look.col,
     h = warHip(k),
     kn = warKnee(b, k),
     f = warFoot(b, k),
     sx = Math.sign(h[0]),
-    an = mix(kn, f, 0.86),
+    /* (wading, whatever's under the water isn't drawn: the shin stops at the surface) */
+    wl = waterLine(b),
+    wet = (b.wade ?? 0) > 0.3 && f[1] < wl && kn[1] > wl + 1,
+    an = mix(kn, f, wet ? Math.min(0.86, (kn[1] - wl) / (kn[1] - f[1])) : 0.86),
     o = { dark: 0.08, lit: 0.34, lw: 0.9 };
   /* the hip: a big drum on the hull's flank, brass-rimmed */
   plates(drum([h[0] + sx * 1.5, h[1], h[2]], 5, 4.5), [h[0] + sx * 1.5, h[1], h[2]], C1, fade, o);
@@ -142,7 +147,7 @@ function leg(b: Boss, k: number, fade: number) {
   tread(b, kn, an, fade);
   /* the shin: slimmer, down to the ankle; a short ankle and the foot */
   plates(limb(kn, an, 2.8, 2, 6), mix(kn, an, 0.5), C1, fade, { dark: 0.09, lit: 0.36, lw: 1 });
-  plates(limb(an, f, 1.9, 1.5, 6), mix(an, f, 0.5), C1, fade, { dark: 0.1, lit: 0.36, lw: 1 });
+  if (!wet) plates(limb(an, f, 1.9, 1.5, 6), mix(an, f, 0.5), C1, fade, { dark: 0.1, lit: 0.36, lw: 1 });
   /* the knee: a drum, and an armoured cap on its back point */
   plates(drum(kn, 3.4, 4.8), kn, C1, fade, { dark: 0.12, lit: 0.44, lw: 1 });
   const back = unit(add(sub(kn, h), sub(kn, an))),
@@ -157,7 +162,7 @@ function leg(b: Boss, k: number, fade: number) {
     [0, 3],
   ])
     pad.push(...limb([f[0], f[1] + 0.9, f[2]], [f[0] + dx * 1.6, f[1] + 0.2, f[2] + dz], 1.1, 0.5, 5));
-  plates(pad, [f[0], f[1] + 0.8, f[2]], C1, fade, { dark: 0.12, lit: 0.42, lw: 0.9 });
+  if (!wet) plates(pad, [f[0], f[1] + 0.8, f[2]], C1, fade, { dark: 0.12, lit: 0.42, lw: 0.9 });
   /* hydraulic rams: one from the hull to the thigh, one from the thigh to the shin; brass rods sliding out of
      dark cylinders */
   const rams: [V3, V3][] = [
@@ -185,7 +190,7 @@ function leg(b: Boss, k: number, fade: number) {
 
 /** dust (on land) or a splash and spreading rings on the water (wading) where each foot came down */
 function footfalls(b: Boss, fade: number) {
-  const wl = -WAR_BASE + 0.3 + (b.knl ?? 0) * WAR_DROP + (b.wade ?? 0) * WAR_WADE - 0.6 / (b.S || 1);
+  const wl = waterLine(b);
   for (const q of b.steps ?? []) {
     const u = q.t / 1.4;
     if (q.wet) {
@@ -225,7 +230,7 @@ function footfalls(b: Boss, fade: number) {
       const r = 2.8 + (S.calm ? 0 : Math.sin(b.t * 5 + k) * 0.4);
       foam.push(Array.from({ length: 13 }, (_, i): V3 => [c[0] + Math.cos((i / 12) * 6.283) * r, wl + 0.12, c[2] + Math.sin((i / 12) * 6.283) * r]));
     }
-    bLines(foam, 0, '#e8fdff', 1.1, 0.4, fade * 0.7 * Math.min(1, ((b.wade ?? 0) - 0.4) * 3));
+    bLines(foam, 0, '#e8fdff', 1.6, 0.6, fade * Math.min(1, ((b.wade ?? 0) - 0.4) * 3));
   }
 }
 
@@ -235,7 +240,10 @@ export function warBody(b: Boss, fade: number) {
     C2 = look.core,
     t = b.t,
     calm = S.calm;
-  if ((b.wade ?? 0) < 0.3) shadow(-26, 26, -42, 40, -WAR_BASE + 0.3 + (b.knl ?? 0) * WAR_DROP, fade * (1 - (b.wade ?? 0) * 3));
+  if ((b.wade ?? 0) < 0.3) shadow(-26, 26, -42, 40, -WAR_BASE + 0.3 - (b.bob ?? 0) + (b.knl ?? 0) * WAR_DROP, fade * (1 - (b.wade ?? 0) * 3));
+  /* (each foot that's down) */
+  if ((b.wade ?? 0) < 0.3 && !b.knl)
+    pressed([0, 1, 2, 3].map((k) => warFoot(b, k)).filter((f) => f[1] < -WAR_BASE + 2.4 - (b.bob ?? 0)).map((f) => [f[0], f[2] - 1.5, 4, 5.5]), -WAR_BASE + 0.35 - (b.bob ?? 0), fade * (1 - (b.wade ?? 0) * 3));
   const legs = [0, 1, 2, 3].sort((u, v) => depth(warKnee(b, v)) - depth(warKnee(b, u)));
   /* (the two legs on the far side, then the body over them, then the near two) */
   const far = legs.filter((k) => depth(warHip(k)) > depth([0, -6, warHip(k)[2]]));

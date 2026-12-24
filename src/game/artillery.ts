@@ -48,6 +48,7 @@ export function artAt(L: Level, n: number, v: number): number | null {
       for (let d = 0; d <= len + AHEAD && ok; d += 20) if (!FREE.includes(zone(z + d)) || covered(L, z + d)) ok = false;
       if (!ok) continue;
       if (L.train && hits(L.train.z - 60 - z, L.train.end + 60 - z)) continue;
+      if (L.crash && hits(L.crash.z - 40 - z, L.crash.end + 60 - z)) continue;
       if (L.mid && hits(L.mid.z - 40 - z, L.mid.end - z)) continue;
       if (L.convoy && hits(L.convoy.z - 40 - z, L.convoy.end - z)) continue;
       if (L.forks.some((q) => hits(q.zc - 60 - z, q.zc + 200 - z)) || L.hops?.some((q) => hits(q.z - 30 - z, q.z + q.len - z))) continue;

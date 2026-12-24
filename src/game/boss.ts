@@ -676,6 +676,7 @@ function warWalk(b: Boss, dt: number) {
   }
   /* (the body dips as each pair of feet takes its weight) */
   const bob = PS.calm ? 0 : Math.cos(b.gait * Math.PI * 4) * 0.7;
+  b.bob = bob * (1 - b.knl);
   return (bob * (1 - b.knl) - b.knl * WAR_DROP - b.wade * WAR_WADE) * S;
 }
 /** its guns: the turret sweeps, then tracks you (always while its siege cannons charge); each other gun turns

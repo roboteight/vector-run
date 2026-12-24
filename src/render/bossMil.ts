@@ -391,6 +391,13 @@ function trackUnit(s: number, cz: number, t: number, fade: number) {
   bLines(fine, 0, C1, 1, 0.25, fade * 0.85);
   bLines(links, 0, C1, 1, 0.2, fade * 0.55);
 }
+/** where something heavy presses on the ground: a lit patch under each wheel, tread or foot ([x, z, half width, half length]), so
+    you can see it's standing there and not floating over the lines */
+export function pressed(at: [number, number, number, number][], y: number, fade: number) {
+  const rim = at.map(([x, z, w, l]) => Array.from({ length: 13 }, (_, i): V3 => [x + Math.cos((i / 12) * 6.283) * w * 1.25, y, z + Math.sin((i / 12) * 6.283) * l * 1.25]));
+  bLines(rim, 0, look.col, 1.8, 0.6, fade * 0.95);
+  bLines(at.flatMap(([x, z, w, l]) => [-0.6, -0.2, 0.2, 0.6].map((k): V3[] => [[x - w * 0.8, y, z + l * k], [x + w * 0.8, y, z + l * k]])), 0, look.col, 1.2, 0.4, fade * 0.7);
+}
 function juggernaut(b: Boss, fade: number) {
   const C1 = look.col,
     C2 = look.core,
@@ -398,6 +405,7 @@ function juggernaut(b: Boss, fade: number) {
     calm = S.calm,
     o = { dark: 0.09, lit: 0.36 };
   shadow(-37, 37, -36, 38, -15.9, fade);
+  pressed([-22, 24].flatMap((z): [number, number, number, number][] => [[-30, z, 7, 10], [30, z, 7, 10]]), -15.8, fade);
   /* the far track units first: drawn back to front, then the hull over them, then the near ones */
   const units: [number, number][] = [
     [-1, -22],

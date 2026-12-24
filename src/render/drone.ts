@@ -27,6 +27,8 @@ const WX = 2.8,
   BALL = 1.15;
 const ring = (n: number, f: (a: number) => V3): V3[] => Array.from({ length: n + 1 }, (_, i) => f((i / n) * 6.283));
 
+/** how big a Screamer is drawn: about 15 tall, bigger than a raider */
+export const SCREAMER = 1.75;
 /** one drone at (cx, cy, z) in world space, banked by roll; t drives its engine flicker. size scales it */
 export function drawDrone(cx: number, cy: number, z: number, roll: number, t: number, hit: boolean, size = 1, yaw?: number, pitch = 0) {
   const cr = Math.cos(roll),

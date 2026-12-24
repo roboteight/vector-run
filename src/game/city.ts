@@ -21,11 +21,11 @@ import { hurt, shootAt } from './combat';
 import { maxShield } from './upgrades';
 
 /** what's on the roads, and how common each is (emergency vehicles only now and then) */
-const MIX: [CarKind2, number][] = [['sedan', 5], ['taxi', 3], ['suv', 3], ['pickup', 3], ['sport', 3], ['van', 3], ['bigsuv', 2], ['offroad', 2], ['offroadopen', 2], ['police', 1], ['policesuv', 0.7], ['ambulance', 0.7], ['firetruck', 0.6]];
+const MIX: [CarKind2, number][] = [['sedan', 4], ['coupe', 3], ['wagon', 3], ['farmtruck', 2], ['camper', 2], ['muscle', 2], ['taxi', 3], ['suv', 3], ['pickup', 3], ['sport', 3], ['van', 3], ['bigsuv', 2], ['offroad', 2], ['offroadopen', 2], ['police', 1], ['policesuv', 0.7], ['ambulance', 0.7], ['firetruck', 0.6]];
 /** how far ahead traffic goes */
 const AHEAD = 235;
-const SPEED: Record<CarKind2, number> = { sedan: 16, taxi: 17, sport: 24, van: 13, pickup: 14, suv: 15, bigsuv: 14, offroad: 15, offroadopen: 16, police: 20, policesuv: 19, ambulance: 18, firetruck: 15, hover: 22 };
-const TOUGH: Record<CarKind2, number> = { sedan: 2, taxi: 2, sport: 2, van: 3, pickup: 3, suv: 4, bigsuv: 4, offroad: 3, offroadopen: 3, police: 3, policesuv: 4, ambulance: 5, firetruck: 7, hover: 2 };
+const SPEED: Record<CarKind2, number> = { coupe: 18, muscle: 23, camper: 12, farmtruck: 13, wagon: 15, hoverpod: 21, sedan: 16, taxi: 17, sport: 24, van: 13, pickup: 14, suv: 15, bigsuv: 14, offroad: 15, offroadopen: 16, police: 20, policesuv: 19, ambulance: 18, firetruck: 15, hover: 22 };
+const TOUGH: Record<CarKind2, number> = { coupe: 2, muscle: 2, camper: 4, farmtruck: 3, wagon: 3, hoverpod: 2, sedan: 2, taxi: 2, sport: 2, van: 3, pickup: 3, suv: 4, bigsuv: 4, offroad: 3, offroadopen: 3, police: 3, policesuv: 4, ambulance: 5, firetruck: 7, hover: 2 };
 
 /** everything here you can shoot that's on screen */
 export function cityTargets(): CityBit[] {
@@ -79,7 +79,7 @@ function traffic(dt: number) {
       if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
       /* now and then one that flies, between you and the buildings */
       const [main, ...others] = streetsAt(G.L, z);
-      if (Math.random() < 0.16) T.cars.push(car('hover', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), -4 + Math.random() * 9, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
+      if (Math.random() < 0.16) T.cars.push(car(Math.random() < 0.5 ? 'hover' : 'hoverpod', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), -4 + Math.random() * 9, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
       T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main }));
       /* (and the next streets', round a crossing) */
       for (const o of others) {
@@ -111,17 +111,21 @@ function traffic(dt: number) {
       continue;
     }
     let go = SPEED[a.car];
+    /* (nobody drives on into a wreck) */
+    const w = G.crash && G.crash.t > 8 ? G.crash.p[2] - a.z : 0,
+      stop = !!w && (a.cross ? Math.abs(w) < 34 : w * a.dir > 0 && Math.abs(w) < 46);
     if (a.cross) {
       /* held at the kerb until the avenue's light is red (and it's clear to get right across) */
       const x = a.x - a.cx,
         to = 17.5 - Math.abs(x);
       if (x * a.dir < 0 && to <= 0 && to > -7 && !(light === 'red' && T.t % 15 < 13)) go = 0;
+      if (stop) go = 0;
       a.v += (go - a.v) * Math.min(1, dt * 3);
       a.x += a.v * a.dir * dt;
       if (Math.abs(a.x - a.cx) > 62) a.gone = 1;
       continue;
     }
-    if (a.car !== 'hover') {
+    if (a.car !== 'hover' && a.car !== 'hoverpod') {
       if (b === 'city') {
         /* the light at the next corner, and any roadblock */
         for (const s of c.stops) {
@@ -152,6 +156,7 @@ function traffic(dt: number) {
         continue;
       }
     }
+    if (stop) go = 0;
     a.v += (go - a.v) * Math.min(1, dt * (go < a.v ? 5 : 1.4));
     a.z += a.v * a.dir * dt;
     /* (round the expressway's bends) */
@@ -166,6 +171,7 @@ function traffic(dt: number) {
 /** now and then something civilian in the air, well clear of the fight: a news helicopter holding station over the
     roofs, or an airliner or private jet crossing high up. You can't lock on to them or hit them */
 function overhead(T: NonNullable<Game['traf']>, dt: number) {
+  if (G.crash) return;
   T.airT = (T.airT ?? 4) - dt;
   if (T.air) {
     const a = T.air;
@@ -196,7 +202,7 @@ function guns(dt: number, on: boolean) {
     if (o.gone || !o.foe) return;
     const d = o.z - G.z;
     /* (only one you can see fires at you) */
-    if (!on || G.boss || d < 24 || d > 150 || o.sx == null) return;
+    if (!on || G.boss || (G.crash && !G.crash.over) || d < 24 || d > 150 || o.sx == null) return;
     if (o.kind !== 'post' && performance.now() - told > 30000) {
       told = performance.now();
       radio('copilot', 'Guns on the rooftops!', 'Missile turrets and artillery either side. Pick them off.');
@@ -385,7 +391,7 @@ function bridges(dt: number, on: boolean) {
   if (next && !next.warned) {
     next.warned = 1;
     announce('Low bridge ahead. Aim up to fly over it, or down to duck under it.');
-    hint('duck', 'Low bridge: aim up to go over it, or down to go under', 'Low bridge: tap high to go over it, or low to go under');
+    hint('duck', 'Low bridge: aim up to go over it, or down to go under', 'Low bridge: tap high to go over it, or low to go under', () => Math.abs(G.lift ?? 0) > 3);
     tone(520, 880, 0.12, 'triangle', 0.04);
   }
   for (const s of G.L.city!.spans) {
@@ -446,8 +452,8 @@ function crossings(dt: number, on: boolean) {
         tone(300, 90, 1.2, 'sawtooth', 0.07);
       } else if (h.valley) announce('Low ridges either side. Aim left or right to cross into the next valley, or stay in this one.');
       else announce('Open roofs either side. Aim left or right to cross into the next street, or stay in this one.');
-      if (h.valley) hint('vale', 'Aim left or right and hold to cross into the next valley', 'Hold left or right on the screen to cross into the next valley');
-      else hint('hop', 'Aim left or right and hold to cross into the next street', 'Hold left or right on the screen to cross into the next street');
+      if (h.valley) hint('vale', 'Aim left or right and hold to cross into the next valley', 'Hold left or right on the screen to cross into the next valley', () => !!h.s);
+      else hint('hop', 'Aim left or right and hold to cross into the next street', 'Hold left or right on the screen to cross into the next street', () => !!h.s);
       tone(520, 880, 0.12, 'triangle', 0.04);
     }
     const d = steering();

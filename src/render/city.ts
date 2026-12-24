@@ -1,9 +1,12 @@
 /* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
+import { CLOUD, planeAt } from '../game/crash';
+import { FALL_T } from '../level/crash';
+import { drawCloud } from './nuke';
 import { airSize } from '../game/civShape';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
-import { LIES, lights, sagAt, TOPPLE } from '../game/cityShape';
+import { LIES, lights, sagAt, TOPPLE, crumbled, CRACK_T } from '../game/cityShape';
 import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
 import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
@@ -34,7 +37,85 @@ function tint(b: Block) {
   return '#' + a.map((v, i) => Math.round(v * 0.85 * (1 - k * 0.85) + r[i] * k * 0.85).toString(16).padStart(2, '0')).join('');
 }
 
+/** a building coming down: broken into chunks, floor by floor, that tumble into the street and lie there in a heap */
+function rubble(b: Block) {
+  const dz = b.z - C.z;
+  if (dz > FAR || dz + b.d < -2) return;
+  const t = b.fell!,
+    base = LOW.city! - 0.5,
+    { h } = ruin(b),
+    sd = C.x - BX(b.z) < (b.x0 + b.x1) / 2 ? 1 : -1,
+    col = tint(b),
+    fill = bone() ? '#14120f' : shade(col, 0.075),
+    warm = bone() ? '#fff3dc' : b.seed % 3 ? '#ffd9a0' : '#bfefff',
+    floors = Math.max(2, Math.min(b.back || dz > 130 ? 4 : 6, Math.round(h / 6))),
+    deep = b.back || dz > 130 ? 1 : 2,
+    fh = h / floors,
+    /* (the near ones break up smaller) */
+    wide = deep > 1 && b.x1 - b.x0 > 9 ? 2 : 1,
+    w = (b.x1 - b.x0) / wide / 2,
+    d = b.d / deep / 2;
+  for (let j = 0; j < floors; j++)
+    for (let k = 0; k < deep * wide; k++) {
+      const n = j * 7 + k * 3,
+        row = Math.floor(k / wide),
+        [r1, r2, r3] = [h01(b.seed + 11, n), h01(b.seed + 12, n), h01(b.seed + 13, n)],
+        z0 = b.z + d * (2 * row + 1),
+        q = crumbled(t, (j + 0.5) * fh, (j + 0.5) / floors, r1, r2, r3, !!b.back),
+        turn = q.turn * (S.calm ? 0.35 : 1),
+        [ca, sa] = [Math.cos(turn), Math.sin(turn)],
+        [cb, sb] = [Math.cos((r3 - 0.5) * turn), Math.sin((r3 - 0.5) * turn)],
+        cx = BX(z0) + b.x0 + w * (2 * (k % wide) + 1) - sd * q.out,
+        cy = Y(z0) + base + q.y,
+        cz = z0 + q.along,
+        /* (its corners are knocked off as it goes) */
+        chip = 1 - q.left,
+        at = (x: number, y: number, z: number): V3 => {
+          const [x1, y1] = [x * ca - sd * -y * -sa, y * ca + sd * x * sa];
+          return cs(cx + x1, cy + y1 * cb - z * sb, cz + z * cb + y1 * sb);
+        },
+        v = Array.from({ length: 8 }, (_, i) => {
+          const m = (a: number) => q.left - chip * 0.9 * h01(b.seed + n, i * 3 + a);
+          return at((i & 1 ? w : -w) * m(0), (i & 2 ? fh / 2 : -fh / 2) * m(1), (i & 4 ? d : -d) * m(2));
+        });
+      if (cz - C.z < -4) continue;
+      const it: QItem = { dz: cz - C.z, quads: [], lines: [], nodes: [], fill, col },
+        lit: Line[] = [],
+        seen = new Set<number>();
+      for (const [f, side] of CHUNK) {
+        const [A, B, D, E] = f.map((i) => v[i]),
+          [ux, uy, uz, vx, vy, vz] = [B[0] - A[0], B[1] - A[1], B[2] - A[2], E[0] - A[0], E[1] - A[1], E[2] - A[2]];
+        /* (only the faces turned to you) */
+        if ((uy * vz - uz * vy) * A[0] + (uz * vx - ux * vz) * A[1] + (ux * vy - uy * vx) * A[2] >= 0) continue;
+        it.quads.push([[A, B, D, E], 1]);
+        f.forEach((i, e) => {
+          const o = f[(e + 1) % 4],
+            key = Math.min(i, o) * 8 + Math.max(i, o);
+          if (!seen.has(key)) seen.add(key), it.lines.push([v[i], v[o], 0.9]);
+        });
+        if (!side || dz > 110) continue;
+        /* the floors across its walls, a crack, and the lights that haven't gone out yet */
+        const on = (a: number, c: number) => A.map((_, i) => (A[i] * (1 - a) + B[i] * a) * (1 - c) + (E[i] * (1 - a) + D[i] * a) * c) as V3;
+        for (const c of [0.36, 0.7]) it.lines.push([on(0.02, c), on(0.98, c), 0.35]);
+        it.lines.push([on(r1, 0), on(r2, 0.5), 0.7], [on(r2, 0.5), on(r3, 1), 0.7]);
+        if (t < 0.2 + 0.7 * r2 && !b.back) for (const a of [0.12, 0.42, 0.72]) if (h01(b.seed + n, a * 50) < 0.5 - b.dk * 0.4) lit.push([on(a, 0.55), on(a + 0.15, 0.55), 1]);
+      }
+      queue(it);
+      if (lit.length) queue({ dz: it.dz - 0.02, quads: [], lines: lit, nodes: [], col: warm });
+    }
+}
+/** a chunk's faces, wound to face outward (corner bits: 1 right, 2 up, 4 far); its walls are marked */
+const CHUNK: [number[], boolean][] = [
+  [[0, 1, 3, 2], true],
+  [[5, 4, 6, 7], true],
+  [[4, 0, 2, 6], true],
+  [[1, 5, 7, 3], true],
+  [[2, 3, 7, 6], false],
+  [[4, 5, 1, 0], false],
+];
+
 function block(b: Block) {
+  if (b.fell! > CRACK_T) return rubble(b);
   const dz = b.z - C.z;
   if (dz > FAR || dz + b.d < -2) return;
   const base = LOW.city! - 0.5,
@@ -51,7 +132,12 @@ function block(b: Block) {
     xo = sd > 0 ? b.x1 : b.x0,
     /* the worst of them lean */
     lean = sd * tilt,
-    P3 = (x: number, y: number, u: number): V3 => cs(ax + (ex - ax) * u + x + (lean * (y - base)) / h, ay + (ey - ay) * u + y, b.z + b.d * u),
+    /* hit: it shudders for a moment before it goes */
+    shake = b.fell != null && !S.calm ? Math.sin(b.fell * 70 + b.seed) * 0.25 : 0,
+    P3 = (x: number, y: number, u: number): V3 => {
+      const px = x + ((lean + shake) * (y - base)) / h;
+      return cs(ax + (ex - ax) * u + px, ay + (ey - ay) * u + y, b.z + b.d * u);
+    },
     col = tint(b),
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: bone() ? '#14120f' : shade(col, 0.075), col },
     L = q.lines,
@@ -59,7 +145,7 @@ function block(b: Block) {
     house = b.st === 4,
     /* (broken tops) */
     jag = (y0: number, y1: number, s: number) => jagged(b, y0, y1, s);
-  near.push({ x0: ax + b.x0, x1: ax + b.x1, z0: b.z, z1: b.z + b.d, top: ay + b.top - (worn ? 3 : 0) });
+  if (b.fell == null) near.push({ x0: ax + b.x0, x1: ax + b.x1, z0: b.z, z1: b.z + b.d, top: ay + b.top - (worn ? 3 : 0) });
   /* faces: the end toward you, the side to the avenue, the roof if you're above it */
   const front: V3[] = [P3(xi, base, 0), P3(xo, base, 0), P3(xo, tO, 0), ...jag(tO, tI, 5).map(([k, y]) => P3(xo + (xi - xo) * k, y, 0)), P3(xi, tI, 0)],
     side: V3[] = [P3(xi, base, 0), P3(xi, base, 1), P3(xi, tB, 1), ...jag(tB, tI, 9).map(([k, y]) => P3(xi, y, 1 - k)), P3(xi, tI, 0)];
@@ -108,8 +194,8 @@ function block(b: Block) {
     }
   } else if (b.back && dz < 170) for (let i = 0; i < 9; i++) if (h01(b.seed, i + 40) > b.dk * 0.8) lit.push([P3(xi, base + h * (0.35 + h01(b.seed, i) * 0.6), h01(b.seed, i + 20) * 0.9), P3(xi, base + h * (0.35 + h01(b.seed, i) * 0.6), h01(b.seed, i + 20) * 0.9 + 0.08), 1]);
   /* cracks and holes */
-  if (b.dk > 0.3 && !b.back && dz < 100 && beside)
-    for (let i = 0; i < Math.floor(b.dk * 6); i++) {
+  if ((b.dk > 0.3 || b.fell != null) && !b.back && dz < 100 && beside)
+    for (let i = 0; i < (b.fell != null ? 8 : Math.floor(b.dk * 6)); i++) {
       let u = h01(b.seed + 1, i),
         y = base + h * h01(b.seed + 2, i);
       for (let s = 0; s < 4; s++) {
@@ -136,7 +222,7 @@ function block(b: Block) {
     queue({ dz: dz - 0.03, quads: [], lines: fl, nodes: [], col: '#ff6a2a' });
   }
   /* a neon sign hung out over the street, or a billboard on the wall */
-  if (!house && !b.over && b.seed % 5 < 2 && h > 12 && b.dk < 0.8) {
+  if (b.fell == null && !house && !b.over && b.seed % 5 < 2 && h > 12 && b.dk < 0.8) {
     const c2 = bone() ? '#ffffff' : NEON[b.seed % NEON.length],
       y0 = base + h * 0.35,
       dead = b.dk > 0.5 && b.seed % 2 === 0,
@@ -166,7 +252,7 @@ function block(b: Block) {
     queue(sq);
   }
   /* a mast with a red light on the tall ones */
-  if (b.top > 20 && b.seed % 2) {
+  if (b.fell == null && b.top > 20 && b.seed % 2) {
     const m = (xi + xo) / 2;
     queue({ dz: dz - 0.01, quads: [], lines: [[P3(m, b.top, 0.5), P3(m, b.top + 6, 0.5), 0.9], [P3(m - 0.5, b.top + 6, 0.5), P3(m + 0.5, b.top + 6, 0.5), 1], [P3(m, b.top + 5.5, 0.5), P3(m, b.top + 6.5, 0.5), 1]], nodes: [], col: RED });
   }
@@ -448,7 +534,7 @@ const BIG = 1.12;
 function drawCar(a: Car, cz: number) {
   const col = bone() ? '#efe7da' : (civCol(a.car) ?? CARCOL[a.col]),
     wx = BX(a.z) + a.x,
-    wy = Y(a.z) + a.y + (a.car === 'hover' && !S.calm ? Math.sin(a.t * 2) * 0.15 : 0),
+    wy = Y(a.z) + a.y + ((a.car === 'hover' || a.car === 'hoverpod') && !S.calm ? Math.sin(a.t * 2) * 0.15 : 0),
     /* which way it faces: along the road either way, or across it */
     [sn, cn] = [Math.sin(a.yaw ?? 0) * BIG, Math.cos(a.yaw ?? 0) * BIG],
     m = new Solid(
@@ -552,8 +638,38 @@ export function drawCity() {
     r.posts.forEach((o) => bit(o, 3, 1.8));
     r.bars.forEach((o) => bit(o, 1.6, 0.7));
   }
+  const k = G.crash;
+  if (k) {
+    const q = cs(...k.p);
+    k.sx = null;
+    if (q[2] > 4) {
+      [k.sx, k.sy] = toScr(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
+      k.sr = Math.min(60, (14 * F) / q[2]);
+    }
+    if (q[2] > -30) L.push([q[2], drawPlane]);
+  }
   L.sort((a, b) => b[0] - a[0]);
   for (const [, f] of L) f();
+  if (k) drawAfter();
+}
+/** the airliner coming down (game/crash.ts): burnt black once it's a wreck */
+function drawPlane() {
+  const k = G.crash!,
+    m = new Solid(planeAt);
+  drawCiv(m, 'airliner', k.blown ? '#8d6a58' : bone() ? '#efe7da' : civCol('airliner')!, 2, 0, k.blown ? 0 : k.t, k.reg);
+  m.paint();
+}
+/** the cloud over it, thinning out before you fly through, and the fighters' shots at the traffic */
+function drawAfter() {
+  const k = G.crash!,
+    t = k.t - (FALL_T + 1.4),
+    d = k.p[2] - C.z;
+  if (k.blown && t < CLOUD && d > 30) drawCloud([k.p[0], k.p[1] - 3.4, k.p[2]], t, 0.36, Math.min(1, (d - 30) / 55, (CLOUD - t) / 1.4));
+  if (k.zap) {
+    const m = new Solid((p) => p);
+    m.lines([[k.zap.from, k.zap.to]], RED, 2.6, Math.min(1, k.zap.t * 8), 4);
+    m.paint();
+  }
 }
 
 /* ---------- from a dogfight ---------- */

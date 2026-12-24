@@ -6,7 +6,7 @@ import { ironEl, IRON_POS, ironRaise, ironYaw, MSL_AT, MSL_LEN } from '../game/i
 import { shade } from '../settings';
 import type { Boss, V2, V3 } from '../types';
 import { skin } from './bossGunship';
-import { shadow } from './bossMil';
+import { pressed, shadow } from './bossMil';
 import { dets, louvres, piping, seams, Solid, type Look } from './solid';
 import { tyre } from './tyre';
 
@@ -23,6 +23,7 @@ export function drawIronclad(b: Boss, fade: number) {
     slab = (pr: [number, number][], x0: number, x1: number, col: string, o: Look = {}, det?: (i: number, j: number) => Look['det']) =>
       skin(m, [x0, x1].map((x) => pr.map(([y, z]): V3 => [x, y, z])), col, o, det);
   shadow(-37, 37, -32, 48, -19.9, fade);
+  pressed([-16, -4.6, 6.8, 18.2, 29.6, 41].flatMap((z): [number, number, number, number][] => [[-31, z, 3.4, 2.6], [31, z, 3.4, 2.6]]), -19.8, fade);
   /* the undercarriage, dark, between the wheels */
   slab([[-19, -22], [-16, -27], [-16, 45], [-19, 42]], -26, 26, C, { dark: 0.03, lit: 0.05, lw: 0.8 });
   /* the hull in lengths, so each is hidden by what's really in front of it: a sloped nose, then the deck */

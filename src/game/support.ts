@@ -42,7 +42,7 @@ function squadron(mode: 'assist' | 'strike') {
 
 /** is a squadron due here? called every frame along the main track */
 export function alliesDue() {
-  if (G.wing || G.boss || G.cave || mode !== 'play') return;
+  if (G.wing || G.boss || G.cave || (G.crash && !G.crash.over) || mode !== 'play') return;
   /* fighters can't fly in a tunnel or a hall: they wait until you're out in the open, with open ground ahead */
   if (!openAt(G.z) || roofAhead(CLEAR + 60) != null) return;
   const L = G.L;

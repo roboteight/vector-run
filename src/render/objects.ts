@@ -3,7 +3,7 @@
 import { isUnit } from '../game/fliers';
 import { drawUnit } from './units';
 import { drawSplit } from './bossHydra';
-import { drawDrone, FAN_THROWN, fanShape } from './drone';
+import { drawDrone, SCREAMER, FAN_THROWN, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
@@ -396,7 +396,7 @@ export function drawObj(o: Enemy | Bullet) {
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
     if (isUnit(o.type)) drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch, wound(o));
     else if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
-    else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, 1.1, o.ap.yaw, o.ap.pitch);
+    else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, SCREAMER, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'raider') drawFighter(w[0], w[1], w[2], o.ang ?? 0, o.t, o.ph, o.hit > 0 ? RAIDER_HIT : RAIDER_LOOK, 1.3, o.ap.yaw, o.ap.pitch);
     return;
   }
@@ -413,7 +413,7 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.type === 'drone') {
     /* the Leviathan's drones: ball cockpit, long hexagonal wings */
     /* (launching, it starts small inside the bay and grows to full size as it comes out) */
-    drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, o.ap ? 1.1 : 1.1 * Math.min(1, 0.3 + (o.life / 0.6) * 0.7), o.ap?.yaw ?? (o.esc ? 0 : undefined), o.ap?.pitch ?? o.pit ?? 0);
+    drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, o.ap ? SCREAMER : SCREAMER * Math.min(1, 0.3 + (o.life / 0.6) * 0.7), o.ap?.yaw ?? (o.esc ? 0 : undefined), o.ap?.pitch ?? o.pit ?? 0);
     return;
   }
   if (o.type === 'raider') {

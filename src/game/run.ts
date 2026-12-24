@@ -46,7 +46,7 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5 };
 /** dev only: the first seed from this one whose layout has everything the link asks for */
 function devSeed(seed: number, n: number, sky: boolean) {
   const asks: [string, (L: Level) => unknown][] = [
@@ -56,6 +56,7 @@ function devSeed(seed: number, n: number, sky: boolean) {
     ['valley', (L) => L.hops?.some((h) => h.valley)],
     ['slide', (L) => L.slides?.[0]],
     ['train', (L) => L.train],
+    ['crash', (L) => L.crash],
     ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
   const on = asks.filter(([k]) => devParam(k));
@@ -199,6 +200,11 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?crash=1 starts a few seconds before the airliner comes over */
+  if (import.meta.env.DEV && devParam('crash') && G.L.crash) {
+    G.z = G.L.crash.z - G.v * 4;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
   /* dev only: ?slide=1 starts just before the first rockslide */
   if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
     G.z = G.L.slides[0].z - G.v * 6;
@@ -281,6 +287,7 @@ export function enter() {
   G.dog = null;
   G.con = null;
   G.orb = null;
+  G.crash = null;
   G.turn = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
   G.sats = Math.max(1, G.sats);

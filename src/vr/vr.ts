@@ -1263,7 +1263,7 @@ function buildObjects(gun: V3) {
     glows.add(c, 3, sp ? gc : pu, 0.35);
   }
   /* fire, smoke and sparks off a boss's stripped side, and the flares it drops */
-  for (const w of G.boss?.wr ?? []) {
+  for (const w of G.boss?.wr ?? G.crash?.wr ?? []) {
     const k = w.t / w.life,
       c = cs(...w.p);
     if (c[2] < 0.3) continue;

@@ -9,7 +9,7 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { TrainCar, TrainPart, V3 } from '../types';
 import { C, cs, toScr } from './camera';
-import { drawDrone } from './drone';
+import { drawDrone, SCREAMER } from './drone';
 import { rec } from './record';
 import { dets, louvres, piping, rotY, seams, Solid, type Det, type Look } from './solid';
 
@@ -214,13 +214,13 @@ function drawCar(c: TrainCar) {
   for (const q of c.parts) {
     if (q.kind === 'drone' && live(q)) {
       const w = p.at(q.p);
-      drawDrone(w[0], w[1], w[2], 0, t, q.hit > 0, 1.1, undefined, 0);
+      drawDrone(w[0], w[1], w[2], 0, t, q.hit > 0, SCREAMER, undefined, 0);
     }
     place(q, p.at);
   }
 }
 /** how tall each part's middle is above its foot, and its size on screen in world units */
-const MID: Record<TrainPart['kind'], [number, number]> = { gat: [1, 2.4], msl: [1.4, 2.6], can: [1.4, 3.6], hut: [0, 2.8], drone: [0, 3.2], eng: [0, 3] };
+const MID: Record<TrainPart['kind'], [number, number]> = { gat: [1, 2.4], msl: [1.4, 2.6], can: [1.4, 3.6], hut: [0, 2.8], drone: [0, 4.1], eng: [0, 3] };
 /** where the reticle finds it, with brackets, so you can tell it's a target (its strength is on its meter: render/meters.ts) */
 function place(q: TrainPart, at: (p: V3) => V3) {
   q.sx = null;

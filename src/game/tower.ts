@@ -108,6 +108,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
           'climb',
           'Aim up (mouse, arrow keys or W) to climb over buildings',
           'Tap high on the screen to climb over buildings',
+          () => (G.lift ?? 0) > 4,
         );
         tone(520, 880, 0.12, 'triangle', 0.04);
       }

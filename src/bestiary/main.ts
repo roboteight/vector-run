@@ -187,7 +187,7 @@ for (const [id, r] of [
   };
 }
 /* the bigger planes, turned a little to show their shape, their attacks winding up now and then */
-for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 9, 2.5], ['vortex', 12.6, 2.7], ['rook', 14, 0.6]] as [UnitType, number, number][]) {
+for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex', 12.6, 2.7], ['rook', 14, 0.6]] as [UnitType, number, number][]) {
   const d = reach(r);
   ENEMY[k] = (t) => {
     home();
@@ -211,7 +211,7 @@ for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 9, 2.5], ['vortex', 1
 }
 {
   /* a Screamer, banking as it weaves */
-  const e = enemy('drone', reach(3));
+  const e = enemy('drone', reach(8.5), { life: 9 });
   ENEMY.drone = (t) => {
     e.t = t;
     e.ang = Math.sin(t * 1.1) * 0.35;

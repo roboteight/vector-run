@@ -40,6 +40,7 @@ import { bridgeAhead, stepCity, stepJumper } from './city';
 import { stepCircle } from './circle';
 import { stepArtillery } from './artillery';
 import { stepConvoy } from './convoy';
+import { stepCrash } from './crash';
 import { flee, nerve } from './nerve';
 import { slideNow, stepSlides } from './slide';
 import { aimSide } from '../render/world';
@@ -212,7 +213,7 @@ const wardenHp = () => 22 + G.sector * 6;
 const WARDEN_STAY = 30;
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : isFlier(e.type) ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.raid ? 30 : isFlier(e.type) ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 /** an enemy fighter breaks off what it's doing: to climb away over a tunnel, or to come to grief on the rock */
 function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
@@ -994,6 +995,7 @@ export function update(dt: number, rdt: number) {
   }
   stepGates(dt);
   if (!air) stepCity(dt, on);
+  if (G.crash || !air) stepCrash(dt, on);
   if (!air) stepSlides(dt, on);
   if (!air) stepConvoy(dt, on);
   if (G.orb || !air) stepOrb(dt, on);

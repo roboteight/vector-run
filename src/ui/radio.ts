@@ -8,13 +8,18 @@ import { $, announce } from '../dom';
     - copilot: what's ahead of you and what's on your tail (obstacles, fighters and vehicles coming at you)
     - base: the mission (big battles, supplies, hidden paths, strikes from orbit)
     - guard: the Guard squadron's leader (dogfights, carriers, friendlies joining and leaving)
-    - ship: your mech's computer (weapons, shield and defences) */
-export const WHO = { copilot: 'Copilot', base: 'Base', guard: 'Guard Leader', ship: 'Computer' } as const;
+    - ship: your mech's computer (weapons, shield and defences)
+    - pilot: the airliner's captain, just the once (game/crash.ts) */
+export const WHO = { copilot: 'Copilot', base: 'Base', guard: 'Guard Leader', ship: 'Computer', pilot: 'Airliner' } as const;
 export type Who = keyof typeof WHO;
 
-let hideT = 0;
+let hideT = 0,
+  quiet = false;
+/** while something bigger is going on, no other calls */
+export const hush = (on: boolean) => void (quiet = on);
 
 export function radio(who: Who, line: string, detail: string) {
+  if (quiet) return;
   const el = $('#h-radio');
   el.innerHTML = '<small></small><b></b><span></span>';
   el.querySelector('small')!.textContent = WHO[who];
@@ -38,6 +43,7 @@ export const onAir = () => !$('#h-radio').hidden;
 
 /** clear any call still on screen (a new run, or leaving the game) */
 export function radioOff() {
+  quiet = false;
   clearTimeout(hideT);
   $('#h-radio').hidden = true;
 }

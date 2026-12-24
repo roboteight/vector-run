@@ -46,11 +46,12 @@ function arcs(b: Boss) {
 /** the smoke, then (over = false) the fire, arcs and sparks on top of it */
 export function drawBurn(under: boolean) {
   if (under) placeBaits();
-  const b = G.boss as Boss | null;
-  if (!b || (!b.wr?.length && !b.flr?.length)) return;
+  const b = G.boss as Boss | null,
+    wr = b?.wr ?? G.crash?.wr ?? [];
+  if (!wr.length && !b?.flr?.length) return;
   ctx.save();
   if (under) {
-    for (const w of b.wr ?? []) {
+    for (const w of wr) {
       if (w.k !== 'smoke') continue;
       const q = at(w.p);
       if (!q) continue;
@@ -65,7 +66,7 @@ export function drawBurn(under: boolean) {
   }
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
-  for (const w of b.wr ?? []) {
+  for (const w of wr) {
     const q = at(w.p);
     if (!q || w.k === 'smoke') continue;
     const k = w.t / w.life;
@@ -85,8 +86,8 @@ export function drawBurn(under: boolean) {
     ctx.lineTo(e[0], e[1]);
     ctx.stroke();
   }
-  arcs(b);
-  for (const f of b.flr ?? []) {
+  if (b) arcs(b);
+  for (const f of b?.flr ?? []) {
     const q = at(f.p);
     if (!q) continue;
     const fade = Math.min(1, (f.life - f.t) / 0.5),

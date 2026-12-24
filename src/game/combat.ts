@@ -704,7 +704,10 @@ function grant(o: Enemy) {
   else if (k === 'mag') announce(`Magnet for ${MAG_T} seconds: crystals and power-ups are pulled in to you.`);
   else if (!sp) announce(`${PU[k]} picked up.`);
   fuse(k);
-  if (k === 'nova') hint('nova', 'Press B to set off a Nova bomb', 'Tap Nova to set off a Nova bomb');
+  if (k === 'nova') {
+    let had = G.bombs;
+    hint('nova', 'Press B to set off a Nova bomb', 'Tap Nova to set off a Nova bomb', () => G.bombs < had || ((had = G.bombs), false));
+  }
 }
 
 export function makePu(z: number, ox: number, oy: number, kind: PowerKind): Enemy {

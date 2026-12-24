@@ -32,7 +32,7 @@ function start(s: Slide) {
   G.L.deco.push(...s.rocks);
   const way = s.s < 0 ? 'right' : 'left';
   radio('copilot', 'Rockslide!', `Lean ${way}, or blast the rocks apart!`);
-  hint('slide', `Aim ${way} and hold to lean clear of the rocks, or shoot them`, `Hold the ${way} of the screen to lean clear of the rocks, or shoot them`);
+  hint('slide', `Aim ${way} and hold to lean clear of the rocks, or shoot them`, `Hold the ${way} of the screen to lean clear of the rocks, or shoot them`, () => Math.abs(G.lean ?? 0) > 3 || !G.L.slides?.some((q) => q.t != null && G.z <= q.z + 40));
   crunch(0.6, 1.8, 300);
   tone(70, 30, 1.6, 'sawtooth', 0.1);
 }

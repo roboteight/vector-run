@@ -272,6 +272,15 @@ export function cycleSpecial(quiet = false): boolean {
   return false;
 }
 
+/** has this gone down, or changed, since now? (for a tip to know you've done it) */
+const less = (now: () => number) => {
+    let was = now();
+    return () => now() < was || ((was = now()), false);
+  },
+  changed = (now: () => unknown) => {
+    const was = now();
+    return () => now() !== was;
+  };
 /** pick up a special weapon pickup */
 export function grantSpecial(k: SpecialKind) {
   G.sp[k] += rackful(SPEC[k].per);
@@ -279,8 +288,8 @@ export function grantSpecial(k: SpecialKind) {
   announce(`${PU[k]} picked up: ${G.sp[k]} ${SPEC[k].unit}. ${S.letters ? 'Press F to fire, Q to switch.' : 'Use the Special button to fire, Swap to switch.'}`);
   const held = SPECIALS.filter((s) => G.sp[s] > 0).length;
   /* first time with this weapon: how to fire it; once you hold two kinds: how to switch */
-  if (!hinted('sp-' + k)) hint('sp-' + k, `Press F to fire ${SPEC[k].name}`, `Tap Special to fire ${SPEC[k].name}`);
-  else if (held > 1) hint('swap', 'Press Q to switch special weapons', 'Tap Swap to switch special weapons');
+  if (!hinted('sp-' + k)) hint('sp-' + k, `Press F to fire ${SPEC[k].name}`, `Tap Special to fire ${SPEC[k].name}`, less(() => G.sp[k]));
+  else if (held > 1) hint('swap', 'Press Q to switch special weapons', 'Tap Swap to switch special weapons', changed(() => G.ssel));
 }
 
 /** the deflector shield: toggled on and off; drains while on and recharges while off */

@@ -105,6 +105,8 @@ export interface Decoy extends Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** one of the fighters after the airliner: it stays until it's shot down (or for a good while) */
+  raid?: 1;
   /** its nerve (game/nerve.ts): its full strength, the strength it runs at (0: never), and once it does, for how long */
   nv?: { hp: number; at?: number; t?: number; life?: number };
   /** seconds left alight, and how deep the chill is (game/jets.ts) */
@@ -333,8 +335,10 @@ export interface Block {
   /** it stands between two streets, where your rail crosses from one to the other */
   mid?: 1;
   prop?: 1;
+  /** coming down (game/crash.ts): seconds since it began to go */
+  fell?: number;
 }
-export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover' | 'taxi' | 'bigsuv' | 'offroad' | 'offroadopen' | 'police' | 'policesuv' | 'ambulance' | 'firetruck';
+export type CarKind2 = 'sedan' | 'sport' | 'van' | 'pickup' | 'suv' | 'hover' | 'coupe' | 'muscle' | 'camper' | 'farmtruck' | 'wagon' | 'hoverpod' | 'taxi' | 'bigsuv' | 'offroad' | 'offroadopen' | 'police' | 'policesuv' | 'ambulance' | 'firetruck';
 /** every civilian, aircraft too */
 export type CivKind = CarKind2 | 'newsheli' | 'airliner' | 'privatejet';
 /** something to shoot in a city: a rooftop gun, a roadblock's gun post or barrier, a dish or tank, an air bridge, or
@@ -490,6 +494,8 @@ export interface Level {
   chase?: { z: number; end: number; open: number };
   /** where you catch up with a supply convoy, and where it gets away */
   convoy?: { z: number; end: number; done?: 1 };
+  /** where an airliner comes down (level/crash.ts), and which side of it burns */
+  crash?: { z: number; end: number; open: number; pass: 1; side: number; hit: number; done?: 1 };
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -893,6 +899,8 @@ export interface Boss {
   gait?: number;
   /** the War Machine: how far it's down on its treads (0 to 1), and how far they've run */
   knl?: number;
+  /** how far its body is bobbing up as it walks (boss units): its planted feet stay on the ground */
+  bob?: number;
   run?: number;
   wade?: number;
   steps?: { p: V3; t: number; wet: number }[];
@@ -1460,6 +1468,13 @@ export interface Game {
   /** the Gyre rolling by on the rail (game/orb.ts): seconds, how long it's here, which side it came from, how far ahead it is, to its next
       burst, the shots still to come, and how many bursts */
   orb?: { b: Boss; kind: 'far' | 'chase'; t: number; T: number; side: number; d: number; fire: number; q: { at: number; i: number; sp: number }[]; x: number } | null;
+  /** the airliner coming down over the city (game/crash.ts): seconds; where you were when it began, and where it hits; the side that burns; its
+      place and how it leans; its fire and smoke; the fighters after it; when they next hit a car, and the shot */
+  crash?: {
+    t: number; z0: number; zi: number; side: number; reg: string; p: V3; roll: number; pitch: number; yaw: number;
+    wr: NonNullable<Boss['wr']>; emit: number; foes: Enemy[]; said: number; next: number;
+    zap: { from: V3; to: V3; t: number } | null; torn?: 1; blown?: 1; over?: 1; sx?: number | null; sy?: number; sr?: number;
+  } | null;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units, how many trucks, and how strong the arrows are */
   con?: { side: number; rows: number; t: number; T: number; units: Enemy[]; all: number; seen: number } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */

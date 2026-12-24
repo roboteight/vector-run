@@ -854,7 +854,7 @@ export function warFoot(b: Boss, k: number): V3 {
     ph = warPhase(b, k),
     /* (kneeling, its lower legs lie flat along the ground, treads under them) */
     d = b.knl ?? 0,
-    gy = -WAR_BASE + 0.3 + (WAR_DROP + WAR_KNEEL) * d,
+    gy = -WAR_BASE + 0.3 + (WAR_DROP + WAR_KNEEL) * d - (b.bob ?? 0),
     x = h[0] + Math.sign(h[0]) * 2.5,
     z0 = h[2] + (k < 2 ? -2 : 3) * (1 - d) - 5 * d,
     far = WAR_STRIDE * (1 - d);

@@ -73,17 +73,17 @@ export function bastionWalk(b: Boss, f: AirFight, dt: number): number {
   b.at = [at[0] - Math.sin(b.hips) * v[0] * dt, at[1] - Math.cos(b.hips) * v[0] * dt];
   if (!still) b.yaw = wrap(y + clamp(wrap(Math.atan2(at[0] - face[0], at[1] - face[1]) - y), -turn * dt, turn * dt));
   b.ty = wrap((b.yaw ?? 0) - b.hips);
-  /* it rolls from foot to foot, and sinks as it braces (or as its legs give way) */
+  /* it dips over the foot it's standing on with each step, and sinks as it braces (or as its legs give way) */
   const e = Math.min(1, dt * 4),
     sway = PS.calm ? 0 : v[0] / WALK,
     up = b.legs?.reduce((s, l, i) => s + (l.t < 1 ? (i ? -1 : 1) * Math.sin(l.t * Math.PI) : 0), 0) ?? 0,
-    h = b.phase === 'die' ? 24 : b.downT != null ? LIES : b.brc != null && b.brc < RISE - 0.6 ? LOW : BASTION_H - 1 + Math.abs(up) * 1.6 * sway;
+    h = b.phase === 'die' ? 24 : b.downT != null ? LIES : b.brc != null && b.brc < RISE - 0.6 ? LOW : BASTION_H - 0.6 - Math.abs(up) * 1.5 * sway;
   /* (it lies leaning toward the broken leg, whichever way its body turns on top) */
   const lr = b.downT != null ? 0.34 * (b.lame ?? 1) : 0,
     lp = b.phase === 'die' ? -0.2 : b.downT != null ? -0.17 : 0,
     ct = Math.cos(b.ty),
     st = Math.sin(b.ty);
-  b.roll = (b.roll ?? 0) + (up * 0.05 * sway + lr * ct + lp * st - (b.roll ?? 0)) * e;
+  b.roll = (b.roll ?? 0) + (up * 0.13 * sway + lr * ct + lp * st - (b.roll ?? 0)) * Math.min(1, dt * 8);
   b.pitch = (b.pitch ?? 0) + (lp * ct - lr * st - 0.035 * sway - (b.pitch ?? 0)) * e;
   b.hgt = (b.hgt ?? BASTION_H) + (h - (b.hgt ?? BASTION_H)) * Math.min(1, dt * 5);
   return b.hgt * S;
