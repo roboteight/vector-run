@@ -19,6 +19,7 @@ import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game, GroundType, UnitTy
 import { makeStage } from '../render3d/stage';
 import { BALL, G_LIES, G_STAND } from '../game/gyreShape';
 import { startHangar } from './hangar';
+import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
@@ -83,8 +84,6 @@ const enemy = (type: EnemyType, d: number, extra: Partial<Enemy> = {}): Enemy =>
 });
 
 /** how far away each model sits: chosen so its outermost points reach FILL */
-/** how much fainter the 3D look draws each line of the most detailed models, so their glow doesn't run together */
-const dimOf = (id: string) => (id === 'widow' ? 0.9 : BDEF[id as BossKind]?.mil || id === 'train' ? 0.55 : id === 'carrier' ? 0.65 : id in GROUND ? 0.75 : 1);
 const reach = (r: number) => (F * r) / FILL;
 
 type Draw = (t: number) => void;
@@ -385,7 +384,9 @@ function drawBoss(c: BossCard, t: number) {
 /* the live models need WebGL; without it the cards show their still pictures */
 const stage = makeStage(),
   S3: Record<string, Scene3> = stage ? scenes(stage, reach) : {};
-const showStill = (img: HTMLImageElement, file: string) => (img.src = `${import.meta.env.BASE_URL}enemies/${file}-3d.webp`);
+if (stage) crisp(stage);
+const stillUrl = (file: string) => `${import.meta.env.BASE_URL}enemies/${file}-3d.webp`;
+const showStill = (img: HTMLImageElement, file: string) => (img.src = stillUrl(file));
 
 interface Card {
   el: HTMLElement;
@@ -418,6 +419,7 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     const base = img.alt,
       still = () => {
         showStill(img, file());
+        canvas.style.backgroundImage = `url("${img.src}")`;
         const extra = [
           v.selectedOptions[0].text,
           c.open && o?.closest('label')!.textContent!.trim().toLowerCase(),
@@ -437,7 +439,7 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     img,
     draw,
     /* the original enemies have hand-built models; the new ones and every boss are rebuilt from the 2D shapes */
-    draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw, kind ? () => look.core : undefined, dimOf(kind ?? id!)) : undefined,
+    draw3: id && S3[id] ? S3[id] : stage ? recordedScene(stage, draw) : undefined,
     file,
     wide: el.classList.contains('wide'),
     name,
@@ -459,8 +461,11 @@ function paintCard(c: Card) {
     c.canvas.height = ph;
   }
   if (!c.draw3 || !stage) return;
+  const to = c.canvas.getContext('2d')!;
+  /* (the browser can take the 3D away for a while, with a lot of tabs open: the still picture behind shows till it's back) */
+  if (stage.renderer.getContext().isContextLost()) return to.clearRect(0, 0, pw, ph);
   render3(c, pw, ph);
-  c.canvas.getContext('2d')!.drawImage(stage.renderer.domElement, 0, 0, pw, ph);
+  to.drawImage(stage.renderer.domElement, 0, 0, pw, ph);
 }
 function render3(c: Card, w: number, h: number) {
   stage!.size(w, h, c.wide ? FOV_WIDE : FOV_SQUARE);
@@ -469,6 +474,13 @@ function render3(c: Card, w: number, h: number) {
 }
 function paint() {
   for (const c of cards) if (c.visible) paintCard(c);
+}
+/** the cards on screen in turn, as many as there's time for, so a slow computer still scrolls smoothly */
+let turn = 0;
+function paintSome() {
+  const on = cards.filter((c) => c.visible),
+    t0 = performance.now();
+  for (let i = 0; i < on.length && (!i || performance.now() - t0 < 14); i++) paintCard(on[turn++ % on.length]);
 }
 
 /** export a 2048-pixel picture on pure black (the worm card exports wide) */
@@ -493,9 +505,14 @@ function download(blob: Blob | null, name: string) {
 const io = new IntersectionObserver((es) => {
   for (const e of es) {
     const c = cards.find((k) => k.el === e.target);
-    if (c) c.visible = e.isIntersecting;
+    if (!c) continue;
+    c.visible = e.isIntersecting;
+    if (!c.visible) continue;
+    /* (its still picture is behind it until it's drawn, and it's drawn even while the turning is paused) */
+    c.canvas.style.backgroundImage = `url("${stillUrl(c.file())}")`;
+    if (!playing) paintCard(c);
   }
-});
+}, { rootMargin: '300px 0px' });
 for (const c of cards) {
   c.visible = false;
   io.observe(c.el);
@@ -586,7 +603,7 @@ function tick(now: number) {
     /* about 30 frames a second is plenty and keeps a page full of bloomed canvases light */
     if (acc >= 1 / 30) {
       acc = 0;
-      paint();
+      paintSome();
     }
   }
   requestAnimationFrame(tick);
@@ -616,7 +633,7 @@ function renderStills() {
   };
   hitFx = false;
   for (const id of Object.keys(ENEMY)) {
-    shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id], undefined, dimOf(id)));
+    shot3(stillName(id), WIDE.has(id), S3[id] ?? recordedScene(stage!, ENEMY[id]));
   }
   for (const kind of BORDER)
     for (const loop of [0, 1, 2])
@@ -627,7 +644,7 @@ function renderStills() {
             shot3(
               stillName(kind, loop, open, reach),
               false,
-              recordedScene(stage, (t) => drawBoss(c, t), () => look.core, dimOf(kind)),
+              recordedScene(stage, (t) => drawBoss(c, t)),
             );
         }
   if (!stage) out.error = 'no WebGL';

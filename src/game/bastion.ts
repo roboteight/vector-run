@@ -214,7 +214,7 @@ type Rip = NonNullable<Boss['rip']>;
 /** weapon i's own burst, starting at t: a Gatling gun's stream, swept across you, or a ripple of missiles or grenades */
 function burst(b: Boss, rip: Rip, i: number, at: number, more: number, chain = false) {
   if (isMini(i)) {
-    /* (the thighs sweep in from either side, the one under its hips from whichever) */
+    /* (the thighs sweep in from either side, the pair on its hips from whichever) */
     const dir = i === 5 ? -1 : i === 6 ? 1 : Math.random() < 0.5 ? -1 : 1,
       n = 26 + more * 6;
     b.segs[i].lock = at + n * 0.05 + 0.4;
@@ -252,7 +252,7 @@ export function bastionFire(b: Boss, alive: BossSeg[], bare: boolean) {
     return;
   }
   const up = (...q: number[]) => q.filter((i) => alive.some((g) => g.i === i) && bears(b, i)),
-    /* (in its first form, its thigh guns and the one under its hips take turns) */
+    /* (in its first form, its thigh guns and the pair on its hips take turns) */
     guns = b.loop ? up(5, 6, 7) : b.emit % 8 < 4 ? up(5, 6) : up(7),
     sets = [guns.length ? guns : up(5, 6, 7), up(1, 2), up(3, 4), up(0)];
   let set = b.emit++ % 4;

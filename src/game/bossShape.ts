@@ -33,7 +33,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'a fortress that walks on two legs, with a missile turret turning on its back, a launcher on each shoulder, a heat-seeking grenade launcher each side, and Gatling guns on its thighs and under its hips; break one of its knees to bring it down, and the doors over the reactor in its chest open',
+      'a fortress that walks on two legs, with a missile turret turning on its back, a launcher on each shoulder, a heat-seeking grenade launcher each side, and Gatling guns on its thighs and hips; break one of its knees to bring it down, and the doors over the reactor in its chest open',
     mil: 'ground',
     base: BASTION_H + 0.3,
     sz: 0.85,

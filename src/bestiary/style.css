@@ -150,7 +150,7 @@ select:hover {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  background: #000;
+  background: #000 center / cover;
   border-radius: 4px;
 }
 .card.wide canvas,

@@ -36,7 +36,7 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[-7, 3, 0], [7, 3, 0], 12],
       ...[-1, 1].map((s): [V3, V3, number] => [[s * 19, 9.3, 12], [s * 19, 9.3, -13], 8]),
       [[-5, 19, 7], [5, 19, 7], 8],
-      [lower(b, [0, -12, 1]), lower(b, [0, -28, 0]), 7],
+      [lower(b, [0, -12, 1]), lower(b, [0, -17, 0]), 7],
       ...[0, 1].flatMap((i): [V3, V3, number][] => {
         const l = bLegAt(b, i);
         return [[l.hip, l.knee, 6], [l.knee, l.ankle, 5]];

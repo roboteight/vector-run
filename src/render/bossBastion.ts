@@ -1,5 +1,5 @@
 /* The Bastion: Chris's walking fortress, as one solid model in the game's own style, so near parts hide far ones. */
-import { bastionEl, bastionPos, bastionYaw, bLegAt, bSide, bTube, isKnee, isMini, lower, CHAMBER, drumTube } from '../game/bastionShape';
+import { bastionEl, bastionPos, bastionYaw, bLegAt, bSide, bTube, isKnee, isMini, HIP_GUN, hipGun, lower, CHAMBER, drumTube } from '../game/bastionShape';
 import { bWorld, look } from '../game/bossShape';
 import { swivel } from '../game/gunshipShape';
 import { S as PS } from '../settings';
@@ -83,7 +83,10 @@ export function drawBastion(b: Boss, fade: number) {
   h.tube([0, -11, 0.6], [0, -7, 0.6], 8, 7.3, 10, STEEL, { dark: 0.07, lit: 0.26 });
   h.lines([ring(-8.2, 7.9), ring(-9.8, 8.2)], EDGE, 1.2, 0.8, 5);
   h.block([-7.6, 7.6, -5, 7.4], -18.4, [-8.6, 8.6, -5.9, 8.1], -10.6, C, { dark: 0.1, lit: 0.34, lw: 1.3 }, { back: dets(seams(0.33, 0.66)), front: louvres(0.2, 0.8, 0.25, 0.8, 4), left: cross, right: cross });
-  h.block([-2.9, 2.9, -4.6, 3.4], -29.6, [-4, 4, -5.6, 4.8], -18.4, C, { dark: 0.08, lit: 0.3 }, { back: louvres(0.18, 0.82, 0.3, 0.92, 6), front: louvres(0.18, 0.82, 0.3, 0.92, 6), left: seams(0.5), right: seams(0.5) });
+  /* a short, broad skid plate under them, vented front and back */
+  h.block([-6, 6, -4.4, 6], -21.4, [-7.6, 7.6, -5.6, 7.6], -18.4, EDGE, { dark: 0.1, lit: 0.34, bias: 1 }, { back: louvres(0.12, 0.88, 0.25, 0.8, 3), front: louvres(0.12, 0.88, 0.25, 0.8, 3), left: seams(0.5), right: seams(0.5) });
+  /* a bracket out to each of the guns on its hips */
+  if (!b.segs[7]?.gone) for (const s of [-1, 1]) h.box(lr(s, 6.6, 9.8, -7.8, -3.4), -16.4, -12.6, STEEL, { dark: 0.09, lit: 0.32, bias: 3 }, { front: seams(0.5) });
   /* hoses from its body down to the hips, hanging slack so they can turn */
   for (const s of [-1, 1]) for (const [z, q] of [[-4, 0], [5, 1]] as const) m.lines([sag([s * 7.6, -6.6, z], lower(b, [s * 6.6, -13, z]), 2.6)], q ? GUNS : EDGE, 1.7, 0.85, 7);
 
@@ -100,7 +103,7 @@ export function drawBastion(b: Boss, fade: number) {
     /* thigh: an armoured sleeve over a bone */
     m.tube(l.hip, l.knee, 3.2, 3, 7, STEEL, { dark: 0.06, lit: 0.22 });
     m.tube(mix(l.hip, l.knee, 0.14), mix(l.hip, l.knee, 0.84), 5.3, 4.3, 9, C, { dark: 0.11, lit: 0.36, lw: 1.2, bias: 1 });
-    /* knee, shin, and the ram behind it */
+    /* knee, shin, and the ram in front of it */
     /* (the knee is the target: a thick armoured drum with a glowing pin, which darkens as it weakens and sparks once it's broken) */
     const kn = b.segs[8 + i],
       dead = !!kn?.gone && b.lame === (i ? -1 : 1),
@@ -111,7 +114,7 @@ export function drawBastion(b: Boss, fade: number) {
     else m.glow(l.knee, 7, '#ff9a4a', calm ? 0.35 : 0.25 + 0.25 * Math.max(0, Math.sin(b.t * 17) * Math.sin(b.t * 5.3)), 9);
     m.tube(l.knee, l.ankle, 2.2, 2, 7, STEEL, { dark: 0.06, lit: 0.22 });
     m.tube(mix(l.knee, l.ankle, 0.18), mix(l.knee, l.ankle, 0.86), 3.7, 2.7, 8, C, { dark: 0.11, lit: 0.36, lw: 1.2, bias: 1 });
-    m.tube(off(mix(l.hip, l.knee, 0.72), [0, -4.6, 2]), off(mix(l.knee, l.ankle, 0.6), [0, 3.6, 1]), 1, 0.7, 5, GUNS, { lit: 0.45, bias: 3 });
+    m.tube(off(mix(l.hip, l.knee, 0.72), [0, -4.6, -2]), off(mix(l.knee, l.ankle, 0.6), [0, 3.6, -1]), 1, 0.7, 5, GUNS, { lit: 0.45, bias: 3 });
     m.lines([[...sag(off(l.hip, [s * 4, 1, 3]), off(l.knee, [s * 4.2, 1, 3]), 3), ...sag(off(l.knee, [s * 4.2, 1, 3]), off(l.ankle, [s * 3, 1, 1]), 2.4)]], GUNS, 1.2, 0.8, 7);
     /* ankle and a clawed foot */
     m.tube(off(l.ankle, [-2.9, 0, 0]), off(l.ankle, [2.9, 0, 0]), 2.9, 2.9, 8, EDGE, { dark: 0.12, lit: 0.4, bias: 3 });
@@ -133,7 +136,8 @@ export function drawBastion(b: Boss, fade: number) {
     if (g.gone || isKnee(g.i)) continue;
     const i = g.i,
       hot = g.hit > 0,
-      w = m.sub((p) => swivel(bastionPos(i, b), bastionYaw(b, i), bastionEl(b, i), p), hot),
+      mount = (at: V3, k = 1) => m.sub((p) => swivel(at, bastionYaw(b, i), bastionEl(b, i), [p[0] * k, p[1] * k, p[2] * k]), hot),
+      w = mount(bastionPos(i, b)),
       firing = (g.lock ?? 0) > b.t,
       loaded = (k: number) => !((g.empty ?? 0) & (1 << k)),
       lit = (g.mf ?? 0) > 0,
@@ -192,7 +196,8 @@ export function drawBastion(b: Boss, fade: number) {
         if (loaded(k)) w.glow([x, y, -8.3], 1.5, '#ff3d2e', 0.75, UP + 3);
         if (lit && g.mk === k) w.glow([x, y, -9], 3.6, '#ff9a4a', 0.6, UP + 4);
       }
-    } else {
+    } else for (const q of i === 7 ? [-1, 1] : [0]) {
+      const w = q ? mount(hipGun(b, q), HIP_GUN) : mount(bastionPos(i, b));
       /* a Gatling gun: six thick barrels turning in their clamps, on a round breech with a motor behind */
       const a0 = b.t * (firing && !calm ? 21 : 1.2);
       w.tube([0, 0, 5.4], [0, 0, 2.4], 2, 2.9, 9, STEEL, { dark: 0.1, lit: 0.36, bias: UP - 4 });
@@ -206,14 +211,14 @@ export function drawBastion(b: Boss, fade: number) {
       }
       for (const z of [-10, -15.4]) w.tube([0, 0, z - 1], [0, 0, z], 2.7, 2.7, 10, EDGE, { dark: 0.14, lit: 0.42, bias: UP - 1 });
       /* its belt of shells, and spent ones dropping away as it fires */
-      w.lines([sag([0, 2.9, 0], [i < 7 ? -bSide(i) * 5.6 : 0, 5, 5], 1.6)], EDGE, 2.4, 0.85, UP - 1);
+      w.lines([sag([0, 2.9, 0], [q ? -q * 4 : -bSide(i) * 5.6, q ? 3 : 5, 5], 1.6)], EDGE, 2.4, 0.85, UP - 1);
       if (firing && b.rip?.some((q) => q.i === i && q.at < b.t + 0.2) && !calm)
         for (let k = 0; k < 4; k++) {
           const u = (b.t * 3 + k * 0.25) % 1,
-            q: V3 = [bSide(i) * (3 + u * 5), -u * u * 14, -1 + k * 0.6];
-          w.lines([[q, [q[0] + 0.7, q[1] + 0.5, q[2]]]], GUNS, 1.8, 0.9 * (1 - u), UP);
+            c: V3 = [(q || bSide(i)) * (3 + u * 5), -u * u * 14, -1 + k * 0.6];
+          w.lines([[c, [c[0] + 0.7, c[1] + 0.5, c[2]]]], GUNS, 1.8, 0.9 * (1 - u), UP);
         }
-      if (lit) {
+      if (lit && (!q || (g.mk ?? 0) % 2 === (q > 0 ? 1 : 0))) {
         const r = calm ? 3 : 2.4 + ((b.t * 61) % 1) * 2.2;
         for (let k = 0; k < 4; k++) w.lines([[[0, 0, -18], [Math.cos(k * 1.571 + b.t * 40) * r, Math.sin(k * 1.571 + b.t * 40) * r, -20.5]]], '#ffc46a', 2, 0.9, UP + 3);
         w.glow([0, 0, -18.6], 4, '#ff9a4a', 0.55, UP + 4);
