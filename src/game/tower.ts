@@ -86,7 +86,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
   /* up fast, down a little gentler */
   G.lift = (G.lift || 0) + (want - (G.lift || 0)) * Math.min(1, rdt * (Math.abs(want) > Math.abs(G.lift || 0) ? 6 : 3));
   /* the cue: a building coming within SEE seconds and you're not high enough yet */
-  const cueT = on && !G.turn && !G.dive ? lowAhead(SEE) : null;
+  const cueT = on && !G.dive ? lowAhead(SEE) : null;
   G.cue = !!cueT && (G.lift || 0) < need(cueT) && !G.clFor;
   for (const t of G.L.towers) {
     t.hit = Math.max(0, t.hit - dt);
@@ -137,8 +137,8 @@ export function hitTower(t: Tower, sx: number, sy: number, dmg: number) {
   if (t.hp <= 0) topple(t, false);
 }
 
-/** a building comes down: crashed is true when you flew into it */
-export function topple(t: Tower, crashed: boolean) {
+/** a building comes down: crashed is true when you flew into it (ball: the Gyre rolled through it) */
+export function topple(t: Tower, crashed: boolean, ball = false) {
   if (t.gone) return;
   t.gone = 1;
   t.fall = 0;
@@ -166,6 +166,7 @@ export function topple(t: Tower, crashed: boolean) {
   if (!S.calm) G.shake = Math.max(G.shake, crashed ? 0.45 : 0.3);
   crunch(1, 1.4, 500);
   tone(90, 30, 0.9, 'sawtooth', 0.12);
+  if (ball) return announce('The giant ball smashed straight through a building.');
   if (!crashed && t.tall) {
     G.score += 300;
     popText(x, y - 40, 'Tower down +300', '#fff3e6', 1.6);

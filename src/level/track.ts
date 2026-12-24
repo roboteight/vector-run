@@ -93,9 +93,19 @@ export function streetsAt(L: Level, z: number): number[] {
   return [c];
 }
 /** the rail's line before any crossings between streets: what a city is laid out from */
-export const BX = (z: number) => sum(G.L.px, z) + forkOff(z, 0) + crossOff(G.L, z);
+/** the rail's own line. Over a suspension bridge it runs dead straight, and bends back into its curves beyond either end */
+const line = (ws: Wav[], z: number) => {
+  const b = G.L.convoy?.br,
+    E = 130;
+  if (!b || z < b.z0 - E || z > b.z1 + E) return sum(ws, z);
+  const k = ease(Math.max(0, Math.min(1, (z - b.z0 + E) / E, (b.z1 + E - z) / E))),
+    p = sum(ws, b.z0),
+    at = p + ((sum(ws, b.z1) - p) * (z - b.z0)) / (b.z1 - b.z0);
+  return sum(ws, z) * (1 - k) + at * k;
+};
+export const BX = (z: number) => line(G.L.px, z) + forkOff(z, 0) + crossOff(G.L, z);
 export const X = (z: number) => BX(z) + hopOff(G.L, z);
-export const Y = (z: number) => sum(G.L.py, z) + forkOff(z, 1) + dropOff(z);
+export const Y = (z: number) => line(G.L.py, z) + forkOff(z, 1) + dropOff(z);
 /** a hidden path through a building: a short stretch of its lit floor (SECRET_LOBBY), then the floor ramps down
     a level (SECRET_DROP over SECRET_RAMP) into a tunnel underground, where the rest of the path runs. Every hidden
     path climbs over its last SECRET_RISE units toward the daylight where it comes out */
@@ -130,18 +140,49 @@ export function zoneAt(L: Level, z: number): Biome {
 export const biomeAt = (z: number) => zoneAt(G.L, z);
 /** how far below the rail the floor is (a tunnel's is lower, a grid hall's a little) */
 /** where the ground is much further down, with a street or an expressway to look down on */
-export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14 };
+export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14, bridge: -14 };
 /** how far below the rail vehicles drive on each kind of ground */
-export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, city: -20, road: -14 })[b as 'hall'] ?? -5;
-export const floorAt = (z: number) => {
-  const b = biomeAt(z);
-  return LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);
-};
+export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, city: -20, road: -14, bridge: -14 })[b as 'hall'] ?? -5;
+const hover = (b: Biome) => LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);
+export const floorAt = (z: number) => blend(z, hover);
 /** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the
     rail, lower than floorAt's -3.6, which is where things hover over it): where a ground boss's wheels touch */
-export const groundAt = (z: number) => (['field', 'lake'].includes(biomeAt(z)) ? -5 : floorAt(z));
+const drawn = (b: Biome) => (b === 'field' || b === 'lake' ? -5 : hover(b));
+export const groundAt = (z: number) => blend(z, drawn);
+/** how far the ground has begun to fall (or rise) here toward the next landscape's: for what stands on it */
+export const sink = (z: number) => groundAt(z) - drawn(biomeAt(z));
+
+/** one landscape turns into the next over 2×TW units, half on either side of the line; but the way down to a street or an
+    expressway is a slope of its own, all of it on the higher ground, so the road and its buildings always stand on the level */
+const TW = 25,
+  SLOPE = 70,
+  HIGH: Biome[] = ['field', 'canyon', 'lake'];
+const turn = (a: Biome, b: Biome): V2 => (LOW[b] != null && HIGH.includes(a) ? [-SLOPE, 0] : LOW[a] != null && HIGH.includes(b) ? [0, SLOPE] : [-TW, TW]);
+export function mixAt(z: number) {
+  const Z = G.L.zones;
+  let i = 0;
+  while (i + 1 < Z.length && Z[i + 1].z0 <= z) i++;
+  /* (the nearest real change ahead and behind: a stretch can be in several pieces of the same landscape) */
+  let on = i + 1,
+    back = i;
+  while (Z[on]?.b === Z[i].b) on++;
+  while (back > 0 && Z[back - 1].b === Z[i].b) back--;
+  for (const k of [on, back]) {
+    const p = Z[k - 1],
+      q = Z[k];
+    if (!p || !q) continue;
+    const [f, t] = turn(p.b, q.b);
+    if (z >= q.z0 + f && z < q.z0 + t) return { b0: p.b, b1: q.b, t: ease((z - q.z0 - f) / (t - f)) };
+  }
+  return { b0: Z[i].b, b1: Z[i].b, t: 0 };
+}
+/** a height that goes with the landscape, following the ground from one to the next as it is drawn */
+export function blend(z: number, h: (b: Biome) => number) {
+  const m = mixAt(z);
+  return m.t ? h(m.b0) + (h(m.b1) - h(m.b0)) * m.t : h(m.b0);
+}
 /** whether the sky is open over the track here (no tunnel, hall or underground roof) */
-export const OPEN_SKY: Biome[] = ['field', 'lake', 'canyon', 'city', 'road'];
+export const OPEN_SKY: Biome[] = ['field', 'lake', 'canyon', 'city', 'road', 'bridge'];
 export const openSky = (z: number) => OPEN_SKY.includes(biomeAt(z));
 
 /* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */

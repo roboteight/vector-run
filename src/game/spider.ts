@@ -290,9 +290,43 @@ export function spiderAim(b: Boss, f: AirFight, dt: number) {
       el = g.i < 10 || isTurret(g.i) ? (on ? 1 : 0) : on ? clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), -0.6, 1) : 0;
     g.el = (g.el ?? 0) + (el - (g.el ?? 0)) * Math.min(1, dt * 4);
   }
+  legGuns(b, f, dt);
   turrets(b, dt);
   spit(b, dt);
   laser(b, f, dt);
+}
+/** the miniguns either side of the joint to shoot on each leg: they all follow you, and the legs nearest you fire a burst together */
+function legGuns(b: Boss, f: AirFight, dt: number) {
+  const q = bLocal(f.p),
+    legs = b.segs.filter((g) => isLeg(g.i) && !g.gone);
+  for (const g of legs) {
+    const o = spiderPos(g.i, b),
+      sp = ((g.lock ?? 0) > b.t ? 3.5 : 1.8) * dt,
+      y = g.yw ?? 0;
+    g.yw = wrap(y + clamp(wrap(levAim(b, o) - y), -sp, sp));
+    g.el = (g.el ?? 0) + (clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), -0.9, 1.1) - (g.el ?? 0)) * Math.min(1, dt * 4);
+    g.spn = (g.spn ?? 0) + dt * ((g.lock ?? 0) > b.t ? 26 : 1);
+  }
+  /* (never over the top of its laser, a pounce or a fall) */
+  if (b.lz || b.ram || b.air || b.crip === 'fall') return;
+  b.kgT = (b.kgT ?? 6) - dt;
+  if (b.kgT > 0) return;
+  b.kgT = (b.loop ? 4.5 : 6) + Math.random() * 2;
+  const far = (g: BossSeg) => {
+    const o = spiderPos(g.i, b);
+    return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]);
+  };
+  legs
+    .sort((u, v) => far(u) - far(v))
+    .slice(0, b.loop + 1)
+    .forEach((g, j) => {
+      const at = b.t + 0.6 + j * 0.35,
+        n = b.loop ? 14 : 10,
+        dir = Math.random() < 0.5 ? -1 : 1;
+      g.lock = at + n * 0.075 + 0.3;
+      for (let k = 0; k < n; k++) (b.rip ??= []).push({ at: at + k * 0.075, i: g.i, k, sp: dir * ((k / (n - 1)) * 2 - 1) * 14 });
+    });
+  tone(60, 420, 0.7, 'sawtooth', 0.025);
 }
 /** the laser under its belly: it follows you as it charges, then sweeps across the course you were on */
 function laser(b: Boss, f: AirFight, dt: number) {

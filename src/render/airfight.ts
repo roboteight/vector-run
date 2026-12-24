@@ -14,10 +14,9 @@ import { isBoss, leadAt } from '../game/follow';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
 import { drawDrone, SCREAMER } from './drone';
-import { drawFighter } from './fighter';
-import { RAIDER_LOOK } from './objects';
+import { drawGuard } from './fighter';
+import { drawRaider } from './raider';
 import { rec } from './record';
-import { ALLY_LOOK } from './support';
 
 /** the sky, with the horizon where the camera's pitch puts it */
 function sky() {
@@ -279,7 +278,7 @@ export function drawAirAllies() {
       continue;
     }
     const a = s.a,
-      c = drawFighter(a.x, a.y, a.z, a.bank, f.t, s.seed, ALLY_LOOK, 1, a.yaw, a.pitch);
+      c = drawGuard(at(a), a.bank, f.t, s.seed, a.yaw, a.pitch);
     s.sx = c ? c[0] : null;
     s.sy = c ? c[1] : undefined;
   }
@@ -288,7 +287,7 @@ export function drawAirAllies() {
     const a = w.a;
     if (isUnit(w.type)) drawUnit(w.type, at(a), a.bank, w.t, false, a.yaw, a.pitch);
     else if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, SCREAMER, a.yaw, a.pitch);
-    else drawFighter(a.x, a.y, a.z, a.bank, w.t, w.seed, RAIDER_LOOK, 1.3, a.yaw, a.pitch);
+    else drawRaider(at(a), a.bank, w.t, w.seed, false, a.yaw, a.pitch);
   }
   drawLock();
 }

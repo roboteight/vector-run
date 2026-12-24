@@ -8,7 +8,7 @@ import { ironArc } from '../game/ironShape';
 import { HOVER } from '../game/krakenShape';
 import { onScythe, reaperArc, REST } from '../game/reaperShape';
 import { LIES, restAt, spiderLens, STAND } from '../game/spiderShape';
-import { BALL, G_LIES, G_STAND, gRest, gyreArc, isGat, isGLeg } from '../game/gyreShape';
+import { BALL, G_LIES, G_STAND, gRest, gyreArc, gyrePos, isGat, isGLeg, isGPod, podSearch } from '../game/gyreShape';
 import { crowArc, CROW_POS, isCGat } from '../game/crowShape';
 import { isVGun, TILT, V_LASER, vesperArc, VESPER_POS } from '../game/vesperShape';
 import type { Boss, BossKind, V3 } from '../types';
@@ -212,7 +212,7 @@ export const FIGHTS: Record<BossKind, Fight> = {
         },
       },
     ],
-    arc: (_, i) => (i > 7 && i < 13 ? [0, 3.14] : i > 13 ? [0, 3.14] : null),
+    arc: (_, i) => (i !== 13 ? [0, 3.14] : null),
     live: ({ b }) => {
       for (const g of b.segs) if (g.i > 13) g.hide = b.crip === 'down' ? 0 : 1;
       b.lz = undefined;
@@ -235,6 +235,7 @@ export const FIGHTS: Record<BossKind, Fight> = {
     attacks: [
       { name: 'Missile racks', T: 4, only: '!down', w: [{ i: [8, 9], n: 6, every: 0.2, at: 0.4, gap: 0.1, sweep: 24 }] },
       { name: 'Gun turrets', T: 3.6, w: [{ i: [10, 11], n: 24, every: 0.08, at: 0.4, gap: 0.05, sweep: 26 }] },
+      { name: 'Leg miniguns', T: 3.6, w: [{ i: range(8), n: 16, every: 0.07, at: 0.4, gap: 0.12, sweep: 20 }] },
       { name: 'Mortar', T: 4.4, w: [{ i: [12], n: 4, every: 0.35, at: 0.3, sweep: 40 }] },
       { name: 'Belly laser', T: 4.6, only: '!down', pose: (s) => beam(s, spiderLens(s.b)) },
       { name: 'Big missile turrets', T: 4, only: 'down', w: [{ i: [14, 15], n: 3, every: 0.7, at: 0.4, gap: 0.35 }] },
@@ -442,7 +443,7 @@ export const FIGHTS: Record<BossKind, Fight> = {
       { name: 'Rolled up', tag: 'ball', pose: (s) => Object.assign(s.b, { orb: 1, hgt: BALL }) },
       { name: 'Down, reactor risen', open: 1, gone: [1, 2, 5], tag: 'down', pose: ({ b }) => Object.assign(b, { crip: 'down', orb: 0, hgt: G_LIES }) },
     ],
-    arc: (b, i) => (isGLeg(i) ? null : gyreArc(b, i)),
+    arc: (b, i) => (isGLeg(i) ? null : isGPod(i) && (b.segs[i].lock ?? 0) <= b.t ? [levAim(b, gyrePos(i, b)) + podSearch(b, i), 0] : gyreArc(b, i)),
     live: (s) => {
       const b = s.b;
       if (!b.crip && b.orb !== 1) Object.assign(b, { orb: 0, hgt: G_STAND });

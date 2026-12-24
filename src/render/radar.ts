@@ -230,12 +230,12 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     if (e.gone || e.type === 'pu' || (f ? !e.ap : e.z - G.z < -90)) continue;
     const p = f ? at(e.ap!.x, e.ap!.z, 4 * u) : on(e.ox, e.z - G.z, 4 * u),
       /* (on the rail, fighters stand out from everything else) */
-      small = !f && !isPlane(e.type) && !e.big;
+      small = !f && !isPlane(e.type);
     if (small && p.far) continue;
     x.fillStyle = BANDIT;
     x.globalAlpha = p.far ? 0.65 : 1;
     x.beginPath();
-    x.arc(p.x, p.y, (small ? 1.7 : e.big || e.type === 'lifter' ? 4.5 : 3) * u, 0, 7);
+    x.arc(p.x, p.y, (small ? 1.7 : e.type === 'lifter' ? 4.5 : 3) * u, 0, 7);
     x.fill();
     if (f) tick(p, e.ap!.y - f.p[1], 3 * u);
     else if (!small) tick(p, e.oy, 3 * u);

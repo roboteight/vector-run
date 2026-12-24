@@ -15,7 +15,7 @@ import { announce } from '../dom';
 import { crunch, howl, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
 import { P, S as PS } from '../settings';
-import { biomeAt, canFree, groundAt, openSky } from '../level/track';
+import { biomeAt, canFree, groundAt, openSky, ease } from '../level/track';
 import { G, mode } from '../state';
 import type { Boss, BossSeg, Target, V3 } from '../types';
 import { WATER } from './eel';
@@ -30,7 +30,7 @@ import { airLeft, airOff, airVel, mopUp, offerBoss } from './airfight';
 import { beamAt } from './beam';
 import { isBox } from './gunshipShape';
 import { gunshipAim, gunshipFire, gunshipHarry } from './gunship';
-import { gyreAim, gyreDoing, gyreFire, gyreLeg } from './gyre';
+import { gyreAim, gyreDoing, gyreFire, gyreGun, gyreLeg } from './gyre';
 import { isGat, isGLeg } from './gyreShape';
 import { ironAim, ironFire, ironMissile } from './ironclad';
 import { armOff, krakenAim, krakenDoing, krakenFire } from './kraken';
@@ -42,10 +42,12 @@ import { jointOff, kneesLeft, legCheck, legOff, spiderAim, spiderFire } from './
 import { isLeg } from './spiderShape';
 import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe } from './open';
 import { end, stepCharge } from './warCharge';
+import { warMissile } from './warOpen';
 import { T } from './trophies';
 
 export { BDEF, bWorld, look, segPos } from './bossShape';
 
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const coreOpen = () => !!G.boss && G.boss.open > 0.6;
 
 /** the boss of this sector comes; mid is its first attack part-way through, which it breaks off */
@@ -77,7 +79,7 @@ export function startBoss(mid = false) {
     S: Math.min(1.45, 1 + 0.15 * loop) * (def.sz ?? 1),
     phase: 'in',
     t: 0,
-    d: 210,
+    d: kind === 'leviathan' ? 300 : 210,
     z: G.z + 210,
     ox: 0,
     oy: 0,
@@ -109,6 +111,7 @@ export function startBoss(mid = false) {
       ? `Warning. ${look.name}, ${def.title}, is back, rearmed and fiercer. Shoot off its armour blocks, then hit the core whenever it opens.`
       : `Warning. ${look.name}, ${def.title}, is ahead: ${def.intro}. ${OPEN.includes(kind) ? 'Shoot off its weapons' : 'Shoot off its armour blocks'}, then hit the core whenever it opens.`,
   );
+  radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`);
   tone(220, 220, 0.5, 'square', 0.06);
   tone(165, 165, 0.5, 'square', 0.06, 0.55);
   tone(220, 220, 0.5, 'square', 0.06, 1.1);
@@ -349,7 +352,9 @@ function levHeight(b: Boss, dt: number, hover: number) {
   /* (they drop in the first half, then swing out to the sides) */
   const want = lake ? WATER + 5 * S : groundAt(b.z) + Math.max(LEV_BELLY, 3 - TREAD_UP + treadDrop(b.trd)) * S;
   if (b.crip === 'fall') {
-    b.cvy = (b.cvy ?? 0) - 12 * dt;
+    /* over water it settles: down quickly at first, then slower and slower, until the lagoon takes its weight */
+    if (lake) b.cvy = (b.cvy ?? 0) + (-Math.max(2.5, ((b.cy ?? hover) - want) * 0.6) - (b.cvy ?? 0)) * Math.min(1, dt * 1.5);
+    else b.cvy = (b.cvy ?? 0) - 12 * dt;
     /* over land its last fans hold it to a slow sink while the treads come down, and it only settles onto them
        once they're all the way down */
     if (!lake) b.cvy = Math.max(b.cvy, -3.5);
@@ -385,14 +390,17 @@ function levImpact(b: Boss, lake: boolean) {
     [20, 1.3],
     [48, 1.1],
   ])
-    levSplash(b, z, k);
-  crunch(0.8, 1.6, 400);
-  tone(60, 30, 1.2, 'sawtooth', 0.18);
-  if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.6);
+    levSplash(b, z, lake ? k * 0.35 : k);
+  if (lake) tone(90, 38, 1.8, 'sine', 0.14);
+  else {
+    crunch(0.8, 1.6, 400);
+    tone(60, 30, 1.2, 'sawtooth', 0.18);
+    if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.6);
+  }
   popText(W / 2, H * 0.2, lake ? look.name + ' is in the water!' : look.name + ' is on its treads!', look.col, 2.4);
   announce(
     lake
-      ? `${look.name} has crashed into the lagoon. It can't fly now, but it can still dive, and it launches drones from its sides.`
+      ? `${look.name} has sunk down into the lagoon. It can't fly now, but it can still dive, and it launches drones from its sides.`
       : `${look.name} has crashed onto land and is driving on tank treads. It can't fly now, and it launches drones from its sides.`,
   );
   b.bayN = 3;
@@ -638,12 +646,12 @@ function crushAhead(b: Boss) {
     falls with each step (world units) */
 function warWalk(b: Boss, dt: number) {
   const S = b.S || 1,
-    v = b.phase === 'flee' ? G.v + 25 : G.v;
+    v = inOpen() ? (b.way ?? 0) : b.phase === 'flee' ? G.v + 25 : G.v;
   /* charging, it kneels onto the treads on its lower legs and rolls at you; then it gets up and walks again */
-  const roll = b.wc?.ph === 'ask' || b.wc?.ph === 'crash',
+  const roll = b.wc?.ph === 'ask' || b.wc?.ph === 'crash' || !!b.ram,
     was = b.knl ?? 0;
   b.knl = Math.max(0, Math.min(1, was + (roll ? dt / 0.55 : -dt / 0.9)));
-  b.run = (b.run ?? 0) + (dt * (v + (roll ? 45 : 0))) / S;
+  b.run = (b.run ?? 0) + (dt * (v + (roll && !inOpen() ? 45 : 0))) / S;
   if (was < 1 && b.knl === 1) {
     crunch(0.5, 0.9, 260);
     tone(60, 110, 1.6, 'sawtooth', 0.1);
@@ -688,9 +696,9 @@ function warAim(b: Boss, dt: number) {
     want = onYou ? warTurretAim(b) : Math.sin(b.t * 0.4) * 0.8,
     sp = (b.chg ? 4.6 : onYou ? 2.8 : 1.2) * dt,
     ty = b.ty ?? 0;
-  b.ty = ty + Math.max(-sp, Math.min(sp, want - ty));
+  b.ty = wrap(ty + Math.max(-sp, Math.min(sp, wrap(want - ty))));
   for (const g of b.segs) {
-    if (g.gone || g.i === 4 || g.i === 5 || g.i >= 9) continue;
+    if (g.gone || g.i === 4 || g.i === 5 || (g.i >= 9 && g.i < 13)) continue;
     const on = (g.lock ?? 0) > b.t,
       p = warPos(g.i, b),
       side = Math.sign(p[0]) || 1,
@@ -700,10 +708,11 @@ function warAim(b: Boss, dt: number) {
           : g.i < 2
             ? side * 0.45 + 0.45 * Math.sin(b.t * (0.55 + g.i * 0.11) + g.i * 2)
             : side * 0.5 + 0.4 * Math.sin(b.t * (0.6 + g.i * 0.07) + g.i),
-      aim = on ? Math.max(-1.3, Math.min(1.3, jugAimFrom(b, p))) : idle,
+      /* (the ones over its tail turn right round) */
+      aim = g.i > 12 ? (on ? jugAimFrom(b, p) : Math.PI + side * 0.6 * Math.sin(b.t * 0.7 + g.i)) : on ? Math.max(-1.3, Math.min(1.3, jugAimFrom(b, p))) : idle,
       tsp = (on ? 5.2 : 1.7) * dt,
       y = g.yw ?? aim;
-    g.yw = y + Math.max(-tsp, Math.min(tsp, aim - y));
+    g.yw = wrap(y + Math.max(-tsp, Math.min(tsp, wrap(aim - y))));
     if (g.i === 2 || g.i === 3) g.el = (g.el ?? 0) + ((on ? 1 : 0) - (g.el ?? 0)) * Math.min(1, dt * 3);
   }
 }
@@ -714,7 +723,7 @@ function warAim(b: Boss, dt: number) {
 function warFire(b: Boss, alive: BossSeg[], bare: boolean) {
   b.rip = b.rip || [];
   const has = (i: number) => alive.some((g) => g.i === i),
-    step = b.emit++ % 5,
+    step = b.emit++ % 7,
     charge = (q: number) => {
       const c = bare ? 0.7 : 1;
       b.chg = c;
@@ -722,6 +731,13 @@ function warFire(b: Boss, alive: BossSeg[], bare: boolean) {
       tone(80, 1000, c, 'sawtooth', 0.05);
     };
   if (bare) charge(3);
+  else if (step === 5 && (has(13) || has(14)))
+    [13, 14].filter(has).forEach((i, j) => {
+      const at = b.t + 0.5 + j * 0.3;
+      b.segs[i].lock = at + 1.5;
+      for (let k = 0; k < 20; k++) b.rip!.push({ at: at + k * 0.055, i, k, sp: (j ? -1 : 1) * (k - 9.5) * 1.8 });
+    });
+  else if (step === 6 && inOpen() && (has(2) || has(3))) warMissile(b);
   else if (step === 0 && (has(0) || has(1)))
     [0, 1].filter(has).forEach((i, j) => {
       const at = b.t + 0.5 + j * 0.5;
@@ -746,7 +762,17 @@ function warFire(b: Boss, alive: BossSeg[], bare: boolean) {
       for (let k = 0; k < 4; k++) b.rip!.push({ at: b.t + j * 0.3 + k * 0.15, i, k, sp: (Math.random() - 0.5) * 24 });
     });
   else charge(2);
-  b.fireT *= 0.8;
+  /* in the open its smaller guns never rest: while the big ones take their turns, one of them is always on you */
+  if (inOpen() && !bare) {
+    const small = [6, 7, 8, 0, 1].filter((i) => has(i) && (b.segs[i].lock ?? 0) < b.t);
+    if (small.length) {
+      const i = small[b.emit % small.length],
+        at = b.t + 0.7;
+      b.segs[i].lock = at + 0.9;
+      for (let k = 0; k < 7; k++) b.rip.push({ at: at + k * 0.1, i, k: k % 6, sp: (k - 3) * 2.4 });
+    }
+  }
+  b.fireT *= inOpen() ? [0.72, 0.62, 0.55][b.stg ?? 0] : 0.8;
 }
 
 /** what a boss is up to, in a few words, for the displays */
@@ -767,7 +793,7 @@ export function bossDoing() {
   if (b.kind === 'kraken' && b.phase === 'fight') return krakenDoing(b);
   if (b.kind === 'gyre' && gyreDoing(b)) return gyreDoing(b);
   if (b.kind === 'hydra' && splitLeft()) return `shoot ${splitLeft() === 1 ? 'the last drone' : `its ${splitLeft()} drones`}`;
-  if (b.ret) return b.ret === 'back' ? 'coming back' : b.ret === 'out' ? 'breaking off' : 'away: shoot its planes';
+  if (b.ret) return b.ret === 'back' ? 'coming back' : b.ret === 'out' ? 'breaking off' : 'keeping its distance: shoot its planes';
   if (b.kind === 'leviathan') {
     if (b.crip === 'fall') return 'going down';
     const need = 2 - LEV_FANS.filter((i) => b.segs[i]?.gone).length;
@@ -808,6 +834,26 @@ export function sectorWon() {
   clear();
 }
 
+/** (the Storm Crow, part-way through a sector) every few seconds it dives in at you, all its guns going, and pulls out: how much of its
+    usual distance it's at */
+const DIVE = 7.5;
+function strafe(b: Boss) {
+  if (b.phase !== 'fight' || b.t < 3) return 1;
+  const u = (b.t - 3) % DIVE;
+  return u > 2.8 ? 1 : 1 - 0.55 * Math.sin((u / 2.8) * Math.PI);
+}
+function strafing(b: Boss, dt: number) {
+  const u = (b.t - 3) % DIVE;
+  if (b.t < 3 || u >= dt) return;
+  popText(W / 2, H * 0.2, 'It’s diving at you!', look.core, 1.6);
+  if (b.t < 3 + DIVE) radio('copilot', 'It’s diving on us!', 'Roll clear of those guns!');
+  tone(240, 760, 0.9, 'sawtooth', 0.06);
+  b.fireT = Math.max(b.fireT, 3);
+  const rip = (b.rip ??= []),
+    dir = Math.random() < 0.5 ? -1 : 1;
+  for (const i of [0, 1, 10, 14, 15].filter((i) => b.segs[i] && !b.segs[i].gone).slice(0, 2)) for (let k = 0; k < 16; k++) rip.push({ at: b.t + 0.6 + k * 0.1, i, k: 0, sp: dir * (k - 7.5) * 2.4 });
+  for (const i of [4, 5]) if (!b.segs[i]?.gone) for (let k = 0; k < 3; k++) rip.push({ at: b.t + 1.7 + k * 0.12, i, k });
+}
 export function bossStep(dt: number, rdt: number) {
   const b = G.boss!;
   b.t += dt;
@@ -819,14 +865,18 @@ export function bossStep(dt: number, rdt: number) {
   /* (a boss's own size, sz, doesn't bring it closer: only Prime and Omega growth does) */
   /* (the War Machine charging closes in fast, to about half its distance) */
   const surge = b.wc?.ph === 'ask' ? 1 - 0.5 * Math.min(1, b.wc.t / 3) : 1,
-    want = (60 + Math.sin(b.t * 0.5) * (b.kind === 'stormcrow' || b.kind === 'leviathan' ? 2 : 10) - b.lg * 26) * b.def.dist * ((b.S || 1) / (b.def.sz ?? 1)) * surge;
-  const open = inOpen();
+    want = (60 + Math.sin(b.t * 0.5) * (b.kind === 'stormcrow' || b.kind === 'leviathan' ? 2 : 10) - b.lg * 26) * b.def.dist * ((b.S || 1) / (b.def.sz ?? 1)) * surge * (b.kind === 'leviathan' ? 1.6 : 1) * (b.kind === 'stormcrow' && b.mid ? strafe(b) : 1);
+  const open = inOpen(),
+    jet0 = b.kind === 'stormcrow';
   if (open) {
     /* fought in the open: it holds its ground (moveBoss, below) and starts once you've flown out to it */
     if (b.phase === 'in' && open.ph === 'fight') begin(b);
   } else if (b.phase === 'in') {
-    b.d = Math.max(want, b.d - 45 * dt);
-    if (b.d <= want + 0.5) {
+    /* (the Storm Crow's first attack: it comes thundering over you from behind, then turns on you) */
+    const over = jet0 && b.mid;
+    if (over && b.d > want + 1) b.d = -45;
+    b.d = over ? Math.min(want, b.d + 95 * dt) : Math.max(want, b.d - 45 * dt);
+    if (over ? b.d >= want - 0.5 : b.d <= want + 0.5) {
       b.phase = 'fight';
       b.t = 0;
       popText(W / 2, H * 0.24, 'Shoot the armour blocks', look.col, 2.6);
@@ -845,13 +895,13 @@ export function bossStep(dt: number, rdt: number) {
     ox = ground
       ? Math.sin(b.t * 0.45) * 9
       : jet
-        ? Math.sin(b.t * 0.3) * 2.5
+        ? b.mid ? Math.sin(b.t * 0.95) * 15 : Math.sin(b.t * 0.3) * 2.5
         : sea
           ? (b.lox ?? 0) + Math.sin(b.t * 0.21) * 4
           : Math.sin(b.t * 0.7) * 7,
     oy0 = ground
       ? groundAt(b.z) + ((b.def.base || 0) - 0.3) * (b.S || 1)
-      : 7 * b.def.dist * (b.S || 1) + Math.sin(b.t * 1.1) * (jet ? 0.8 : sea ? 0.6 : 3);
+      : 7 * b.def.dist * (b.S || 1) + (sea ? 6 * ((b.S || 1) - 1) : 0) + Math.sin(b.t * 1.1) * (jet ? 0.8 : sea ? 0.6 : 3);
   /* a flying boss in a crevasse climbs as high as it must for its whole outline to clear the walls, easing up
      before it reaches them and back down once it's out in the open */
   if (AIR_HULL[b.kind] && !open) {
@@ -859,7 +909,7 @@ export function bossStep(dt: number, rdt: number) {
     b.lift = (b.lift ?? need) + (need - (b.lift ?? need)) * Math.min(1, dt * (need > (b.lift ?? 0) ? 3 : 0.8));
   }
   let oy = (sea ? levHeight(b, dt, oy0) : oy0) + (b.lift ?? 0) - (b.sink ?? 0) * (b.S || 1);
-  if (b.kind === 'warmachine') oy += warWalk(b, dt);
+  if (b.kind === 'warmachine') oy += b.wlk = warWalk(b, dt);
   /* the Leviathan over land, whatever it's doing (hovering, falling, settling on its treads, dying), never sinks
      into the ground: its belly stays above it */
   if (sea && !levLake(b)) {
@@ -874,11 +924,11 @@ export function bossStep(dt: number, rdt: number) {
   if (ground && !open) b.yaw = Math.max(-0.4, Math.min(0.4, ((ox - b.ox) / Math.max(dt, 1e-3)) * 0.09));
   /* (the War Machine also turns slowly from side to side as it walks, showing you its long flanks; its guns
      stay on you) */
-  if (b.kind === 'warmachine') b.yaw = (b.yaw ?? 0) + Math.sin(b.t * 0.23) * 0.55;
+  if (b.kind === 'warmachine' && !open) b.yaw = (b.yaw ?? 0) + Math.sin(b.t * 0.23) * 0.55;
   /* the jet flies in with its nozzles pointing back, turning them down toward the ground as it slows into its
      hover; then it holds them there, trimming a touch */
   if (jet && !open) {
-    b.yaw = Math.sin(b.t * 0.21) * 0.05;
+    b.yaw = b.mid && b.phase === 'in' ? Math.PI : Math.sin(b.t * 0.21) * 0.05 + (b.mid ? Math.PI * Math.pow(1 - Math.min(1, b.t / 1.1), 2) : 0);
     const goal = b.phase === 'in' ? Math.max(0, Math.min(1, (b.d - want) / 70)) : Math.sin(b.t * 0.4) * 0.05;
     b.noz = b.noz == null ? goal : b.noz + (goal - b.noz) * Math.min(1, dt * 2.5);
   }
@@ -919,7 +969,7 @@ export function bossStep(dt: number, rdt: number) {
       want = onYou ? jugTurretAim(b) : Math.sin(b.t * 0.35) * 0.9,
       sp = (b.chg ? 4 : onYou ? 2.2 : 1) * dt,
       ty = b.ty ?? 0;
-    b.ty = ty + Math.max(-sp, Math.min(sp, want - ty));
+    b.ty = wrap(ty + Math.max(-sp, Math.min(sp, wrap(want - ty))));
     /* each corner turret turns on its own: just before it fires it swings round onto you, and the rest of the
        time it watches its own arc at its own pace */
     for (const g of b.segs) {
@@ -932,7 +982,7 @@ export function bossStep(dt: number, rdt: number) {
           aim = on ? jugAimFrom(b, jugLauncherAt(b, g.i)) : (b.ty ?? 0) + s * 0.4 + 0.35 * Math.sin(b.t * (0.5 + s * 0.08) + g.i),
           lsp = (on ? 4.6 : 1.4) * dt,
           ly = g.yw ?? aim;
-        g.yw = ly + Math.max(-lsp, Math.min(lsp, aim - ly));
+        g.yw = wrap(ly + Math.max(-lsp, Math.min(lsp, wrap(aim - ly))));
         g.el = (g.el ?? 0) + ((on ? 1 : 0) - (g.el ?? 0)) * Math.min(1, dt * 3);
         continue;
       }
@@ -940,7 +990,7 @@ export function bossStep(dt: number, rdt: number) {
         aim = on ? jugAim(b, g.i) : jugIdle(b, g.i),
         tsp = (on ? 4.4 : 1.1 + g.i * 0.15) * dt,
         y = g.yw ?? aim;
-      g.yw = y + Math.max(-tsp, Math.min(tsp, aim - y));
+      g.yw = wrap(y + Math.max(-tsp, Math.min(tsp, wrap(aim - y))));
     }
   }
   if (b.kind === 'warmachine') warAim(b, dt);
@@ -1019,6 +1069,7 @@ export function bossStep(dt: number, rdt: number) {
   /* the Storm Crow calls in squadrons of fighters, head-on down the track: more of them, more often and quicker
      to fire in its second battle */
   if (b.phase === 'fight' && b.kind === 'stormcrow' && !open) {
+    if (b.mid) strafing(b, dt);
     b.sqT = (b.sqT ?? (b.back ? 4 : 7)) - dt;
     /* (never with a squadron's worth still on you: they used to pile up without end, soaking up every shot) */
     if (b.sqT <= 0 && G.en.filter((e) => e.type === 'raider' && !e.gone).length < 5) {
@@ -1050,7 +1101,7 @@ export function bossStep(dt: number, rdt: number) {
     if (b.kind === 'leviathan' && b.dv && b.dv !== 'up') b.fireT = Math.max(b.fireT, 1.5);
     /* (the War Machine: its charge, and while you circle it its guns fire at you on their own, not down the
        track) */
-    if (b.kind === 'warmachine') {
+    if (b.kind === 'warmachine' && !open) {
       stepCharge(b, dt);
       if (b.wc || G.af) b.fireT = Math.max(b.fireT, 1.2);
     }
@@ -1222,8 +1273,8 @@ export function bossStep(dt: number, rdt: number) {
           }
         }
         /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
-        const chase = b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
-          gat = (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
+        const chase = (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
+          gat = (b.kind === 'warmachine' && (q.i === 0 || q.i === 1 || q.i > 12)) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
           w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')
@@ -1288,7 +1339,7 @@ export function bossStep(dt: number, rdt: number) {
       b.minT = Math.max(6.5, 11 - G.sector * 0.45);
       if (open) {
         b.minT = (b.loop ? 8 : 10) + Math.random() * 4;
-        if (G.en.filter((e) => e.ap && !e.gone).length < (b.loop ? 5 : 4)) {
+        if (G.en.filter((e) => e.ap && !e.gone).length < (b.kind === 'warmachine' ? 2 : b.loop ? 5 : 4)) {
           flyIn(b.loop ? 3 : 2);
           announce('Enemy planes are flying in to circle it.');
         }
@@ -1325,9 +1376,11 @@ export function bossStep(dt: number, rdt: number) {
     /* a chain of explosions, spaced so there are never more than 3 flashes a second */
     b.dieT -= rdt;
     b.nextBoom -= rdt;
+    const sinking = founders(b);
+    if (sinking) founder(b);
     if (b.kind !== 'bastion') b.open = Math.min(1, b.open + rdt * 3);
-    if (b.nextBoom <= 0 && b.dieT > 0.3 && b.core.sx != null) {
-      b.nextBoom = 0.34;
+    if (b.nextBoom <= 0 && b.dieT > (sinking ? 3.4 : 0.3) && b.core.sx != null) {
+      b.nextBoom = sinking ? 0.6 : 0.34;
       const a = Math.random() * 6.283,
         d = Math.random() * b.core.sr! * 3.2;
       boom(
@@ -1340,6 +1393,11 @@ export function bossStep(dt: number, rdt: number) {
       crunch(0.3, 0.6, 900);
     }
     if (b.dieT <= 0) {
+      if (sinking) {
+        announce(`The lagoon closes over ${look.name}.`);
+        won();
+        return;
+      }
       if (b.core.sx != null) {
         boom(b.core.sx, b.core.sy!, 60, look.core, true);
         boom(b.core.sx, b.core.sy!, 60, look.col, true);
@@ -1428,6 +1486,7 @@ export function bossHit(o: Target) {
     if (b.kind === 'bastion' && isKnee(g.i)) return bastionFall(b, g.i);
     if (b.kind === 'widow' && isLeg(g.i) && !b.crip) return legCheck(b);
     if (b.kind === 'gyre' && isGLeg(g.i) && !b.crip) return gyreLeg(b);
+    if (b.kind === 'gyre' && isGat(g.i)) gyreGun(b);
     if (b.kind === 'hydra' && isHead(g.i)) return;
     if (b.kind === 'kraken' && isArm(g.i)) return armOff(b);
     /* (the Bastion: that was its last weapon, and its reactor has already gone; or it's still on its feet) */
@@ -1451,12 +1510,32 @@ export function bossHit(o: Target) {
   if (b.kind === 'bastion' && bastionGuns(b)) return bastionDead(b);
   beaten(b);
 }
+/** the Leviathan, beaten over water, goes down with all hands: how long that takes */
+const SINKS = 6.5,
+  founders = (b: Boss) => b.kind === 'leviathan' && levLake(b);
+function founder(b: Boss) {
+  const t = SINKS - b.dieT,
+    k = ease(Math.min(1, t / (SINKS - 0.7))),
+    was = b.sunk ?? 0;
+  b.sunk = t;
+  /* stern first, bow rising, leaning a little, until the water closes over it */
+  b.sink = Math.max(b.sink ?? 0, DEEP * 1.7 * k * k);
+  b.pitch = (b.pitch ?? 0) + (0.34 * Math.min(1, t / 3) - (b.pitch ?? 0)) * 0.04;
+  b.roll = 0.16 * ease(Math.min(1, t / 4));
+  [48, 30, 8, -16, -40].forEach((z, i) => {
+    const at = 0.8 + i * 1.05;
+    if (was < at && t >= at) {
+      levSplash(b, z, 0.6);
+      tone(120 - i * 14, 40, 0.9, 'sine', 0.09);
+    }
+  });
+}
 /** nothing left to fight with: it's finished */
 function beaten(b: Boss) {
   b.phase = 'die';
   T.boss(b.kind, b.loop);
   T.score();
-  b.dieT = b.kind === 'bastion' ? 1 : 2.2;
+  b.dieT = b.kind === 'bastion' ? 1 : founders(b) ? SINKS : 2.2;
   b.nextBoom = 0;
   G.bul = [];
   /* some bosses' weapons are yours once they're beaten */

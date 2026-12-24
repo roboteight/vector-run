@@ -17,8 +17,8 @@ import { isVGun, TILT, V_LASER, vesperArc, vesperLens, VESPER_POS } from './vesp
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** how far from the middle it ranges, how fast it slides and flies, and how fast it turns hovering and flying */
-const RANGE = 135,
-  SLIDE = 24,
+const RANGE = 95,
+  SLIDE = 30,
   FLY = 88,
   TURN = 0.5,
   BANK = 1.5,
@@ -212,5 +212,5 @@ export function vesperFire(b: Boss, alive: BossSeg[], bare: boolean) {
     [...new Set(p)].forEach((i, j) => burst(i, b.t + 0.5 + j * 0.25, 22, b.loop ? 18 : 24));
   }
   /* (the fewer weapons it has left, the faster it works them) */
-  b.fireT *= (b.loop ? 0.9 : 0.8) * (0.6 + 0.4 * (alive.length / b.segs.length));
+  b.fireT *= (b.loop ? 0.6 : 0.55) * (0.6 + 0.4 * (alive.length / b.segs.length));
 }

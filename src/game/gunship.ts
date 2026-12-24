@@ -34,7 +34,10 @@ const RANGE = 150,
   BREAK_T = 45,
   /** its speed as it goes and comes back, and the longest it stays away */
   DASH = 105,
-  AWAY = 6.5;
+  AWAY = 6.5,
+  /** how far from the middle it circles meanwhile (a share of the arena), where you can still see it, and how fast */
+  FAR_OUT = 0.72,
+  PROWL = 70;
 
 /** where it goes; returns its height over the ground */
 export function gunshipFly(b: Boss, f: AirFight, dt: number): number {
@@ -190,7 +193,7 @@ export function ramming(b: Boss, f: AirFight, dt: number): number {
   return (b.hgt = hgt);
 }
 
-/** now and then it breaks off: it flies out of the arena behind a screen of planes, and comes back with a fresh squadron
+/** now and then it breaks off: it falls back behind a screen of planes and circles far out, always in sight, then comes back with a fresh squadron
     once you've shot them down (or after a few seconds anyway). Returns its height while it's at it */
 function breakOff(b: Boss, f: AirFight, dt: number, still: boolean): number | null {
   const at = b.at!,
@@ -223,7 +226,7 @@ function breakOff(b: Boss, f: AirFight, dt: number, still: boolean): number | nu
     b.hub = [...at];
     if (foes() < 3) flyIn(3 - foes());
     popText(W / 2, H * 0.2, look.name + ' is breaking off!', look.core, 2);
-    announce(`${look.name} is breaking off, and its planes are covering it. Shoot them down: it will be back.`);
+    announce(`${look.name} is falling back, and its planes are covering it. Shoot them down: it will be back.`);
     radio('guard', 'It’s breaking off!', 'Take out its planes. It won’t be gone long.');
     tone(420, 160, 1, 'sawtooth', 0.05);
   }
@@ -237,14 +240,28 @@ function breakOff(b: Boss, f: AirFight, dt: number, still: boolean): number | nu
     hz = f.c[2] - hub[1],
     hd = Math.hypot(hx, hz) || 1;
   b.hub = [hub[0] + (hx / hd) * Math.min(hd, 25 * dt), hub[1] + (hz / hd) * Math.min(hd, 25 * dt)];
-  const edge = f.R + 170;
+  const edge = f.R * FAR_OUT;
   if (b.ret === 'away') {
-    if (b.retT < 2.5 || (foes() && b.retT < AWAY)) return b.hgt!;
-    /* back, from somewhere new, with a squadron beside it */
-    const a = Math.random() * 6.283;
-    b.at = [f.c[0] + Math.sin(a) * edge, f.c[2] + Math.cos(a) * edge];
-    b.mv = [-Math.sin(a) * DASH, -Math.cos(a) * DASH];
-    b.yaw = wrap(a);
+    const x = at[0] - f.c[0],
+      z = at[1] - f.c[2],
+      r = Math.hypot(x, z) || 1,
+      a = Math.atan2(x, z);
+    if (b.retT < 2.5 || (foes() && b.retT < AWAY)) {
+      /* (round whichever way it was already heading, easing out or in to its circle) */
+      const mv = (b.mv ??= [0, 0]),
+        way = z * mv[0] - x * mv[1] < 0 ? -1 : 1,
+        off = clamp((edge - r) / 40, -1, 1),
+        k = Math.min(1, dt * 1.6);
+      mv[0] += (((z / r) * way + (x / r) * off) * PROWL - mv[0]) * k;
+      mv[1] += (((-x / r) * way + (z / r) * off) * PROWL - mv[1]) * k;
+      b.at = [at[0] + mv[0] * dt, at[1] + mv[1] * dt];
+      const y = b.yaw ?? 0;
+      b.yaw = wrap(y + clamp(wrap(Math.atan2(-mv[0], -mv[1]) - y), -1.3 * dt, 1.3 * dt));
+      b.pitch = (b.pitch ?? 0) + (-0.14 - (b.pitch ?? 0)) * Math.min(1, dt * 2);
+      b.roll = (b.roll ?? 0) * Math.max(0, 1 - dt * 2);
+      return (b.hgt = b.hgt! + (55 - b.hgt!) * Math.min(1, dt * 0.8));
+    }
+    /* back, from where it was circling, with a squadron beside it */
     b.ret = 'back';
     b.retT = 0;
     flyIn(b.loop ? 4 : 3, a);

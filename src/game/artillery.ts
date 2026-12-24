@@ -1,4 +1,4 @@
-/* Friendly artillery: two Guard howitzers come up from behind and drive with you for a while, one on each side of the
+/* Friendly artillery: two Sledges, the Guard's mobile guns, wait up the road and drive with you for a while as you reach them, one on each side of the
    road. Keep your aim on something (an enemy, a gun, a roadblock, a tower in the way) for a moment and they shell it.
    There's nothing else to press. Once a sector, from sector 2, on open ground or city streets, and where a roadblock
    is coming up if there is one. (Drawing: render/artillery.ts.) */
@@ -14,17 +14,19 @@ import type { CityBit, Gate, Level, Target, Tower, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { kill, live, target } from './combat';
 import { hitGate } from './gate';
+import { glance, isOrb, orbMark } from './orb';
 import { hitTower } from './tower';
 
-/** seconds they stay, arriving and leaving included; how long to hold your aim to mark something; a shell's flight; and
+/** seconds they stay, joining you and leaving included; how long to hold your aim to mark something; a shell's flight; and
     between salvoes */
 const STAY = 20,
-  ARRIVE = 2.5,
   LEAVE = 2.5,
   MARK = 0.6,
   FLY = 1,
   AGAIN = 2.6,
   AHEAD = 52,
+  /** how far up the road they are when you first see them (they never overtake you: nothing on tracks could) */
+  FROM = 150,
   LANE = 13,
   /** the shortest clear stretch worth joining you for, in seconds: they pull off early where the road runs out */
   NEED = 11;
@@ -42,6 +44,7 @@ export function artAt(L: Level, n: number, v: number): number | null {
       return b;
     };
   let best: number | null = null;
+  const orb = L.orbs?.filter((o) => o.kind === 'chase') ?? [];
   if (n >= 2 && !L.sky)
     for (let z = L.len * 0.15; z < L.len - len - 150; z += 30) {
       let ok = true;
@@ -53,6 +56,11 @@ export function artAt(L: Level, n: number, v: number): number | null {
       if (L.convoy && hits(L.convoy.z - 40 - z, L.convoy.end - z)) continue;
       if (L.forks.some((q) => hits(q.zc - 60 - z, q.zc + 200 - z)) || L.hops?.some((q) => hits(q.z - 30 - z, q.z + q.len - z))) continue;
       best ??= z;
+      /* (in the Gyre's sector, just before it comes thundering by) */
+      if (orb.some((o) => o.z > z + v * 3 && o.z < z + v * 5)) {
+        best = z;
+        break;
+      }
       /* (best of all with a roadblock on the way) */
       if (L.city?.roads.some((r) => r.z > z + v * 5 && r.z < z + v * 13)) {
         best = z;
@@ -83,8 +91,8 @@ export function stepArtillery(dt: number, on: boolean) {
     if (z == null || G.z < z || G.cv) return;
     G.artDone = 1;
     if (G.z > z + G.v * 3) return;
-    G.art = { t: 0, on: null, k: 0, cool: 0, shells: [], n: 0, guns: [-1, 1].map((s) => ({ s, z: G.z - 14, yaw: 0, up: 0.5, mf: 0 })) };
-    radio('guard', 'Guard artillery, moving up alongside you.', 'Keep your aim on a target and we’ll shell it.');
+    G.art = { t: 0, d: FROM, on: null, k: 0, cool: 0, shells: [], n: 0, guns: [-1, 1].map((s) => ({ s, z: G.z + FROM, yaw: 0, up: 0.5, mf: 0 })) };
+    radio('guard', 'Guard artillery, on the road ahead of you.', 'Keep your aim on a target and we’ll shell it.');
     tone(90, 130, 0.8, 'sawtooth', 0.05);
     return;
   }
@@ -92,16 +100,25 @@ export function stepArtillery(dt: number, on: boolean) {
   /* (a roof, water, a crossing or the train coming up: they can't follow you there) */
   const end = G.z + AHEAD + G.v * LEAVE,
     out = !FREE.includes(biomeAt(end)) || covered(G.L, end) || !!G.train || !!G.L.hops?.some((q) => q.z < end && q.z + q.len > G.z) || G.L.forks.some((q) => q.zc - 40 < end && q.zc + 120 > G.z);
-  const go = a.t > STAY - LEAVE || out || !!G.boss || !!G.cave || !!G.af;
+  const go = (a.t > STAY - LEAVE && !G.orb) || out || !!G.boss || !!G.cave || !!G.af;
   if (go && !a.bye) {
     a.bye = a.t;
     a.on = null;
     if (on && !G.boss && !G.cave && !G.af) radio('guard', 'Guard artillery, breaking off to reload.', a.n ? 'Good shooting, Guard Vector One.' : 'Good luck, Guard Vector One.');
   }
-  /* they drive up from behind, hold a little way ahead, then slow and drop back */
+  /* the Gyre: they turn on it by themselves the moment they can see it */
+  const ball = a.bye == null && a.d < 125 ? orbMark() : null;
+  if (ball && a.on !== ball) {
+    a.on = ball;
+    a.k = a.off = 0;
+    a.cool = Math.min(a.cool, 0.35);
+    if (!a.orb) radio('guard', 'Guard artillery, open fire!', 'All guns on that thing!');
+    a.orb = 1;
+  } else if (!ball && a.on && isOrb(a.on)) a.on = null;
+  /* you catch them up, they keep with you a little way ahead, then slow and drop back */
+  if (a.bye == null) a.d -= Math.min(G.v * 0.55, (a.d - AHEAD) * 1.2) * dt;
   for (const g of a.guns) {
-    const e = Math.min(1, a.t / ARRIVE),
-      ahead = a.bye != null ? AHEAD - (a.t - a.bye) ** 2 * 9 : -14 + (AHEAD + 14) * e * e * (3 - 2 * e);
+    const ahead = a.bye != null ? a.d - Math.min((a.t - a.bye) ** 2 * 9, (a.t - a.bye) * G.v * 0.8) : a.d;
     g.z = G.z + ahead + Math.sin(a.t * 0.7 + g.s) * 1.2;
     g.mf = Math.max(0, g.mf - dt);
     const p = gunAt(g),
@@ -112,7 +129,9 @@ export function stepArtillery(dt: number, on: boolean) {
     g.up += (up - g.up) * Math.min(1, dt * 5);
   }
   a.cool -= dt;
-  if (a.bye == null && a.t > ARRIVE && on) {
+  if (ball && on) {
+    if (a.cool <= 0) fire(ball);
+  } else if (a.bye == null && a.d < AHEAD + 8 && on) {
     const t = target();
     /* (your aim can slip off for a moment, or cross something else, without losing the mark) */
     if (a.on && !live(a.on)) a.on = null;
@@ -133,7 +152,7 @@ export function stepArtillery(dt: number, on: boolean) {
       crunch(0.35, 0.25, 260);
       tone(140, 50, 0.25, 'square', 0.06);
     }
-    if (live(s.o)) s.to = place(s.o);
+    if (isOrb(s.o) ? orbMark() : live(s.o)) s.to = place(s.o);
     if (s.t >= FLY) land(s);
   }
   a.shells = a.shells.filter((s) => !s.done);
@@ -157,14 +176,21 @@ export function shellAt(s: Shell, t = s.t): V3 {
 function fire(o: Target) {
   const a = G.art!,
     to = place(o);
-  a.cool = AGAIN;
+  a.cool = isOrb(o) ? 1.3 : AGAIN;
   a.shells.push(...[0, 1].map((g) => ({ g, o, t: -0.05 - g * 0.22, from: to, to })));
+  if (isOrb(o)) return;
   if (!a.n) announce('Target marked. The artillery is firing.');
   popText(o.sx!, o.sy! - (o.sr ?? 10) - 12, 'Marked', '#9ff3ff', 0.9);
 }
 function land(s: Shell) {
   const o = s.o;
   s.done = 1;
+  if (isOrb(o)) {
+    /* (it bursts on the armour: shut, nothing gets through) */
+    if (!orbMark()) return;
+    glance(22, '#7fe8ff');
+    return crunch(0.45, 0.4, 420);
+  }
   if (!live(o)) return;
   const x = o.sx,
     y = o.sy!,

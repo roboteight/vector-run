@@ -13,7 +13,7 @@ import { blastAt } from './blast';
 import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
 import { aimYou, inOpen } from './open';
-import type { BossSeg, TrainPart, CarrierGun } from '../types';
+import type { BossSeg, TrainPart, Bullet, CarrierGun } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -220,7 +220,7 @@ export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
        meant for an enemy beyond) */
     const d = o.cz + (idle(o) ? 1e4 : 0);
     /* (a fighter in a dogfight is small and quick, so it's a little easier to hit; the shot still goes where you aim) */
-    if (d < bz && reach(o, ax, ay, pad + ((o as Partial<Enemy>).ap ? 10 : 0))) {
+    if (d < bz && reach(o, ax, ay, pad + ((o as Partial<Enemy>).ap ? 10 : (o as Partial<Bullet>).big ? 16 : 0))) {
       bz = d;
       t = o;
     }
@@ -253,7 +253,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
         !strays(o) &&
         (o.type === 'pu' || o.pk
           ? S.autoPu
-          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe || !!(o as Decoy).bait)) &&
+          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe || !!(o as Decoy).bait || !!(o as Partial<Bullet>).big)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -539,15 +539,15 @@ export function kill(o: Target) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
     tone(140, 40, 0.3, 'sine', 0.18);
   } else crunch(0.08, 0.15, 2400);
-  if ((o as Enemy).big) {
-    /* the Warden falls: a big bonus and the way is clear */
+  const wd = (o as Enemy).wd;
+  if (wd && !--wd.pack.left) {
+    /* every one of the Wardens shot down, none of them getting through */
     const bonus = 2500;
     G.score += bonus;
-    popText(W / 2, H * 0.26, `Warden down +${bonus}`, ECOL.orb, 2.2);
-    announce(`Warden down. ${bonus} bonus points.`);
+    popText(W / 2, H * 0.26, `All Wardens down +${bonus}`, ECOL.orb, 2.2);
+    announce(`All ${wd.pack.n} Wardens down. ${bonus} bonus points.`);
     radioOff();
-    G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: ECOL.orb, t: 0, life: 0.5 });
-    crunch(0.8, 1.2, 600);
+    crunch(0.6, 1, 600);
   }
   if ((o as Enemy).grp) {
     /* (before the count, since it can add pieces of its own) */
@@ -578,12 +578,12 @@ export function kill(o: Target) {
     tone(1200, 1900, 0.08, 'triangle', 0.06);
     charge();
   }
-  /* violet hulks always drop a power-up; any other enemy sometimes does, more often in later sectors
+  /* violet hulks always drop a power-up, and so does the last of a pack of Wardens; any other enemy sometimes does, more often in later sectors
      (about 5% in sector 1, 15% by sector 8), and sometimes it's special ammunition */
   if ((o as Enemy).gw != null) armourDown(o as Enemy);
   else if (o.type && !(o as Enemy).ap) {
     const e = o as Enemy;
-    if (o.type === 'orb' || Math.random() < Math.min(0.16, 0.035 + G.sector * 0.015))
+    if ((o.type === 'orb' && (!e.wd || !e.wd.pack.left)) || Math.random() < Math.min(0.16, 0.035 + G.sector * 0.015))
       G.en.push(
         makePu(
           e.z,

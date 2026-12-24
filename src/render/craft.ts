@@ -26,6 +26,13 @@ export function drawCraft(at: V3, turn: number, t: number) {
   );
   m.block([-0.62, 0.62, -3.7, -0.7], 0.4, [-0.34, 0.34, -2.7, -1], 1.35, GLASS, { dark: 0.2, lit: 0.5, bias: 0.1 }, { left: seams(0.45), right: seams(0.45), back: seams(0.5) });
   m.block([-0.4, 0.4, -0.6, 3.6], 0.7, [-0.2, 0.2, -0.3, 3], 1.15, STEEL, { lit: 0.42, bias: 0.1 }, { top: louvres(0.1, 0.9, 0.1, 0.9, 6) });
+  /* the gun under its belly, for the laser, Furnace and Cryo lance: a turret ring, a housing with coils, and one long barrel */
+  m.tube([0, -0.7, -1.4], [0, -1.12, -1.4], 0.66, 0.58, 10, STEEL, { lit: 0.42, bias: 0.2 });
+  m.block([-0.46, 0.46, -2.3, -0.3], -1.75, [-0.56, 0.56, -2.1, -0.4], -1.1, HULL, { dark: 0.16, lit: 0.46, bias: 0.3 }, { left: louvres(0.15, 0.85, 0.2, 0.8, 4), right: louvres(0.15, 0.85, 0.2, 0.8, 4), front: seams(0.5) });
+  m.tube([0, -1.42, -2.2], [0, -1.42, -4.3], 0.24, 0.2, 8, STEEL, { lit: 0.48, bias: 0.3 });
+  for (const z of [-2.7, -3.2, -3.7]) m.tube([0, -1.42, z + 0.09], [0, -1.42, z - 0.09], 0.36, 0.36, 8, GOLD, { lit: 0.44, bias: 0.4 });
+  m.tube([0, -1.42, -4.3], [0, -1.42, -4.8], 0.34, 0.3, 8, HULL, { lit: 0.5, bias: 0.4 });
+  m.glow([0, -1.42, -4.95], 0.55, '#bff8ff', 0.6, 0.6);
   for (const q of [-1, 1]) {
     m.tube([q * 0.8, 0.05, 1.8], [q * 0.8, 0.05, 5], 0.72, 0.6, 8, HULL, { dark: 0.14, lit: 0.4, bias: 0.1 });
     m.tube([q * 0.8, 0.05, 5], [q * 0.8, 0.05, 5.5], 0.6, 0.46, 8, STEEL, { bias: 0.1 });

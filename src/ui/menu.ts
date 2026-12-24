@@ -6,8 +6,9 @@ import { BIOME, GUN, H, W } from '../config';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
-import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, sectorCp } from '../game/run';
+import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, saveCp, sectorCp } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
+import { tourClear, tourSector, tourSeed } from '../game/tour';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
@@ -151,8 +152,10 @@ export function titleMenu() {
   const b: [string, Action][] = [['Start run', 'new']];
   b.push(['Dogfight mode (beta)', 'dfm']);
   /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
-  const linked = import.meta.env.DEV && devParam('boss');
-  if (linked) b[0][0] = `Fight the ${linked}`;
+  const sec = import.meta.env.DEV && devParam('sector'),
+    linked = import.meta.env.DEV && (devParam('boss') || sec);
+  if (linked) b[0][0] = sec ? `Play sector ${sec} from the start` : `Fight the ${linked}`;
+  if (import.meta.env.DEV && devParam('free')) b[0][0] = `${loadCp()?.sector ? 'Start again' : 'Free play'} from sector ${tourSector(0)}`;
   if (saved.sector && !linked) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
   const c = loadCp();
   if (c && c.sector && !linked)
@@ -162,6 +165,8 @@ export function titleMenu() {
         : `Continue sector ${c.sector} from ${c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
       'cpl',
     ]);
+  /* (dev only: Free play carries on from your checkpoint; the button after it starts a sector afresh) */
+  if (import.meta.env.DEV && devParam('free') && c?.sector) b[0][0] = `Free play: carry on in sector ${c.sector} from ${c.start ? 'its start' : c.boss ? 'the boss' : `checkpoint ${c.n}`}`;
   b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...optsBtn(), ...howBtn(), ...newsBtn(), ...musBtn(), ...fsBtn());
   show(
     'Vector Run',
@@ -202,17 +207,22 @@ export function pause() {
   announce('Paused');
 }
 
+/** the sector after this one (dev only: Free play passes over the ones already ticked) */
+const nextSector = () => (import.meta.env.DEV && devParam('free') ? tourSector(G.sector) : G.sector + 1);
 /** the boss is down: bank a shield and offer the next sector */
 export function clear() {
   setMode('clear');
+  /* (dev only: tick it off on the play-anything page) */
+  if (import.meta.env.DEV) tourClear(!!G.tr?.cp);
+  const to = nextSector();
   G.shield = Math.min(maxShield(), G.shield + 1);
   sectorCp();
   /* pick one of three upgrades and go on (or just go on, once you have them all) */
   const ups = offerUps();
   show(
     `Sector ${G.sector} clear`,
-    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${G.sector + 1}: it lasts the whole run.`}` : `Sector ${G.sector + 1} is faster, longer and meaner.`}`,
-    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${G.sector + 1}`, 'next'] as [string, Action]])],
+    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${to}: it lasts the whole run.`}` : `Sector ${to} is faster, longer and meaner.`}`,
+    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${to}`, 'next'] as [string, Action]])],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
   track('sector_clear', { sector: G.sector, score: G.score });
@@ -536,7 +546,12 @@ export function act(a: Action) {
     }
     /* (dev only: a ?boss= link stays on its boss, so testing one never runs on into the next) */
     const again = import.meta.env.DEV && devParam('boss') && G.sector < 27;
-    if (!again) G.sector++;
+    if (!again) G.sector = nextSector();
+    if (import.meta.env.DEV && devParam('free')) {
+      G.seed = tourSeed(G.seed + 1, G.sector);
+      /* (the checkpoint at the start of the sector has to match) */
+      if (G.cp) saveCp((G.cp = { ...G.cp, sector: G.sector, seed: G.seed }));
+    }
     enter();
     if (again) {
       G.z = G.L.len - G.v * 4;

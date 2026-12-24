@@ -6,19 +6,21 @@ import { FALL_T } from '../level/crash';
 import { drawCloud } from './nuke';
 import { airSize } from '../game/civShape';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
-import { LIES, lights, sagAt, TOPPLE, crumbled, CRACK_T } from '../game/cityShape';
+import { CRACK_T, crumbled, dropped, FALLER, heaped, LIES, lights, SAG, sagAt } from '../game/cityShape';
 import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
-import { biomeAt, BX, LOW, streetsAt, X, Y } from '../level/track';
+import { biomeAt, BX, groundAt, LOW, streetsAt, X, Y } from '../level/track';
 import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { Block, Car, CityBit, Hop, Span, V3 } from '../types';
 import { C, cs, toScr } from './camera';
 import { civCol, drawCiv } from './civ';
 import { hidden, near } from './hide';
+import { shutIn } from '../game/city';
 import { louvres, piping, seams, Solid } from './solid';
 import { rec } from './record';
 import { queue, type Line, type QItem } from './world';
+import { queueBridge } from './bridge';
 
 const h01 = (a: number, b: number) => hsh(a, b) + 0.5;
 const AMBER = '#ffb347',
@@ -104,6 +106,38 @@ function rubble(b: Block) {
       if (lit.length) queue({ dz: it.dz - 0.02, quads: [], lines: lit, nodes: [], col: warm });
     }
 }
+/** one loose chunk of masonry: its middle in the world, half its size each way, how far it has tumbled (across, and end over end), and how much of it is
+    left (its corners are knocked off) */
+function chunk(p: V3, w: number, h: number, d: number, turn: number, over: number, left: number, seed: number, col: string, fill: string) {
+  if (p[2] - C.z < -4 || p[2] - C.z > FAR) return;
+  const [ca, sa, cb, sb] = [Math.cos(turn), Math.sin(turn), Math.cos(over), Math.sin(over)],
+    v = Array.from({ length: 8 }, (_, i) => {
+      const m = (a: number) => left - (0.04 + (1 - left) * 0.9) * h01(seed, i * 3 + a),
+        [x, y, z] = [(i & 1 ? w : -w) * m(0), (i & 2 ? h : -h) * m(1), (i & 4 ? d : -d) * m(2)],
+        [x1, y1] = [x * ca - y * sa, y * ca + x * sa];
+      return cs(p[0] + x1, p[1] + y1 * cb - z * sb, p[2] + z * cb + y1 * sb);
+    }),
+    q: QItem = { dz: p[2] - C.z, quads: [], lines: [], nodes: [], fill, col },
+    seen = new Set<number>();
+  for (const [f, side] of CHUNK) {
+    const [A, B, D, E] = f.map((i) => v[i]),
+      [ux, uy, uz, vx, vy, vz] = [B[0] - A[0], B[1] - A[1], B[2] - A[2], E[0] - A[0], E[1] - A[1], E[2] - A[2]];
+    if ((uy * vz - uz * vy) * A[0] + (uz * vx - ux * vz) * A[1] + (ux * vy - uy * vx) * A[2] >= 0) continue;
+    q.quads.push([[A, B, D, E], 1]);
+    f.forEach((i, e) => {
+      const o = f[(e + 1) % 4],
+        key = Math.min(i, o) * 8 + Math.max(i, o);
+      if (!seen.has(key)) seen.add(key), q.lines.push([v[i], v[o], 0.95]);
+    });
+    /* a crack across each broken side */
+    if (side && q.dz < 110) {
+      const m = (a: V3, b: V3, k: number) => a.map((c, i) => c + (b[i] - c) * k) as V3,
+        mid = m(m(A, B, 0.3 + 0.4 * h01(seed, 31)), m(E, D, 0.3 + 0.4 * h01(seed, 32)), 0.5);
+      q.lines.push([m(A, B, h01(seed, 33)), mid, 0.6], [mid, m(E, D, h01(seed, 34)), 0.6]);
+    }
+  }
+  queue(q);
+}
 /** a chunk's faces, wound to face outward (corner bits: 1 right, 2 up, 4 far); its walls are marked */
 const CHUNK: [number[], boolean][] = [
   [[0, 1, 3, 2], true],
@@ -152,6 +186,34 @@ function block(b: Block) {
   if (camY > b.top - 1) q.quads.push([[P3(xi, tI, 0), P3(xo, tO, 0), P3(xo, tO, 1), P3(xi, tB, 1)], 1]);
   if (beside) q.quads.push([side, 1]);
   if (dz > 0) q.quads.push([front, 1]);
+  /* its roof, as you come over it: a parapet, seams, vents and lit skylights. (Bare, a row of them filled everything beneath you with black) */
+  if (!house && camY > b.top - 1 && dz < 95 && b.fell == null) {
+    const at = (s: number, u: number): V3 => {
+        const y0 = tI + (tO - tI) * s,
+          y1 = tB + (tO - tB) * s;
+        return P3(xi + (xo - xi) * s, y0 + (y1 - y0) * u + 0.05, u);
+      },
+      wide = Math.abs(xo - xi),
+      nx = Math.max(2, Math.round(wide / 5)),
+      nz = Math.max(2, Math.round(b.d / 5)),
+      m = 0.9;
+    const [sx, sz] = [m / wide, m / b.d],
+      rim = [at(sx, sz), at(1 - sx, sz), at(1 - sx, 1 - sz), at(sx, 1 - sz)];
+    rim.forEach((p, i) => L.push([p, rim[(i + 1) % 4], 0.6]));
+    for (let i = 1; i < nx; i++) L.push([at(i / nx, sz), at(i / nx, 1 - sz), 0.3]);
+    for (let i = 1; i < nz; i++) L.push([at(sx, i / nz), at(1 - sx, i / nz), 0.3]);
+    const lit: Line[] = [];
+    for (let i = 0; i < nx; i++)
+      for (let k = 0; k < nz; k++) {
+        const v = h01(b.seed + 61, i * 9 + k);
+        if (v > 0.4) continue;
+        const [s0, s1, u0, u1] = [(i + 0.25) / nx, (i + 0.75) / nx, (k + 0.25) / nz, (k + 0.75) / nz],
+          q4 = [at(s0, u0), at(s1, u0), at(s1, u1), at(s0, u1)];
+        q4.forEach((p, j) => (v < 0.16 && b.dk < 0.6 ? lit : L).push([p, q4[(j + 1) % 4], 0.8]));
+        if (v >= 0.16) L.push([q4[0], q4[2], 0.5], [q4[1], q4[3], 0.5]);
+      }
+    if (lit.length) queue({ dz: dz - 0.02, quads: [], lines: lit, nodes: [], col: '#ffd9a0' });
+  }
   const run = (pl: V3[], from: number, w: number) => {
     for (let i = from; i < pl.length; i++) L.push([pl[i - 1], pl[i], w]);
   };
@@ -263,21 +325,21 @@ function bridge(s: Span) {
   s.sx = null;
   s.rc = null;
   const dz = s.z - C.z;
-  if (dz > FAR || dz + s.d < -1 || (s.fall ?? 0) > 1.3) return;
+  if (dz > FAR || dz + s.d < -1) return;
+  if (s.fall != null) return slabs(s);
+  if (s.hold) broken(s);
   const x = X(s.z),
-    /* (brought down, its middle drops away) */
-    drop = s.fall != null ? s.fall * s.fall * 18 : 0,
     y = Y(s.z) + s.y,
     col = s.hit > 0 ? HIT : s.low || s.hold ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3],
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#070a12', col },
-    P3 = (u: number, v: number, w: number) => cs(x + u, y + v - drop * (1 - (u / 17) ** 2) - sagAt(s, u), s.z + w),
+    P3 = (u: number, v: number, w: number) => cs(x + u, y + v, s.z + w),
     us = [-16, -10.7, -5.3, 0, 5.3, 10.7, 16],
     t = s.th;
-  for (let i = 1; i < us.length; i++) {
+  for (let i = 1; i < us.length && !s.hold; i++) {
     const a = us[i - 1],
       b = us[i];
-    if (s.hold || C.y > y + t) q.quads.push([[P3(a, t, 0), P3(b, t, 0), P3(b, t, s.d), P3(a, t, s.d)], 1]);
-    if (s.hold || C.y < y - t) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, -t, s.d), P3(a, -t, s.d)], 1]);
+    if (C.y > y + t) q.quads.push([[P3(a, t, 0), P3(b, t, 0), P3(b, t, s.d), P3(a, t, s.d)], 1]);
+    if (C.y < y - t) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, -t, s.d), P3(a, -t, s.d)], 1]);
     if (dz > 0) q.quads.push([[P3(a, -t, 0), P3(b, -t, 0), P3(b, t, 0), P3(a, t, 0)], 1]);
     q.lines.push([P3(a, t, 0), P3(b, t, 0), 1], [P3(a, -t, 0), P3(b, -t, 0), 1], [P3(b, -t, 0), P3(b, t, 0), 0.6]);
     if (C.y < y - t) q.lines.push([P3(a, -t, s.d), P3(b, -t, s.d), 0.7], [P3(b, -t, 0), P3(b, -t, s.d), 0.4]);
@@ -290,11 +352,11 @@ function bridge(s: Span) {
   }
   if (!s.gone) {
     const k = 1 - s.hp / s.max;
-    for (let i = 0; i < Math.floor(k * 8); i++) {
+    for (let i = 0; i < Math.floor(k * 8) && !s.hold; i++) {
       const u = (h01(s.seed, i) - 0.5) * 26;
       q.lines.push([P3(u, t, -0.06), P3(u + 1.2, 0, -0.06), 1], [P3(u + 1.2, 0, -0.06), P3(u - 0.4, -t, -0.06), 1]);
     }
-    const c = P3(0, 0, 0);
+    const c = P3(0, -sagAt(s, 0), 0);
     if (c[2] > NEAR * 2) {
       const k2 = F / c[2],
         px = W / 2 + c[0] * k2,
@@ -308,35 +370,82 @@ function bridge(s: Span) {
   queue(q);
 }
 
-/** the tower that comes down across the avenue at a crossing: standing on the row beside it, then over it goes, to lie
-    from one row to the other */
+const slabFill = () => (bone() ? '#14120f' : '#0b0d14');
+/** a bridge brought down: it breaks into lumps that tumble into the street, and lie there */
+function slabs(s: Span) {
+  const col = s.low || s.hold ? AMBER : bone() ? '#e9e2d6' : s.dk > 0.5 ? '#a08e80' : NEON[s.seed % 3];
+  for (let i = 0; i < 9; i++)
+    for (const k of [0, 1])
+      for (const top of [0, 1]) {
+        const n = i * 4 + k * 2 + top,
+          u = (i - 4) * 3.55,
+          [r1, r2, r3] = [h01(s.seed + 21, n), h01(s.seed + 22, n), h01(s.seed + 23, n)],
+          y0 = s.y - sagAt(s, u) + (top - 0.5) * s.th,
+          q = dropped(s.fall!, u, y0 - LOW.city! - 0.6 - r2 * (top ? 3 : 1.2), r1);
+        /* (no two the same size, and they scatter as they fall) */
+        chunk([X(s.z) + u + (r2 - 0.5) * 5 * q.out, Y(s.z) + y0 - q.drop, s.z + s.d * (0.25 + 0.5 * k) + (r3 - 0.5) * 9 * q.out], 1.78 - 0.5 * r3 * q.out, s.th / 2, s.d / 4, q.turn * (S.calm ? 0.4 : 1), (r2 - 0.5) * q.turn, 1 - 0.18 * q.out, s.seed + n, col, slabFill());
+      }
+}
+/** one that has given way at one end: it cracks apart from the loose end back, and hangs there in slabs, held together by its reinforcing bars, while bits
+    of it go on down into the street */
+function broken(s: Span) {
+  const col = s.hit > 0 ? HIT : AMBER,
+    rods: Line[] = [];
+  let was: V3 | null = null;
+  for (let i = 0; i < 7; i++) {
+    const u = (i - 3) * 4.6,
+      /* (0 at the loose end, 1 where it still holds) */
+      far = (1 + (s.hold! * u) / 13.8) / 2,
+      k = Math.min(1, Math.max(0, ((s.sag ?? 0) - far * 0.22) / SAG) ** 2),
+      [r1, r2] = [h01(s.seed + 21, i), h01(s.seed + 22, i)],
+      y = s.y - sagAt({ ...s, sag: SAG } as Span, u) * k,
+      p: V3 = [X(s.z) + u, Y(s.z) + y + (r1 - 0.5) * 1.1 * k, s.z + s.d / 2 + (r2 - 0.5) * 1.4 * k];
+    chunk(p, 2.05, s.th, s.d / 2, (s.hold! * 0.45 + (r2 - 0.5) * 0.7) * k * (1 - far * 0.6), (r1 - 0.5) * 0.3 * k, 0.97, s.seed + i, col, slabFill());
+    if (was) for (const o of [-0.6, 0.6]) rods.push([cs(was[0] + 1.8, was[1] + o * s.th, was[2]), cs(p[0] - 1.8, p[1] + o * s.th, p[2]), 0.7]);
+    was = p;
+    if (i % 2 === 0 && s.sag) {
+      const h = s.y - LOW.city! - 1,
+        q = dropped(s.sag, u, h, r2);
+      chunk([X(s.z) + u + (r1 - 0.5) * 3, Y(s.z) + s.y - q.drop, s.z + (r2 - 0.2) * s.d], 0.9, 0.7, 1, q.turn * 2, q.turn, 0.85, s.seed + 40 + i, col, slabFill());
+    }
+  }
+  queue({ dz: s.z - C.z, quads: [], lines: rods, nodes: [], col });
+}
+
+/** the building that comes down at a crossing, once it has begun to go: it crumbles, floor by floor, into a heap that blocks the avenue */
+function heap(h: Hop) {
+  const f = h.fall!,
+    { tall, wide, deep, floors } = FALLER,
+    z0 = h.z + h.len * LIES - deep / 2;
+  for (let j = 0; j < floors; j++)
+    for (const a of [0, 1])
+      for (const c of [0, 1]) {
+        const n = j * 4 + a * 2 + c,
+          [r1, r2] = [h01(f.seed + 11, n), h01(f.seed + 12, n)],
+          q = heaped(f.t!, j, a, c, r1, r2),
+          turn = q.turn * (S.calm ? 0.4 : 1);
+        chunk([BX(z0 + deep / 2) + f.s * q.x, Y(z0 + deep / 2) + q.y, z0 + q.z], wide / 4, tall / floors / 2, deep / 4, turn, turn * (r1 - 0.5), q.left, f.seed + n, AMBER, '#0d0a08');
+      }
+}
+/** the building at a crossing that's about to come down: standing on the row beside the avenue, shuddering as it cracks */
 function faller(h: Hop) {
   const f = h.fall!,
-    D = 15,
-    LONG = 32,
-    WIDE = 11,
+    { tall: LONG, wide: WIDE, deep: D } = FALLER,
     z0 = h.z + h.len * LIES - D / 2,
     dz = z0 - C.z;
   if (f.hit || dz > FAR || dz + D < -2) return;
-  const k = f.t == null ? 0 : Math.min(1, f.t / TOPPLE),
-    /* (a shudder first, then all at once; and a bounce as it lands) */
-    a = (Math.PI / 2) * (k < 1 ? Math.pow(k, 2.6) : 1 - 0.03 * Math.exp(-(f.t! - TOPPLE) * 5) * Math.abs(Math.sin((f.t! - TOPPLE) * 9))),
-    sn = Math.sin(a),
-    cs1 = Math.cos(a),
-    x0 = BX(z0 + D / 2),
+  if (f.t != null && f.t > CRACK_T) return heap(h);
+  const x0 = BX(z0 + D / 2) + (f.t && !S.calm ? Math.sin(f.t * 70) * 0.25 : 0),
     y0 = Y(z0 + D / 2) - 8,
     s = f.s,
-    /* u: away from the avenue, v: up the tower, as it stood */
-    P3 = (u: number, v: number, w: number): V3 => cs(x0 + s * (17 + u * cs1 - v * sn), y0 + u * sn + v * cs1, z0 + w),
+    /* u: away from the avenue, v: up the building */
+    P3 = (u: number, v: number, w: number): V3 => cs(x0 + s * (17 + u), y0 + v, z0 + w),
     col = f.t == null ? '#c9a06a' : AMBER,
     q: QItem = { dz, quads: [], lines: [], nodes: [], fill: '#0d0a08', col },
     L = q.lines,
     quad = (p: V3[]) => q.quads.push([p, 1]),
-    camX = (C.x - x0) * s - 17,
-    camY = C.y - y0,
-    /* where you are in the tower's own terms, to tell which of its faces you see */
-    cu = camX * cs1 + camY * sn,
-    cv = -camX * sn + camY * cs1;
+    cu = (C.x - x0) * s - 17,
+    cv = C.y - y0;
   if (cu < 0) quad([P3(0, 0, 0), P3(0, LONG, 0), P3(0, LONG, D), P3(0, 0, D)]);
   if (cu > WIDE) quad([P3(WIDE, 0, 0), P3(WIDE, LONG, 0), P3(WIDE, LONG, D), P3(WIDE, 0, D)]);
   if (cv > LONG) quad([P3(0, LONG, 0), P3(WIDE, LONG, 0), P3(WIDE, LONG, D), P3(0, LONG, D)]);
@@ -347,15 +456,8 @@ function faller(h: Hop) {
   for (let v = 3.2; v < LONG; v += 3.2) {
     L.push([P3(0, v, 0), P3(WIDE, v, 0), 0.35]);
     if (cu < 0 && dz < 130) L.push([P3(0, v, 0), P3(0, v, D), 0.3]);
-    for (let u = 1; u < WIDE - 1; u += 2.5) if (h01(f.seed + Math.round(u * 9), Math.round(v * 5)) > 0.55 + k * 0.4) lit.push([P3(u, v - 1.5, -0.05), P3(u + 1.4, v - 1.5, -0.05), 1]);
+    for (let u = 1; u < WIDE - 1; u += 2.5) if (h01(f.seed + Math.round(u * 9), Math.round(v * 5)) > 0.55) lit.push([P3(u, v - 1.5, -0.05), P3(u + 1.4, v - 1.5, -0.05), 1]);
   }
-  /* its foot tears open as it goes */
-  if (k > 0)
-    for (let i = 0; i < 7; i++) {
-      const u = h01(f.seed, i) * WIDE,
-        v = h01(f.seed + 1, i) * 9;
-      L.push([P3(u, v, -0.06), P3(u + 1.5, v + 1.8, -0.06), 1], [P3(u + 1.5, v + 1.8, -0.06), P3(u + 0.4, v + 3.4, -0.06), 1]);
-    }
   queue(q);
   if (lit.length) queue({ dz: dz - 0.02, quads: [], lines: lit, nodes: [], col: '#ffd9a0' });
 }
@@ -482,10 +584,10 @@ function expressway() {
 function trail() {
   const c = G.L.convoy,
     st = 8;
-  if (!c || c.z > C.z + FAR) return;
+  if (!c || c.br || c.z > C.z + FAR) return;
   for (let z = Math.max(Math.floor(C.z / st) * st, Math.floor((c.z - 40) / st) * st); z < Math.min(C.z + FAR, c.end + 150); z += st) {
     if (biomeAt(z) !== 'field' || biomeAt(z + st) !== 'field') continue;
-    const at = (x: number, u: number) => cs(X(z + u) + trailX(G.L, z + u) + x, Y(z + u) - 4.9, z + u),
+    const at = (x: number, u: number) => cs(X(z + u) + trailX(G.L, z + u) + x, Y(z + u) + groundAt(z + u) + 0.1, z + u),
       rough = (x: number, u: number) => x + Math.sin((z + u) * 1.7 + x) * 0.5,
       q: QItem = { dz: z + st / 2 - C.z - 0.1, quads: [[[at(-10, 0), at(10, 0), at(10, st), at(-10, st)], 1]], lines: [], nodes: [], fill: '#0d0a07', col: '#c79a62' };
     for (const x of [-10, 10]) q.lines.push([at(rough(x, 0), 0), at(rough(x, st), st), 0.9]);
@@ -495,8 +597,8 @@ function trail() {
 }
 
 export function queueCity() {
-  near.length = 0;
   trail();
+  queueBridge();
   if (!G.L.city) return;
   for (const t of G.L.towers) {
     if (t.z > C.z + FAR || t.z + t.d < C.z || (t.fall ?? 0) > 1) continue;
@@ -546,21 +648,22 @@ function drawCar(a: Car, cz: number) {
   drawCiv(m, a.car, col, cz < near2 ? 2 : cz < near1 ? 1 : 0, S.calm ? 0 : (a.cross ? a.x : a.z) * a.dir, a.t);
   m.paint();
 }
-/** the news helicopter or the airliner overhead */
-function drawAir() {
+/** the airliner or jet far off in the sky, painted before the rest of the scene so everything else is in front of it; or the news helicopter over the
+    roofs, close by and in full detail */
+export function drawAir() {
   const a = G.traf?.air;
-  if (!a) return;
+  if (!a || shutIn(G.z, Math.min(a.z, G.z + 60))) return;
   const wx = X(G.z) + a.x,
     wy = Y(G.z) + a.y,
     c = cs(wx, wy, a.z);
-  if (c[2] < 4 || c[2] > 420 || hidden(wx, wy, a.z)) return;
+  if (c[2] < 4) return;
   const heli = a.k === 'newsheli',
     /* (the same scale as the cars below) */
     k = airSize(a.k) * BIG,
     y = Math.atan2(a.vx, a.vz) + (heli ? 0.5 * Math.sign(a.x) : 0),
     [sn, cn] = [Math.sin(y) * k, Math.cos(y) * k],
     m = new Solid((p) => [wx + p[0] * cn + p[2] * sn, wy + p[1] * k, a.z + p[2] * cn - p[0] * sn]);
-  drawCiv(m, a.k, bone() ? '#efe7da' : civCol(a.k)!, 2, 0, a.t, a.reg);
+  drawCiv(m, a.k, a.far ? shade(bone() ? '#efe7da' : civCol(a.k)!, 0.75 * a.on) : bone() ? '#efe7da' : civCol(a.k)!, a.far ? 0 : 2, 0, a.t, a.reg);
   m.paint();
 }
 function drawBit(o: CityBit) {
@@ -622,7 +725,6 @@ export function drawCity() {
   const c = G.L.city;
   if (!c) return;
   const L: [number, () => void][] = [];
-  drawAir();
   for (const a of G.traf?.cars ?? []) {
     const d = a.gone ? null : mark(a, 2.6, 1);
     if (d) L.push([d, () => drawCar(a, d)]);

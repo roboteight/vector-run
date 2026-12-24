@@ -1,6 +1,7 @@
 /* Support from base: friendly squadrons that fly in to help now and then, the boss airstrike you earn by
    destroying enemies, and the satellite strike you can call once a sector. */
-import { H, W } from '../config';
+import { overSpan, spanNear } from './span';
+import { ALLY, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { popText } from '../render/fx';
@@ -15,6 +16,7 @@ import { warded } from './bossShape';
 import { callOpenStrike, inOpen } from './open';
 import { kill, live } from './combat';
 import { trainTargets } from './train';
+import { glance, orbMark } from './orb';
 import { cityTargets } from './city';
 
 /** kills that earn a boss airstrike, and how many you can hold */
@@ -24,12 +26,11 @@ export const AIR_KILLS = 40,
 export const SAT_LOCK = 1.1,
   SAT_SWEEP = 2,
   SAT_REACH = 320;
-/** the friendly fighters' colour: white-hot with the player's cyan, so they read as on your side */
-export const ALLY = '#c9fbff';
-
 /* ---------- squadrons ---------- */
 
-/** three fighters in a shallow V above the track */
+/** the Guard squadron: three fighters, and never more than that on the scene */
+export const SQUAD = 3;
+/** in a shallow V above the track */
 const FORM: [number, number][] = [
   [-10, 7],
   [0, 10],
@@ -42,15 +43,29 @@ function squadron(mode: 'assist' | 'strike') {
 
 /** is a squadron due here? called every frame along the main track */
 export function alliesDue() {
-  if (G.wing || G.boss || G.cave || (G.crash && !G.crash.over) || mode !== 'play') return;
+  /* (never more than three of them: one already in a dogfight here is all of them, and the visit waits) */
+  if (G.wing || G.dog || G.boss || G.cave || (G.crash && !G.crash.over) || mode !== 'play') return;
   /* fighters can't fly in a tunnel or a hall: they wait until you're out in the open, with open ground ahead */
-  if (!openAt(G.z) || roofAhead(CLEAR + 60) != null) return;
+  /* (nor on the suspension bridge: there's no room between its ropes for a squadron) */
+  if (!openAt(G.z) || roofAhead(CLEAR + 60) != null || spanNear(G.z, 700)) return;
   const L = G.L;
   if (!L.allies.length || L.allies[0] > G.z) return;
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
   while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();
   squadron('assist');
   radio('guard', 'Guard Vector One, moving in to assist.', 'Three friendlies above you for a few seconds.');
+  tone(520, 780, 0.25, 'triangle', 0.05);
+}
+
+/** the Gyre is coming in, close: the squadron goes for it (whoever's here already joins in) */
+export function scramble() {
+  if (G.dog || G.boss || G.cave || mode !== 'play' || !openAt(G.z) || roofAhead(CLEAR) != null) return;
+  if (!G.wing) {
+    squadron('assist');
+    /* (and off again soon after it's gone) */
+    G.wing!.ext = 2 - STAY.assist;
+  }
+  radio('guard', 'Guard squadron, we’re on it!', 'It’s sealed up tight, but we’ll keep it busy.');
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -90,15 +105,18 @@ export function stepWing(dt: number) {
   const w = G.wing;
   if (!w) return;
   w.t += dt;
+  /* (the Gyre rolling by: they stay on its tail till it's gone) */
+  const prey = w.mode === 'assist' ? orbMark() : null;
+  if (prey && w.t > ARRIVE) w.ext = (w.ext ?? 0) + dt;
+  const stay = STAY[w.mode] + (w.ext ?? 0);
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
-  if (w.mode === 'assist' && w.t < ARRIVE + STAY.assist && roofAhead(CLEAR) != null) {
-    w.t = ARRIVE + STAY.assist + dt;
+  if (w.mode === 'assist' && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {
+    w.t = ARRIVE + stay + dt;
     if (mode === 'play') radio('guard', "We can't follow you in there.", 'Climbing over the top. See you in the open.');
   }
-  const stay = STAY[w.mode],
-    strike = w.mode === 'strike',
+  const strike = w.mode === 'strike',
     /* on an airstrike they fly in close to the boss; otherwise they hold a little way ahead of you */
-    hold = strike && G.boss ? Math.max(18, G.boss.d - 10) : 26;
+    hold = strike && G.boss ? Math.max(18, G.boss.d - 10) : prey ? Math.max(26, Math.min(70, G.orb!.d - 60)) : 26;
   w.ships.forEach((s, i) => {
     if (w.t < ARRIVE) {
       const u = w.t / ARRIVE,
@@ -130,6 +148,15 @@ export function stepWing(dt: number) {
 /** one shot from a friendly fighter: at the nearest enemy, or on an airstrike at the boss's armour and open core */
 function fireAlly(s: Ally, strike: boolean) {
   if (s.sx == null) return;
+  const ball = strike ? null : orbMark();
+  if (ball) {
+    /* (it glances off: it's shut) */
+    s.cool = 0.22 + Math.random() * 0.2;
+    const [x, y] = glance(7, '#ffd84d');
+    G.fx.push({ k: 'tracer', x: s.sx, y: s.sy!, x2: x, y2: y, col: ALLY, t: 0, life: 0.14 });
+    tone(1700, 900, 0.05, 'square', 0.012);
+    return;
+  }
   let t: Target | null = null;
   const b = G.boss;
   if (b && b.phase === 'fight') {
@@ -202,10 +229,14 @@ export function dogPos(e: Enemy, lag = 0) {
 /** raiders have come in over open ground: a friendly squadron tangles with them */
 export function startDogfight(n: number) {
   if (G.dog) return;
-  const ships: DogShip[] = Array.from({ length: Math.min(3, n) }, (_, i) => ({
+  /* (the three already flying with you break off to fight: there are never any more of them) */
+  const up = G.wing?.ships ?? [];
+  G.wing = null;
+  const ships: DogShip[] = Array.from({ length: up.length || Math.min(SQUAD, n) }, (_, i) => ({
     x: (i - 1) * 12,
     y: 14,
     dz: -30 - i * 8,
+    ...(up[i] ? { x: up[i].x, y: up[i].y, dz: up[i].dz } : {}),
     ang: 0,
     cool: 1.5 + i * 0.4,
     seed: i * 2.3 + 1,
@@ -266,6 +297,7 @@ export function stepDog(dt: number) {
     s.y += (p.y + 1.5 - s.y) * f;
     /* (they stay a little way ahead, so they never fill the view swinging past overhead) */
     s.dz += (Math.max(14, p.dz) - s.dz) * f;
+    s.y = Math.max(s.y, overSpan(s.x, G.z + s.dz));
     s.ang = p.ang;
     s.cool -= dt;
     if (s.cool <= 0) {
@@ -334,7 +366,11 @@ export function callAirstrike() {
   }
   G.air--;
   if (inOpen()) callOpenStrike();
-  else squadron('strike');
+  else {
+    /* (any still finishing a dogfight are the ones who fly it) */
+    G.dog = null;
+    squadron('strike');
+  }
   radio('guard', 'Guard squadron, cleared hot on the boss.', 'Airstrike inbound. Keep firing.');
   tone(300, 900, 0.4, 'sawtooth', 0.06);
 }

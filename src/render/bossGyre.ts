@@ -89,6 +89,11 @@ export function drawGyre(b: Boss, fade: number) {
         w = m.sub((p) => swivel(at, gyreYaw(b, i), isGPod(i) ? gyreEl(b, i) : 0.7, p), lit(i));
       m.tube([at[0], 9, at[2]], [at[0], at[1] - 3, at[2]], 3.6, 2.8, 9, STEEL, { bias: 1.4, lit: 0.42 });
       if (isGPod(i)) {
+        /* (its base: a toothed ring that turns with it, on the platform that turns under it) */
+        const base = m.sub((p) => swivel([at[0], at[1] - 7.4, at[2]], gyreYaw(b, i), 0, p), lit(i));
+        base.tube([0, -1, 0], [0, 0.8, 0], 5.6, 5.2, 12, C, { dark: 0.14, lit: 0.42, bias: 1.5, det: seams(0.5) });
+        base.box([-6.7, 6.7, -1.7, 1.7], 0.8, 2.2, STEEL, { lit: 0.44, bias: 1.7 }, { top: louvres(0.1, 0.9, 0.2, 0.8, 1) });
+        base.box([-1.1, 1.1, -5.4, -3.4], -0.2, 1.4, R, { dark: 0.3, lit: 0.44, bias: 1.8 });
         /* a turret of six: cheeks either side, vents, and the missiles' noses showing until they're fired */
         for (const q of [-1, 1]) w.block([q * 6 - 0.7, q * 6 + 0.7, -2.6, 3], -5.6, [q * 6 - 0.7, q * 6 + 0.7, -1.4, 1.8], 2.4, STEEL, { bias: 2 });
         w.box([-5.3, 5.3, -6.4, 7], -4.2, 4.2, C, { dark: 0.16, lit: 0.46, bias: 2.4 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 5), right: louvres(0.2, 0.8, 0.2, 0.8, 5), top: dets(seams(0.3, 0.7), louvres(0.36, 0.64, 0.5, 0.9, 3)), front: louvres(0.15, 0.85, 0.2, 0.8, 3) });

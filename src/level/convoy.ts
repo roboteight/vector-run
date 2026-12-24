@@ -3,10 +3,10 @@
    keeps clear of it (busy). */
 import type { Biome, Level } from '../types';
 import { rng } from './rng';
-import { broken, spdOf } from './rules';
+import { broken, isDry, spdOf } from './rules';
 import { FL, floorOf, zoneAt } from './track';
 import { fights } from './battleRoom';
-import { trailX } from './city';
+import { isCity, trailX } from './city';
 
 /** the shortest and longest it lasts, in seconds */
 const LEAST = 10,
@@ -22,6 +22,12 @@ export const onConvoy = (L: Level, p: number, q: number) => !!L.convoy && q > L.
     room for one as well as the train you overtake: one time in three it has the convoy instead) */
 export const convoyIn = (seed: number, n: number) => rng(seed + n * 7919 + 2727)() < (n === 3 ? 0.34 : 0.67);
 
+/** whether the convoy is one of your own instead, to be seen over a suspension bridge: about every other time, from sector 4 (never in a city sector) */
+export const bridgeIn = (seed: number, n: number) => n >= 4 && !isCity(n) && !isDry(n) && convoyIn(seed, n) && rng(seed + n * 7919 + 2828)() < 0.6;
+/** seconds over the bridge, and when you come to each blockade */
+const CROSS = 15,
+  BLOCKS = [5.5, 9.3, 13];
+
 export function reserveConvoy(L: Level, seed: number, n: number): Level['convoy'] {
   const v = spdOf(n),
     r = rng(seed + n * 7919 + 2626);
@@ -31,6 +37,10 @@ export function reserveConvoy(L: Level, seed: number, n: number): Level['convoy'
       free(z) &&
       !L.forks.some((f) => z > f.zc - 40 && z < f.zc + FL + 20),
     runs: [number, number][] = [];
+  if (bridgeIn(seed, n)) {
+    const c = clearRoad(L, v, r, free, CROSS, 'bridge');
+    if (c) return { ...c, br: { z0: c.z - 20, z1: c.end + COLUMN + 20, stops: BLOCKS.map((s) => Math.round(c.z + v * s)) } };
+  }
   let a = -1;
   for (let z = Math.round(v * 8); z < L.len - 150; z += 10) {
     /* (never up or down a step between one kind of ground and the next) */
@@ -50,8 +60,8 @@ export function reserveConvoy(L: Level, seed: number, n: number): Level['convoy'
 }
 
 /** nowhere to drive: open up a road for it, clear of the battles, in place of whatever tunnel, lagoon or fork was there */
-function clearRoad(L: Level, v: number, r: () => number, free: (z: number) => boolean): Level['convoy'] {
-  const T = v * LEAST,
+function clearRoad(L: Level, v: number, r: () => number, free: (z: number) => boolean, secs = LEAST, land: Biome = 'field'): Level['convoy'] {
+  const T = v * secs,
     need = T + COLUMN + 40,
     at: number[] = [];
   let a = -1;
@@ -65,7 +75,7 @@ function clearRoad(L: Level, v: number, r: () => number, free: (z: number) => bo
     z1 = Math.round(z0 + need),
     after = zoneAt(L, z1);
   L.zones = L.zones.filter((q) => q.z0 < z0 || q.z0 > z1);
-  L.zones.push({ z0, b: 'field' }, { z0: z1, b: after });
+  L.zones.push({ z0, b: land }, { z0: z1, b: after });
   L.zones.sort((p, q) => p.z0 - q.z0);
   L.forks = L.forks.filter((f) => f.zc + FL + 20 < z0 || f.zc - 40 > z1);
   return { z: z0 + 20, end: Math.round(z0 + 20 + T) };
@@ -84,8 +94,17 @@ export function settleConvoy(L: Level, n: number) {
     L.secrets.some((q) => q.to > c.z - 20 && q.to < c.end) ||
     (L.reward && hit(L.reward.z, L.reward.end))
   ) {
+    if (c.br) for (const q of L.zones) if (q.b === 'bridge') q.b = 'field';
     L.convoy = undefined;
     return;
+  }
+  if (c.br) {
+    /* (a scrap of land beside it may have joined it) */
+    const i = L.zones.findIndex((q) => q.b === 'bridge');
+    c.br.z0 = L.zones[i].z0;
+    c.br.z1 = L.zones[i + 1]?.z0 ?? c.br.z1;
+    L.deco = L.deco.filter((d) => d.cr || zoneAt(L, d.z) !== 'bridge');
+    L.pylons = L.pylons.filter((p) => zoneAt(L, p.z) !== 'bridge');
   }
   /* (no rocks on its dirt road) */
   L.deco = L.deco.filter((d) => d.cr || !hit(d.z - 5, d.z + 5) || zoneAt(L, d.z) !== 'field' || Math.abs(d.x - trailX(L, d.z)) > 11 + d.r);

@@ -12,11 +12,10 @@ export const isPlane = (t: EnemyType) => t === 'drone' || isFlier(t);
 export const planeName = (t: EnemyType) => ({ lifter: 'the Broodlifter', hornet: 'the Stinger', vortex: 'the Vortex', rook: 'the Rook', drone: 'the Screamer' } as Partial<Record<EnemyType, string>>)[t] ?? 'the bandit';
 /** how fast each cruises in the open */
 export const planeSpd = (t: EnemyType) => ({ lifter: 30, hornet: 62, vortex: 44, rook: 56 } as Partial<Record<EnemyType, number>>)[t];
-/** the first sector each turns up in, how often in place of an ordinary plane, and how many can be up at once */
+/** (the Vortex only ever comes out of the War Machine: warCharge.ts) the first sector each turns up in, how often in place of an ordinary plane, and how many can be up at once */
 const MIX: [UnitType, number, number, number][] = [
   ['hornet', 3, 0.2, 4],
   ['lifter', 4, 0.12, 1],
-  ['vortex', 5, 0.12, 1],
   ['rook', 7, 0.12, 2],
 ];
 /** (testing: ?unit=rook sends mostly that one) */

@@ -1,5 +1,6 @@
-/* The Gyre in the open. It comes at you as a ball, then opens and fights on six legs, its top half turning to follow you. Each time it
-   loses a leg, and every so often anyway, it folds itself back into a ball, and nothing can hurt it while it rolls about, shooting from both sides, and hurls itself at you once. Then it has to open up again. Break
+/* The Gyre in the open. It comes at you as a ball, then opens and fights on six legs, its top half turning to follow you. Its two
+   Gatling guns come first: they're all that can be hurt while it rolls, and it keeps rolling, shooting from both sides and hurling itself at you, until
+   they're gone (or it's been long enough). Then it has to open up. Each time it loses a leg, and every so often anyway, it folds itself up again. Break
    three of its knees and it comes down for good: it can't roll, and its reactor can rise, but its guns fight on. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -11,7 +12,7 @@ import type { AirFight, Boss, BossSeg, V2, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { bLocal, levAim, look } from './bossShape';
 import { ramming, startRam } from './gunship';
-import { BALL, G_FALL, G_LIES, G_STAND, gRest, gyreArc, gyrePos, isGat, isGLeg, isGPod, podsUp, shut } from './gyreShape';
+import { BALL, G_FALL, G_LIES, G_STAND, gRest, gyreArc, gyrePos, isGat, isGLeg, isGPod, podSearch, podsUp, shut } from './gyreShape';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -26,11 +27,14 @@ const RANGE = 95,
   ON_LEGS = 16,
   FOLD = 1.4,
   ROLLS = 8,
+  /** and rolling with a gun left */
+  ARMED = 26,
   OPEN = 1.7,
   STRETCH = 13,
   STEP_T = 0.62,
   LIFT = 13;
 
+export const gunsLeft = (b: Boss) => b.segs.filter((g) => isGat(g.i) && !g.gone).length;
 export const gLegsLost = (b: Boss) => b.segs.filter((g) => isGLeg(g.i) && g.gone).length;
 export const gLegsLeft = (b: Boss) => Math.max(0, G_FALL - gLegsLost(b));
 
@@ -111,7 +115,7 @@ function fold(b: Boss) {
   b.from = b.hgt;
   b.rip = [];
   popText(W / 2, H * 0.2, 'It’s folding up!', look.core, 1.8);
-  announce(`${look.name} is folding into a ball. Nothing can hurt it while it rolls. Get ready to roll yourself.`);
+  announce(`${look.name} is folding into a ball. ${gunsLeft(b) ? 'Only its guns can be hurt while it rolls.' : 'Nothing can hurt it while it rolls.'} Get ready to roll yourself.`);
   tone(420, 90, FOLD, 'sawtooth', 0.06);
 }
 const spot = (f: AirFight, r: number): V2 => {
@@ -162,11 +166,13 @@ function roll(b: Boss, f: AirFight, dt: number): number {
         else b.air = undefined;
       }
     }
-    const most = b.loop ? 2 : 1;
+    /* (with its guns on, it keeps at it) */
+    const armed = gunsLeft(b) > 0 && b.orbT! < ARMED,
+      most = armed ? 4 : b.loop ? 2 : 1;
     if (!b.air && (b.rams ?? 0) < most && b.orbT! > 2.6 + (b.rams ?? 0) * 6 && b.t > 6) {
       b.rams = (b.rams ?? 0) + 1;
       startRam(b);
-    } else if (!b.air && (b.rams ?? 0) >= most && b.orbT! > ROLLS && !out) {
+    } else if (!b.air && !armed && (b.rams ?? 0) >= 1 && b.orbT! > ROLLS && !out) {
       b.orbP = 'open';
       b.orbT = 0;
       b.way = 0;
@@ -226,7 +232,10 @@ export function gyreFeet(b: Boss, f: AirFight, dt: number) {
 
 /** its top half turning onto you, and its weapons on it. Shut, nothing's within reach */
 export function gyreAim(b: Boss, f: AirFight, dt: number) {
-  const ball = shut(b) > 0.35;
+  const ball = shut(b) > 0.35,
+    /* (rolling, a turn leaves its guns pointing the old way; then they come round to the front again) */
+    swung = wrap((b.yaw ?? 0) - (b.wasY ?? b.yaw ?? 0));
+  b.wasY = b.yaw ?? 0;
   if (!ball) {
     const sp = (b.crip ? 1.5 : 1.1) * dt,
       t = b.tw ?? 0;
@@ -234,17 +243,26 @@ export function gyreAim(b: Boss, f: AirFight, dt: number) {
   }
   for (const g of b.segs) {
     if (g.gone) continue;
-    g.hide = ball || (!isGLeg(g.i) && !isGat(g.i) && podsUp(b) < 0.6) ? 1 : 0;
+    /* (its Gatling guns stick out of the ball either side, so they can always be hit) */
+    g.hide = !isGat(g.i) && (ball || (!isGLeg(g.i) && podsUp(b) < 0.6)) ? 1 : 0;
     if (isGLeg(g.i)) continue;
     const [rest, half] = gyreArc(b, g.i),
       p = gyrePos(g.i, b),
       now = clamp(wrap((g.yw ?? rest) - rest), -half, half),
-      want = clamp(wrap(levAim(b, p) - rest), -half, half),
-      sp = ((g.lock ?? 0) > b.t ? 3.4 : 1.6) * dt,
+      on = (g.lock ?? 0) > b.t,
+      want = clamp(wrap(levAim(b, p) + (isGPod(g.i) && !on ? podSearch(b, g.i) : 0) - rest), -half, half),
+      sp = (isGPod(g.i) ? (on ? 5 : 1.5) : on ? 3.4 : 1.6) * dt,
       q = bLocal(f.p),
       to = Math.atan2(q[1] - p[1], Math.hypot(q[0] - p[0], q[2] - p[2])),
       el = isGPod(g.i) ? clamp(to + 0.25, 0, 0.8) : clamp(to, -0.35, 1);
-    g.yw = wrap(rest + now + clamp(want - now, -sp, sp));
+    if (ball && isGat(g.i)) {
+      const y = wrap((g.yw ?? 0) + swung);
+      g.yw = y - clamp(y, -1.6 * dt, 1.6 * dt);
+    } else if (isGPod(g.i)) {
+      /* (held where it points in the world as the top half turns under it, and round the short way) */
+      const to = wrap(rest + want - (g.yw ?? rest));
+      g.yw = wrap((g.yw ?? rest) + clamp(to, -sp, sp));
+    } else g.yw = wrap(rest + now + clamp(want - now, -sp, sp));
     g.el = (g.el ?? 0) + (el - (g.el ?? 0)) * Math.min(1, dt * 3);
     if (isGat(g.i)) g.spn = (g.spn ?? 0) + dt * ((g.lock ?? 0) > b.t ? 26 : 1);
   }
@@ -295,6 +313,17 @@ export function gyreFire(b: Boss, alive: BossSeg[], bare: boolean) {
   });
   b.fireT *= b.crip ? 0.75 : 1;
 }
+/** after a gun goes: with both off, it can't fight as a ball */
+export function gyreGun(b: Boss) {
+  const n = gunsLeft(b);
+  if (b.crip || b.orbP === 'walk') return;
+  if (!n) {
+    b.orbT = Math.max(b.orbT ?? 0, ROLLS + 0.1);
+    b.rams = Math.max(b.rams ?? 0, 1);
+  }
+  popText(W / 2, H * 0.2 + 22, n ? 'Gun off: one to go' : 'Both guns gone: it has to open up', look.col, 2.2);
+  announce(n ? 'Gun off. One more.' : `Both guns gone. ${look.name} has to open up. Then shoot its knees.`);
+}
 /** after a knee goes: say how it stands, and bring it down once it can't */
 export function gyreLeg(b: Boss) {
   if (b.crip) return;
@@ -316,4 +345,4 @@ export function gyreLeg(b: Boss) {
   tone(420, 60, 1.2, 'sawtooth', 0.08);
 }
 export const gyreDoing = (b: Boss) =>
-  b.crip === 'fall' ? 'going down' : b.crip ? '' : b.orbP === 'roll' || b.orbP === 'shut' ? 'rolled up: can’t be hurt' : b.orbP === 'open' ? 'opening' : `break ${gLegsLeft(b)} knee${gLegsLeft(b) === 1 ? '' : 's'}`;
+  b.crip === 'fall' ? 'going down' : b.crip ? '' : b.orbP === 'roll' || b.orbP === 'shut' ? (gunsLeft(b) ? `shoot its gun${gunsLeft(b) === 1 ? '' : 's'}` : 'rolled up: can’t be hurt') : b.orbP === 'open' ? 'opening' : `break ${gLegsLeft(b)} knee${gLegsLeft(b) === 1 ? '' : 's'}`;

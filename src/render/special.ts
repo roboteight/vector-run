@@ -71,17 +71,54 @@ export function drawMissiles() {
   }
 }
 
-/** twin laser beams from the cannon muzzles to the reticle */
+/** the gun under your belly, that the laser, Furnace and Cryo lance fire from: where its muzzle is on the screen. It swings toward
+    your aim, and drops into view as it fires */
+export const belly = (): V2 => [W / 2 + (inp.rx - W / 2) * 0.12, H - 118];
+export function drawBelly() {
+  const on = G.lz > 0 || G.jet;
+  if (!on) return;
+  const [x, y] = belly(),
+    bx = W / 2,
+    by = H + 26,
+    a = Math.atan2(y - by, x - bx),
+    L = Math.hypot(x - bx, y - by);
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.rotate(a);
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = '#02161b';
+  ctx.strokeStyle = GUN;
+  ctx.lineWidth = 2;
+  for (const [x0, x1, h0, h1] of [[0, L * 0.5, 34, 24], [L * 0.5, L * 0.62, 28, 28], [L * 0.62, L * 0.93, 13, 9], [L * 0.93, L, 14, 14]]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, -h0);
+    ctx.lineTo(x1, -h1);
+    ctx.lineTo(x1, h1);
+    ctx.lineTo(x0, h0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let k = 0; k < 5; k++) {
+    const u = L * (0.12 + k * 0.08);
+    ctx.moveTo(u, -20);
+    ctx.lineTo(u, 20);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+/** the laser: one beam, from the gun under your belly to the reticle */
 export function drawLaser() {
   if (G.lz <= 0) return;
   const fade = Math.min(1, G.lz / 0.3, (2.5 - G.lz) / 0.15 + 0.2),
     tx = inp.rx,
     ty = inp.ry;
   ctx.lineCap = 'round';
-  for (const mz of G.mz) {
-    const m = mz[0];
-    if (!m) continue;
-    const j = S.calm ? 0 : Math.sin(performance.now() / 30) * 1.5;
+  {
+    const m = belly(),
+      j = S.calm ? 0 : Math.sin(performance.now() / 30) * 1.5;
     for (const [w, c, a] of [
       [16 + j, GUN, 0.22],
       [7 + j * 0.5, GUN, 0.7],
@@ -125,8 +162,9 @@ export function drawJet() {
     tx = inp.rx,
     ty = inp.ry;
   ctx.lineCap = 'round';
-  for (const [mx, my] of nozzles()) {
-    const dx = tx - mx,
+  {
+    const [mx, my] = belly(),
+      dx = tx - mx,
       dy = ty - my,
       l = Math.hypot(dx, dy) || 1,
       nx = -dy / l,

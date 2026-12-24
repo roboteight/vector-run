@@ -1,16 +1,16 @@
 /* What goes on in a city and beside an expressway: traffic that keeps its lanes and stops at the lights; rooftop guns
    and enemy roadblocks; jumpers who throw themselves at you from a roof; and low air bridges you go over or duck under.
    Laid out in level/city.ts, drawn in render/city.ts. */
-import { comeRound } from './circle';
+import { blockadeDown, blockadeMissed } from './escort';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { covered, isCity, LANES, roadX, STREET, takeStreet } from '../level/city';
-import { biomeAt, BX, hopOff, LOW, streetsAt, X, Y } from '../level/track';
+import { biomeAt, BX, hopOff, LOW, openSky, streetsAt, X, Y, zoneAt } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimX, G, inp, mode } from '../state';
-import type { Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3 } from '../types';
+import type { Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3, RoadBlock } from '../types';
 import { hint } from '../ui/hints';
 import { onAir, radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
@@ -168,26 +168,49 @@ function traffic(dt: number) {
   T.cars = T.cars.filter((a) => !a.gone);
   overhead(T, dt);
 }
-/** now and then something civilian in the air, well clear of the fight: a news helicopter holding station over the
-    roofs, or an airliner or private jet crossing high up. You can't lock on to them or hit them */
+/** whether there's anything along here a plane would have to fly through: a tunnel, hall or other roof, or mountains, which reach out to either side as
+    far as you can see. Nothing civilian ever flies there */
+export const shutIn = (a: number, b: number) => {
+  for (let z = a; z <= b; z += 10) if (biomeAt(z) === 'canyon' || !openSky(z)) return true;
+  return false;
+};
+/** civilians in the air. A news helicopter holds station over a city's roofs now and then. Once or twice a sector an airliner or private jet crosses,
+    far off: it keeps its distance ahead of you, beyond everything there is to fly through, so it's always behind the rest of the scene. You can't
+    lock on to any of them or hit them */
 function overhead(T: NonNullable<Game['traf']>, dt: number) {
-  if (G.crash) return;
-  T.airT = (T.airT ?? 4) - dt;
-  if (T.air) {
-    const a = T.air;
+  /* (the plane crash has the sky to itself) */
+  if (G.crash) return void (T.air = undefined);
+  T.airT = (T.airT ?? 4 + Math.random() * 12) - dt;
+  const a = T.air;
+  if (a) {
     a.t += dt;
     a.x += a.vx * dt;
-    a.z += a.vz * dt;
-    if (a.z < G.z + 12 || Math.abs(a.x) > 330 || a.t > 40) T.air = undefined;
-  } else if (T.airT <= 0) {
-    const s = Math.random() < 0.5 ? -1 : 1,
-      big = Math.random() < 0.55,
-      heli = biomeAt(G.z + 150) === 'city' && Math.random() < 0.5;
-    T.airT = 14 + Math.random() * 14;
-    T.air = heli
-      ? { k: 'newsheli', reg: tailNumber(), x: s * (30 + Math.random() * 10), y: 34 + Math.random() * 8, z: G.z + 210, vx: s * -0.6, vz: 9, t: 0 }
-      : { k: big ? 'airliner' : 'privatejet', reg: tailNumber(), x: s * 190, y: (big ? 74 : 56) + Math.random() * 10, z: G.z + (big ? 290 : 220), vx: -s * 34, vz: 20, t: 0 };
+    if (!a.far) {
+      a.z += a.vz * dt;
+      if (a.z < G.z + 12 || a.t > 40) T.air = undefined;
+      return;
+    }
+    a.z = G.z + a.far;
+    /* (it fades out before any mountains or tunnel come into view) */
+    a.on = Math.max(0, Math.min(1, a.on + (shutIn(G.z, G.z + 380) ? -dt * 0.7 : dt * 0.7)));
+    if (!a.on || Math.abs(a.x) > 620 || a.t > 60) T.air = undefined;
+    return;
   }
+  if (T.airT > 0) return;
+  const s = Math.random() < 0.5 ? -1 : 1,
+    big = Math.random() < 0.55;
+  T.airT = 14 + Math.random() * 14;
+  if (biomeAt(G.z + 150) === 'city' && Math.random() < 0.5) {
+    if (!shutIn(G.z, G.z + 340))
+      T.air = { k: 'newsheli', reg: tailNumber(), x: s * (30 + Math.random() * 10), y: 34 + Math.random() * 8, z: G.z + 210, vx: s * -0.6, vz: 9, t: 0, far: 0, on: 1 };
+    return;
+  }
+  if ((G.L.air ?? 0) >= 2) return;
+  if (shutIn(G.z, G.z + 420)) return void (T.airT = 3);
+  const far = big ? 760 : 620;
+  T.airT = 30 + Math.random() * 25;
+  G.L.air = (G.L.air ?? (Math.random() < 0.5 ? 1 : 0)) + 1;
+  T.air = { k: big ? 'airliner' : 'privatejet', reg: tailNumber(), x: -s * 380, y: (big ? 200 : 170) + Math.random() * 25, z: G.z + far, vx: s * 36, vz: 12, t: 0, far, on: 0.01 };
 }
 
 /* ---------- guns and roadblocks ---------- */
@@ -242,7 +265,7 @@ function guns(dt: number, on: boolean) {
     const d = r.z - G.z;
     if (Math.abs(d) > 230) continue;
     /* (a hidden path came out beyond it: never called back for one you couldn't reach) */
-    if (!r.done && d < -40 && !G.turn) {
+    if (!r.done && d < -40) {
       r.done = 3;
       if (G.siege) G.siege.all--;
       continue;
@@ -251,29 +274,53 @@ function guns(dt: number, on: boolean) {
     for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
     if (on && !r.told && d < 190 && d > 40) {
       r.told = 1;
-      radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to let the traffic through.');
+      if (!r.br) radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to let the traffic through.');
       tone(300, 200, 0.25, 'square', 0.05);
     }
     if (!r.done && r.posts.every((p) => p.gone)) {
       r.done = 2;
-      const pts = 500;
-      G.score += pts;
       for (const b of r.bars)
         if (!b.gone) {
           b.gone = 1;
           blastAt(BX(b.z) + b.x, Y(b.z) + b.y + 1, b.z, 3);
         }
+      if (r.br) {
+        blockadeDown();
+        continue;
+      }
+      const pts = 500;
+      G.score += pts;
       const q = G.siege,
         of = q ? ` ${++q.got} of ${q.all}` : '';
       popText(W / 2, H * 0.28, `Roadblock${of} cleared +${pts}`, '#fff3e6', 1.8);
       announce(`Roadblock${of} cleared. The traffic is moving again. ${pts} points.`);
       tone(660, 990, 0.2, 'triangle', 0.07);
-    } else if (!r.done && d < -6 && on && !G.turn && !comeRound(r)) {
+    } else if (!r.done && d < -6 && on) {
+      if (r.br) blockadeMissed();
+      else if (fallBack(r)) continue;
       /* (out of passes) */
       r.done = 1;
-      if (r.told) announce('You left the roadblock standing. The traffic is stuck behind it.');
+      if (r.told && !r.br) announce('You left the roadblock standing. The traffic is stuck behind it.');
     }
   }
+}
+/** a roadblock you've gone past, still standing: once, those left at it pull back up the street and set up again well ahead of you. (The view
+    never leaves the street.) True if there was room for it */
+function fallBack(r: RoadBlock) {
+  if (r.rounds || G.boss || G.train || G.af || G.cave || G.dive || G.dfOnly) return false;
+  const L = G.L,
+    to = Math.round(G.z + Math.max(250, G.v * 7)),
+    in2 = (z: number, pad = 0) => z > r.z - 1 && z < to + 60 + pad;
+  if (to > L.len - 160 || zoneAt(L, to) !== 'city' || zoneAt(L, to + 60) !== 'city') return false;
+  if (L.hops?.some((h) => in2(h.z)) || L.forks.some((f) => in2(f.zc, 40)) || L.gates.some((g) => Math.abs(g.z - to) < 60) || L.towers.some((t) => Math.abs(t.z - to) < 70)) return false;
+  if (L.city!.roads.some((q) => q !== r && Math.abs(q.z - to) < 90) || L.city!.stops.some((s) => Math.abs(s - to) < STREET / 2 + 8)) return false;
+  const by = to - r.z;
+  r.z = to;
+  r.rounds = 1;
+  for (const o of [...r.posts, ...r.bars]) o.z += by;
+  radio('copilot', 'Roadblock still standing. They’re pulling back up the street!', 'They’ll set up again ahead. One more chance at those gun posts.');
+  tone(260, 420, 0.5, 'sawtooth', 0.05);
+  return true;
 }
 /** a city with two roadblocks or more is under blockade: clearing them all is what you're here for. (After a checkpoint,
     the ones still ahead.) */
@@ -420,8 +467,14 @@ function crossings(dt: number, on: boolean) {
     if (f?.t != null && f.t < TOPPLE + 1) {
       const was = f.t;
       f.t += dt;
+      /* (dust and noise as each part of it lands) */
+      for (const [at, up] of [[0.9, -12], [1.5, -8], [2, -4]])
+        if (was < at && f.t >= at) {
+          blastAt(BX(h.z + h.len * LIES) + f.s * (12 - at * 5), Y(h.z) + up, h.z + h.len * LIES, 7);
+          crunch(0.5, 0.7, 500);
+        }
       if (was < TOPPLE && f.t >= TOPPLE) {
-        blastAt(BX(h.z + h.len * LIES) - f.s * 6, Y(h.z) - 4, h.z + h.len * LIES, 12);
+        blastAt(BX(h.z + h.len * LIES) , Y(h.z) - 3, h.z + h.len * LIES, 12);
         if (!S.calm) G.shake = Math.max(G.shake, 0.35);
         crunch(1, 1.6, 400);
         tone(70, 25, 1.1, 'sawtooth', 0.12);
@@ -433,7 +486,7 @@ function crossings(dt: number, on: boolean) {
       boom(W / 2, H / 2, 60, '#ffb347', true);
       crunch(1, 1.4, 500);
       if (!S.calm) G.shake = Math.max(G.shake, 0.45);
-      announce('You crashed into the fallen tower.');
+      announce('You crashed into the rubble.');
       hurt();
     }
     if (h.set) continue;
@@ -448,7 +501,7 @@ function crossings(dt: number, on: boolean) {
       h.told = 1;
       if (f) {
         f.t = 0;
-        radio('copilot', 'Tower coming down across the street!', 'Aim left or right to cross over the roofs.');
+        radio('copilot', 'That building is collapsing into the street!', 'The rubble will block it. Aim left or right to cross over the roofs.');
         tone(300, 90, 1.2, 'sawtooth', 0.07);
       } else if (h.valley) announce('Low ridges either side. Aim left or right to cross into the next valley, or stay in this one.');
       else announce('Open roofs either side. Aim left or right to cross into the next street, or stay in this one.');
@@ -529,7 +582,10 @@ export function stepCity(dt: number, on: boolean) {
   if (!G.L.city || off) {
     G.duck = null;
     G.cueB = false;
-    if (G.traf) G.traf.cars = [];
+    if (G.traf) {
+      G.traf.cars = [];
+      G.traf.air = undefined;
+    }
     return;
   }
   traffic(dt);

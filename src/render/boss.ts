@@ -137,10 +137,10 @@ function calmLines(from: number) {
   if (!rec.on) return;
   for (let i = from; i < rec.parts.length; i++) {
     const p = rec.parts[i],
-      d = p.v[0]?.[2] ?? 0;
-    if (!p.e.length) continue;
+      d = p.v[0] ? Math.hypot(...p.v[0]) : 0;
+    if (!p.e.length || p.beam) continue;
     p.quiet = 1;
-    p.k = (p.k ?? Math.min(1, 0.6 + p.lw * 0.4)) * Math.max(0.45, Math.min(1, 60 / Math.max(1, d)));
+    p.k = (p.k ?? Math.min(1, 0.6 + p.lw * 0.4)) * Math.max(rec.all ? 0.65 : 0.45, Math.min(1, 60 / Math.max(1, d)));
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
@@ -227,7 +227,7 @@ function milSeg(b: Boss, g: BossSeg, fade: number) {
     g.sr = (ext * 0.9 * (b.S || 1) * F) / m[2];
     g.cz = m[2];
     /* the whole piece counts for aiming and auto-fire, not just a circle at its middle */
-    if (Q) {
+    if (Q && !V.some((v) => cs(...bWorld(v[0], v[1], v[2], 0))[2] < NEAR)) {
       let x0 = 1e9,
         y0 = 1e9,
         x1 = -1e9,
@@ -269,6 +269,7 @@ export function bossDraw() {
   const lev = G.boss?.kind === 'leviathan';
   occ.test = lev ? levHides() : G.af?.bs && G.boss && solid(G.boss) ? hides(G.boss) : null;
   const from = rec.parts.length;
+  rec.all = rec.on && !!G.af?.bs;
   layers.on = lev && !rec.on;
   layers.far = layers.on ? levFar() : null;
   layers.tower = layers.on ? levHides(true) : null;
@@ -277,6 +278,7 @@ export function bossDraw() {
     drawBoss();
   } finally {
     calmLines(from);
+    rec.all = false;
     flushLayers();
     layers.on = false;
     water.on = false;
@@ -299,22 +301,16 @@ function drawBoss() {
     for (const g of G.boss!.segs) g.sx = null;
     return drawNuke();
   }
-  /* (the Maw, away out of the arena) */
-  if (G.boss!.ret === 'away') {
-    G.boss!.core.sx = null;
-    for (const g of G.boss!.segs) g.sx = null;
-    return;
-  }
   const b = G.boss!,
     dying = b.phase === 'die',
     /* (the Bastion stays solid as it falls, then blows up) */
-    fade = dying && b.kind !== 'bastion' ? Math.max(0, b.dieT / 2.2) : 1;
+    fade = dying && b.kind !== 'bastion' ? Math.max(0, Math.min(1, b.dieT / (b.sunk != null ? 0.7 : 2.2))) : 1;
   const co = b.def.coreAt ? b.def.coreAt(b) : ([0, 0, 0] as V3),
     cc = cs(...bWorld(co[0], co[1], co[2], 0));
   /* (in the open its middle can be behind you while its bow is still ahead, and nothing's a target until it's drawn) */
   const wide = !!G.af?.bs;
   if (wide) for (const g of [...b.segs, b.core]) g.sx = null;
-  if (cc[2] < (wide ? -80 : NEAR * 2)) return;
+  if (!rec.all && cc[2] < (wide ? -80 * (b.S || 1) : NEAR * 2)) return;
   const k = (F / Math.max(NEAR * 2, cc[2])) * (b.S || 1);
   bossExtras(b, fade);
   const rot = b.rot * b.def.spin,

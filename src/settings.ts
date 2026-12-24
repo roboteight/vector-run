@@ -24,8 +24,6 @@ export interface Settings {
   meters: boolean;
   /** target markers on bosses, carriers and trains always solid, not only near your aim */
   marks: boolean;
-  /** hold the game still, with no countdown, while you make a choice that would otherwise be live (the War Machine's charge) */
-  wait: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
   dogfight: boolean;
   /** who flies in a dogfight: you, the whole time (free), or the game, going after one enemy at a time while you just
@@ -78,7 +76,6 @@ export const S: Settings = {
   radar: true,
   meters: true,
   marks: false,
-  wait: false,
   dogfight: true,
   pilot: 'free',
   fly: 'mouse',
@@ -100,7 +97,26 @@ try {
 } catch {
   /* corrupt settings: keep defaults */
 }
-export const save = () => write('vector-run-settings', JSON.stringify(S));
+/** dev only: ?opts=assist:1,speed:0.85 sets those options for this page alone (levels.html makes these links). What
+    you'd chosen yourself is kept here and is what gets saved, unless you change that option in play */
+const lent = new Map<string, { own: unknown; now: unknown }>();
+if (import.meta.env.DEV) {
+  const all = S as unknown as Record<string, unknown>;
+  for (const [k, v] of (new URLSearchParams(location.search.replace(/\?/g, '&')).get('opts') ?? '').split(',').map((o) => o.split(':'))) {
+    if (!v || !Object.hasOwn(all, k)) continue;
+    const own = all[k],
+      now = typeof own === 'boolean' ? v === '1' : typeof own === 'number' ? +v : v;
+    lent.set(k, { own, now });
+    all[k] = now;
+  }
+}
+export const save = () => {
+  const out: Record<string, unknown> = { ...S };
+  for (const [k, { own, now }] of lent)
+    if (out[k] === now) out[k] = own;
+    else lent.delete(k);
+  write('vector-run-settings', JSON.stringify(out));
+};
 
 export let best = +(read('vector-run-best', 'rail-shooter-best', 'rr-best') || 0);
 export function setBest(v: number) {

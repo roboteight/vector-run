@@ -58,7 +58,7 @@ export function shadow(x0: number, x1: number, z0: number, z1: number, y: number
   };
   if (rec.on) {
     const v = pad(0).map((p) => cs(...bWorld(p[0], p[1], p[2], 0)));
-    if (v.every((c) => c[2] > NEAR))
+    if (rec.all || v.every((c) => c[2] > NEAR))
       rec.parts.push({ v, e: [], col: '#000000', lw: 0, solid: false, faces: [v.map((_, i) => i)], fill: '#050102' });
     return;
   }
@@ -68,7 +68,7 @@ export function shadow(x0: number, x1: number, z0: number, z1: number, y: number
     [0, 0.6],
   ]) {
     const Q = pad(g).map((p) => cs(...bWorld(p[0], p[1], p[2], 0)));
-    if (Q.some((c) => c[2] < NEAR)) return;
+    if (!rec.all && Q.some((c) => c[2] < NEAR)) return;
     ctx.beginPath();
     Q.forEach((c, i) => {
       const x = W / 2 + (c[0] / c[2]) * F,
@@ -229,7 +229,7 @@ function launchSmoke(b: Boss, fade: number) {
   for (const s of b.smk ?? []) {
     const k = s.t / 1.6,
       c = cs(...bWorld(s.p[0] + Math.sin(s.t * 3 + s.p[0]) * k, s.p[1] + k * 5, s.p[2] - k * 3, 0));
-    if (c[2] < NEAR) continue;
+    if (c[2] < NEAR && !rec.all) continue;
     const r = Math.min(60, ((1.5 + k * 5) * F) / c[2]),
       x = W / 2 + (c[0] / c[2]) * F,
       y = H / 2 - (c[1] / c[2]) * F,

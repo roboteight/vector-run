@@ -47,8 +47,10 @@ export const isBox = (i: number) => i === 0 || i === 1 || i === 10 || i === 11;
 export const isPod = (i: number) => i === 4 || i === 5 || i === 12 || i === 13;
 /** the two cannon turrets, which never stop following you */
 export const isChin = (i: number) => i === 6 || i === 14;
-/** it rides up from between the engines as the cowls open, so you can hit it from any side */
-export const gunshipCore = (b: Boss): V3 => [0, 9.6 + b.open * 6, 9];
+/** how high its main rotor turns: well clear of the reactor when that's up */
+export const ROTOR = 25;
+/** it rides up from between the engines as the cowls open, so you can hit it from any side, and stops short of the rotor */
+export const gunshipCore = (b: Boss): V3 => [0, 9.6 + b.open * 5, 10];
 /** which weapons turn on their own */
 export const swivels = (i: number) => (i >= 6 && i <= 9) || i === 14;
 /** which way it points at rest, and how far either side it can turn (radians, 0 is straight ahead) */

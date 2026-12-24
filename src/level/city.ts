@@ -133,7 +133,7 @@ export function roofAt(L: Level, x: number, z: number, pad = 6) {
 
 /** lay out every city in a sector whose shape is settled */
 export function buildCity(L: Level, seed: number, n: number): City | null {
-  if (!L.zones.some((q) => q.b === 'city' || q.b === 'road')) return null;
+  if (!L.zones.some((q) => q.b === 'city' || q.b === 'road' || q.b === 'bridge')) return null;
   const r = rng(seed + n * 7919 + 2222),
     C: City = { blocks: [], spans: [], guns: [], props: [], roads: [], stops: [], lights: new Map(), wires: [] },
     base = LOW.city!,
@@ -186,6 +186,14 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
   }
   /* (with the valleys' crossings, level/valley.ts: they're counted in order along the track) */
   L.hops = [...L.hops, ...vales].sort((a, b) => a.z - b.z);
+  /* the blockades on a suspension bridge: gun posts in both lanes (a third between them later on) behind a row of barriers */
+  for (const z of L.convoy?.br?.stops ?? []) {
+    const hp = 5 + Math.round(n * 0.6),
+      y = LOW.bridge!,
+      post = (x: number): CityBit => ({ ct: 1, foe: 1, kind: 'post', x, y, z, hp, max: hp, hit: 0, t: 0.8 + Math.abs(x) * 0.1 }),
+      bar = (x: number): CityBit => ({ ct: 1, kind: 'bar', x, y, z: z - 4, hp: 3, max: 3, hit: 0, t: 0 });
+    C.roads.push({ br: 1, z, posts: (n >= 12 ? [-8, 0, 8] : [-6.5, 6.5]).map(post), bars: [-10.4, -6.2, -2.1, 2.1, 6.2, 10.4].map(bar) });
+  }
   let lastSpan = 0,
     lastLow = 0,
     lastGun = 0,
@@ -254,9 +262,12 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
       }
       const mid = z + len / 2;
       /* now and then the avenue runs underneath a whole row of buildings, and you fly over their roofs */
-      if (!wide && !by && mid - lastOver > 700 && r() < 0.45 && free(mid, 120, 100) && free(z, 60, 60)) {
+      if (!wide && !by && len >= 56 && mid - lastOver > 700 && r() < 0.45 && free(mid, 120, 100) && free(z, 60, 60)) {
         lastOver = mid;
-        for (let a = z + 2; a < z + len - 14; a += 24) C.blocks.push({ z: a, d: Math.min(20, z + len - a), x0: c0 - FRONT + 1 + r() * 3, x1: c0 + FRONT - 1 - r() * 3, top: -8.5 + r() * 2.5, st: dt === 'homes' ? 5 : 0, dk, seed: Math.floor(r() * 1e6), over: 1 });
+        /* (always three deep or more, side by side like the rest of the block: never one on its own) */
+        const rows = Math.max(3, Math.floor((len - 2) / 24)),
+          deep = (len - 2) / rows;
+        for (let a = z + 1, k = 0; k < rows; k++, a += deep) C.blocks.push({ z: a, d: deep - 1.5, x0: c0 - FRONT + 1 + r() * 3, x1: c0 + FRONT - 1 - r() * 3, top: -8.5 + r() * 2.5, st: dt === 'homes' ? 5 : 0, dk, seed: Math.floor(r() * 1e6), over: 1 });
       } else if (!wide && !two && dt !== 'homes' && !inCrash(L, z, z + len)) {
         /* an air bridge from one side to the other: most are high enough to pass under; a low one is in your way,
            so go over it or duck under */
@@ -335,7 +346,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
         }
       }
       /* a roadblock across the avenue: two gun posts and the barriers between them */
-      if (!wide && !two && n >= 5 && mid - lastRoad > (besieged(n) ? Math.max(330, L.len / 8) : 560) && C.roads.length < 6 && !busy(mid, mid) && lastOver !== mid && (r() < 0.6 || besieged(n)) && free(mid, 60, 60)) {
+      if (!wide && !two && n >= 5 && mid - lastRoad > (besieged(n) ? Math.max(330, L.len / 8) : 560) && C.roads.filter((q) => !q.br).length < 6 && !busy(mid, mid) && lastOver !== mid && (r() < 0.6 || besieged(n)) && free(mid, 60, 60)) {
         lastRoad = mid;
         const hp = 6 + n,
           post = (x: number): CityBit => ({ ct: 1, foe: 1, kind: 'post', x: c0 + x, y: base, z: mid, hp, max: hp, hit: 0, t: 0.6 + Math.abs(x) * 0.1 }),
@@ -384,6 +395,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
     L.waves = L.waves.filter((w) => w.type === 'pu' || !inCrash(L, w.z));
     L.drops = L.drops.filter((d) => !inCrash(L, d - 60, d + 60));
   }
+  C.roads.sort((a, b) => a.z - b.z);
   return C;
 }
 /** you've chosen a street at a crossing (0: you're staying in this one): the city past it moves over to match */

@@ -18,14 +18,16 @@ import { G } from '../state';
 import type { AirFight, Boss, BossKind, V3 } from '../types';
 import { airSize, tailNumber } from '../game/civShape';
 import { CIVS, civCol, drawCiv, FLYERS } from '../render/civ';
+import { boatAtSea, drawBoat, BOATS, CIV_BOATS, OUR_BOATS, type BoatKind } from '../render/boats';
 import { Solid } from '../render/solid';
+import { swell } from '../game/swell';
 import { scenes } from './three';
 import { able, allAtOnce, FIGHTS, type Attack, type How, type Show } from './fights';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-type Set3 = 'boss' | 'enemy' | 'civ';
+type Set3 = 'boss' | 'enemy' | 'friend' | 'civ';
 /** a unit that isn't a boss: its name, how it's drawn, and whether it flies. solid3: it's a hand-built model, not a drawing */
 interface Unit {
   id: string;
@@ -34,6 +36,8 @@ interface Unit {
   col: string;
   draw: (t: number, col: string) => void;
   solid3?: number;
+  /** it's afloat: which boat it is, on water with waves in it */
+  boat?: BoatKind;
 }
 const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'train'];
 /** where the boss stands, down the track */
@@ -52,7 +56,7 @@ interface Shot {
   big: number;
 }
 
-export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, reach: (r: number) => number) {
+export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>) {
   const box = $('viewer'),
     bay = $('bay'),
     canvas = $<HTMLCanvasElement>('hg-cv'),
@@ -72,16 +76,24 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   /* everything else to look at */
   const cards = new Map([...document.querySelectorAll<HTMLElement>('.card[data-id]')].map((c) => [c.dataset.id!, c])),
     LISTS: Record<Exclude<Set3, 'boss'>, Unit[]> = {
-      enemy: [...cards].map(([id, c]) => ({
+      friend: [...cards].filter(([, c]) => c.dataset.side).map(([id, c]) => ({
+        id,
+        name: c.querySelector('h3')!.textContent!.trim(),
+        air: !['sledge', 'gjeep', 'gtank', 'gapc', 'gtruck'].includes(id),
+        col: '#2ee8ff',
+        /* (built round z 60: carried out to where everything here stands) */
+        draw: friends[id],
+      })),
+      enemy: [...cards].filter(([, c]) => !c.dataset.side).map(([id, c]) => ({
         id,
         name: c.querySelector('h3')!.textContent!.trim(),
         air: !ON_LAND.includes(id),
         col: c.querySelector<HTMLElement>('.chip')?.style.getPropertyValue('--c').trim() || '#2ee8ff',
         draw: enemies[id],
-        /* (the first enemies are hand-built models, this far across) */
-        solid3: ({ grub: 2.2, wisp: 2.4, imp: 2.6, orb: 3.5, worm: 5.6, bul: 2.2 } as Record<string, number>)[id],
+        /* (plasma is a hand-built model, this far across) */
+        solid3: ({ bul: 2.2 } as Record<string, number>)[id],
       })),
-      civ: CIVS.map(([id, name]) => ({
+      civ: [...CIVS.map(([id, name]): Unit => ({
         id,
         name,
         air: FLYERS.includes(id) || id === 'hover' || id === 'hoverpod',
@@ -92,14 +104,21 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
           drawCiv(m, id, col, 2, t * 9, t, regs.get(id));
           m.paint();
         },
-      })),
+      })), ...CIV_BOATS.map((id): Unit => ({ id, name: BOATS[id].name, air: false, col: BOATS[id].col, draw() {} }))],
     },
     /* (each aircraft's tail number: a new one every time you open it) */
     regs = new Map<string, string>(),
     /* the hand-built models live in the world: this carries them into the camera's space */
     world = new THREE.Group(),
-    models = scenes({ root: world } as unknown as Stage, reach);
+    models = scenes({ root: world } as unknown as Stage);
   world.matrixAutoUpdate = false;
+  for (const [g, side] of [['civ', 'civ'], ['enemy', 'foe'], ['friend', 'ours']] as const)
+    for (const u of LISTS[g]) {
+      const k = OUR_BOATS[u.id] ?? (u.id in BOATS ? (u.id as BoatKind) : null);
+      if (!k) continue;
+      if (side === 'ours') u.col = '#8fd4ff';
+      Object.assign(u, { boat: k, draw: (t: number, col: string) => boatAtSea(k, col, 2, t, side, (p) => [-p[0], p[1], BZ - p[2]], (x, z) => water(-x - X0, BZ - z - Z0)) });
+    }
   let set: Set3 = 'boss',
     unit: Unit | null = null,
     /** where the middle of the floor is */
@@ -117,7 +136,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     shots: Shot[] = [],
     booms: { p: V3; t: number; big: number }[] = [],
     was = 0,
-    scroll = 0,
+    /** how far the floor has slid, across and away, as you look at it */
+    drift = [0, 0],
     /** the left edge of the boss, whether your craft is parked beside it, and whether the camera is on your craft */
     edge = 0,
     beside = true,
@@ -164,6 +184,15 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       shots.push({ p, to, how, arc: o.arc ?? 0, T: o.T ?? (how === 'rail' ? 0.4 : how === 'missile' ? 1.3 : 0.85), t: 0, big: o.big ?? 1 });
     },
   };
+
+  /** how big the waves are beside this one, and how high they stand at a place across and along from the middle of the floor. The water slides by with it,
+      and turns with the model, like the floor */
+  const waves = () => Math.max(0.35, R / 15),
+    water = (x: number, z: number, s = waves()) => {
+      const c = Math.cos(eye.yaw),
+        n = Math.sin(eye.yaw);
+      return swell(x * c - z * n - drift[0], x * n + z * c - drift[1], show.t, s, PS.calm);
+    };
 
   /** put a fresh one on the floor, in the version and condition chosen */
   function build() {
@@ -222,7 +251,9 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       hi = b.max.toArray();
     } else {
       setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
-      for (const p of record(() => u.draw(show.t, u.col)))
+      /* (a boat's measured without its wake, which trails a long way behind) */
+      const b = u.boat;
+      for (const p of record(() => (b ? drawBoat(new Solid((q) => [-q[0], q[1], BZ - q[2]]), b, u.col, 0, 0, 'civ', new Solid(() => [0, 0, BZ])) : u.draw(show.t, u.col))))
         for (const v of p.v) {
           const w = wsOf(v);
           for (let i = 0; i < 3; i++) {
@@ -237,7 +268,11 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     X0 = mid[0];
     Z0 = mid[2];
     /* (a hover car flies as high as your craft beside it) */
-    show.ground = lo[1] - (u.id.startsWith('hover') ? 5 : u.air ? R * 0.45 : 0);
+    if (u.boat) {
+      /* (its waterline stays where it is, whatever is under it) */
+      mid[1] = hi[1] / 2;
+      show.ground = 0;
+    } else show.ground = lo[1] - (u.id.startsWith('hover') ? 5 : u.air ? R * 0.45 : 0);
   }
   /** (a bit of drawing, recorded as shapes in the camera's space) */
   function record(draw: () => void): Part[] {
@@ -270,7 +305,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   function pose(dt: number) {
     if (unit) {
       show.t += dt;
-      if (set === 'civ' && !unit.air) scroll -= dt * 9;
+      if (unit.boat) slip(dt * Math.min(BOATS[unit.boat].v, R * 1.6));
+      else if (set === 'civ' && !unit.air) slip(-dt * 9);
       return;
     }
     const b = show.b,
@@ -305,7 +341,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     seat();
     F.feet?.(show);
     show.gait = (show.gait + (dt / 1.7) * show.walk) % 1;
-    scroll += show.slide * show.walk * dt;
+    slip(show.slide * show.walk * dt);
     G.af!.p = show.at;
     /* its guns turn to follow the target */
     const q = bLocal(show.at);
@@ -317,7 +353,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
         want = arc[0] + clamp(wrap(levAim(b, p) - arc[0]), -arc[1], arc[1]),
         e = dt ? Math.min(1, dt * 7) : 1,
         lob = milShot(b, g.i, 0).arc ?? 0,
-        tip = F.tips && !(kind === 'widow' && g.i > 9 && g.i < 13),
+        tip = F.tips && !(kind === 'widow' && (g.i < 8 || (g.i > 9 && g.i < 13))),
         el = tip ? ((g.lock ?? 0) > b.t ? 1 : 0.15) : lob > 10 ? 0.8 : clamp(Math.atan2(q[1] - p[1], Math.hypot(q[0] - p[0], q[2] - p[2])), -0.6, 0.6) + (lob > 3 ? 0.15 : 0);
       g.yw = (g.yw ?? want) + wrap(want - (g.yw ?? want)) * e;
       g.el = (g.el ?? el) + (el - (g.el ?? el)) * e;
@@ -361,13 +397,24 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
 
   /** where your craft is parked: level with the boss, off its right wing tip, at the same scale */
   const you = (): V3 => [edge - (unit ? 9 : 13), unit?.id.startsWith('hover') ? mid[1] : show.ground + Math.max(unit ? 3.5 : 8, (mid[1] - show.ground) * 0.6), Z0];
-  /** the floor it stands on, or the water under it, sliding by as it walks */
+  /** slide the floor along under it, whichever way it's turned */
+  const slip = (d: number) => {
+    drift[0] -= Math.sin(eye.yaw) * d;
+    drift[1] += Math.cos(eye.yaw) * d;
+  };
+  /** the floor it stands on, or the water under it, sliding by as it walks. It keeps still as you turn the model: only the model turns */
   function floor() {
+    if (unit?.boat) return ocean();
     const cell = R / 4,
       N = 24,
       y = show.ground,
       base = !unit && f().sea ? '#1f8fb8' : look.col,
-      off = scroll % cell;
+      [na, nc] = drift.map((d) => Math.floor(d / cell)),
+      oa = drift[0] - na * cell,
+      off = drift[1] - nc * cell,
+      ca = Math.cos(eye.yaw),
+      sa = Math.sin(eye.yaw),
+      at = (a: number, c: number): V3 => [X0 + a * ca + c * sa, y, Z0 - a * sa + c * ca];
     /* (solid, so whatever stands on it is seen to: only just darker than the space round it) */
     if (unit || !f().sea) {
       const far = R * 5,
@@ -376,18 +423,64 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       rec.parts.push({ v: v.map((q) => cs(...q)), e: [], col: base, lw: 0, solid: false, faces: [[0, 1, 2, 3]], fill: '#000000' });
     }
     for (let i = -N; i <= N; i++) {
-      const x = i * cell;
+      const x = i * cell + oa;
       for (let j = -N; j < N; j++) {
         /* (fading out into the dark) */
         const z = j * cell + off,
           k1 = 1 - Math.hypot(x, z + cell / 2) / (N * cell),
           k2 = 1 - Math.hypot(z, x + cell / 2) / (N * cell),
-          h = i % 6 === 0 ? 0.42 : 0.22;
-        if (k1 > 0.03) line([[X0 + x, y, Z0 + z], [X0 + x, y, Z0 + z + cell]], shade(base, h * k1), 0.5);
-        if (k2 > 0.03 && i < N) line([[X0 + x, y, Z0 + z], [X0 + x + cell, y, Z0 + z]], shade(base, 0.22 * k2), 0.5);
+          h = (i - na) % 6 === 0 ? 0.42 : 0.22;
+        if (k1 > 0.03) line([at(x, z), at(x, z + cell)], shade(base, h * k1), 0.5);
+        if (k2 > 0.03 && i < N) line([at(x, z), at(x + cell, z)], shade(base, 0.22 * k2), 0.5);
       }
     }
     line(ring([X0, y + R * 0.002, Z0], R * 0.75), shade(base, 0.7), 1);
+  }
+  /** open water, rising and falling: solid, so hulls sit in it, with the crests brighter than the troughs and foam breaking along the highest */
+  function ocean() {
+    const cell = R / 5,
+      N = 28,
+      s = waves(),
+      top = Math.pow(s, 0.6) * (PS.calm ? 0.45 : 1),
+      [na, nc] = drift.map((d) => Math.floor(d / cell)),
+      oa = drift[0] - na * cell,
+      oc = drift[1] - nc * cell,
+      ca = Math.cos(eye.yaw),
+      sa = Math.sin(eye.yaw),
+      W1 = N * 2 + 1,
+      P: V3[] = [],
+      H: number[] = [];
+    for (let i = -N; i <= N; i++)
+      for (let j = -N; j <= N; j++) {
+        const a = i * cell + oa,
+          c = j * cell + oc,
+          h = swell(a - drift[0], c - drift[1], show.t, s, PS.calm);
+        H.push(h / top);
+        P.push(cs(X0 + a * ca + c * sa, h, Z0 - a * sa + c * ca));
+      }
+    const at = (i: number, j: number) => i * W1 + j,
+      dark: number[][] = [];
+    for (let i = 0; i < W1; i++)
+      for (let j = 0; j < W1; j++) {
+        const q = at(i, j),
+          k = 1 - Math.hypot(i - N, j - N) / N;
+        if (k <= 0.02) continue;
+        const seg = (e: number, kk: number) => {
+          if (P[q][2] < NEAR || P[e][2] < NEAR) return;
+          const h = (H[q] + H[e]) / 2,
+            lift = clamp(0.5 + h * 0.62, 0, 1),
+            fade = Math.min(1, k * 1.6);
+          rec.parts.push(polyPart([P[q], P[e]], h > 0.62 && kk === 1 ? shade('#bfeeff', 0.7 * fade) : shade('#1fa2d8', (0.16 + lift * 0.62) * fade * kk), h > 0.62 && kk === 1 ? 1 : 0.5, { k: -1 }));
+        };
+        /* (crests run across; the lines along are fainter) */
+        if (i < W1 - 1) seg(at(i + 1, j), 1);
+        if (j < W1 - 1) seg(at(i, j + 1), 0.55);
+        if (i < W1 - 1 && j < W1 - 1) {
+          const f = [q, at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+          if (f.every((e) => P[e][2] > NEAR)) dark.push(f);
+        }
+      }
+    rec.parts.push({ v: P, e: [], col: '#1fa2d8', lw: 0, solid: false, faces: dark, fill: '#02111c' });
   }
   /** where its wheels, treads or feet meet the floor: bright marks, so you can see its weight on it */
   function contact(from: number) {
@@ -467,7 +560,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       cp = Math.cos(eye.tilt),
       sp = Math.sin(-eye.tilt),
       /* (never under the floor) */
-      y = Math.max(show.ground + Math.min(1.5, R * 0.05), look0[1] - dist * sp);
+      y = Math.max(show.ground + (unit?.boat ? Math.pow(waves(), 0.6) * 1.2 + R * 0.04 : Math.min(1.5, R * 0.05)), look0[1] - dist * sp);
     stage!.size(w, h, FOV);
     stage!.camera.far = 6000;
     stage!.camera.setViewOffset(w, h, -free / 2, 0, w, h);
@@ -477,8 +570,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       const from = rec.parts.length;
       if (!unit) bossDraw();
       else if (!unit.solid3) unit.draw(show.t, pal || unit.col);
-      if (unit ? !unit.air && !unit.solid3 : !f().air && !f().sea) contact(from);
-      if (beside) drawCraft(you(), 0, show.t);
+      if (unit ? !unit.air && !unit.solid3 && !unit.boat : !f().air && !f().sea) contact(from);
+      if (beside && unit?.id !== 'craft') drawCraft(you(), 0, show.t);
       if (!unit) fly();
     });
     const next = batch(parts, dpr, mats, face, dots, spare);
@@ -523,7 +616,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   const label = () =>
     canvas.setAttribute(
       'aria-label',
-      unit ? `3D model of the ${unit.name}, ${set === 'civ' ? 'a civilian' : 'an enemy'}.${beside ? (close ? ' The view is close up on your craft beside it.' : ' Your craft is beside it, at the same scale.') : ''}` : `3D model of the ${BDEF[kind].name}, ${VERSIONS[loop]} version. Condition: ${state().name}. ${atk === IDLE ? 'Idle.' : `Attack: ${atk.name}.`}${beside ? (close ? ' The view is close up on your craft, parked beside it.' : ' Your craft is beside it, to scale.') : ''}`,
+      unit ? `3D model of the ${unit.name}, ${set === 'civ' ? 'a civilian' : set === 'friend' ? 'on your side' : 'an enemy'}.${beside ? (close ? ' The view is close up on your craft beside it.' : ' Your craft is beside it, at the same scale.') : ''}` : `3D model of the ${BDEF[kind].name}, ${VERSIONS[loop]} version. Condition: ${state().name}. ${atk === IDLE ? 'Idle.' : `Attack: ${atk.name}.`}${beside ? (close ? ' The view is close up on your craft, parked beside it.' : ' Your craft is beside it, to scale.') : ''}`,
     );
   function attacks() {
     const all = list();
@@ -560,7 +653,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       pick.replaceChildren(...roll().map(([v, n]) => new Option(n, v)));
       /* (versions, conditions and attacks are for bosses; enemies keep their own colours) */
       for (const x of bay.querySelectorAll<HTMLElement>('[data-for=boss]')) x.hidden = to !== 'boss';
-      $('hg-dye').hidden = to === 'enemy';
+      $('hg-dye').hidden = to === 'enemy' || to === 'friend';
     }
     for (const r of document.querySelectorAll<HTMLInputElement>('[name=hg-set]')) r.checked = r.value === String(SETS.indexOf(to));
     if (to === 'boss') {
@@ -574,7 +667,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     booms = [];
     atk = IDLE;
     $('hg-name').textContent = unit.name;
-    $('hg-aka').textContent = to === 'civ' ? 'Civilian' : 'Enemy';
+    $('hg-aka').textContent = to === 'civ' ? 'Civilian' : to === 'friend' ? 'On your side' : 'Enemy';
     dyes(unit.col);
     pal = '';
     bay.style.setProperty('--a', unit.col);
@@ -630,8 +723,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     loop = i;
     remodel();
   });
-  const SETS: Set3[] = ['boss', 'enemy', 'civ'];
-  keys('hg-set', ['Bosses', 'Enemies', 'Civilians'], 0, (i) => go(SETS[i], SETS[i] === 'boss' ? kind : LISTS[SETS[i] as 'civ'][0].id));
+  const SETS: Set3[] = ['boss', 'enemy', 'friend', 'civ'];
+  keys('hg-set', ['Bosses', 'Enemies', 'Friendly', 'Civilians'], 0, (i) => go(SETS[i], SETS[i] === 'boss' ? kind : LISTS[SETS[i] as 'civ'][0].id));
   pick.addEventListener('change', () => go(set, pick.value));
   const turn = (d: number) => {
     const n = pick.options.length;
@@ -668,11 +761,11 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     paint();
   });
 
-  /* ---------- the camera: buttons, or drag it ---------- */
+  /* ---------- turning the model: buttons, or drag it (it's the camera that goes round, and the floor goes with it) ---------- */
   const move = (yaw: number, tilt: number, zoom = 1) => {
     eye.yaw = wrap(eye.yaw + yaw);
     eye.tilt = clamp(eye.tilt + tilt, -0.35, 1.35);
-    eye.zoom = clamp(eye.zoom * zoom, 0.4, 2.2);
+    eye.zoom = clamp(eye.zoom * zoom, 0.2, 2.6);
     if (!playing) paint();
   };
   const CAM: Record<string, () => void> = {
@@ -695,6 +788,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     canvas.classList.add('held');
   });
   canvas.addEventListener('pointermove', (e) => {
+    /* (a real move over the model, not the page sliding under a still pointer) */
+    if (e.movementX || e.movementY) over = true;
     const p = held.get(e.pointerId);
     if (!p) return;
     const gap = () => {
@@ -715,11 +810,15 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     if (!held.size) canvas.classList.remove('held');
   };
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(n, drop);
-  /* (on the page, plain scrolling still scrolls the page) */
+  /* scrolling zooms once you've moved over the model. Scrolling down the page, with the model only passing under the pointer, still scrolls the page */
+  let over = false,
+    paged = 0;
+  canvas.addEventListener('pointerleave', () => (over = false));
+  addEventListener('scroll', () => ((paged = performance.now()), (over = false)), { passive: true });
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (!e.ctrlKey && !e.metaKey && !document.fullscreenElement) return;
+      if (!e.ctrlKey && !e.metaKey && !document.fullscreenElement && (!over || performance.now() - paged < 250)) return;
       e.preventDefault();
       move(0, 0, Math.exp(clamp(e.deltaY, -60, 60) * 0.004));
     },
@@ -729,7 +828,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     hint = () => {
       const on = document.fullscreenElement === bay;
       full.textContent = on ? 'Exit full screen' : 'Full screen';
-      $('hg-hint').textContent = on ? 'Drag to turn • Scroll to zoom' : 'Drag to turn • Ctrl or ⌘ + scroll to zoom';
+      $('hg-hint').textContent = 'Drag to turn • Scroll or pinch to zoom';
     };
   if (!document.fullscreenEnabled) full.hidden = true;
   full.addEventListener('click', () => void (document.fullscreenElement ? document.exitFullscreen() : bay.requestFullscreen()));
@@ -748,7 +847,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     b.append(n);
     b.addEventListener('click', () => {
       if (c.dataset.boss) go('boss', c.dataset.boss);
-      else go('enemy', c.dataset.id!);
+      else go(c.dataset.side ? 'friend' : 'enemy', c.dataset.id!);
       box.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
       box.focus({ preventScroll: true });
     });
@@ -757,7 +856,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   const q = new URLSearchParams(location.search),
     ask = q.get('boss') as BossKind | null,
     one = q.get('unit'),
-    of = one && (['civ', 'enemy'] as const).find((k) => LISTS[k].some((u) => u.id === one));
+    of = one && (['civ', 'friend', 'enemy'] as const).find((k) => LISTS[k].some((u) => u.id === one));
   go('boss', ask && BORDER.includes(ask) ? ask : 'bastion');
   if (of) go(of, one);
   if (of || (ask && BORDER.includes(ask))) box.scrollIntoView();

@@ -2,14 +2,15 @@
 import { BLW, KINDS, pickSpecial, SP } from '../config';
 import type { Biome, Deco, EnemyType, Extra, GroundType, Level, Pylon, Tower, V2, Wave } from '../types';
 import { rng } from './rng';
-import { crossing, FL, LC, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
+import { crossing, FL, LC, OPEN_SKY, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
-import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { orbsIn } from './orbs';
 import { crashAt } from './crash';
-import { convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
+import { bridgeIn, convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
+import { CITY_OFF } from './rules';
 import { besieged, buildCity, districts, isCity, roadSide, smallCity } from './city';
 
 /** how far the railway runs on after the train's battle, and after a train you overtake */
@@ -23,6 +24,54 @@ export function level(seed: number, n: number, sky = false): Level {
   if (!sky) L.orbs = orbsIn(L, n);
   return L;
 }
+/** the shortest a landscape can be. Battles, trains and convoys cut the land up, and what's left over between them can be a scrap a few
+    units long: ground that dropped away and came straight back up for no reason */
+const SCRAP = 200;
+const lengthOf = (L: Level, i: number) => (L.zones[i].z0 < L.len - 200 ? Math.min(L.len - 200, L.zones[i + 1]?.z0 ?? Infinity) : (L.zones[i + 1]?.z0 ?? Infinity)) - L.zones[i].z0;
+/** of these stretches, the ones with room for a landscape of their own (or all of them, if none has) */
+const roomy = (L: Level, ok: number[]) => {
+  const big = ok.filter((i) => lengthOf(L, i) >= SCRAP);
+  return big.length ? big : ok;
+};
+/** scraps join the stretch before or after them, whichever is under the same sort of roof; then neighbours alike are one */
+function tidy(L: Level) {
+  const open = (b?: Biome) => !!b && OPEN_SKY.includes(b);
+  const join = () => (L.zones = L.zones.filter((q, i) => !i || q.b !== L.zones[i - 1].b));
+  join();
+  for (let i = 0; i < L.zones.length; ) {
+    const q = L.zones[i],
+      p = L.zones[i - 1],
+      x = L.zones[i + 1];
+    /* (where the boss comes in, everything is ground it can fight over: a scrap there goes with what follows it) */
+    const last = q.z0 >= L.len - 200;
+    if (lengthOf(L, i) >= SCRAP || q.z0 > L.len + 4000 || (!p && !x) || L.forks.some((f) => f.zc + FL > q.z0 && f.zc < (x?.z0 ?? Infinity))) {
+      i++;
+      continue;
+    }
+    q.b = p && !last && (open(p.b) === open(q.b) || !x || x.z0 >= L.len - 200 || open(x.b) !== open(q.b)) ? p.b : x!.b;
+    join();
+    i = Math.max(0, i - 1);
+  }
+}
+/** a railway never comes near a city: open range all along the line and wherever its train runs on to, and no city within sight of it. A city that
+    would have been there starts further on, or goes */
+function lineClear(L: Level) {
+  const t = L.train;
+  if (!t) return;
+  const a = t.z - 170,
+    on = zoneAt(L, t.open);
+  L.zones = L.zones.filter((q) => q.z0 < a || q.z0 > t.open);
+  L.zones.push({ z0: a, b: 'field' }, { z0: t.open, b: on });
+  L.zones.sort((p, q) => p.z0 - q.z0);
+  const far = t.open + CITY_OFF;
+  for (let i = 0; i < L.zones.length; i++) {
+    const q = L.zones[i],
+      e = L.zones[i + 1]?.z0 ?? Infinity;
+    if (q.b !== 'city' || e <= a - CITY_OFF || q.z0 >= far) continue;
+    if (e > far && q.z0 >= t.open) L.zones.splice(i + 1, 0, { z0: far, b: 'city' });
+    q.b = 'field';
+  }
+}
 function pickLevel(seed: number, n: number, sky: boolean): Level {
   let best: Level | null = null,
     least = Infinity;
@@ -30,6 +79,7 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
     con = !sky && convoyIn(seed, n);
   /** good, but its convoy lost its road to something else: kept in case no other layout has room */
   let spare: Level | null = null;
+  const wantBr = con && bridgeIn(seed, n);
   for (let a = 0; a < 120; a++) {
     const s = seed + a * 104729,
       L = build(s, n, sky || (con && n === 3) ? null : battleOf(seed, n), ex, sky, con);
@@ -42,7 +92,7 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
       districts(L, s, n);
       L.city = buildCity(L, s, n);
       bad = broken(L, n).length;
-      if (!bad && (!con || L.convoy)) return L;
+      if (!bad && (!con || (L.convoy && (!wantBr || L.convoy.br)))) return L;
       if (!bad) spare ??= L;
     }
     if (spare && a >= 70) return spare;
@@ -106,7 +156,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
 
   /* landscape zones of 300–550 units, never the same type twice in a row; sector 1 opens in a tunnel */
   /* (for dogfights: open sky from end to end, so there's always room for the next carrier) */
-  const lands: Biome[] = sky ? ['field', 'canyon', 'lake', ...(n > 1 ? (['road'] as Biome[]) : [])] : [...BLW, ...(n > 1 ? (['road'] as Biome[]) : []), ...(n > 2 ? (['city'] as Biome[]) : [])];
+  const lands: Biome[] = sky ? ['field', 'canyon', 'lake', ...(n > 1 ? (['road'] as Biome[]) : [])] : [...BLW, ...(n > 1 ? (['road'] as Biome[]) : []), ...(n > 2 ? (['city'] as Biome[]) : [])].filter((b) => b !== 'lake' || !isDry(n));
   /* a city sector: city all the way but for one tunnel beneath it (its forks are there) */
   if (town && sky) L.zones.push({ z0: -60, b: 'city' });
   else if (town) {
@@ -120,7 +170,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   } else
   for (let z = -60, prev: Biome | null = null; z < L.len + 4000;) {
     let b: Biome;
-    if (!sky && (n === 1 || n === 3) && z < 0) b = 'tube';
+    /* (its railway leaves sector 4 little room for a fork anywhere else, so it mostly opens in a tunnel too) */
+    if (!sky && z < 0 && (n === 1 || n === 3 || (n === 4 && r() < 0.75))) b = 'tube';
     else
       do b = lands[Math.floor(r() * lands.length)];
       while (b === prev);
@@ -236,22 +287,48 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     test = { z: Math.round(show - 25 - v * 2 - Math.min(170, v * 4.5)), end: Math.round(show - 25 - v * 2) },
     testSkip: 'ambush' | 'warden' = battle || br() < 0.5 ? 'ambush' : 'warden';
   L.forks = L.forks.filter((f) => f.zc > test.end + 30 || f.zc + LC + 60 < test.z);
-  /* every sector has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
+  lineClear(L);
+  tidy(L);
+  /* the Gyre rolls about in the open all through its sector, so that's mostly open ground: no crevasses on the way to its battle, and hardly
+     anything but open ground after it */
+  if (!town && L.train && !L.train.pass && isDry(n)) {
+    for (const q of L.zones) if (q.z0 > 0 && q.z0 < L.len - 200 && (q.b === 'canyon' || (q.z0 >= L.train.open && q.b !== 'tube'))) q.b = 'field';
+  }
+  /* every sector (but the Gyre's) has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
      after the forks, which lengthen their tunnels and push later stretches along, and never touches a tunnel.
      Next to another lagoon it simply makes one long lagoon */
   {
     const inSector = (i: number) => L.zones[i].z0 < L.len - 200 && !(L.mid && L.zones[i].z0 >= L.mid.z - 150 && L.zones[i].z0 < L.mid.open) && !(L.train && L.zones[i].z0 >= L.train.z - 170 && L.zones[i].z0 < L.train.open);
-    if (!town && !L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
+    if (!town && !isDry(n) && !L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
       const lr = rng(seed + n * 7919 + 303),
         ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && L.zones[i].b !== 'tube');
-      if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = 'lake';
+      if (ok.length) L.zones[roomy(L, ok)[Math.floor(lr() * roomy(L, ok).length)]].b = 'lake';
     }
     /* and from sector 2, somewhere with traffic to look down on: a stretch of city, or an expressway beside you */
     const want: Biome | null = smallCity(n) ? 'city' : n > 1 && !town ? 'road' : null;
     if (want && !L.zones.some((q, i) => (q.b === 'city' || (want === 'road' && q.b === 'road')) && inSector(i))) {
       const lr = rng(seed + n * 7919 + 1919),
-        ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && !['tube', 'lake'].includes(L.zones[i].b));
-      if (ok.length) L.zones[ok[Math.floor(lr() * ok.length)]].b = want;
+        far = (i: number) => want !== 'city' || !L.train || (L.zones[i + 1]?.z0 ?? Infinity) <= L.train.z - 170 - CITY_OFF || L.zones[i].z0 >= L.train.open + CITY_OFF,
+        ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && far(i) && !['tube', 'lake'].includes(L.zones[i].b));
+      if (want === 'city' && L.train && !ok.some((i) => lengthOf(L, i) >= v * 4 + 40)) {
+        /* (with a railway there's little room left: it takes a piece out of whatever's well clear of the line) */
+        const long = Math.ceil(v * 4 + 50),
+          at: number[] = [];
+        for (let z = 120; z + long < L.len - 210; z += 20) {
+          if (z + long > L.train.z - 170 - CITY_OFF && z < L.train.open + CITY_OFF) continue;
+          if (L.forks.some((f) => f.zc + FL + 30 > z && f.zc - 40 < z + long)) continue;
+          let clear = true;
+          for (let q = z; q <= z + long; q += 20) if (zoneAt(L, q) === 'tube') clear = false;
+          if (clear) at.push(z);
+        }
+        if (at.length) {
+          const z = at[Math.floor(lr() * at.length)],
+            on = zoneAt(L, z + long);
+          L.zones = L.zones.filter((q) => q.z0 < z || q.z0 > z + long);
+          L.zones.push({ z0: z, b: 'city' }, { z0: z + long, b: on });
+          L.zones.sort((p, q) => p.z0 - q.z0);
+        }
+      } else if (ok.length) L.zones[roomy(L, ok)[Math.floor(lr() * roomy(L, ok).length)]].b = want;
     }
   }
   /* in most sectors a crevasse runs on through the open ground next to it, long enough to cross into the next valley */
@@ -267,8 +344,12 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       break;
     }
   }
+  /* (a bridge needs a long clear run, so it's placed before the valleys; an ordinary convoy fits in round them) */
+  const over = con && bridgeIn(seed, n);
+  if (over) L.convoy = reserveConvoy(L, seed, n);
   if (!town) L.hops = reserveValleys(L, seed, n);
-  if (con) L.convoy = reserveConvoy(L, seed, n);
+  if (con && !over) L.convoy = reserveConvoy(L, seed, n);
+  tidy(L);
   L.biome = L.zones[0].b;
   const hard: { z: number; end: number; skip: 'warden' | 'ambush' }[] = [];
   /* hidden paths: cracked panels in a wall you can smash through. Each one is a stretch of track of its own,
@@ -327,7 +408,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       const c0 = L.len + 60000 + i * 3000,
         len = 650 + n * 30,
         rock = f.surf === 'canyon',
-        pool: EnemyType[] = ['grub', 'grub', 'wisp', 'jelly', 'imp', ...(n > 2 ? (['orb'] as EnemyType[]) : [])],
+        pool: EnemyType[] = ['grub', 'grub', 'wisp', 'wisp', 'imp', ...(n > 2 ? (['orb'] as EnemyType[]) : [])],
         waves: Wave[] = [];
       /* the hidden way's own landscape, joined on after everything else: a rock cave, or a building's lit floor
          that ramps down a level into a service tunnel underground (see SECRET_DROP in track.ts) */
@@ -341,7 +422,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
           waves.push({ z, type, ...q, offs: q.offs.map(([x, y]): V2 => [x * 0.55, y * 0.55]) });
           continue;
         }
-        const c = type === 'orb' ? 1 : type === 'wisp' || type === 'jelly' ? 2 + Math.floor(sr() * 2) : 3 + Math.floor(sr() * 3),
+        const c = type === 'orb' ? 1 : type === 'wisp' ? 2 + Math.floor(sr() * 2) : 3 + Math.floor(sr() * 3),
           offs: V2[] = [];
         for (let k = 0; k < c; k++) {
           const a = (k / c) * 6.283 + sr();
@@ -436,14 +517,16 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     if (q.b !== 'lake') return;
     const end = Math.min(L.len - 120, L.zones[i + 1]?.z0 ?? L.len);
     if (q.z0 > end - 30) return;
-    /* the first one always fits, even in a short lagoon; more if it is long */
-    for (let z = Math.min(q.z0 + 20 + nw() * 30, end - 30); z < end - 20; z += (extra('eel') ? 230 : 460) + nw() * 60)
+    /* (each with water enough for its leap; more of them if the lagoon is long) */
+    for (let z = Math.min(q.z0 + 20 + nw() * 30, Math.max(q.z0 + 5, end - v * 5)); z < end - v * 4.5; z += (extra('eel') ? 230 : 460) + nw() * 60)
       L.waves.push({ z, type: 'eel', offs: [[nw() < 0.5 ? -1 : 1, 0]] });
   });
-  /* lantern jellies drift up in lagoons and tunnels; glider rays sweep across the open range in pairs (sector 2 on) */
-  for (let z = 150 + nw() * 80; z < L.len - 80; z += 150 + nw() * 120) {
-    const zb = zoneAt(L, z);
-    if (zb === 'lake' || zb === 'tube') {
+  /* the sea creatures keep to the water: lantern jellies drift up in lagoons, and from sector 2 glider rays sweep across them in pairs (and
+     over the sea under a suspension bridge). Each needs enough water ahead to stay over it */
+  const wet = (z: number, s: number, ...on: Biome[]) => on.includes(zoneAt(L, z)) && zoneAt(L, z + v * s) === zoneAt(L, z);
+  for (let z = 150 + nw() * 80; z < L.len - 80; z += 95 + nw() * 75) {
+    const ray = n > 1 && nw() < 0.5;
+    if (!ray && wet(z, 4, 'lake')) {
       const c = 2 + Math.floor(nw() * 2),
         cx = (nw() - 0.5) * 6;
       L.waves.push({
@@ -451,7 +534,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
         type: 'jelly',
         offs: Array.from({ length: c }, (_, i): V2 => [cx + (i - (c - 1) / 2) * 6, -2 + (nw() - 0.5) * 3]),
       });
-    } else if (n > 1 && (zb === 'field' || zb === 'road')) {
+    } else if (ray && wet(z, 5.5, 'lake', 'bridge')) {
       const sd = nw() < 0.5 ? -1 : 1;
       L.waves.push({
         z,
@@ -495,8 +578,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       kind: KINDS[Math.floor(r() * KINDS.length)],
       offs: [[(r() - 0.5) * 10, (r() - 0.5) * 4]],
     });
-  /* the hard parts the hidden paths go round. A Warden: a giant violet hulk that holds the track with wide
-     spreads of plasma until it's shot down, with mines either side of it. An ambush: a solid stretch of dart
+  /* the hard parts the hidden paths go round. Wardens: a pack of attack drones that holds the track
+     and dives at you one by one, with mines either side of it. An ambush: a solid stretch of dart
      squads and hulks (crystals and mines in sector 1). Whatever was there before is cleared out first. */
   {
     const hr = rng(seed + n * 7919 + 606);
@@ -504,8 +587,10 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       /* (power-ups and the lagoon's giant eel stay) */
       L.waves = L.waves.filter((w) => w.type === 'pu' || w.type === 'eel' || w.z < h.z - 40 || w.z > h.end + 10);
       if (h.skip === 'warden') {
-        L.waves.push({ z: h.z, type: 'orb', mini: 1, offs: [[0, 1.5]] });
-        L.waves.push({ z: h.z - 12, type: 'wisp', offs: [[-7, 2], [7, 2]] });
+        /* (four of them, six later on, in a wide V) */
+        const c = n < 3 ? 4 : n < 9 ? 5 : 6;
+        L.waves.push({ z: h.z, type: 'orb', mini: 1, offs: Array.from({ length: c }, (_, i): V2 => [(i - (c - 1) / 2) * 4.4, Math.abs(i - (c - 1) / 2) * 1.5 - 0.5]) });
+        L.waves.push({ z: h.z - 12, type: 'wisp', offs: [[-12, 1], [12, 1]] });
         if (n > 1) L.waves.push({ z: h.z + 30, type: 'wisp', offs: [[-6, -2], [0, 4], [6, -2]] });
       } else
         for (let z = h.z, k = 0; z < h.end; z += 22 + hr() * 6, k++) {
@@ -899,7 +984,8 @@ function placeDrops(L: Level, seed: number, n: number, hard: { z: number; end: n
     From their own random stream, so everything else in a level is laid out as before */
 function placeTowers(L: Level, seed: number, n: number) {
   const tr = rng(seed + n * 7919 + 1111),
-    OPEN: Biome[] = ['field', 'lake', 'city'],
+    /* (never one on its own in the middle of a city street: there it's whole rows of buildings, or nothing) */
+    OPEN: Biome[] = ['field', 'lake'],
     /* (as an extra they stand close together; otherwise only now and then) */
     gap = L.extras!.includes('towers') ? 1 : 2.4,
     field = (z0: number, z1: number) => {
@@ -926,13 +1012,12 @@ function placeTowers(L: Level, seed: number, n: number) {
       z += 20;
       continue;
     }
-    const inTown = zoneAt(L, z) === 'city',
-      hw = (tall ? 8 + tr() * 4 : 10 + tr() * 6) * (inTown ? 0.8 : 1),
+    const hw = tall ? 8 + tr() * 4 : 10 + tr() * 6,
       x = (tr() - 0.5) * 4,
       h = tall ? 20 + tr() * 8 : 6 + tr() * 3,
       /* (very tough, so climbing over is the better answer: bringing one down takes sustained heavy fire) */
       max = tall ? 60 + n * 6 : 0,
-      t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6), ...(inTown ? { dn: 15 } : {}) };
+      t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6) };
     L.towers.push(t);
     if (tall) {
       talls++;
@@ -941,8 +1026,7 @@ function placeTowers(L: Level, seed: number, n: number) {
     /* nothing waits inside it, and a tall one gets a clear run-up so you can shoot it */
     L.waves = L.waves.filter((w) => w.type === 'pu' || w.type === 'eel' || w.z < z - (tall ? 70 : 10) || w.z > z + d + 8);
     L.deco = L.deco.filter((q) => q.z < z - 4 || q.z > z + d + 4 || Math.abs(q.x - x) > hw + 5);
-    /* (in a city there's plenty else to fly round) */
-    z += d + (80 + tr() * 70) * gap * (inTown ? 1.8 : 1);
+    z += d + (80 + tr() * 70) * gap;
   }
 }
 

@@ -15,7 +15,7 @@
    The ARMED cheat's ammo chest floats there the same way (as a chest), and is yours if you reach it, too.
    (Drawing: render/support.ts.) */
 import { magazine, maxShield } from './upgrades';
-import { H, TIER, W } from '../config';
+import { AID_COL, CHEST_FALL, H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { boom, popText } from '../render/fx';
@@ -23,7 +23,7 @@ import { G, mode } from '../state';
 import type { Pack, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { biomeAt, groundAt, openSky } from '../level/track';
-import { CHEST_FALL, crateAt, openChest, riseAt } from './special';
+import { crateAt, openChest, riseAt } from './special';
 
 /** where a crate is: how far ahead of you, and its height from the rail (a roadside crate sits on the ground) */
 export const packAt = (p: Pack): [number, number] =>
@@ -115,8 +115,7 @@ export function dropChest(): number | undefined {
 const CATCH = 4.4;
 /** hits to break a crate open */
 const PACK_HP = 3;
-export const AID_COL = '#ff2d3d',
-  AMMO_COL = '#ffd23d';
+const AMMO_COL = '#ffd23d';
 
 function dropPack() {
   const aidP = G.shield <= 2 ? 0.75 : G.shield >= maxShield() ? 0.15 : 0.5,

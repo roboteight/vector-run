@@ -18,6 +18,7 @@ import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
 import { maxShield } from './upgrades';
+import { tourSector, tourSeed, meets, waveIs } from './tour';
 
 const CP_KEY = 'vector-run-checkpoint';
 export const saveCp = (c: Checkpoint) => {
@@ -46,16 +47,18 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5, bridge: 9 };
 /** dev only: the first seed from this one whose layout has everything the link asks for */
 function devSeed(seed: number, n: number, sky: boolean) {
   const asks: [string, (L: Level) => unknown][] = [
-    ['convoy', (L) => L.convoy],
+    ['convoy', (L) => L.convoy && !L.convoy.br],
+    ['bridge', (L) => L.convoy?.br],
     ['art', (L) => artAt(L, n, spdOf(n)) != null],
     ['road', (L) => L.city?.roads[0]],
     ['valley', (L) => L.hops?.some((h) => h.valley)],
     ['slide', (L) => L.slides?.[0]],
     ['train', (L) => L.train],
+    ['meet', (L) => meets(L, devParam('meet')!)],
     ['crash', (L) => L.crash],
     ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
@@ -95,6 +98,11 @@ export function makeRun(
   else if (import.meta.env.DEV && sector === 1 && devParam('train')) sector = 2;
   else if (import.meta.env.DEV && sector === 1 && devParam('city')) sector = 5;
   else if (import.meta.env.DEV && sector === 1) sector = Number(Object.entries(DEV_AT).find(([k]) => devParam(k))?.[1] ?? 1);
+  /* dev only: ?free=1 goes through whatever isn't ticked on the play-anything page yet */
+  if (import.meta.env.DEV && first && live && !sky && devParam('free')) {
+    sector = tourSector(0);
+    seed = tourSeed(seed, sector);
+  }
   /* dev only: a link that asks for something always gets a layout that has it */
   if (import.meta.env.DEV && first) seed = devSeed(seed, sector, sky || devParam('dogfight') != null);
   clearHint();
@@ -179,6 +187,20 @@ export function makeRun(
     }
   }
   /* dev only: ?convoy=1 starts just before the supply convoy; ?road=1 (&city sector) just before the first roadblock */
+  /* dev only: ?meet=dragon starts just before the first of that enemy (warden, grub, wisp, orb, worm, dragon, eel...) */
+  const meet = import.meta.env.DEV ? devParam('meet') : null;
+  if (meet && live && first) {
+    const i = G.L.waves.findIndex((w) => waveIs(w, meet));
+    if (i >= 0) {
+      G.z = Math.max(0, G.L.waves[i].z - 130);
+      G.wi = G.L.waves.findIndex((w) => w.z > G.z + 30);
+    }
+  }
+  /* dev only: ?bridge=1 starts just before the suspension bridge and its convoy */
+  if (import.meta.env.DEV && devParam('bridge') && G.L.convoy?.br) {
+    G.z = G.L.convoy.br.z0 - G.v * 3;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
   if (import.meta.env.DEV && ((devParam('convoy') && G.L.convoy) || (devParam('road') && G.L.city?.roads[0]))) {
     G.z = devParam('convoy') ? G.L.convoy!.z - G.v * 2 : G.L.city!.roads[0].z - G.v * 6;
     G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
@@ -286,9 +308,10 @@ export function enter() {
   G.wing = null;
   G.dog = null;
   G.con = null;
+  G.esc = null;
   G.orb = null;
+  G.orbSide = undefined;
   G.crash = null;
-  G.turn = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
   G.sats = Math.max(1, G.sats);
   radioOff();

@@ -8,7 +8,7 @@ import { G } from '../state';
 import type { SpecialKind } from '../types';
 
 /* small line icons, like the pickup diamonds */
-const ICON: Record<SpecialKind, string> = {
+export const ICON: Record<SpecialKind, string> = {
   seek: 'M12 3l3 5v9h-6V8zM9 14l-3 5M15 14l3 5',
   swarm: 'M4 17l3-7 3 7M10.5 13l3-7 3 7M17 17l3-7 3 7',
   laser: 'M2 12h20M5 7h14M5 17h14',
@@ -42,6 +42,9 @@ function build() {
   el.append(cyl);
 }
 
+/** for the headset, which draws its own (vr/vr.ts): how far round the cylinder is to turn, and when it was last shown (0: put away) */
+export const rev = { turn: 0, at: 0 };
+export const REV_T = 2200;
 /** show the cylinder turning to the selected special */
 export function showRevolver() {
   if (!G.ssel) return;
@@ -51,6 +54,8 @@ export function showRevolver() {
   if (at < 0) turn = -i * STEP;
   else turn -= ((((i - at) % SPECIALS.length) + SPECIALS.length) % SPECIALS.length) * STEP;
   at = i;
+  rev.turn = turn;
+  rev.at = performance.now();
   const calm = S.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
   el!.classList.toggle('calm', calm);
   cyl.style.setProperty('--t', `${turn}deg`);
@@ -66,10 +71,11 @@ export function showRevolver() {
   timer = window.setTimeout(() => {
     el!.classList.add('out');
     timer = window.setTimeout(() => (el!.hidden = true), 350);
-  }, 1600);
+  }, REV_T);
 }
 /** hide it straight away (new run, pause) */
 export function hideRevolver() {
   if (el) el.hidden = true;
+  rev.at = 0;
   at = -1;
 }

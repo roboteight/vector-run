@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vector Run: enemy viewer</title>
+<title>Vector Run: model viewer</title>
 <meta name="theme-color" content="#0b0203">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -14,10 +14,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 </head>
 <body>
-<a class="skip" href="#enemies">Skip to the enemies</a>
+<a class="skip" href="#viewer">Skip to the models</a>
 <header class="top">
- <h1>Vector Run: enemy viewer</h1>
- <p>Every enemy and boss currently in the game, drawn by the game's own renderer, so what you see here is what you see in play. Use it to plan the redesign and as reference for the app art. <b>Save PNG</b> exports a square picture on pure black, ready to add on top of other art.</p>
+ <h1>Vector Run: model viewer</h1>
+ <p>Every model in the game, drawn by the game's own renderer, so what you see here is what you see in play: your own craft and the units on your side, the enemies, the bosses and the civilians. Turn any of them round in the 3D viewer, or go down the page for a card on each. <b>Save PNG</b> exports a square picture on pure black, ready to add on top of other art.</p>
  <div class="bar" role="group" aria-label="Viewer controls">
   <label><input type="checkbox" id="stills" aria-describedby="stills-help"> Still pictures</label>
   <span id="stills-help" class="help">Shows fixed pictures instead of the live, turning models. On by default if your system asks for reduced motion.</span>
@@ -26,17 +26,230 @@
   <span id="pose-help" class="help">Turns every model by hand and pauses the automatic turning. Arrow keys step through it.</span>
   <label><input type="checkbox" id="hitfx"> Show the hit flash</label>
  </div>
- <noscript><style>.bar { display: none; }</style><p class="nojs">Without JavaScript you see still pictures of every enemy and boss (bosses in their base version). Turning the models, the other versions and poses, and <b>Save PNG</b> need JavaScript.</p></noscript>
+ <noscript><style>.bar { display: none; }</style><p class="nojs">Without JavaScript you see still pictures of every unit and boss (bosses in their base version). Turning the models, the other versions and poses, and <b>Save PNG</b> need JavaScript.</p></noscript>
 </header>
 
 <main>
+<section class="hangar" id="viewer" aria-labelledby="h-viewer" tabindex="-1" hidden>
+ <h2 id="h-viewer">Model viewer</h2>
+ <p class="lead">Every boss, enemy, friendly unit and civilian in 3D, just as the game draws it. Switch between the four groups and step through each with the arrow buttons. Bosses also have versions, conditions and attacks. The cyan plane beside each one is you, at the same scale. The civilians are cars, taxis, vans, off-roaders, police cars, ambulances, fire engines and, overhead, news helicopters, airliners and private jets. The boats and ships are for an ocean that isn’t in the game yet; they ride real waves, at their true size beside you. Lay off them.</p>
+ <div class="bay" id="bay">
+  <canvas id="hg-cv" role="img" aria-label="3D model"></canvas>
+  <div class="deck" id="hg-deck">
+   <div class="deck-top">
+    <span class="dot" aria-hidden="true"></span>
+    <p class="who"><b id="hg-name">Bastion</b> <span id="hg-aka"></span></p>
+    <button type="button" id="hg-hide" aria-expanded="true" aria-controls="hg-body">Hide<span class="vh"> controls</span></button>
+   </div>
+   <div id="hg-body">
+    <fieldset class="keys two"><legend>Show</legend><div id="hg-set"></div></fieldset>
+    <div class="pick">
+     <button type="button" id="hg-prev" aria-label="Previous model">◀</button>
+     <label class="vh" for="hg-boss">Model</label>
+     <select id="hg-boss"></select>
+     <button type="button" id="hg-next" aria-label="Next model">▶</button>
+    </div>
+    <fieldset class="keys three" data-for="boss"><legend>Version</legend><div id="hg-vers"></div></fieldset>
+    <fieldset class="keys" data-for="boss"><legend>Condition</legend><div id="hg-state"></div></fieldset>
+    <fieldset class="keys two" data-for="boss"><legend>Attack</legend><div id="hg-attack"></div></fieldset>
+    <div class="ticks">
+     <label><input type="checkbox" id="hg-orbit"> Auto-orbit camera</label>
+     <button type="button" id="hg-play">Pause</button>
+    </div>
+    <div class="ticks">
+     <label><input type="checkbox" id="hg-craft" checked> Your craft, to scale</label>
+     <button type="button" id="hg-near">See it up close</button>
+    </div>
+   </div>
+  </div>
+  <div class="deck side">
+   <fieldset class="swatches" id="hg-dye"><legend>Palette</legend><div id="hg-pal"></div></fieldset>
+   <div class="cam" role="group" aria-label="Camera">
+    <button type="button" data-cam="left" aria-label="Turn left">◀</button>
+    <button type="button" data-cam="right" aria-label="Turn right">▶</button>
+    <button type="button" data-cam="up" aria-label="Look from higher">▲</button>
+    <button type="button" data-cam="down" aria-label="Look from lower">▼</button>
+    <button type="button" data-cam="in" aria-label="Zoom in">+</button>
+    <button type="button" data-cam="out" aria-label="Zoom out">−</button>
+    <button type="button" data-cam="reset">Reset<span class="vh"> camera</span></button>
+    <button type="button" id="hg-full">Full screen</button>
+   </div>
+  </div>
+  <p class="hint" id="hg-hint"></p>
+ </div>
+</section>
+
+<section aria-labelledby="h-friends" id="friends" tabindex="-1">
+ <h2 id="h-friends">On your side</h2>
+ <div class="grid">
+
+  <article class="card" data-id="craft" data-side="friend" aria-labelledby="n-craft">
+   <img class="still" src="/enemies/craft-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Your craft: a cyan strike plane with swept wings, a cannon on each side and a long single-barrelled gun slung under its belly.">
+   <canvas role="img" aria-label="Your craft: a cyan strike plane with swept wings, a cannon on each side and a long single-barrelled gun slung under its belly." hidden></canvas>
+   <h3 id="n-craft">Your craft</h3>
+   <p class="id">Code name <code>craft</code></p>
+   <p class="sw"><span class="chip" style="--c:#2ee8ff"></span> Player cyan <code>#2ee8ff</code></p>
+   <dl>
+    <dt>Role</dt><dd>You</dd>
+    <dt>First seen</dt><dd>Sector 1</dd>
+   </dl>
+   <p>The plane you fly. A cannon on each side, missiles that launch from both, and a gun under its belly for the laser, the Furnace and the Cryo lance. In play you look out from inside it.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of your craft</span></button>
+  </article>
+
+  <article class="card" data-id="guard" data-side="friend" aria-labelledby="n-guard">
+   <img class="still" src="/enemies/guard-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard fighter: a pale cyan strike jet with a needle nose, amber canopy, canards, broad cranked wings carrying missiles, two leaning tail fins and two engines with cyan flames.">
+   <canvas role="img" aria-label="Guard fighter: a pale cyan strike jet with a needle nose, amber canopy, canards, broad cranked wings carrying missiles, two leaning tail fins and two engines with cyan flames." hidden></canvas>
+   <h3 id="n-guard">Guard fighter</h3>
+   <p class="id">Code name <code>guard</code></p>
+   <p class="sw"><span class="chip" style="--c:#8feafb"></span> Pale cyan <code>#8feafb</code></p>
+   <dl>
+    <dt>Role</dt><dd>Wingmates</dd>
+    <dt>First seen</dt><dd>Sector 1</dd>
+   </dl>
+   <p>The Guard squadron. They join you in dogfights and big fights, chase the planes on your tail and call out what they see.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard fighter</span></button>
+  </article>
+
+  <article class="card" data-id="sledge" data-side="friend" aria-labelledby="n-sledge">
+   <img class="still" src="/enemies/sledge-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Sledge: a cyan tracked gun with a sloped hull, road wheels under a skirt, a big slab-sided turret with aerials and a hatch, and one very long barrel ending in a vented muzzle brake.">
+   <canvas role="img" aria-label="Sledge: a cyan tracked gun with a sloped hull, road wheels under a skirt, a big slab-sided turret with aerials and a hatch, and one very long barrel ending in a vented muzzle brake." hidden></canvas>
+   <h3 id="n-sledge">Sledge</h3>
+   <p class="id">Code name <code>sledge</code></p>
+   <p class="sw"><span class="chip" style="--c:#5fd9f2"></span> Pale blue <code>#5fd9f2</code></p>
+   <dl>
+    <dt>Role</dt><dd>Mobile artillery</dd>
+    <dt>First seen</dt><dd>Sector 2</dd>
+   </dl>
+   <p>Two of these join you on the road ahead and drive with you for a while, one each side of the road. Keep your aim on something for a moment and they shell it.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the sledge</span></button>
+  </article>
+
+
+  <article class="card" data-id="gjeep" data-side="friend" aria-labelledby="n-gjeep">
+   <img class="still" src="/enemies/gjeep-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard jeep: a cyan four-wheeled jeep with a roll cage, amber windscreen, a twin machine gun facing forward, white bars on the bonnet and a pennant on a tall mast.">
+   <canvas role="img" aria-label="Guard jeep: a cyan four-wheeled jeep with a roll cage, amber windscreen, a twin machine gun facing forward, white bars on the bonnet and a pennant on a tall mast." hidden></canvas>
+   <h3 id="n-gjeep">Guard jeep</h3>
+   <p class="id">Code name <code>gjeep</code></p>
+   <p class="sw"><span class="chip" style="--c:#7fe3f7"></span> Ice cyan <code>#7fe3f7</code></p>
+   <dl>
+    <dt>Role</dt><dd>Leads the way</dd>
+    <dt>First seen</dt><dd>Sector 4 on, crossing the suspension bridge</dd>
+   </dl>
+   <p>The scout at the head of the convoy. The same tough little chassis as the enemy’s gun jeep, in the Guard’s colours.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard jeep</span></button>
+  </article>
+
+  <article class="card" data-id="gtank" data-side="friend" aria-labelledby="n-gtank">
+   <img class="still" src="/enemies/gtank-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard tank: a cyan tank on armoured tracks, its long gun facing forward, with white bars behind the turret and a pennant on a tall mast.">
+   <canvas role="img" aria-label="Guard tank: a cyan tank on armoured tracks, its long gun facing forward, with white bars behind the turret and a pennant on a tall mast." hidden></canvas>
+   <h3 id="n-gtank">Guard tank</h3>
+   <p class="id">Code name <code>gtank</code></p>
+   <p class="sw"><span class="chip" style="--c:#63d8e6"></span> Sea cyan <code>#63d8e6</code></p>
+   <dl>
+    <dt>Role</dt><dd>Convoy escort</dd>
+    <dt>First seen</dt><dd>Sector 4 on, crossing the suspension bridge</dd>
+   </dl>
+   <p>The convoy’s muscle. It keeps its gun on the road ahead, but it can’t break a blockade without you.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard tank</span></button>
+  </article>
+
+  <article class="card" data-id="gapc" data-side="friend" aria-labelledby="n-gapc">
+   <img class="still" src="/enemies/gapc-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard carrier: a blue eight-wheeled troop carrier with a small turret facing forward, white bars on its roof and a pennant on a tall mast.">
+   <canvas role="img" aria-label="Guard carrier: a blue eight-wheeled troop carrier with a small turret facing forward, white bars on its roof and a pennant on a tall mast." hidden></canvas>
+   <h3 id="n-gapc">Guard carrier</h3>
+   <p class="id">Code name <code>gapc</code></p>
+   <p class="sw"><span class="chip" style="--c:#5fc9f2"></span> Sky blue <code>#5fc9f2</code></p>
+   <dl>
+    <dt>Role</dt><dd>Troop transport</dd>
+    <dt>First seen</dt><dd>Sector 4 on, crossing the suspension bridge</dd>
+   </dl>
+   <p>Eight wheels and a squad inside. It drives near the back of the convoy.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard carrier</span></button>
+  </article>
+
+  <article class="card" data-id="gtruck" data-side="friend" aria-labelledby="n-gtruck">
+   <img class="still" src="/enemies/gtruck-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard truck: a pale blue six-wheeled truck with an amber-windowed cab, a covered bed stacked with crates, white bars on its roof and a pennant on a tall mast.">
+   <canvas role="img" aria-label="Guard truck: a pale blue six-wheeled truck with an amber-windowed cab, a covered bed stacked with crates, white bars on its roof and a pennant on a tall mast." hidden></canvas>
+   <h3 id="n-gtruck">Guard truck</h3>
+   <p class="id">Code name <code>gtruck</code></p>
+   <p class="sw"><span class="chip" style="--c:#8fd4ff"></span> Pale blue <code>#8fd4ff</code></p>
+   <dl>
+    <dt>Role</dt><dd>Supplies</dd>
+    <dt>First seen</dt><dd>Sector 4 on, crossing the suspension bridge</dd>
+   </dl>
+   <p>What the convoy is all about: the supplies. Two of them cross the bridge, so look after both.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard truck</span></button>
+  </article>
+
+  <article class="card" data-id="ggunboat" data-side="friend" aria-labelledby="n-ggunboat">
+   <img class="still" src="/enemies/ggunboat-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard gunboat: a pale blue armoured speedboat with amber slit windows and a six-barrelled gun on its stern.">
+   <canvas role="img" aria-label="Guard gunboat: a pale blue armoured speedboat with amber slit windows and a six-barrelled gun on its stern." hidden></canvas>
+   <h3 id="n-ggunboat">Guard gunboat</h3>
+   <p class="id">Code name <code>ggunboat</code></p>
+   <p class="sw"><span class="chip" style="--c:#8fd4ff"></span> Pale blue <code>#8fd4ff</code></p>
+   <dl>
+    <dt>Role</dt><dd>Escort</dd>
+    <dt>Length</dt><dd>11 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The same boat the enemy runs, in Guard colours.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard gunboat</span></button>
+  </article>
+
+  <article class="card" data-id="gfrigate" data-side="friend" aria-labelledby="n-gfrigate">
+   <img class="still" src="/enemies/gfrigate-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Guard frigate: a long pale blue warship with a railgun on its bow, a tiered bridge with amber windows and a helicopter deck at the back.">
+   <canvas role="img" aria-label="Guard frigate: a long pale blue warship with a railgun on its bow, a tiered bridge with amber windows and a helicopter deck at the back." hidden></canvas>
+   <h3 id="n-gfrigate">Guard frigate</h3>
+   <p class="id">Code name <code>gfrigate</code></p>
+   <p class="sw"><span class="chip" style="--c:#8fd4ff"></span> Pale blue <code>#8fd4ff</code></p>
+   <dl>
+    <dt>Role</dt><dd>Escort</dd>
+    <dt>Length</dt><dd>110 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The Guard’s own big ship: a railgun on the bow and missiles down both sides.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the Guard frigate</span></button>
+  </article>
+
+  <article class="card" data-id="ammo" data-side="friend" aria-labelledby="n-ammo">
+   <img class="still" src="/enemies/ammo-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Ammo crate: a gold case with steel corner posts and latches, AMMO stencilled on the front and rounds racked at each end, hanging under a cyan and white parachute.">
+   <canvas role="img" aria-label="Ammo crate: a gold case with steel corner posts and latches, AMMO stencilled on the front and rounds racked at each end, hanging under a cyan and white parachute." hidden></canvas>
+   <h3 id="n-ammo">Ammunition crate</h3>
+   <p class="id">Code name <code>ammo</code></p>
+   <p class="sw"><span class="chip" style="--c:#ffd23d"></span> Gold <code>#ffd23d</code></p>
+   <dl>
+    <dt>Role</dt><dd>Supply drop</dd>
+    <dt>Gives</dt><dd>Your cannon’s shots refilled and half again, or Mk II cannons if you only have the Mk I</dd>
+   </dl>
+   <p>Comes down by parachute, rises from a hatch in the floor or stands at the roadside. Shoot it open or fly into it.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the ammunition crate</span></button>
+  </article>
+
+  <article class="card" data-id="aid" data-side="friend" aria-labelledby="n-aid">
+   <img class="still" src="/enemies/aid-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="First-aid crate: a white case with a red cross on every side and steel corner posts, hanging under a cyan and white parachute.">
+   <canvas role="img" aria-label="First-aid crate: a white case with a red cross on every side and steel corner posts, hanging under a cyan and white parachute." hidden></canvas>
+   <h3 id="n-aid">First-aid kit</h3>
+   <p class="id">Code name <code>aid</code></p>
+   <p class="sw"><span class="chip" style="--c:#ff2d3d"></span> White, with a red cross <code>#ff2d3d</code></p>
+   <dl>
+    <dt>Role</dt><dd>Supply drop</dd>
+    <dt>Gives</dt><dd>2 shield cells</dd>
+   </dl>
+   <p>Arrives the same ways as the ammunition, and more often when your shield is low.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the first-aid kit</span></button>
+  </article>
+
+ </div>
+</section>
+
 <section aria-labelledby="h-enemies" id="enemies" tabindex="-1">
  <h2 id="h-enemies">Enemies</h2>
  <div class="grid">
 
   <article class="card" data-id="grub" aria-labelledby="n-grub">
-   <img class="still" src="/enemies/grub-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Green horned crystal: a rough faceted gem with two long horns, one up and one down, tumbling slowly.">
-   <canvas role="img" aria-label="Green horned crystal: a rough faceted gem with two long horns, one up and one down, tumbling slowly." hidden></canvas>
+   <img class="still" src="/enemies/grub-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Horned crystal: a cut gem held in a steel clamp between two long curved horns, one up and one down, with a red eye, a small gun and a thruster each side.">
+   <canvas role="img" aria-label="Horned crystal: a cut gem held in a steel clamp between two long curved horns, one up and one down, with a red eye, a small gun and a thruster each side." hidden></canvas>
    <h3 id="n-grub">Horned crystal</h3>
    <p class="id">Code name <code>grub</code></p>
    <p class="sw"><span class="chip" style="--c:#3dff8a"></span> Neon green <code>#3dff8a</code></p>
@@ -45,13 +258,13 @@
     <dt>Points</dt><dd>100</dd>
     <dt>First seen</dt><dd>Sector 1</dd>
    </dl>
-   <p>The basic enemy. Comes in lines, arcs and rings of 4 to 6, tumbles and drifts side to side, and fires a single plasma shot now and then.</p>
+   <p>The basic enemy: a little drone run by the gem in its middle. Comes in lines, arcs and rings of 4 to 6, sways and drifts side to side, and fires a single plasma shot now and then.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the horned crystal</span></button>
   </article>
 
   <article class="card" data-id="wisp" aria-labelledby="n-wisp">
-   <img class="still" src="/enemies/wisp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Yellow spike mine: a small faceted ball with six long spikes pointing in every direction, spinning quickly.">
-   <canvas role="img" aria-label="Yellow spike mine: a small faceted ball with six long spikes pointing in every direction, spinning quickly." hidden></canvas>
+   <img class="still" src="/enemies/wisp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Spike mine: a riveted sea mine hanging in the air, red-capped contact horns all round it, a blinking lamp on top and a broken chain trailing below.">
+   <canvas role="img" aria-label="Spike mine: a riveted sea mine hanging in the air, red-capped contact horns all round it, a blinking lamp on top and a broken chain trailing below." hidden></canvas>
    <h3 id="n-wisp">Spike mine</h3>
    <p class="id">Code name <code>wisp</code></p>
    <p class="sw"><span class="chip" style="--c:#ffe14d"></span> Neon yellow <code>#ffe14d</code></p>
@@ -65,8 +278,8 @@
   </article>
 
   <article class="card" data-id="imp" aria-labelledby="n-imp">
-   <img class="still" src="/enemies/imp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Magenta dart ship: a hexagonal fuselage with a pointed nose, wide swept wings, a tail fin and two forward prongs, banking and rolling.">
-   <canvas role="img" aria-label="Magenta dart ship: a hexagonal fuselage with a pointed nose, wide swept wings, a tail fin and two forward prongs, banking and rolling." hidden></canvas>
+   <img class="still" src="/enemies/imp-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Magenta dart ship: a faceted arrowhead with swept, notched wings, one long pale eye, two forward prongs, twin tail fins and a glowing engine, banking and rolling.">
+   <canvas role="img" aria-label="Magenta dart ship: a faceted arrowhead with swept, notched wings, one long pale eye, two forward prongs, twin tail fins and a glowing engine, banking and rolling." hidden></canvas>
    <h3 id="n-imp">Dart ship</h3>
    <p class="id">Code name <code>imp</code></p>
    <p class="sw"><span class="chip" style="--c:#ff52ea"></span> Neon magenta <code>#ff52ea</code></p>
@@ -80,8 +293,8 @@
   </article>
 
   <article class="card" data-id="orb" aria-labelledby="n-orb">
-   <img class="still" src="/enemies/orb-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Violet spiked hulk: a large faceted boulder with four thick spikes, turning slowly.">
-   <canvas role="img" aria-label="Violet spiked hulk: a large faceted boulder with four thick spikes, turning slowly." hidden></canvas>
+   <img class="still" src="/enemies/orb-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Spiked hulk: an armoured gun ball with a ring of four heavy ram spikes turning round it and three barrels in a glowing socket at the front.">
+   <canvas role="img" aria-label="Spiked hulk: an armoured gun ball with a ring of four heavy ram spikes turning round it and three barrels in a glowing socket at the front." hidden></canvas>
    <h3 id="n-orb">Spiked hulk</h3>
    <p class="id">Code name <code>orb</code></p>
    <p class="sw"><span class="chip" style="--c:#b48cff"></span> Neon violet <code>#b48cff</code></p>
@@ -95,8 +308,8 @@
   </article>
 
   <article class="card wide" data-id="worm" aria-labelledby="n-worm">
-   <img class="still" src="/enemies/worm-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Orange neon worm: a faceted skull with two mandibles and a crest at the front, followed by a chain of small finned gems joined by a glowing spine, snaking side to side.">
-   <canvas role="img" aria-label="Orange neon worm: a faceted skull with two mandibles and a crest at the front, followed by a chain of small finned gems joined by a glowing spine, snaking side to side." hidden></canvas>
+   <img class="still" src="/enemies/worm-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Orange neon worm: a segmented boring machine with three hooked jaws open round a glowing furnace, eyes between the jaws, and flared armour plates with heat glowing in the gaps, tapering to a finned tail.">
+   <canvas role="img" aria-label="Orange neon worm: a segmented boring machine with three hooked jaws open round a glowing furnace, eyes between the jaws, and flared armour plates with heat glowing in the gaps, tapering to a finned tail." hidden></canvas>
    <h3 id="n-worm">Neon worm</h3>
    <p class="id">Code name <code>worm</code> (head and body segments)</p>
    <p class="sw"><span class="chip" style="--c:#ff7a1a"></span> Neon orange <code>#ff7a1a</code></p>
@@ -110,8 +323,8 @@
   </article>
 
   <article class="card wide" data-id="dragon" aria-labelledby="n-dragon">
-   <img class="still" src="/enemies/dragon-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Rose dragon: a long horned skull with an open jaw, trailing whiskers and a crest, followed by a coiling chain of gems with dorsal sails, two pairs of bat wings behind the head and a fanned tail.">
-   <canvas role="img" aria-label="Rose dragon: a long horned skull with an open jaw, trailing whiskers and a crest, followed by a coiling chain of gems with dorsal sails, two pairs of bat wings behind the head and a fanned tail." hidden></canvas>
+   <img class="still" src="/enemies/dragon-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Rose dragon: a horned skull with an open, fanged jaw, fire in its throat and drifting whiskers, a scaled body with a row of amber blades down its spine, a pair of broad bat wings, clawed legs and a bladed tail.">
+   <canvas role="img" aria-label="Rose dragon: a horned skull with an open, fanged jaw, fire in its throat and drifting whiskers, a scaled body with a row of amber blades down its spine, a pair of broad bat wings, clawed legs and a bladed tail." hidden></canvas>
    <h3 id="n-dragon">Dragon</h3>
    <p class="id">Code name <code>dragon</code></p>
    <p class="sw"><span class="chip" style="--c:#ff4f8b"></span> Neon rose <code>#ff4f8b</code></p>
@@ -125,8 +338,8 @@
   </article>
 
   <article class="card wide" data-id="eel" aria-labelledby="n-eel">
-   <img class="still" src="/enemies/eel-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Giant eel: a long wedge-shaped head with gaping jaws full of needle teeth, gill frills and a glowing lure, its body of finned rings arched high over the track from the water on one side to the water on the other.">
-   <canvas role="img" aria-label="Giant eel: a long wedge-shaped head with gaping jaws full of needle teeth, gill frills and a glowing lure, its body of finned rings arched high over the track from the water on one side to the water on the other." hidden></canvas>
+   <img class="still" src="/enemies/eel-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Giant eel: a long wedge-shaped head with a gaping mouth of needle teeth, staring yellow eyes and a glowing lure, its body lined with yellow lamps and rippling pink fins, arched high over the track from the water on one side to the water on the other.">
+   <canvas role="img" aria-label="Giant eel: a long wedge-shaped head with a gaping mouth of needle teeth, staring yellow eyes and a glowing lure, its body lined with yellow lamps and rippling pink fins, arched high over the track from the water on one side to the water on the other." hidden></canvas>
    <h3 id="n-eel">Giant eel</h3>
    <p class="id">Code name <code>eel</code></p>
    <p class="sw"><span class="chip" style="--c:#6a78ff"></span> Electric blue <code>#6a78ff</code></p>
@@ -148,7 +361,7 @@
    <dl>
     <dt>Hits</dt><dd>2 in sector 1, more each sector</dd>
     <dt>Points</dt><dd>180</dd>
-    <dt>First seen</dt><dd>Sector 1, in lagoons and tunnels</dd>
+    <dt>First seen</dt><dd>Sector 1, in lagoons</dd>
    </dl>
    <p>Groups of 2 or 3 rise slowly from below, then hover ahead of you, pulsing and drifting, and sting with single plasma shots before sinking away.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the lantern jelly</span></button>
@@ -163,15 +376,15 @@
    <dl>
     <dt>Hits</dt><dd>2 in sector 1, more each sector</dd>
     <dt>Points</dt><dd>250</dd>
-    <dt>First seen</dt><dd>Sector 2, on the open range</dd>
+    <dt>First seen</dt><dd>Sector 2, in lagoons and over the sea by the suspension bridge</dd>
    </dl>
-   <p>Pairs sweep across the open range from one side to the other in about five seconds, rising in a shallow arc. They never fire, but they are quick: hit them before they glide out of reach.</p>
+   <p>Pairs sweep across the water from one side to the other in about five seconds, rising in a shallow arc. They never fire, but they are quick: hit them before they glide out of reach.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the glider ray</span></button>
   </article>
 
   <article class="card" data-id="raider" aria-labelledby="n-raider">
-   <img class="still" src="/enemies/raider-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Red raider fighter: a dark strike fighter seen from behind, with a needle nose and canopy, cranked wings, twin canted tail fins and missiles under its wings, outlined in red-pink neon, with twin afterburners glowing red and yellow wingtip lights.">
-   <canvas role="img" aria-label="Red raider fighter: a dark strike fighter seen from behind, with a needle nose and canopy, cranked wings, twin canted tail fins and missiles under its wings, outlined in red-pink neon, with twin afterburners glowing red and yellow wingtip lights." hidden></canvas>
+   <img class="still" src="/enemies/raider-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Red raider fighter: a hook-winged strike jet seen from behind, its wings swept forward with amber edges, an amber canopy, a cannon under each wing, two fins leaning outward and twin engines glowing.">
+   <canvas role="img" aria-label="Red raider fighter: a hook-winged strike jet seen from behind, its wings swept forward with amber edges, an amber canopy, a cannon under each wing, two fins leaning outward and twin engines glowing." hidden></canvas>
    <h3 id="n-raider">Raider fighter</h3>
    <p class="id">Code name <code>raider</code></p>
    <p class="sw"><span class="chip" style="--c:#ff3d6e"></span> Raider red <code>#ff3d6e</code></p>
@@ -180,28 +393,28 @@
     <dt>Points</dt><dd>300</dd>
     <dt>First seen</dt><dd>Sector 2, two at a time (three from sector 4)</dd>
    </dl>
-   <p>The enemy's answer to the Guard squadron: the same airframe in a black hull and hostile red. Base warns you, then they come up from behind. In tunnels and halls they pull ahead, weave and fire twin shots for about 8 seconds, then break away. Out in the open they circle you in a dogfight until every one is shot down, with friendly fighters chasing them.</p>
+   <p>The enemy's answer to the Guard squadron: a hook-winged strike jet in hostile red. Base warns you, then they come up from behind. In tunnels and halls they pull ahead, weave and fire twin shots for about 8 seconds, then break away. Out in the open they circle you in a dogfight until every one is shot down, with friendly fighters chasing them.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the raider fighter</span></button>
   </article>
 
   <article class="card wide" data-id="warden" aria-labelledby="n-warden">
-   <img class="still" src="/enemies/warden-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="The Warden: a giant violet spiked hulk, a huge faceted boulder with four thick spikes, flanked by two small yellow spike mines that show how big it is.">
-   <canvas role="img" aria-label="The Warden: a giant violet spiked hulk, a huge faceted boulder with four thick spikes, flanked by two small yellow spike mines that show how big it is." hidden></canvas>
-   <h3 id="n-warden">The Warden <span class="vh">(mini-boss)</span></h3>
-   <p class="id">Code name <code>orb</code>, mini-boss · drawn 3.4 times the size of a spiked hulk</p>
-   <p class="sw"><span class="chip" style="--c:#b48cff"></span> Hulk violet <code>#b48cff</code></p>
+   <img class="still" src="/enemies/warden-3d.webp" width="1851" height="720" loading="lazy" decoding="async" alt="Wardens: a V of three small violet attack drones, each with a blunt red warhead, a yellow visor, short cranked wings and boosters; the middle one is flashing, about to dive.">
+   <canvas role="img" aria-label="Wardens: a V of three small violet attack drones, each with a blunt red warhead, a yellow visor, short cranked wings and boosters; the middle one is flashing, about to dive." hidden></canvas>
+   <h3 id="n-warden">Warden</h3>
+   <p class="id">Code name <code>orb</code> with <code>wd</code></p>
+   <p class="sw"><span class="chip" style="--c:#b48cff"></span> Neon violet <code>#b48cff</code></p>
    <dl>
-    <dt>Hits</dt><dd>22, plus 6 a sector (34 in sector 2)</dd>
-    <dt>Points</dt><dd>2,500 when it falls</dd>
-    <dt>First seen</dt><dd>Sector 2, guarding a stretch a hidden path goes round</dd>
+    <dt>Hits</dt><dd>4 each in sector 1, more each sector</dd>
+    <dt>Points</dt><dd>400 each, and 2,500 for the whole pack</dd>
+    <dt>First seen</dt><dd>Sector 1</dd>
    </dl>
-   <p>A mini-boss that holds the track with mines either side, firing wide fans of five plasma shots. It stays until it is shot down, or climbs away after 30 seconds. Base's radio call about a hidden path says when it would take you round a Warden.</p>
+   <p>A pack of 4 to 6 small kamikaze drones, heavier cousins of the dart ship. They never fire. They hold the track in a wide V with mines either side, then dive at you one at a time: the nose flashes for about a second first. Shoot it down or roll clear at the last moment. Base's radio call about a hidden path says when it would take you round them.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the Warden</span></button>
   </article>
 
   <article class="card" data-id="drone" aria-labelledby="n-drone">
-   <img class="still" src="/enemies/drone-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Screamer: a red drone with a ball cockpit between two tall six-sided wing panels.">
-   <canvas role="img" aria-label="Screamer: a red drone with a ball cockpit between two tall six-sided wing panels." hidden></canvas>
+   <img class="still" src="/enemies/drone-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Screamer: a red drone built round a wide toothed intake with a fan turning inside, wings that bend down and up again with a siren on each knee, and a second jet on its back.">
+   <canvas role="img" aria-label="Screamer: a red drone built round a wide toothed intake with a fan turning inside, wings that bend down and up again with a siren on each knee, and a second jet on its back." hidden></canvas>
    <h3 id="n-drone">Screamer</h3>
    <p class="id">Code name <code>drone</code></p>
    <p class="sw"><span class="chip" style="--c:#ff5a3d"></span> Screamer red <code>#ff5a3d</code></p>
@@ -253,7 +466,7 @@
    <dl>
     <dt>Hits</dt><dd>11, more in later sectors</dd>
     <dt>Points</dt><dd>900</dd>
-    <dt>First seen</dt><dd>Sector 5</dd>
+    <dt>First seen</dt><dd>Sector 13, out of the War Machine's flanks: nowhere else</dd>
    </dl>
    <p>A small cousin of the Gyre. As it comes in, its rings swing into line, its core glows and it starts to draw you toward it. Just under two seconds later it blows out a blast of debris: barrel roll as it fires, or destroy it first.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the Vortex</span></button>
@@ -275,8 +488,8 @@
   </article>
 
   <article class="card" data-id="jeep" aria-labelledby="n-jeep">
-   <img class="still" src="/enemies/jeep-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Gun jeep: an open four-wheeled jeep in amber lines, a machine gun mounted in its bed.">
-   <canvas role="img" aria-label="Gun jeep: an open four-wheeled jeep in amber lines, a machine gun mounted in its bed." hidden></canvas>
+   <img class="still" src="/enemies/jeep-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Gun jeep: an open amber jeep with a roll cage, red glass windscreen, spare wheel and fuel cans on the back, and twin machine guns behind a shield in its bed.">
+   <canvas role="img" aria-label="Gun jeep: an open amber jeep with a roll cage, red glass windscreen, spare wheel and fuel cans on the back, and twin machine guns behind a shield in its bed." hidden></canvas>
    <h3 id="n-jeep">Gun jeep</h3>
    <p class="id">Code name <code>jeep</code></p>
    <p class="sw"><span class="chip" style="--c:#ffc35a"></span> Amber <code>#ffc35a</code></p>
@@ -285,13 +498,13 @@
     <dt>Points</dt><dd>200</dd>
     <dt>First seen</dt><dd>Early sectors, on open ground</dd>
    </dl>
-   <p>Comes up from behind in twos and threes, overtakes, then swings its machine gun round on you and fires bursts of tracer before pulling off the road.</p>
+   <p>Drives the road ahead in twos and threes. As you catch it up it swerves about, swings its machine gun round on you and fires bursts of tracer.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the gun jeep</span></button>
   </article>
 
   <article class="card" data-id="apc" aria-labelledby="n-apc">
-   <img class="still" src="/enemies/apc-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Troop carrier: a long six-wheeled armoured box with a small turret and a ramp at the back.">
-   <canvas role="img" aria-label="Troop carrier: a long six-wheeled armoured box with a small turret and a ramp at the back." hidden></canvas>
+   <img class="still" src="/enemies/apc-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Troop carrier: a long eight-wheeled hull with sloping sides behind a cage of armour bars, red vision slits, a small turret with a cannon and missile box, and a ramp at the back.">
+   <canvas role="img" aria-label="Troop carrier: a long eight-wheeled hull with sloping sides behind a cage of armour bars, red vision slits, a small turret with a cannon and missile box, and a ramp at the back." hidden></canvas>
    <h3 id="n-apc">Troop carrier</h3>
    <p class="id">Code name <code>apc</code></p>
    <p class="sw"><span class="chip" style="--c:#c9dc5c"></span> Olive yellow <code>#c9dc5c</code></p>
@@ -305,8 +518,8 @@
   </article>
 
   <article class="card" data-id="tank" aria-labelledby="n-tank">
-   <img class="still" src="/enemies/tank-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Light tank: a low tracked hull with sloped armour and a turret with one long cannon.">
-   <canvas role="img" aria-label="Light tank: a low tracked hull with sloped armour and a turret with one long cannon." hidden></canvas>
+   <img class="still" src="/enemies/tank-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Light tank: a low hull on wide tracks behind armoured skirts, with armour bricks along its sides, an arrow-shaped turret, one long cannon and a basket of stowage.">
+   <canvas role="img" aria-label="Light tank: a low hull on wide tracks behind armoured skirts, with armour bricks along its sides, an arrow-shaped turret, one long cannon and a basket of stowage." hidden></canvas>
    <h3 id="n-tank">Light tank</h3>
    <p class="id">Code name <code>tank</code></p>
    <p class="sw"><span class="chip" style="--c:#ff9f43"></span> Orange <code>#ff9f43</code></p>
@@ -320,8 +533,8 @@
   </article>
 
   <article class="card" data-id="heavy" aria-labelledby="n-heavy">
-   <img class="still" src="/enemies/heavy-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Heavy tank: a broad tracked hull under a large turret with twin cannons and rocket boxes on its sides.">
-   <canvas role="img" aria-label="Heavy tank: a broad tracked hull under a large turret with twin cannons and rocket boxes on its sides." hidden></canvas>
+   <img class="still" src="/enemies/heavy-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Heavy tank: a huge hull on four track units, with a toothed ram, two exhaust stacks, twin cannons, a rocket rack on each shoulder and a turning radar.">
+   <canvas role="img" aria-label="Heavy tank: a huge hull on four track units, with a toothed ram, two exhaust stacks, twin cannons, a rocket rack on each shoulder and a turning radar." hidden></canvas>
    <h3 id="n-heavy">Heavy tank</h3>
    <p class="id">Code name <code>heavy</code></p>
    <p class="sw"><span class="chip" style="--c:#ff6f4d"></span> Red-orange <code>#ff6f4d</code></p>
@@ -335,8 +548,8 @@
   </article>
 
   <article class="card" data-id="truck" aria-labelledby="n-truck">
-   <img class="still" src="/enemies/truck-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Supply truck: a six-wheeled truck seen from behind, with yellow crates stacked under a canvas cover.">
-   <canvas role="img" aria-label="Supply truck: a six-wheeled truck seen from behind, with yellow crates stacked under a canvas cover." hidden></canvas>
+   <img class="still" src="/enemies/truck-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Supply truck: a six-wheeled truck with a bonnet and red-glass cab, seen from behind, with yellow crates stacked under a canvas cover on hoops.">
+   <canvas role="img" aria-label="Supply truck: a six-wheeled truck with a bonnet and red-glass cab, seen from behind, with yellow crates stacked under a canvas cover on hoops." hidden></canvas>
    <h3 id="n-truck">Supply truck</h3>
    <p class="id">Code name <code>truck</code></p>
    <p class="sw"><span class="chip" style="--c:#e0a45c"></span> Sand <code>#e0a45c</code></p>
@@ -345,7 +558,7 @@
     <dt>Points</dt><dd>300</dd>
     <dt>First seen</dt><dd>Sector 3, in supply convoys</dd>
    </dl>
-   <p>Unarmed, and always in a convoy making for the enemy base. Stop as many as you can before they pull away.</p>
+   <p>Unarmed, and always in a convoy making for the enemy base. Stop as many as you can before you've flown past them.</p>
    <button type="button" class="save">Save PNG<span class="vh"> of the supply truck</span></button>
   </article>
 
@@ -394,6 +607,141 @@
    <button type="button" class="save">Save PNG<span class="vh"> of the enemy carrier</span></button>
   </article>
 
+  <article class="card" data-id="wavebike" aria-labelledby="n-wavebike">
+   <img class="still" src="/enemies/wavebike-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Wave bike: a small yellow one-seat watercraft with a red windscreen, two guns through its nose cowl and a rocket on each side.">
+   <canvas role="img" aria-label="Wave bike: a small yellow one-seat watercraft with a red windscreen, two guns through its nose cowl and a rocket on each side." hidden></canvas>
+   <h3 id="n-wavebike">Wave bike</h3>
+   <p class="id">Code name <code>wavebike</code></p>
+   <p class="sw"><span class="chip" style="--c:#ffd84d"></span> Yellow <code>#ffd84d</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Fast attack</dd>
+    <dt>Length</dt><dd>4.6 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The smallest thing on the water: one seat, two guns and a rocket on each side.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the wave bike</span></button>
+  </article>
+
+  <article class="card" data-id="gunboat" aria-labelledby="n-gunboat">
+   <img class="still" src="/enemies/gunboat-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Gunboat: a coral-red speedboat with bolted armour along its sides, a slab-sided cab with red slit windows and a six-barrelled gun on its stern.">
+   <canvas role="img" aria-label="Gunboat: a coral-red speedboat with bolted armour along its sides, a slab-sided cab with red slit windows and a six-barrelled gun on its stern." hidden></canvas>
+   <h3 id="n-gunboat">Gunboat</h3>
+   <p class="id">Code name <code>gunboat</code></p>
+   <p class="sw"><span class="chip" style="--c:#ff6b6b"></span> Coral red <code>#ff6b6b</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Patrol</dd>
+    <dt>Length</dt><dd>11 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>A speedboat with armour bolted on and a six-barrelled gun on a tripod at the back.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the gunboat</span></button>
+  </article>
+
+  <article class="card" data-id="hovercraft" aria-labelledby="n-hovercraft">
+   <img class="still" src="/enemies/hovercraft-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Hovercraft: a moss-green hovercraft on a fat segmented skirt, with a red-windowed cab, a six-barrelled gun on its roof and two big ducted fans at the back.">
+   <canvas role="img" aria-label="Hovercraft: a moss-green hovercraft on a fat segmented skirt, with a red-windowed cab, a six-barrelled gun on its roof and two big ducted fans at the back." hidden></canvas>
+   <h3 id="n-hovercraft">Hovercraft</h3>
+   <p class="id">Code name <code>hovercraft</code></p>
+   <p class="sw"><span class="chip" style="--c:#b9dc4e"></span> Moss green <code>#b9dc4e</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Raider</dd>
+    <dt>Length</dt><dd>16 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean and lagoons</dd>
+   </dl>
+   <p>Rides on a cushion of air, pushed along by two big fans, with a gun turret on its roof.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the hovercraft</span></button>
+  </article>
+
+  <article class="card" data-id="hydrofoil" aria-labelledby="n-hydrofoil">
+   <img class="still" src="/enemies/hydrofoil-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Hydrofoil: a pink boat lifted clear of the water on two sets of yellow foils, with a twin gun on its bow and a missile launcher at the back.">
+   <canvas role="img" aria-label="Hydrofoil: a pink boat lifted clear of the water on two sets of yellow foils, with a twin gun on its bow and a missile launcher at the back." hidden></canvas>
+   <h3 id="n-hydrofoil">Hydrofoil</h3>
+   <p class="id">Code name <code>hydrofoil</code></p>
+   <p class="sw"><span class="chip" style="--c:#ff70b8"></span> Pink <code>#ff70b8</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Interceptor</dd>
+    <dt>Length</dt><dd>18 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>At speed its foils lift the hull right out of the water. A twin gun in front and missiles behind.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the hydrofoil</span></button>
+  </article>
+
+  <article class="card" data-id="skimmer" aria-labelledby="n-skimmer">
+   <img class="still" src="/enemies/skimmer-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Skimmer: a violet craft, half boat and half plane, with short broad wings on floats, four engines ahead of them, a tall tail and missile tubes along its back.">
+   <canvas role="img" aria-label="Skimmer: a violet craft, half boat and half plane, with short broad wings on floats, four engines ahead of them, a tall tail and missile tubes along its back." hidden></canvas>
+   <h3 id="n-skimmer">Skimmer</h3>
+   <p class="id">Code name <code>skimmer</code></p>
+   <p class="sw"><span class="chip" style="--c:#c08bff"></span> Violet <code>#c08bff</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Heavy raider</dd>
+    <dt>Length</dt><dd>30 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>Half boat, half plane: it flies just above the waves on the air squeezed under its wings.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the skimmer</span></button>
+  </article>
+
+  <article class="card" data-id="sub" aria-labelledby="n-sub">
+   <img class="still" src="/enemies/sub-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Attack sub: a slate-blue submarine with a tall sail, dive planes, masts and a radar, and hatches over missile tubes along its back.">
+   <canvas role="img" aria-label="Attack sub: a slate-blue submarine with a tall sail, dive planes, masts and a radar, and hatches over missile tubes along its back." hidden></canvas>
+   <h3 id="n-sub">Attack sub</h3>
+   <p class="id">Code name <code>sub</code></p>
+   <p class="sw"><span class="chip" style="--c:#7d8dff"></span> Slate blue <code>#7d8dff</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Ambusher</dd>
+    <dt>Length</dt><dd>64 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>Hunts under the surface, then comes up to fire. Six missile hatches along its back, and torpedo doors in the bow.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the attack sub</span></button>
+  </article>
+
+  <article class="card" data-id="corvette" aria-labelledby="n-corvette">
+   <img class="still" src="/enemies/corvette-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Missile corvette: an orange warship with a twin-gun turret on its bow, a stepped cabin with red windows, a missile launcher and a tall mast.">
+   <canvas role="img" aria-label="Missile corvette: an orange warship with a twin-gun turret on its bow, a stepped cabin with red windows, a missile launcher and a tall mast." hidden></canvas>
+   <h3 id="n-corvette">Missile corvette</h3>
+   <p class="id">Code name <code>corvette</code></p>
+   <p class="sw"><span class="chip" style="--c:#ffb35c"></span> Orange <code>#ffb35c</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Warship</dd>
+    <dt>Length</dt><dd>44 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The medium warship: guns forward and on both sides, and missiles at the back.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the missile corvette</span></button>
+  </article>
+
+  <article class="card" data-id="destroyer" aria-labelledby="n-destroyer">
+   <img class="still" src="/enemies/destroyer-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Destroyer: a long red warship with a railgun on its bow, a tiered bridge with red windows, two funnels, missile launchers on both sides and a helicopter deck at the back.">
+   <canvas role="img" aria-label="Destroyer: a long red warship with a railgun on its bow, a tiered bridge with red windows, two funnels, missile launchers on both sides and a helicopter deck at the back." hidden></canvas>
+   <h3 id="n-destroyer">Destroyer</h3>
+   <p class="id">Code name <code>destroyer</code></p>
+   <p class="sw"><span class="chip" style="--c:#ff5f57"></span> Red <code>#ff5f57</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Warship</dd>
+    <dt>Length</dt><dd>110 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The large warship: a railgun on the bow, missile hatches fore and aft, and turrets down both sides.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the destroyer</span></button>
+  </article>
+
+  <article class="card" data-id="flattop" aria-labelledby="n-flattop">
+   <img class="still" src="/enemies/flattop-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side and jets parked along the edge.">
+   <canvas role="img" aria-label="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side and jets parked along the edge." hidden></canvas>
+   <h3 id="n-flattop">Aircraft carrier</h3>
+   <p class="id">Code name <code>flattop</code></p>
+   <p class="sw"><span class="chip" style="--c:#d86bff"></span> Magenta <code>#d86bff</code></p>
+   <dl>
+    <dt>Kind</dt><dd>Flagship</dd>
+    <dt>Length</dt><dd>210 m</dd>
+    <dt>First seen</dt><dd>Not in the game yet: planned for the ocean</dd>
+   </dl>
+   <p>The biggest ship they have, with nine jets on deck and guns on ledges below it.</p>
+   <button type="button" class="save">Save PNG<span class="vh"> of the aircraft carrier</span></button>
+  </article>
+
   <article class="card" data-id="bul" aria-labelledby="n-bul">
    <img class="still" src="/enemies/bul-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Enemy plasma: a hot white-centred orange ball with a spinning cross inside and a fading tail.">
    <canvas role="img" aria-label="Enemy plasma: a hot white-centred orange ball with a spinning cross inside and a fading tail." hidden></canvas>
@@ -409,55 +757,6 @@
    <button type="button" class="save">Save PNG<span class="vh"> of the enemy plasma</span></button>
   </article>
 
- </div>
-</section>
-
-<section class="hangar" id="viewer" aria-labelledby="h-viewer" tabindex="-1" hidden>
- <h2 id="h-viewer">Model viewer</h2>
- <p class="lead">Every boss, enemy and civilian in 3D, just as the game draws it. Switch between the three groups and step through each with the arrow buttons. Bosses also have versions, conditions and attacks. The cyan plane beside each one is you, at the same scale. The civilians are cars, taxis, vans, off-roaders, police cars, ambulances, fire engines and, overhead, news helicopters, airliners and private jets. Lay off them.</p>
- <div class="bay" id="bay">
-  <canvas id="hg-cv" role="img" aria-label="3D model"></canvas>
-  <div class="deck" id="hg-deck">
-   <div class="deck-top">
-    <span class="dot" aria-hidden="true"></span>
-    <p class="who"><b id="hg-name">Bastion</b> <span id="hg-aka"></span></p>
-    <button type="button" id="hg-hide" aria-expanded="true" aria-controls="hg-body">Hide<span class="vh"> controls</span></button>
-   </div>
-   <div id="hg-body">
-    <fieldset class="keys three"><legend>Show</legend><div id="hg-set"></div></fieldset>
-    <div class="pick">
-     <button type="button" id="hg-prev" aria-label="Previous model">◀</button>
-     <label class="vh" for="hg-boss">Model</label>
-     <select id="hg-boss"></select>
-     <button type="button" id="hg-next" aria-label="Next model">▶</button>
-    </div>
-    <fieldset class="keys three" data-for="boss"><legend>Version</legend><div id="hg-vers"></div></fieldset>
-    <fieldset class="keys" data-for="boss"><legend>Condition</legend><div id="hg-state"></div></fieldset>
-    <fieldset class="keys two" data-for="boss"><legend>Attack</legend><div id="hg-attack"></div></fieldset>
-    <div class="ticks">
-     <label><input type="checkbox" id="hg-orbit"> Auto-orbit camera</label>
-     <button type="button" id="hg-play">Pause</button>
-    </div>
-    <div class="ticks">
-     <label><input type="checkbox" id="hg-craft" checked> Your craft, to scale</label>
-     <button type="button" id="hg-near">See it up close</button>
-    </div>
-   </div>
-  </div>
-  <div class="deck side">
-   <fieldset class="swatches" id="hg-dye"><legend>Palette</legend><div id="hg-pal"></div></fieldset>
-   <div class="cam" role="group" aria-label="Camera">
-    <button type="button" data-cam="left" aria-label="Turn left">◀</button>
-    <button type="button" data-cam="right" aria-label="Turn right">▶</button>
-    <button type="button" data-cam="up" aria-label="Look from higher">▲</button>
-    <button type="button" data-cam="down" aria-label="Look from lower">▼</button>
-    <button type="button" data-cam="in" aria-label="Zoom in">+</button>
-    <button type="button" data-cam="out" aria-label="Zoom out">−</button>
-    <button type="button" data-cam="reset">Reset<span class="vh"> camera</span></button>
-    <button type="button" id="hg-full">Full screen</button>
-   </div>
-  </div>
-  <p class="hint" id="hg-hint"></p>
  </div>
 </section>
 
@@ -503,8 +802,8 @@
   </article>
 
   <article class="card boss" data-boss="widow" aria-labelledby="n-widow">
-   <img class="still" src="/enemies/widow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a giant purple mechanical spider standing on eight long jointed legs with red knees, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly.">
-   <canvas role="img" aria-label="Widow: a giant purple mechanical spider standing on eight long jointed legs with red knees, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly." hidden></canvas>
+   <img class="still" src="/enemies/widow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly.">
+   <canvas role="img" aria-label="Widow: a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly." hidden></canvas>
    <h3 id="n-widow">Widow</h3>
    <p class="aka">The Towering Terror</p>
    <p class="sw"><span class="chip" style="--c:#c04dff"></span> Purple <code>#c04dff</code>, <span class="chip" style="--c:#ff2a4a"></span> core red <code>#ff2a4a</code></p>
@@ -690,8 +989,8 @@
    <p class="sw"><span class="chip" style="--c:#4fa8ff"></span> Cobalt <code>#4fa8ff</code>, <span class="chip" style="--c:#ff2e4d"></span> core red <code>#ff2e4d</code></p>
    <dl>
     <dt>Sectors</dt><dd>13, then Prime in 26, Omega in 39</dd>
-    <dt>Armour</dt><dd>11 pieces: cannons, missile racks, mortars, knee guns and twin siege cannons</dd>
-    <dt>Attacks</dt><dd>Everything at once, and a charge: it kneels onto the treads on its lower legs and rolls straight at you. Flee or fight</dd>
+    <dt>Armour</dt><dd>15 pieces: cannons, missile racks, mortars, knee guns, tail guns, twin siege cannons and two flank panels</dd>
+    <dt>Attacks</dt><dd>Everything at once, a big missile that chases you, Vortexes from its flank panels, and a charge on the treads on its lower legs: barrel roll as it reaches you</dd>
    </dl>
    <div class="opts" role="group" aria-label="War Machine version">
     <label>Version <select class="var"><option value="0">Base</option><option value="1">Prime</option><option value="2">Omega</option></select></label>
@@ -711,18 +1010,18 @@
   <thead><tr><th scope="col">Sector</th><th scope="col">Landscape colour</th><th scope="col">Enemies in waves</th><th scope="col">Boss</th><th scope="col">Boss armour: pieces × hits each</th><th scope="col">Core hits</th></tr></thead>
   <tbody id="sectors">
    <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystal, spike mine, worm, lantern jelly</td><td>Bastion</td><td>8 weapons, 8–14 each; 2 knees, 60 each</td><td>56</td></tr>
-   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray, raider, Warden, vehicles, armoured train</td><td>Maw</td><td>10 × 18</td><td>105</td></tr>
+   <tr><th scope="row">2</th><td>Cobalt</td><td>+ dart ship, dragon, glider ray, raider, vehicles, armoured train</td><td>Maw</td><td>10 × 18</td><td>105</td></tr>
    <tr><th scope="row">3</th><td>Amber</td><td>+ spiked hulk, carrier</td><td>Widow</td><td>24 joints × 9, 6 × 11, 2 × 22</td><td>78</td></tr>
    <tr><th scope="row">4</th><td>Silver</td><td>+ heavy tank; hulks can come in pairs</td><td>Reaper</td><td>10 × 17</td><td>109</td></tr>
    <tr><th scope="row">5</th><td>Crimson</td><td>+ jumper; rooftop guns; nearly all city</td><td>Hydra</td><td>12 × 14</td><td>104</td></tr>
    <tr><th scope="row">6</th><td>Cobalt</td><td>All, denser</td><td>Kraken</td><td>10 × 27</td><td>140</td></tr>
    <tr><th scope="row">7</th><td>Amber</td><td>All, denser; nearly all city</td><td>Vesper</td><td>9 × 40</td><td>233</td></tr>
-   <tr><th scope="row">8</th><td>Silver</td><td>All, densest</td><td>Gyre</td><td>6 knees × 48, 4 × 35</td><td>188</td></tr>
+   <tr><th scope="row">8</th><td>Silver</td><td>All, densest</td><td>Gyre</td><td>6 knees × 27, 4 × 20</td><td>103</td></tr>
    <tr><th scope="row">9</th><td>Crimson</td><td>All, densest</td><td>Ironclad</td><td>6 × 40</td><td>186</td></tr>
    <tr><th scope="row">10</th><td>Cobalt</td><td>All, densest; nearly all city</td><td>Storm Crow</td><td>12 × 19</td><td>152</td></tr>
    <tr><th scope="row">11</th><td>Amber</td><td>All, densest</td><td>Juggernaut</td><td>8 × 41</td><td>217</td></tr>
    <tr><th scope="row">12</th><td>Silver</td><td>All, densest</td><td>Leviathan</td><td>17 × 17</td><td>195</td></tr>
-   <tr><th scope="row">13</th><td>Crimson</td><td>All, densest</td><td>War Machine</td><td>11 × 48</td><td>354</td></tr>
+   <tr><th scope="row">13</th><td>Crimson</td><td>All, densest</td><td>War Machine</td><td>15 × 31</td><td>312</td></tr>
    <tr><th scope="row">14</th><td>Cobalt</td><td>All, densest</td><td>Bastion Prime <span class="rep">(return)</span></td><td>8 weapons, 34–59 each</td><td>264</td></tr>
    <tr><th scope="row">15</th><td>Amber</td><td>All, densest</td><td>Maw Prime <span class="rep">(return)</span></td><td>15 × 41</td><td>419</td></tr>
    <tr><th scope="row">16</th><td>Silver</td><td>All, densest</td><td>Widow Prime <span class="rep">(return)</span></td><td>24 joints × 25, 6 × 31, 2 × 62</td><td>247</td></tr>
@@ -730,12 +1029,12 @@
    <tr><th scope="row">18</th><td>Cobalt</td><td>All, densest</td><td>Hydra Prime <span class="rep">(return)</span></td><td>12 × 33</td><td>273</td></tr>
    <tr><th scope="row">19</th><td>Amber</td><td>All, densest</td><td>Kraken Prime <span class="rep">(return)</span></td><td>10 × 62</td><td>341</td></tr>
    <tr><th scope="row">20</th><td>Silver</td><td>All, densest</td><td>Vesper Prime <span class="rep">(return)</span></td><td>12 × 65</td><td>535</td></tr>
-   <tr><th scope="row">21</th><td>Crimson</td><td>All, densest</td><td>Gyre Prime <span class="rep">(return)</span></td><td>6 knees × 99, 6 × 73</td><td>409</td></tr>
+   <tr><th scope="row">21</th><td>Crimson</td><td>All, densest</td><td>Gyre Prime <span class="rep">(return)</span></td><td>6 knees × 54, 6 × 40</td><td>225</td></tr>
    <tr><th scope="row">22</th><td>Cobalt</td><td>All, densest</td><td>Ironclad Prime <span class="rep">(return)</span></td><td>6 × 81</td><td>388</td></tr>
    <tr><th scope="row">23</th><td>Amber</td><td>All, densest</td><td>Storm Crow Prime <span class="rep">(return)</span></td><td>12 × 37</td><td>304</td></tr>
    <tr><th scope="row">24</th><td>Silver</td><td>All, densest</td><td>Juggernaut Prime <span class="rep">(return)</span></td><td>8 × 76</td><td>419</td></tr>
    <tr><th scope="row">25</th><td>Crimson</td><td>All, densest</td><td>Leviathan Prime <span class="rep">(return)</span></td><td>17 × 31</td><td>364</td></tr>
-   <tr><th scope="row">26</th><td>Cobalt</td><td>All, densest</td><td>War Machine Prime <span class="rep">(return)</span></td><td>11 × 84</td><td>641</td></tr>
+   <tr><th scope="row">26</th><td>Cobalt</td><td>All, densest</td><td>War Machine Prime <span class="rep">(return)</span></td><td>15 × 55</td><td>566</td></tr>
   </tbody>
  </table>
  </div>

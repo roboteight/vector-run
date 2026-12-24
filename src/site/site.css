@@ -190,6 +190,17 @@ kbd {
 }
 
 /* ---------- hero ---------- */
+.beta {
+  max-width: 40em;
+  margin: 1.6rem auto 0;
+  padding: 0.7em 1em;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: #1a1404;
+}
+.beta strong {
+  color: var(--gold);
+}
 .hero {
   position: relative;
   min-height: 100svh;

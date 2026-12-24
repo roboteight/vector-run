@@ -15,7 +15,8 @@
    8. Every sector has a main event: a Warden in sector 1, then the battle, the train to overtake or, in a city sector
       with neither, the carrier's dogfight. A hard stretch (an ambush or a Warden) leads into it, with a care package
       shortly before that; a run of crystals and power-ups follows it.
-   9. Two extras turn up more than usual (extrasOf), never the same pair twice running. */
+   9. Two extras turn up more than usual (extrasOf), never the same pair twice running.
+  10. Trains stay on the ground: open range all along the railway, and no city in sight of it. */
 import { BDEF, BORDER } from '../game/bossShape';
 import type { Biome, EnemyType, Extra, Level } from '../types';
 import { crashSectors } from './crash';
@@ -50,12 +51,16 @@ export const RULES = {
 
 /** your speed in sector n */
 export const spdOf = (n: number) => 30 * Math.min(2.2, 1 + (n - 1) * 0.1);
+/** the Gyre's sectors: it's a rolling ball, so there's never any water in them, neither lagoon nor sea */
+export const isDry = (n: number) => BORDER[(n - 1) % BORDER.length] === 'gyre';
 export const SKY = OPEN_SKY;
 const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
 /** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
 export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
 export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy'];
 
+/** how far a railway keeps from any city, at either end */
+export const CITY_OFF = 220;
 export type Battle = 'train' | 'mid' | 'both' | 'pass' | 'crash' | null;
 /** what a sector is built round: the train in every second sector of the first eight, a train to overtake in those
     between; then a boss's mid-sector attack or, about as often, the train in its place; both for the War Machine */
@@ -76,7 +81,7 @@ export function extrasOf(seed: number, n: number): Extra[] {
   const all: Extra[] = ['gates', 'ground', 'towers', 'eel', 'dragons', 'allies'],
     pick = (m: number, not: string): Extra[] => {
       const r = rng(seed + m * 7919 + 1818),
-        can = all.filter((e) => !(isCity(m) && e === 'eel'));
+        can = all.filter((e) => !((isCity(m) || isDry(m)) && e === 'eel'));
       for (;;) {
         const a = can[Math.floor(r() * can.length)],
           b = can[Math.floor(r() * can.length)],
@@ -125,6 +130,10 @@ export function broken(L: Level, n: number): string[] {
   if (b.some((q) => q.open > L.len)) out.push('2: battle runs into the boss');
   const tr = L.train;
   if (tr && (!tr.cross.length || tr.cross.some((c) => c - tr.clen < tr.z || c + tr.clen > tr.end))) out.push('2: a crossing over the train falls outside its stretch');
+  if (tr) {
+    for (let z = tr.z - 170 - CITY_OFF + 20; z < tr.open + CITY_OFF; z += 20) if (zoneAt(L, z) === 'city') { out.push('10: a train in sight of a city'); break; }
+    for (let z = tr.z - 100; z < tr.open; z += 20) if (zoneAt(L, z) !== 'field') { out.push('10: a railway off open ground'); break; }
+  }
   const foes = L.waves.filter((w) => w.type !== 'pu' && w.z < L.len).sort((p, q) => p.z - q.z);
   if (foes.some((w) => w.z < v * RULES.warm && !LIGHT.includes(w.type))) out.push('3: heavy enemies in the warm-up');
   for (const q of big) if (foes.some((w) => w.z > q.end && w.z < q.end + v * RULES.breather)) out.push('3: no breather after the battle');

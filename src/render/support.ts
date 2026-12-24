@@ -1,54 +1,68 @@
 /* Drawing support from base: the friendly fighters, the satellite strike's targeting beam and the beam itself, and
    supply crates by parachute (the ARMED chest and care packages). */
-import { F, GUN, H, HIT, NEAR, W } from '../config';
+import { AID_COL, F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { floorAt, X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
-import type { Pack, V3 } from '../types';
-import { ALLY, SAT_LOCK, satFront } from '../game/support';
-import { CHEST_FALL } from '../game/special';
-import { clipN, cs, pj, seg2, toScr } from './camera';
-import { flying, AID_COL, packAt } from '../game/drops';
+import type { Ally, DogShip, Pack, V3 } from '../types';
+import { SAT_LOCK, satFront } from '../game/support';
+import { C, clipN, cs, pj, seg2, toScr } from './camera';
+import { flying, packAt } from '../game/drops';
 import { glow } from './canvas';
 import { boom } from './fx';
-import { drawFighter, type FighterLook } from './fighter';
+import { crate, lineSet, LIFT_COL } from './crate';
+import { drawGuard } from './fighter';
 import { polyPart, rec } from './record';
+import { early, screened } from './sight';
 
 const proj = (p: V3): [number, number] | null => {
   const c = cs(p[0], p[1], p[2]);
   return c[2] < NEAR ? null : [W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F];
 };
 
-export const ALLY_LOOK: FighterLook = { line: ALLY, halo: GUN, hull: '#04121a', flare: GUN, core: '#ff9a3d', tip: '#ff3b3b' };
-
 
 /** friendlies in a dogfight, chasing the raiders round you (and any going down in flames) */
 export function drawDog() {
   const d = G.dog;
-  if (!d) return;
-  for (const s of d.ships) {
-    const z = G.z + s.dz;
-    if (s.dz < 2) {
-      s.sx = null;
-      continue;
-    }
-    const c = drawFighter(X(z) + s.x, Y(z) + s.y, z, s.ang, d.t, s.seed, ALLY_LOOK, 1, 0, s.pit ?? 0);
-    s.sx = c ? c[0] : null;
-    s.sy = c ? c[1] : undefined;
+  if (d) for (const s of d.ships) if (!early.has(s)) dogShip(s);
+}
+function dogShip(s: DogShip) {
+  const d = G.dog!;
+  const z = G.z + s.dz;
+  if (s.dz < 2) {
+    s.sx = null;
+    return;
   }
+  const c = drawGuard([X(z) + s.x, Y(z) + s.y, z], s.ang, d.t, s.seed, 0, s.pit ?? 0);
+  s.sx = c ? c[0] : null;
+  s.sy = c ? c[1] : undefined;
 }
 
+/** the Guard fighters that have a building, a bridge or a mountainside in front of them, for painting among the scenery */
+export function guardAmong(): [number, () => void][] {
+  const out: [number, () => void][] = [],
+    add = (s: Ally | DogShip, draw: () => void) => {
+      const z = G.z + s.dz;
+      if (s.dz < 6 || !screened([X(z) + s.x, Y(z) + s.y, z], 5)) return;
+      early.add(s);
+      out.push([z - C.z, draw]);
+    };
+  for (const s of G.dog?.ships ?? []) add(s, () => dogShip(s));
+  for (const s of G.wing?.ships ?? []) add(s, () => wingShip(s));
+  return out;
+}
 export function drawWing() {
   const w = G.wing;
-  if (!w) return;
-  for (const s of w.ships) {
-    const z = G.z + s.dz,
-      /* bank into the sway */
-      c = drawFighter(X(z) + s.x, Y(z) + s.y, z, Math.sin(w.t * 0.72 + s.fx) * 0.25, w.t, s.fx, ALLY_LOOK, 1, 0, s.pit ?? 0);
-    s.sx = c ? c[0] : null;
-    s.sy = c ? c[1] : undefined;
-  }
+  if (w) for (const s of w.ships) if (!early.has(s)) wingShip(s);
+}
+function wingShip(s: Ally) {
+  const w = G.wing!;
+  const z = G.z + s.dz,
+    /* bank into the sway */
+    c = drawGuard([X(z) + s.x, Y(z) + s.y, z], Math.sin(w.t * 0.72 + s.fx) * 0.25, w.t, s.fx, 0, s.pit ?? 0);
+  s.sx = c ? c[0] : null;
+  s.sy = c ? c[1] : undefined;
 }
 
 /** the satellite strike: a thin targeting beam while it locks on, then a column of light sweeping down the track */
@@ -162,7 +176,6 @@ export function drawChest() {
 }
 
 const HATCH_COL = '#ffb347',
-  LIFT_COL = '#9fb4cc',
   /* the hatch's half width across and half depth along the track */
   HW = 2.4,
   HD = 1.9;
@@ -209,22 +222,6 @@ function hatch(t: number, across: number, z: number) {
   lineSet(LIFT_COL, D2, 0.9, 1.4);
 }
 /** edges in one colour with a soft glow (and in the VR view, the same edges in camera space) */
-function lineSet(col: string, pairs: [V3, V3][], al = 1, lw = 2) {
-  if (rec.on) {
-    if (al > 0.02) rec.parts.push({ v: pairs.flat(), e: pairs.flatMap((_, i) => [i * 2, i * 2 + 1]), col, lw: (lw / 2) * al, solid: false });
-    return;
-  }
-  ctx.beginPath();
-  for (const [a, b] of pairs) seg2(a, b);
-  ctx.strokeStyle = col;
-  ctx.globalAlpha = 0.3 * al;
-  ctx.lineWidth = lw * 3;
-  ctx.stroke();
-  ctx.globalAlpha = al;
-  ctx.lineWidth = lw;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-}
 
 /** health or ammo floating in the open: a thick coin turning in the air, as the special weapons' diamonds do. White with a red
     cross for health; gold, with three rounds on it, for ammo */
@@ -288,221 +285,4 @@ function coin(p: Pack) {
   p.sr = Math.max(24, (COIN * 1.3 * F) / m[2]);
   p.cz = m[2];
 }
-function crate(dh: [number, number], t: number, across: number, kind: Pack['kind'], hit: number, tgt: Pack | null, zw?: number) {
-  const c = { t },
-    [d, h] = dh,
-    /* a crate rising from a floor hatch, rather than coming down by parachute */
-    lift = zw != null,
-    /* a roadside crate: standing still on the ground, no parachute */
-    still = tgt?.gz != null,
-    /* the ammo chest floating out in the open, turned to face you (no parachute, since it isn't falling) */
-    wp = tgt?.wp,
-    you = G.af?.p,
-    z = wp ? wp[2] : G.z + d,
-    ox = wp ? wp[0] : X(z) + across,
-    oy = wp ? wp[1] : Y(z) + h,
-    spin = wp && you ? Math.atan2(you[0] - ox, z - you[2]) + (S.calm ? 0 : Math.sin(c.t * 1.6) * 0.25) : !lift && !still && c.t < CHEST_FALL ? Math.sin(c.t * 2.2) * 0.5 : 0,
-    cy = Math.cos(spin),
-    sy = Math.sin(spin),
-    /* a point on the chest, in its own frame (x across, y up, z along the track) */
-    P = (x: number, y: number, w: number): V3 => cs(ox + x * cy - w * sy, oy + y, z + x * sy + w * cy),
-    A = 1.7,
-    B = 1.1,
-    D = 1.2,
-    box: V3[] = [];
-  for (const y of [-B, B]) for (const [x, w] of [[-A, -D], [A, -D], [A, D], [-A, D]]) box.push(P(x, y, w));
-  const lines = (col: string, pairs: [V3, V3][], al = 1, lw = 2) => {
-    if (rec.on) {
-      /* for the VR view: the same edges in camera space */
-      if (al > 0.02)
-        rec.parts.push({ v: pairs.flat(), e: pairs.flatMap((_, i) => [i * 2, i * 2 + 1]), col, lw: (lw / 2) * al, solid: false });
-      return;
-    }
-    ctx.beginPath();
-    for (const [a, b] of pairs) seg2(a, b);
-    ctx.strokeStyle = col;
-    ctx.globalAlpha = 0.3 * al;
-    ctx.lineWidth = lw * 3;
-    ctx.stroke();
-    ctx.globalAlpha = al;
-    ctx.lineWidth = lw;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.globalAlpha = 0.6 * al;
-    ctx.lineWidth = lw * 0.4;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  };
-  const E: [V3, V3][] = [];
-  for (let i = 0; i < 4; i++) E.push([box[i], box[(i + 1) % 4]], [box[i + 4], box[((i + 1) % 4) + 4]], [box[i], box[i + 4]]);
-  /* the lid line round the front and sides, and metal bands over the top and down the back */
-  E.push([P(-A, B * 0.55, -D), P(A, B * 0.55, -D)], [P(A, B * 0.55, -D), P(A, B * 0.55, D)], [P(-A, B * 0.55, -D), P(-A, B * 0.55, D)]);
-  for (const x of [-A * 0.55, A * 0.55]) E.push([P(x, B, -D), P(x, B, D)], [P(x, B, D), P(x, -B, D)]);
-  const aid = kind === 'aid';
-  if (aid) {
-    /* a first-aid kit is solid white, so its red crosses stand out against any sector's colours */
-    const F6 = [
-        [0, 1, 2, 3],
-        [4, 5, 6, 7],
-        [0, 1, 5, 4],
-        [3, 2, 6, 7],
-        [0, 3, 7, 4],
-        [1, 2, 6, 5],
-      ],
-      fill = '#e6edf2';
-    if (rec.on) rec.parts.push({ v: box, e: [], col: fill, lw: 0, solid: false, faces: F6, fill, flash: hit > 0 ? 0.6 : 0 });
-    else {
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      for (const f of F6) {
-        const poly = clipN(f.map((i) => box[i]));
-        if (poly.length < 3) continue;
-        poly.forEach((v, i) => {
-          const s = pj(v);
-          if (i) ctx.lineTo(s[0], s[1]);
-          else ctx.moveTo(s[0], s[1]);
-        });
-        ctx.closePath();
-      }
-      ctx.fill();
-    }
-  }
-  lines(hit > 0 ? HIT : aid ? '#9aa8b4' : ECOL_GOLD, E);
-  /* a target: where it is on the screen, to aim at */
-  if (tgt) {
-    /* (still falling on its parachute: the target takes in the crate and the canopy over it, so it can be shot
-       down out of the sky) */
-    const air = !wp && !lift && !still && c.t < CHEST_FALL,
-      m = P(0, air ? 1.8 : 0, 0);
-    if (m[2] > NEAR * 2) {
-      [tgt.sx, tgt.sy] = toScr(W / 2 + (m[0] / m[2]) * F, H / 2 - (m[1] / m[2]) * F);
-      tgt.sr = Math.max(air ? 30 : 12, ((air ? 4.6 : 2.2) * F) / m[2]);
-      tgt.cz = m[2];
-    }
-  }
-  if (aid) {
-    /* a red cross on the front, the top and both ends */
-    const X3: [V3, V3][] = [],
-      polys: V3[][] = [],
-      cross = (at: (u: number, v: number) => V3, s: number) => {
-        const a = s * 0.22,
-          b = s * 0.62,
-          pts: [number, number][] = [[-a, b], [a, b], [a, a], [b, a], [b, -a], [a, -a], [a, -b], [-a, -b], [-a, -a], [-b, -a], [-b, a], [-a, a]],
-          v = pts.map((q) => at(...q));
-        for (let i = 0; i < v.length; i++) X3.push([v[i], v[(i + 1) % v.length]]);
-        polys.push(v);
-      };
-    cross((u, v) => P(u, v, -D - 0.02), B * 1.4);
-    cross((u, v) => P(u, B + 0.02, v), D * 1.4);
-    cross((u, v) => P(-A - 0.02, v, u), B * 1.4);
-    cross((u, v) => P(A + 0.02, v, u), B * 1.4);
-    /* filled solid red: in VR as its two bars (the headset fills convex faces), painted whole on the flat view */
-    if (rec.on)
-      for (const v of polys)
-        rec.parts.push({ v, e: [], col: AID_COL, lw: 0, solid: false, faces: [[0, 1, 6, 7], [10, 3, 4, 9]], fill: AID_COL });
-    else {
-      ctx.fillStyle = AID_COL;
-      for (const v of polys) {
-        const poly = clipN(v);
-        if (poly.length < 3) continue;
-        ctx.beginPath();
-        poly.forEach((q, i) => {
-          const s = pj(q);
-          if (i) ctx.lineTo(s[0], s[1]);
-          else ctx.moveTo(s[0], s[1]);
-        });
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    lines(AID_COL, X3, 1, 2.4);
-  }
-  /* AMMO stencilled across the front, the face that comes at you */
-  const L: [V3, V3][] = [],
-    lw = 0.62,
-    gap = 0.16,
-    lh = 1.15,
-    x0 = -(4 * lw + 3 * gap) / 2,
-    y0 = -B + 0.25,
-    f = -D - 0.02;
-  if (!aid) STENCIL.forEach((g, i) => {
-    const ax = x0 + i * (lw + gap);
-    for (let k = 0; k + 3 < g.length; k += 2)
-      if (g[k] >= 0 && g[k + 2] >= 0) L.push([P(ax + g[k] * lw, y0 + g[k + 1] * lh, f), P(ax + g[k + 2] * lw, y0 + g[k + 3] * lh, f)]);
-  });
-  lines(GUN, L, 1, 2.2);
-  if (lift) {
-    /* the scissor lift it rides up on: a plate under the crate, and crossed struts down to the hatch */
-    const base = Y(z) + floorAt(z) - oy,
-      top = -B - 0.12,
-      hgt = top - base,
-      SL: [V3, V3][] = [];
-    if (hgt > 0.2) {
-      const n = 3,
-        st = hgt / n,
-        x = A * 0.8;
-      for (const w of [-D * 0.7, D * 0.7])
-        for (let i = 0; i < n; i++) {
-          const y0 = base + i * st;
-          SL.push([P(-x, y0, w), P(x, y0 + st, w)], [P(x, y0, w), P(-x, y0 + st, w)]);
-        }
-      for (const sx of [-x, x]) SL.push([P(sx, top, -D * 0.7), P(sx, top, D * 0.7)]);
-    }
-    SL.push([P(-A - 0.2, top, -D - 0.2), P(A + 0.2, top, -D - 0.2)], [P(A + 0.2, top, -D - 0.2), P(A + 0.2, top, D + 0.2)]);
-    SL.push([P(A + 0.2, top, D + 0.2), P(-A - 0.2, top, D + 0.2)], [P(-A - 0.2, top, D + 0.2), P(-A - 0.2, top, -D - 0.2)]);
-    lineSet(LIFT_COL, SL, 1, 1.6);
-    return;
-  }
-  if (wp) return;
-  if (still) {
-    /* a beacon on a short mast, blinking (steady with Reduce motion), so you spot it in time to shoot it */
-    const on = S.calm || Math.sin(c.t * 7) > -0.2,
-      col = kind === 'aid' ? AID_COL : ECOL_GOLD,
-      m = B + 1.6,
-      BL: [V3, V3][] = [[P(0, B, 0), P(0, m, 0)]];
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2,
-        a2 = ((i + 1) * Math.PI) / 2,
-        r = 0.45;
-      BL.push([P(Math.cos(a) * r, m + Math.sin(a) * r, 0), P(Math.cos(a2) * r, m + Math.sin(a2) * r, 0)]);
-    }
-    lineSet(on ? col : '#5a5a5a', BL, 1, on ? 2.2 : 1.4);
-    if (on && !rec.on) {
-      const g = P(0, m, 0);
-      if (g[2] > NEAR) {
-        const r = Math.min(40, (2.4 * F) / g[2]);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.7;
-        ctx.drawImage(glow(col), W / 2 + (g[0] / g[2]) * F - r, H / 2 - (g[1] / g[2]) * F - r, r * 2, r * 2);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
-      }
-    }
-    return;
-  }
-  /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
-  const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
-  if (fold < 1) {
-    const top = 6.5 - fold * 4,
-      R = 4.2 * (1 - fold * 0.7),
-      N = 8,
-      ring: V3[] = [],
-      mid: V3[] = [];
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2;
-      ring.push(P(Math.cos(a) * R, B + top, Math.sin(a) * R));
-      mid.push(P(Math.cos(a) * R * 0.62, B + top + 1.6, Math.sin(a) * R * 0.62));
-    }
-    const apex = P(0, B + top + 2.3, 0),
-      Q: [V3, V3][] = [];
-    for (let i = 0; i < N; i++) Q.push([ring[i], ring[(i + 1) % N]], [mid[i], mid[(i + 1) % N]], [ring[i], mid[i]], [mid[i], apex]);
-    for (const [k, i] of [[0, 1], [1, 3], [2, 5], [3, 7]]) Q.push([box[k + 4], ring[i]]);
-    lines(GUN, Q, 1 - fold);
-  }
-}
 const ECOL_GOLD = '#ffd23d';
-/** the letters A, M, M, O as polylines in a unit box (x across, y up); -1, -1 lifts the pen */
-const LA = [0, 0, 0.5, 1, 1, 0, -1, -1, 0.22, 0.42, 0.78, 0.42],
-  LM = [0, 0, 0, 1, 0.5, 0.45, 1, 1, 1, 0],
-  LO = [0.22, 0, 0.78, 0, 1, 0.22, 1, 0.78, 0.78, 1, 0.22, 1, 0, 0.78, 0, 0.22, 0.22, 0];
-const STENCIL = [LA, LM, LM, LO];

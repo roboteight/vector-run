@@ -16,6 +16,8 @@ export interface Part {
   solid: boolean;
   /** drawn without the glow round its lines, so close-packed lines don't burn out to white */
   quiet?: 1;
+  /** a boss's laser: never dimmed or left without its glow, as the rest of a boss is */
+  beam?: 1;
   /** flashing from a hit */
   hot?: boolean;
   /** a glowing tube instead of lines: radius in world units (worm, dragon and eel bodies) */
@@ -33,6 +35,8 @@ export const rec = {
   on: false,
   /** (the boss viewer) every detail, however far off it is */
   full: false,
+  /** (headset, a boss in the open) keep what's beside and behind the craft too: you can turn your head to it */
+  all: false,
   parts: [] as Part[],
   /** the camera-space vertices of the last projected boss mesh, for the stroke that follows */
   last: null as V3[] | null,
@@ -44,7 +48,7 @@ export function startRecording() {
   rec.last = null;
 }
 export function stopRecording(): Part[] {
-  rec.on = false;
+  rec.on = rec.all = false;
   rec.last = null;
   return rec.parts;
 }

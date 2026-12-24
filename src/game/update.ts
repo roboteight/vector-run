@@ -1,5 +1,6 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
 import { isFlier, isPlane, pickPlane } from './fliers';
+import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
 import { stepOrb } from './orb';
 import { keysFly } from './fly';
@@ -7,7 +8,7 @@ import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
-import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W, WARDEN_BIG } from '../config';
+import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W } from '../config';
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -17,10 +18,10 @@ import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { aimX, aimY, G, inp, mode } from '../state';
 import { bossStep, startBoss } from './boss';
-import { stepCharge } from './warCharge';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
+import { stepTour } from './tour';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
 import { headOn, SPAWN } from './inbound';
@@ -37,9 +38,9 @@ import { stepGates } from './gate';
 import { RULES } from '../level/rules';
 import { stepTowers } from './tower';
 import { bridgeAhead, stepCity, stepJumper } from './city';
-import { stepCircle } from './circle';
 import { stepArtillery } from './artillery';
 import { stepConvoy } from './convoy';
+import { stepEscort } from './escort';
 import { stepCrash } from './crash';
 import { flee, nerve } from './nerve';
 import { slideNow, stepSlides } from './slide';
@@ -74,9 +75,23 @@ function spawn() {
     if (!c && G.boss) continue;
     /* (the armoured train has the stretch to itself, but for power-ups) */
     if (!c && G.train && G.train.ph !== 'dead' && list[i].type !== 'pu') continue;
+    /* (never more than you can deal with: with plenty still about, an ordinary wave stays away) */
+    if (!c && list[i].type !== 'pu' && list[i].type !== 'kami' && list[i].type !== 'eel' && !list[i].mini && crowded()) continue;
     spawnWave(list[i]);
   }
 }
+/** how many enemies can be up at once before the next wave is called off: a long creature counts as two */
+const CROWD = 9;
+const crowded = () => {
+  const seen = new Set<unknown>();
+  let k = 0;
+  for (const e of G.en) {
+    if (e.gone || e.type === 'pu' || e.gv?.con != null || e.z < G.z + 6) continue;
+    if (!e.grp) k++;
+    else if (!seen.has(e.grp)) seen.add(e.grp), (k += 2);
+  }
+  return k >= CROWD;
+};
 /** one wave of enemies arrives (also called by a boss fight for fighters it calls in) */
 export function spawnWave(w: Wave) {
   {
@@ -129,6 +144,7 @@ export function spawnWave(w: Wave) {
       dog = w.type === 'raider' && openAt(w.z),
       /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
       head = w.type === 'raider' && headOn(w);
+    const pack = w.mini ? { n: w.offs.length, left: w.offs.length } : null;
     w.offs.forEach((o, i) => {
       /* (now and then one of a flight of raiders is something else) */
       const type = w.type === 'raider' && !w.boss ? pickPlane('raider', true) : w.type;
@@ -165,8 +181,8 @@ export function spawnWave(w: Wave) {
           : {}),
         /* (strung out round the loop a second apart, so they come past one after another) */
         ...(dog ? { dog: 1 as const, t: 0, ph: st + i * 1.1 } : {}),
-        /* the Warden: a giant hulk that holds the track until it's shot down */
-        ...(w.mini ? { big: WARDEN_BIG, hp: wardenHp(), hold: 50, fire: 2.2 } : {}),
+        /* (Wardens hold the track together, then dive at you one by one) */
+        ...(pack ? { wd: { i, pack }, t: i * 1.7, hold: 54 + (i % 2) * 5 } : {}),
         life: 0,
         hit: 0,
       });
@@ -183,7 +199,7 @@ export function spawnWave(w: Wave) {
       tone(880, 440, 0.35, 'square', 0.06);
     }
     if (w.mini) {
-      radio('copilot', 'A Warden holds the track ahead.', 'Heavy armour and wide spreads of plasma. Take it down.');
+      radio('copilot', 'Wardens holding the track ahead!', 'They dive one at a time. Shoot each one as its nose flashes, or roll out of its way.');
       tone(110, 70, 0.8, 'sawtooth', 0.1);
     }
   }
@@ -207,13 +223,18 @@ function closeUp(dt: number) {
 
 /** seconds to climb out of the ground after a hidden path */
 export const RISE_T = 1.4;
-/** how many hits the Warden takes */
-const wardenHp = () => 22 + G.sector * 6;
-/** seconds the Warden holds the track before it gives up and climbs away */
-const WARDEN_STAY = 30;
+/** seconds a Warden can stay before it gives up and climbs away; when the first of them dives, the gap to the next, how long each flashes first,
+    and how fast it comes */
+const WARDEN_STAY = 30,
+  FIRST = 3.2,
+  NEXT = 2.1,
+  WIND = 1.1,
+  DIVE = 40;
+/** how near a Warden is to diving, 0 to 1 */
+const wardenArm = (e: Enemy) => Math.max(0, Math.min(1, (e.life - (FIRST + e.wd!.i * NEXT - WIND)) / WIND));
 
 /** seconds a hovering enemy stays before it drops away */
-const stay = (e: Enemy) => (e.dog ? Infinity : e.big ? WARDEN_STAY : e.raid ? 30 : isFlier(e.type) ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
+const stay = (e: Enemy) => (e.dog ? Infinity : e.wd ? WARDEN_STAY : e.raid ? 30 : isFlier(e.type) ? 8 : e.type === 'drone' ? 12 : e.type === 'worm' || e.type === 'dragon' ? 13 : e.type === 'eel' ? 6 : 9);
 
 /** an enemy fighter breaks off what it's doing: to climb away over a tunnel, or to come to grief on the rock */
 function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
@@ -375,11 +396,13 @@ function moveEnemies(dt0: number, on: boolean) {
          head along the same path, whatever has been shot off it */
       const i = e.rank ?? e.idx!;
       if (e.u! > 0 || e.z <= G.z + e.hold) {
-        /* about 3 seconds for the head's arc; faster if the water runs out under it */
-        const lake = biomeAt(e.z) === 'lake' || biomeAt(e.z + 10) === 'lake';
+        /* about 3 seconds for the head's arc; faster with the shore coming up, so it's all back under before the water runs out */
+        const lake = biomeAt(G.z + e.hold + G.v * 1.7) === 'lake';
         e.u = e.u! + dt / (lake ? 3.2 : 1.2);
         const u = e.u! - i * EEL_LAG;
-        if (u <= 0) {
+        /* (whatever hasn't left the water when it runs out never does) */
+        if (u <= 0 && !lake && e.u! > 0.3) e.gone = 1;
+        else if (u <= 0) {
           e.sub = 1;
           e.oy = WATER - 8;
           e.z = G.z + e.hold;
@@ -468,9 +491,35 @@ function moveEnemies(dt0: number, on: boolean) {
         pulse = Math.sin(e.t * 2.4 + e.ph);
       e.ox = e.bx + Math.sin(e.t * 0.6 + e.ph) * 3;
       e.oy = e.by - 12 * (1 - rise * rise * (3 - 2 * rise)) + pulse * 0.6;
+      /* (it won't leave the water: with land coming up, it's away early) */
+      if (biomeAt(e.z + G.v * 2) !== 'lake') e.life = Math.max(e.life, 9.01);
       if (e.life > 9) {
-        e.by += dt * 10;
+        e.by += dt * 26;
         if (e.by > 45) e.gone = 1;
+      }
+    } else if (e.wd?.dive) {
+      /* on its way: it follows you until it's close, then holds its line, so a late roll gets you clear */
+      const left = e.z - G.z;
+      e.z += (G.v - DIVE) * dt;
+      if (left > 17) {
+        const k = Math.min(1, dt * 2.6);
+        e.ox += ((G.off || 0) - e.ox) * k;
+        e.oy += ((G.lift || 0) - e.oy) * k;
+      }
+    } else if (e.wd) {
+      if (e.z < G.z + e.hold) {
+        e.z = G.z + e.hold;
+        e.life += dt;
+      }
+      e.ox = e.bx + Math.sin(e.t * 0.9) * 1.4;
+      e.oy = e.by + Math.cos(e.t * 1.3) * 0.7;
+      e.arm = wardenArm(e);
+      if (e.life > stay(e)) {
+        e.by += dt * 16;
+        if (e.by > 45) e.gone = 1;
+      } else if (on && e.arm >= 1) {
+        e.wd.dive = 1;
+        tone(320, 980, 0.5, 'sawtooth', 0.05);
       }
     } else {
       if (e.z < G.z + e.hold) {
@@ -491,14 +540,25 @@ function moveEnemies(dt0: number, on: boolean) {
         if (e.by > 45) e.gone = 1;
       }
     }
+    /* on the suspension bridge nothing flies through the ropes or the towers: planes and rays go over the top, the rest keep to the road */
+    if (!e.ap && !e.wp && !e.gv && !e.drop && e.type !== 'pu') {
+      if (isFlier(e.type) || e.type === 'manta') e.oy = Math.max(e.oy, overSpan(e.ox, e.z));
+      else {
+        const roof = roofSpan(e.z);
+        e.ox = inSpan(e.ox, e.z);
+        if (e.oy > roof) {
+          /* (one that's climbing away waits until it's past the tower) */
+          e.by -= e.oy - roof;
+          if (e.fy != null) e.fy = e.by;
+          e.oy = roof;
+        }
+      }
+    }
     const d = e.z - G.z;
-    if (on && !away && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.idx && !e.sub) {
+    if (on && !away && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.wd && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
-        if (e.big)
-          /* the Warden: a wide fan of five, more often than any hulk */
-          for (const a of [-10, -5, 0, 5, 10]) shoot(e, a);
-        else if (isPlane(e.type)) {
+        if (isPlane(e.type)) {
           /* twin cannons */
           shoot(e, -2);
           shoot(e, 2);
@@ -507,7 +567,7 @@ function moveEnemies(dt0: number, on: boolean) {
           shoot(e, 0);
           shoot(e, 5);
         } else shoot(e, 0);
-        e.fire = rate(e) * (e.big ? 0.55 : 1) * (e.fierce ? 0.6 : 1);
+        e.fire = rate(e) * (e.fierce ? 0.6 : 1);
       }
     }
     /* (fighters still coming up from behind haven't reached you, they're overtaking) */
@@ -709,7 +769,7 @@ function secrets(on: boolean, dt: number) {
               : s.surf === 'tube'
                 ? `A cracked hatch, ${side} wall.`
                 : `Cracked windows, ${side} wall.`,
-        what = s.skip === 'warden' ? 'the Warden' : 'an ambush';
+        what = s.skip === 'warden' ? 'the Wardens' : 'an ambush';
       radio('base', 'Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
     }
     const last = G.z >= s.z - 4;
@@ -738,7 +798,7 @@ function enterCave(s: Secret) {
   G.en = [];
   G.bul = [];
   const rock = s.surf === 'canyon',
-    what = s.skip === 'warden' ? 'the Warden' : 'the ambush';
+    what = s.skip === 'warden' ? 'the Wardens' : 'the ambush';
   G.enter = { t: 0, side: s.side, rock };
   popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Going underground!', rock ? ECOL.pu : GUN, 1.8);
   announce(
@@ -787,7 +847,7 @@ function exitCave() {
      special weapon */
   G.en.push(makePu(G.z + 26, -3, 0, 'inv'), makePu(G.z + 26, 3, 0, 'mag'), makePu(G.z + 46, 0, 0, pickSpecial(Math.random(), G.sector)));
   G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 500, col: '#ffffff', t: 0, life: 0.35 });
-  const skipped = s.skip === 'warden' ? 'Warden skipped' : 'Ambush skipped';
+  const skipped = s.skip === 'warden' ? 'Wardens skipped' : 'Ambush skipped';
   popText(W / 2, H * 0.22, `Secret passage +${bonus}`, ECOL.pu, 2);
   popText(W / 2, H * 0.3, skipped, GUN, 2.2);
   announce(`You burst up out of the ground, ${Math.round(s.to - s.z)} metres further on. ${skipped}. ${bonus} bonus points. Just ahead: invincibility and a magnet side by side, then a special weapon.`);
@@ -848,15 +908,11 @@ export function update(dt: number, rdt: number) {
   stepLoaded();
   devCheats();
   devDogfight();
+  if (import.meta.env.DEV) stepTour(rdt);
   /* the dogfight offer holds the game still while you choose (the music plays on); only the offer itself, and
      the carrier hanging in the sky, carry on */
   if (G.af?.ph === 'offer') {
     stepAir(dt, rdt, on);
-    return;
-  }
-  /* (Pause for big choices: the War Machine's charge waits for your answer) */
-  if (S.wait && G.boss?.wc?.ph === 'ask') {
-    stepCharge(G.boss, rdt);
     return;
   }
   /* (in a dogfight the rail waits where you left it) */
@@ -998,9 +1054,9 @@ export function update(dt: number, rdt: number) {
   if (G.crash || !air) stepCrash(dt, on);
   if (!air) stepSlides(dt, on);
   if (!air) stepConvoy(dt, on);
+  if (!air) stepEscort(dt, on);
   if (G.orb || !air) stepOrb(dt, on);
   if (!air) stepArtillery(dt, on);
-  if (on) stepCircle(rdt);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
   stepFlares(dt, on);

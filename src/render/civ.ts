@@ -298,10 +298,10 @@ const ABC: Record<string, string> = {
   D: '00 06 26 44 42 20 00', G: '45 36 16 05 01 10 30 41 43 23', H: '00 06|40 46|03 43', J: '46 41 30 10 01', K: '00 06|46 03 40', Q: '10 01 05 16 36 45 41 30 10|22 40', V: '06 20 46', Y: '06 23 46|23 20', Z: '06 46 00 40',
   0: '10 01 05 16 36 45 41 30 10|01 45', 1: '05 26 20|00 40', 2: '05 16 36 45 44 00 40', 3: '05 16 36 45 44 33 13|33 42 41 30 10 01', 4: '30 36 02 42', 5: '46 06 03 33 42 41 30 00',
   6: '45 36 16 05 01 10 30 41 42 33 03', 7: '06 46 10', 8: '13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33', 9: '01 10 30 41 45 36 16 05 04 13 43',
-  S: '45 36 16 05 04 13 33 42 41 30 10 01', T: '06 46|26 20', U: '06 01 10 30 41 46', W: '06 10 23 30 46', X: '00 46|06 40',
+  S: '45 36 16 05 04 13 33 42 41 30 10 01', T: '06 46|26 20', U: '06 01 10 30 41 46', W: '06 10 23 30 46', X: '00 46|06 40', '-': '13 33',
 };
 /** words centred on c, running along u with letters h high */
-function words(txt: string, c: V3, u: V3, h: number): V3[][] {
+export function words(txt: string, c: V3, u: V3, h: number): V3[][] {
   const k = h / 6,
     /* (an I takes less room) */
     at = [...txt].reduce<number[]>((a, ch) => [...a, a[a.length - 1] + (ch === 'I' ? 2.6 : ch === ' ' ? 3 : 5.6)], [0]),
@@ -316,7 +316,7 @@ function words(txt: string, c: V3, u: V3, h: number): V3[][] {
   );
 }
 /** (paler, for trim) */
-const pale = (c: string, k: number) => {
+export const pale = (c: string, k: number) => {
   const n = parseInt(c.slice(1), 16);
   return `#${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join('')}`;
 };

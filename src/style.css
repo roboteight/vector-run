@@ -1887,12 +1887,6 @@ select {
 #news li b {
   color: var(--hi);
 }
-.news-early {
-  margin: 0 0 14px;
-}
-.news-early strong {
-  color: var(--hi);
-}
 .news-beta {
   margin: 0 0 18px;
   padding: 12px 14px;

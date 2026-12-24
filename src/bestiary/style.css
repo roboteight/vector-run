@@ -401,6 +401,9 @@ input[type='radio'] {
 .hangar fieldset[hidden] {
   display: none;
 }
+.keys + .pick {
+  margin-top: 10px;
+}
 .pick {
   display: flex;
   gap: 6px;

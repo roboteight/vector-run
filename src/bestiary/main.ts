@@ -2,7 +2,7 @@
    A minimal straight-track run is set up so the renderer has a world to draw in; each subject is drawn into
    the shared hidden game canvas, bloomed like the game does it, and the middle square copied into its card. */
 import './style.css';
-import { F, H, TYPES, W, WARDEN_BIG } from '../config';
+import { F, H, TYPES, W } from '../config';
 import { armsOf, BDEF, BORDER, bossHits, bossLoop, look } from '../game/bossShape';
 import { makeCarrier } from '../game/carrierShape';
 import { floor, GROUND } from '../game/groundShape';
@@ -18,6 +18,13 @@ import { setG } from '../state';
 import type { Boss, BossKind, Bullet, Enemy, EnemyType, Game, GroundType, UnitType, V3 } from '../types';
 import { makeStage } from '../render3d/stage';
 import { BALL, G_LIES, G_STAND } from '../game/gyreShape';
+import { crate } from '../render/crate';
+import { drawCraft } from '../render/craft';
+import { drawGuard } from '../render/fighter';
+import { drawSledge } from '../render/sledge';
+import { drawGround } from '../render/ground';
+import { BOATS, drawBoat, FOE_BOATS, OUR_BOATS, OUR_COL } from '../render/boats';
+import { Solid } from '../render/solid';
 import { startHangar } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
@@ -89,10 +96,10 @@ const reach = (r: number) => (F * r) / FILL;
 type Draw = (t: number) => void;
 const ENEMY: Record<string, Draw> = {};
 for (const [id, r] of [
-  ['grub', 2.2],
-  ['wisp', 2.4],
+  ['grub', 3.4],
+  ['wisp', 3.4],
   ['imp', 2.6],
-  ['orb', 3.5],
+  ['orb', 3.9],
   ['jelly', 4.6],
   ['manta', 4.4],
 ] as const) {
@@ -174,7 +181,7 @@ for (const [id, r] of [
   };
 }
 {
-  /* a raider: the friendly fighters' airframe in hostile red, seen from behind and banking as it weaves */
+  /* a raider, seen from behind and banking as it weaves */
   const e = enemy('raider', reach(7.5), { oy: -1.6 });
   ENEMY.raider = (t) => {
     e.t = t;
@@ -194,16 +201,17 @@ for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex',
   };
 }
 {
-  /* the Warden: the violet hulk at its full mini-boss size, with the yellow mines that flank it for scale */
-  const d = reach(3.5 * WARDEN_BIG * 1.15),
-    e = enemy('orb', d, { big: WARDEN_BIG }),
-    mines = [-1, 1].map((s) => enemy('wisp', d, { ox: s * 3.5 * WARDEN_BIG * 1.55, oy: 2, ph: s }));
+  /* a pack of Wardens in their V, the middle one arming itself */
+  const d = reach(7.2),
+    pack = { n: 3, left: 3 },
+    es = [-1, 1, 0].map((s) => enemy('orb', d - (s ? 0 : 4), { ox: s * 5.6, oy: s ? 1.2 : -0.6, t: s * 2, wd: { i: 0, pack } }));
   ENEMY.warden = (t) => {
-    for (const o of [e, ...mines]) {
-      o.t = t;
+    es.forEach((o, i) => {
+      o.t = t + i * 2;
+      o.arm = i === 2 ? Math.max(0, Math.sin(t * 0.8)) : 0;
       o.hit = hitFx ? 0.1 : 0;
-    }
-    G.en = [...mines, e];
+    });
+    G.en = es;
     G.bul = [];
     drawObjects();
   };
@@ -232,6 +240,32 @@ for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex',
     drawObjects();
   };
 }
+/** one of the convoy's vehicles, standing where the friendly models stand */
+const ours = (id: GroundType, t: number) => drawGround(enemy(id, 60, { t, oy: GROUND[id].h - 2.6, gw: 0, gv: { yw: 0 } }), undefined, true);
+/* your side: your craft, a Guard fighter, a Sledge, the convoy and the supply crates */
+const FRIEND: Record<string, [number, number, number, (t: number) => void]> = {
+  craft: [7.4, 0.62, 0.2, (t) => drawCraft([0, 0, 60], 0, t)],
+  guard: [6.4, 0.62, 0.2, (t) => void drawGuard([0, 0, 60], 0, t, 1)],
+  sledge: [10.5, 0.62, 0.26, (t) => drawSledge([0, -2.6, 60], 0, { yaw: 3.1416 + Math.sin(t * 0.5) * 0.4, up: 0.3, mf: 0 }, t * 3)],
+  gjeep: [7, 0.62, 0.26, (t) => ours('jeep', t)],
+  gtank: [8.6, 0.62, 0.26, (t) => ours('tank', t)],
+  gapc: [8, 0.62, 0.26, (t) => ours('apc', t)],
+  gtruck: [8.4, 0.62, 0.26, (t) => ours('truck', t)],
+  ammo: [8, 0.4, 0.1, (t) => crate([60, -4.4], Math.min(1, t), 0, 'ammo', 0, null)],
+  aid: [8, 0.4, 0.1, (t) => crate([60, -4.4], Math.min(1, t), 0, 'aid', 0, null)],
+};
+/* everything afloat, the enemy's and the Guard's: each from ahead of its bow, whatever its real size */
+for (const [id, k, side] of [...FOE_BOATS.map((k) => [k, k, 'foe'] as const), ...Object.entries(OUR_BOATS).map(([id, k]) => [id, k, 'ours'] as const)]) {
+  const s = 13 / BOATS[k].len;
+  ENEMY[id] = (t) =>
+    from([0, 0.6, 60], reach(6), 2.5 + Math.sin(t * 0.5) * 0.35, 0.24, () => {
+      const m = new Solid((p) => [p[0] * s, p[1] * s, 60 + p[2] * s]);
+      m.size = s;
+      drawBoat(m, k, side === 'ours' ? OUR_COL : BOATS[k].col, 2, t, side);
+      m.paint();
+    });
+}
+for (const [id, [r, yaw, tilt, draw]] of Object.entries(FRIEND)) ENEMY[id] = (t) => from([0, 0, 60], reach(r), yaw + Math.sin(t * 0.5) * 0.7, tilt, () => draw(t));
 /* the vehicles on a turntable, their turrets swinging */
 for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2], ['truck', 6.6, 1.4]] as const) {
   const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: 0 } });
@@ -383,7 +417,7 @@ function drawBoss(c: BossCard, t: number) {
 
 /* the live models need WebGL; without it the cards show their still pictures */
 const stage = makeStage(),
-  S3: Record<string, Scene3> = stage ? scenes(stage, reach) : {};
+  S3: Record<string, Scene3> = stage ? scenes(stage) : {};
 if (stage) crisp(stage);
 const stillUrl = (file: string) => `${import.meta.env.BASE_URL}enemies/${file}-3d.webp`;
 const showStill = (img: HTMLImageElement, file: string) => (img.src = stillUrl(file));
@@ -578,7 +612,7 @@ if (!stage) {
 }
 
 /* the big 3D viewer, and a way to it from every card */
-startHangar(makeBoss, ENEMY, reach);
+startHangar(makeBoss, ENEMY, Object.fromEntries(Object.entries(FRIEND).map(([id, f]) => [id, f[3]])));
 
 /* keep the sector table in step with the boss data */
 const rows = document.querySelectorAll<HTMLTableRowElement>('#sectors tr');

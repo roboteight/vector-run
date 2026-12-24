@@ -101,8 +101,8 @@ export function pylonDown(y: GatePylon) {
   else announce(`${y.side < 0 ? 'Left' : 'Right'} generator down. One more holds the forcefield.`);
 }
 
-/** the pane breaks into flying glass: crashed is true when you flew into it whole */
-export function shatter(g: Gate, crashed: boolean) {
+/** the pane breaks into flying glass: crashed is true when you flew into it whole (ball: the Gyre rolled through it, so it's none of your doing) */
+export function shatter(g: Gate, crashed: boolean, ball = false) {
   if (g.gone) return;
   g.gone = 1;
   g.broke = 0;
@@ -155,13 +155,13 @@ export function shatter(g: Gate, crashed: boolean) {
       }
     }
   g.shards = shards;
-  G.score += crashed ? 0 : 250;
-  if (g.sx != null && !crashed) popText(g.sx, g.sy! - 40, 'Forcefield down +250', '#fff3e6', 1.6);
-  G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 600, col: '#e8dcff', t: 0, life: 0.3 });
+  G.score += crashed || ball ? 0 : 250;
+  if (g.sx != null && !crashed && !ball) popText(g.sx, g.sy! - 40, 'Forcefield down +250', '#fff3e6', 1.6);
+  if (!ball) G.fx.push({ k: 'flash', x: W / 2, y: H / 2, r: 600, col: '#e8dcff', t: 0, life: 0.3 });
   if (!S.calm) G.shake = Math.max(G.shake, 0.3);
   crunch(0.9, 1.2, 3000);
   for (let i = 0; i < 6; i++) tone(3200 + Math.random() * 2400, 1800 + Math.random() * 1500, 0.25 + Math.random() * 0.3, 'triangle', 0.025, i * 0.04);
-  announce(crashed ? 'You crashed through the forcefield.' : 'Forcefield shattered.');
+  announce(crashed ? 'You crashed through the forcefield.' : ball ? 'The giant ball smashed straight through the forcefield. The way is clear.' : 'Forcefield shattered.');
 }
 
 /** every frame: warnings, flashes fading, flying glass, and crashing into a pane you didn't break */

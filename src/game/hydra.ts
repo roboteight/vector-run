@@ -67,7 +67,7 @@ function pass(b: Boss, f: AirFight, near: number, dt: number) {
   b.wvT = (b.wvT ?? 0) + dt;
   if (b.wave === 'in') {
     b.fireT -= dt * 0.5;
-    if (b.wvT < 4.5 && (near > 72 || b.wvT < 2.5)) return;
+    if (b.wvT < 4.5 && (near > 88 || b.wvT < 2.5)) return;
     b.wave = 'out';
     b.wvT = 0;
     launch(b);
@@ -101,7 +101,7 @@ export function hydraFly(b: Boss, f: AirFight, dt: number): number {
   }
   if (b.wave === 'in') {
     const n = Math.hypot(...me) || 1;
-    b.goal = [f.p[0] - (me[0] / n) * 58, f.p[2] - (me[1] / n) * 58];
+    b.goal = [f.p[0] - (me[0] / n) * 74, f.p[2] - (me[1] / n) * 74];
   } else if (!b.goal || Math.hypot(b.goal[0] - at[0], b.goal[1] - at[1]) < 14) {
     const a = Math.random() * 6.283,
       r = Math.sqrt(Math.random()) * RANGE;

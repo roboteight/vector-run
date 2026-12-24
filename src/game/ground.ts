@@ -1,7 +1,7 @@
 /* Ground units: jeeps with a machine gun in the bed, troop carriers, light tanks and heavy tanks. They drive on the
-   open range, through grid halls and along mountain passes, never in water or a tunnel. Jeeps come up from behind you;
-   armour is already on the road ahead and you catch it up. Each holds its place ahead for a while, keeping to its own
-   lane and steering round towers, its turret turned on you, then pulls off to the side. Drawn by render/ground.ts. */
+   open range, through grid halls and along mountain passes, never in water or a tunnel. You're in a
+   plane, so nothing on wheels or tracks is ever as fast as you: they're on the road ahead, you catch them up, and you pass over them. Each keeps
+   to its own lane, steering round towers, its turret turned on you, and pulls off to the side if its road runs out. Drawn by render/ground.ts. */
 import { flierHp, groundHp } from './tough';
 import { biomeAt, X, Y } from '../level/track';
 import { airVel } from './airfight';
@@ -16,6 +16,10 @@ import { shootAt } from './combat';
 import { convoyAt, convoyOut } from './convoy';
 import { floor, GROUND, pose, turretYaw } from './groundShape';
 
+/** how fast they drive, as a share of your own speed; and how far ahead you first see them */
+const PACE = 0.6,
+  JEEP = 0.7,
+  SEEN = 215;
 const DRIVE = ['field', 'hall', 'canyon', 'city'];
 /** how far from the middle they keep, between walls */
 const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9 };
@@ -31,9 +35,12 @@ export function spawnGround(w: Wave) {
   const type = w.type as GroundType,
     s = GROUND[type],
     room = ROOM[biomeAt(w.z)];
+  /* (as far off as there's road for them, so there's time to deal with them on the way up to them) */
+  let from = w.z;
+  while (from < G.z + SEEN && biomeAt(from + 10) === biomeAt(w.z)) from += 10;
   w.offs.forEach(([x, dz], i) => {
     const lane = room ? Math.sign(x || 1) * Math.min(room, Math.abs(x)) : x,
-      z = type === 'jeep' ? G.z - 14 - dz : w.z + dz;
+      z = from - (from > w.z + dz ? dz : -dz);
     G.en.push({
       type,
       z,
@@ -52,7 +59,7 @@ export function spawnGround(w: Wave) {
     });
   });
   if (type === 'jeep') {
-    radio('copilot', 'Gun jeeps coming up behind you!', 'They will pull ahead and open fire. Take them out.');
+    radio('copilot', 'Gun jeeps on the road ahead!', 'They will swing their guns round on you as you catch them up. Take them out.');
     tone(300, 420, 0.3, 'sawtooth', 0.05);
   } else if (type === 'heavy') {
     radio('copilot', 'Heavy tank on the road ahead!', 'Twin cannons and rockets. Keep dodging and keep firing.');
@@ -65,20 +72,10 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     g = e.gv!,
     b = biomeAt(e.z),
     d = e.z - G.z,
-    at = G.z + e.hold,
+    pace = e.type === 'jeep' ? JEEP : PACE,
     hall = !!ROOM[b];
   /* off the ground it can drive on (it was already out of the way) */
-  if (e.type === 'jeep' && !e.life && d < 8) {
-    /* jeeps wait behind you until there's road enough ahead to come past on */
-    g.wait = (g.wait ?? 0) + dt;
-    const a = biomeAt(G.z + 8);
-    if (!DRIVE.includes(a) || biomeAt(G.z + e.hold + 35) !== a) {
-      e.z += G.v * dt;
-      if (g.wait > 12) e.gone = 1;
-      return;
-    }
-    if (ROOM[a]) e.bx = Math.sign(e.bx) * Math.min(ROOM[a]!, Math.abs(e.bx));
-  } else if (!DRIVE.includes(b) && !(b === 'road' && g.con != null)) {
+  if (!DRIVE.includes(b) && !(b === 'road' && g.con != null)) {
     g.lost = 1;
     return void (e.gone = 1);
   }
@@ -87,7 +84,7 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     g.con == null &&
     !g.leave &&
     d > 0 &&
-    (e.life > s.stay || (b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
+    ((b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
   )
     g.leave = 1;
   const was = e.ox;
@@ -100,25 +97,26 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     if (out || !g.on) e.ox = lane + out;
     else e.ox += (lane + Math.sin(e.t * 0.5 + e.ph) * 0.3 - e.ox) * Math.min(1, dt * 6);
     if (!out) g.on = 1;
-    if (e.z - G.z > 240 && G.con && G.con.t > 5) {
+    if (e.z < G.z - 4) {
       g.lost = 1;
       return void (e.gone = 1);
     }
   } else if (g.leave) {
     /* slows and turns away (in a hall it just brakes, and you pass it) */
     g.lt = (g.lt ?? 0) + dt;
-    e.z += G.v * Math.max(0.1, 0.7 - g.lt * 1.2) * dt;
+    e.z += G.v * Math.max(0.1, pace - g.lt * 1.2) * dt;
     if (!hall) {
       g.vx = Math.min(30, (g.vx ?? 0) + 26 * dt);
       e.ox += (Math.sign(e.ox) || 1) * g.vx * dt;
     }
     if (Math.abs(e.ox) > 46 || d < -6) return void (e.gone = 1);
   } else {
-    if (!e.life && e.type === 'jeep') e.z = Math.min(at, e.z + (G.v + 34) * dt);
-    else if (!e.life) e.z = Math.max(at, e.z + G.v * 0.25 * dt);
-    if (e.life || Math.abs(e.z - at) < 0.01) {
-      e.life += dt;
-      e.z = at + Math.sin(e.t * 0.6 + e.ph) * 3 - Math.sin(e.ph) * 3 * Math.max(0, 1 - e.life);
+    e.z += G.v * pace * dt;
+    if (d < 180) e.life += dt;
+    /* (you've gone over it) */
+    if (d < -6) {
+      g.lost = 1;
+      return void (e.gone = 1);
     }
     /* its lane, with a little weave (jeeps swerve much more); round any tower in the way */
     let lane = e.bx + Math.sin(e.t * (e.type === 'jeep' ? 1.1 : 0.5) + e.ph) * (e.type === 'jeep' ? (hall ? 1.2 : 5) : hall ? 0.4 : 1.2);
@@ -132,9 +130,9 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     e.ox += Math.max(-20 * dt, Math.min(20 * dt, (lane - e.ox) * Math.min(1, dt * 3)));
   }
   e.oy = floor(e.z) + s.h;
-  const want = Math.atan((e.ox - was) / Math.max(0.001, G.v * dt));
+  const want = Math.atan((e.ox - was) / Math.max(0.001, G.v * pace * dt));
   g.yw += (want - g.yw) * Math.min(1, dt * 5);
-  if (!guns(e, dt, on && !g.leave && d >= 16 && d <= 150)) return;
+  if (!guns(e, dt, on && !g.leave && d >= 16 && d <= 180)) return;
   /* the troop carrier drops its ramp once and lets out three yellow mines */
   if (e.type === 'apc') {
     if (e.life > 2.5) g.ramp = Math.min(1, (g.ramp ?? 0) + dt * 1.6);

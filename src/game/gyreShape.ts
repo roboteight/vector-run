@@ -81,9 +81,12 @@ export function gyrePos(i: number, b: Boss): V3 {
 export const gyreBox = (i: number): V3 => (isGLeg(i) ? [5.4, 5.4, 5.4] : isGPod(i) ? [5.4, 4.6, 7] : isGat(i) ? [4, 4, 7] : [4.2, 3.6, 4.2]);
 /** its reactor, on a column up between the turrets */
 export const gyreCore = (b: Boss): V3 => [0, 13 + b.open * 21, 0];
-/** which way a weapon rests, and how far either side it turns. Rolling, each gun covers its own side */
+/** which way a weapon rests, and how far either side it turns. Rolling, both guns point the way it's going */
 export const gyreArc = (b: Boss, i: number): [number, number] =>
-  isGat(i) && shut(b) > 0.5 ? [sd(i) * 0.8, 1] : [b.tw ?? 0, isGPod(i) ? 1 : isGat(i) ? 0.7 : 3.14];
+  isGat(i) && shut(b) > 0.5 ? [0, 0.3] : [b.tw ?? 0, isGat(i) ? 0.7 : 3.14];
+/** each missile turret turns right round on its own base, whatever the top half under it is doing. Between salvoes they search, one
+    each way: this far off you */
+export const podSearch = (b: Boss, i: number) => sd(i) * (0.5 + 1.3 * Math.sin(b.t * 0.62 + i * 1.9));
 export const gyreYaw = (b: Boss, i: number) => b.segs?.[i]?.yw ?? (b.tw ?? 0);
 /** (level for as long as it's a ball) */
 export const gyreEl = (b: Boss, i: number) => (isGat(i) && shut(b) > 0.5 ? 0 : (b.segs?.[i]?.el ?? 0) * podsUp(b));

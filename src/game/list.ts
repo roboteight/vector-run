@@ -54,7 +54,7 @@ function burn(b: Boss, dt: number) {
     for (let i = 0; i < 3; i++) w.p[i] += w.v[i] * dt;
   }
   b.wr = q.filter((w) => w.t < w.life);
-  if (!FLIERS.includes(b.kind) || b.crip || b.dv === 'under' || b.ret === 'away' || b.at == null) return;
+  if (!FLIERS.includes(b.kind) || b.crip || b.dv === 'under' || b.at == null) return;
   const { had, left } = sides(b);
   b.sagT = (b.sagT ?? 0) - dt;
   if (b.sagT > 0) return;

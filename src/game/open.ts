@@ -35,9 +35,10 @@ import { spiderFeet, spiderWalk } from './spider';
 import { STAND } from './spiderShape';
 import { crowFly } from './crow';
 import { vesperFly } from './vesper';
+import { warRoam } from './warOpen';
 
 /** the bosses fought in the open so far */
-export const OPEN: Boss['kind'][] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'leviathan'];
+export const OPEN: Boss['kind'][] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine'];
 /** the fight in the open, if one is on (past the choice) */
 export const inOpen = (): AirFight | null => (G.af?.bs && G.af.ph !== 'offer' ? G.af : null);
 
@@ -45,10 +46,10 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** how far from the middle of the lagoon it wanders, and how fast it cruises, crawls when crippled and runs under water */
-const ROAM = 110,
-  CRUISE = 7,
-  LIMP = 4,
-  RUN = 30;
+const ROAM = 170,
+  CRUISE = 10,
+  LIMP = 6,
+  RUN = 50;
 /** the most fighters it has up at once */
 const MOST = 6;
 
@@ -58,6 +59,11 @@ export function placeBoss(f: AirFight) {
   b.at = [f.c[0], f.c[2]];
   b.yaw = wrap(f.yaw + Math.PI / 2);
   b.goal = undefined;
+  if (b.kind === 'warmachine') {
+    /* (it starts on the far side, facing you, and comes on) */
+    b.at = [f.c[0] + Math.sin(f.yaw) * 130, f.c[2] + Math.cos(f.yaw) * 130];
+    b.yaw = wrap(f.yaw);
+  }
   settle(b, f, b.kind === 'gyre' ? BALL * (b.S || 1) : b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'bastion' ? BASTION_H * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'stormcrow' ? 46 : b.kind === 'vesper' ? 32 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'hydra' ? 33 : b.kind === 'kraken' ? HOVER + WATER : b.kind === 'ironclad' ? rides(b) : 7);
 }
 /** how high a vehicle's middle is over the ground */
@@ -71,9 +77,13 @@ export function ringFor(b: Boss | null): { y: number; r: number; look: number } 
   if (b?.kind === 'stormcrow') return { y: 50, r: 140, look: 46 };
   if (b?.kind === 'vesper') return { y: 48, r: 118, look: 34 };
   if (b?.kind === 'kraken') return { y: b.crip ? 36 : 40, r: 108, look: b.crip ? 28 : 26 };
-  if (b?.kind === 'hydra') return { y: 44, r: 122, look: 32 };
+  if (b?.kind === 'hydra') return { y: 46, r: 150, look: 32 };
   if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
+  if (b?.kind === 'warmachine') return { y: 50, r: 150, look: 32 };
+  if (b?.kind === 'juggernaut') return { y: 38, r: 112, look: 15 };
+  /* (the Leviathan: clear of its bow as it turns, further out round the bigger ones) */
+  if (b?.kind === 'leviathan') return { y: 54, r: Math.min(250, 118 * (b.S || 1)), look: b.crip ? 14 : 28 };
   return { y: 34, r: 125, look: 12 };
 }
 /** put it at its place in the arena, h above the water in the terms the rail uses */
@@ -116,9 +126,15 @@ export function moveBoss(b: Boss, h: number, dt: number) {
     strikes(b, dt);
     return;
   }
-  if (b.kind === 'ironclad') {
+  if (b.kind === 'ironclad' || b.kind === 'juggernaut') {
     ironDrive(b, f, dt);
     settle(b, f, rides(b));
+    strikes(b, dt);
+    return;
+  }
+  if (b.kind === 'warmachine') {
+    warRoam(b, f, dt);
+    settle(b, f, rides(b) + (b.wlk ?? 0) + (b.jy ?? 0));
     strikes(b, dt);
     return;
   }
@@ -127,10 +143,10 @@ export function moveBoss(b: Boss, h: number, dt: number) {
     b.ran = 1;
     /* (it makes for a place near where you are, never out of the lagoon) */
     const a = Math.random() * 6.283,
-      r = 70 + Math.random() * 50;
+      r = 150 + Math.random() * 70;
     b.goal = inside(f, [f.p[0] + Math.sin(a) * r, f.p[2] + Math.cos(a) * r], ROAM * 1.7);
   } else if (!under) b.ran = undefined;
-  if (!b.goal || Math.hypot(b.goal[0] - b.at![0], b.goal[1] - b.at![1]) < 25) {
+  if (!b.goal || Math.hypot(b.goal[0] - b.at![0], b.goal[1] - b.at![1]) < 40) {
     const a = Math.random() * 6.283,
       r = Math.sqrt(Math.random()) * ROAM;
     if (!under) b.goal = [f.c[0] + Math.sin(a) * r, f.c[2] + Math.cos(a) * r];
@@ -164,7 +180,7 @@ function inside(f: AirFight, p: [number, number], r: number): [number, number] {
     out of the water under you, too) */
 export function hullPush(p: V3): number | null {
   const b = G.boss;
-  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under' || b.ret === 'away' || b.ram || b.grb) return null;
+  if (!inOpen() || !b || b.phase === 'die' || b.dv === 'under' || b.ram || b.grb) return null;
   if (b.kind !== 'leviathan') return partPush(b, p);
   const q = bLocal(p),
     end = Math.max(0, Math.abs(q[2]) - 48),
@@ -342,8 +358,8 @@ export function begin(b: Boss) {
   b.t = 0;
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
-  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Break three of its knees' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'gyre' ? 'Nothing hurts it while it’s rolled up' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : 'then its reactor, when it rises', look.core, 2.6);
+  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : 'Shoot its weapons', look.col, 2.6);
+  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : 'then its reactor, when it rises', look.core, 2.6);
   const first = lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   if (b.kind === 'stormcrow')
     return announce(

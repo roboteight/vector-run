@@ -2,7 +2,7 @@
    (spider.ts) and the drawing (render/bossSpider.ts). Boss frame: x across, y up, its head toward -z; its middle stands
    STAND above the ground.
    What you shoot: the joints of each of its eight legs (0 to 7: even ones on its left, front to back), one at a time from the bottom
-   up: ankle, knee, then shoulder, which takes the leg off; on the
+   up: ankle, knee, then shoulder, which takes the leg off, with a minigun either side of the one to shoot; on the
    canopy over its back, two missile racks (8, 9), two gun turrets (10, 11) and a mortar (12); and the laser under its
    belly (13). Once it's down, two big missile turrets rise out of its back (14, 15). Its reactor is in the tail of its body, and only opens once it's down. */
 import type { Boss, V3 } from '../types';
@@ -77,10 +77,17 @@ export const spiderPos = (i: number, b: Boss): V3 => (isLeg(i) ? jointAt(b, i) :
 export const SPIDER_BOX = (i: number): V3 => (isLeg(i) ? [6, 6, 6] : isTurret(i) ? [5.4, 4.4, 8] : i < 10 ? [4.4, 3.6, 4.4] : i < 12 ? [3.8, 3.2, 3.8] : i === 12 ? [4.2, 4, 4.2] : [4.4, 4.2, 4.4]);
 export const SPIDER_CORE: V3 = [0, 8, 53];
 export const spiderYaw = (b: Boss, i: number) => b.segs?.[i]?.yw ?? (i < 12 ? sideOf(i) * 0.5 : 0);
-export const spiderEl = (b: Boss, i: number) => (i < 10 ? 0.15 + (b.segs?.[i]?.el ?? 0) * 0.5 : (b.segs?.[i]?.el ?? 0));
+export const spiderEl = (b: Boss, i: number) => (!isLeg(i) && i < 10 ? 0.15 + (b.segs?.[i]?.el ?? 0) * 0.5 : (b.segs?.[i]?.el ?? 0));
+/** the minigun on one side (s: -1 or 1) of the joint to shoot next on leg i: it goes when the joint does, and the next one up brings out its own */
+export function legGunAt(b: Boss, i: number, s: number): V3 {
+  const l = legAt(b, i),
+    o = l[JOINTS[b.segs?.[i]?.stg ?? 0]];
+  return [o[0] + l.side[0] * s * 9, o[1], o[2] + l.side[2] * s * 9];
+}
 /** where weapon i's barrel or tube k fires from */
 export function spiderMuzzle(b: Boss, i: number, k: number): V3 {
   if (i < 0) return [k % 2 ? 3 : -3, -2, -37];
+  if (isLeg(i)) return swivel(legGunAt(b, i, k % 2 ? 1 : -1), spiderYaw(b, i), spiderEl(b, i), [0, 0, -10]);
   if (isTurret(i)) return swivel(turretAt(b, i), spiderYaw(b, i), spiderEl(b, i), [k % 2 ? 2.5 : -2.5, 0, -9]);
   const o = TOP[i - 8];
   if (i < 10) return swivel(o, spiderYaw(b, i), spiderEl(b, i), [((k % 3) - 1) * 2.5, (Math.floor(k / 3) - 0.5) * 2.6, -5]);

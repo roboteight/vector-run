@@ -29,6 +29,7 @@ import { ECOL, F, GUN, H, HIT, isSpecial, PAL, SPEC, SPECIALS, W } from '../conf
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
 import { barrelRoll, dodge, lastShield, nova, ROLL_T, target } from '../game/combat';
 import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
+import { ICON, rev, REV_T } from '../ui/revolver';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
 import { step } from '../loop';
@@ -316,6 +317,7 @@ let menuP: Panel,
   hudR: Panel,
   /** the radar, low in front of you between the two displays */
   radarP: Panel,
+  revP: Panel,
   /** the choice panel (join a dogfight, flee or fight), the turn and evade arrow, and game messages at your left */
   askP: Panel,
   guideP: Panel,
@@ -474,14 +476,14 @@ function tip() {
   const hop = askHop();
   if (hop)
     return hop.fall
-      ? 'Tower falling! Point left or right to cross to another street'
+      ? 'Building collapsing! Point left or right to cross to another street'
       : `Point left or right to cross to another ${hop.valley ? 'valley' : 'street'}`;
   const slide = slideNow();
   if (slide) return `Rockslide! Point ${slide.s < 0 ? 'right' : 'left'} and hold to lean clear, or shoot the rocks`;
   if (hot()) return 'Cannons overheated: cooling down';
   if (!G.ssel || !G.sp[G.ssel]) return '';
   if (!used.fire) return `Squeeze a grip to fire ${SPEC[G.ssel].name}`;
-  if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push a thumbstick up to switch special';
+  if (!used.swap && SPECIALS.filter((k) => G.sp[k] > 0).length > 1) return 'Push the right thumbstick up to switch special';
   return '';
 }
 /** the radio call on the flat screen, if one is showing */
@@ -610,10 +612,16 @@ function drawHud() {
     row(x, w, 100, 'Special', spec, G.ssel && G.sp[G.ssel] ? GUN : DIM);
     row(x, w, 160, 'Deflector', `${df} ${Math.round(G.de * 10) * 10}%`, G.df ? GUN : '#ffffff');
     bar(x, 30, 176, w - 60, G.de, G.df ? GUN : DIM);
+    /* (always there: which way changes what) */
+    x.font = `600 23px ${FONT}`;
+    x.fillStyle = '#ffffff';
+    x.textAlign = 'center';
+    x.fillText('Right stick  ▲ next special   ▼ deflector', w / 2, 224);
+    x.textAlign = 'left';
     if (msg) {
       x.strokeStyle = AMBER;
       x.lineWidth = 2;
-      x.strokeRect(22, 222, w - 44, cv.height - 244);
+      x.strokeRect(22, 238, w - 44, cv.height - 260);
       x.font = `700 22px ${FONT}`;
       x.fillStyle = AMBER;
       x.fillText(
@@ -623,16 +631,90 @@ function drawHud() {
             ? '◆ STATUS'
             : '◆ TIP',
         36,
-        252,
+        268,
       );
       x.font = `600 28px ${FONT}`;
       x.fillStyle = '#fff3c4';
       wrap(x, msg, w - 80)
         .slice(0, 5)
-        .forEach((l, i) => x.fillText(l, 36, 290 + i * 34));
+        .forEach((l, i) => x.fillText(l, 36, 302 + i * 34));
     }
     hudR.tex.needsUpdate = true;
   }
+}
+
+/** the special-weapon revolver, as on the flat screen: it fades in over the weapons display when you change weapon, turns the one you've picked to
+    the top, and fades away */
+let revTurn = 0,
+  drawnRev = 0;
+function drawRev(play: boolean) {
+  const now = performance.now(),
+    age = now - rev.at,
+    calm = S.calm,
+    a = !play || !rev.at ? 0 : Math.max(0, Math.min(1, age / 140, (REV_T + 350 - age) / 350));
+  revP.mesh.visible = a > 0;
+  if (!a || !G.ssel) return;
+  const dt = Math.min(0.1, (now - drawnRev) / 1000);
+  /* (put away since, or Reduce motion: straight there) */
+  revTurn = calm || now - drawnRev > 400 ? rev.turn : revTurn + (rev.turn - revTurn) * Math.min(1, dt * 12);
+  drawnRev = now;
+  (revP.mesh.material as THREE.MeshBasicMaterial).opacity = a;
+  const x = revP.x,
+    n = revP.cv.width,
+    c = n / 2,
+    R = n * 0.335,
+    r = n * 0.142;
+  x.clearRect(0, 0, n, n);
+  x.fillStyle = '#001418ee';
+  x.strokeStyle = GUN;
+  x.lineWidth = 3;
+  x.beginPath();
+  x.arc(c, c, R + r * 0.55, 0, 7);
+  x.fill();
+  x.stroke();
+  /* the sight at the top, over the one you've picked */
+  x.fillStyle = '#ffffff';
+  x.beginPath();
+  x.moveTo(c - 14, 2);
+  x.lineTo(c + 14, 2);
+  x.lineTo(c, 20);
+  x.fill();
+  SPECIALS.forEach((k, i) => {
+    const t = ((i * (360 / SPECIALS.length) + revTurn - 90) * Math.PI) / 180,
+      px = c + Math.cos(t) * R,
+      py = c + Math.sin(t) * R,
+      on = k === G.ssel,
+      left = G.sp[k];
+    x.beginPath();
+    x.arc(px, py, r, 0, 7);
+    x.fillStyle = on ? '#00343e' : '#000000';
+    x.fill();
+    x.strokeStyle = on ? '#ffffff' : GUN;
+    x.lineWidth = on ? 6 : 2.5;
+    x.globalAlpha = left ? 1 : 0.5;
+    x.setLineDash(left ? [] : [7, 6]);
+    x.stroke();
+    x.setLineDash([]);
+    x.save();
+    x.translate(px - 21, py - 42);
+    x.scale(1.75, 1.75);
+    x.lineWidth = 2;
+    x.stroke(new Path2D(ICON[k]));
+    x.restore();
+    x.globalAlpha = 1;
+    x.textAlign = 'center';
+    x.font = `700 27px ${FONT}`;
+    x.fillStyle = left ? '#ffffff' : DIM;
+    x.fillText(left ? `×${left}` : 'empty', px, py + 36);
+  });
+  x.font = `700 30px ${FONT}`;
+  x.fillStyle = '#ffffff';
+  x.fillText(SPEC[G.ssel].name, c, c + 2);
+  x.font = `600 25px ${FONT}`;
+  x.fillStyle = GUN;
+  x.fillText('▲ next', c, c + 32);
+  x.textAlign = 'left';
+  revP.tex.needsUpdate = true;
 }
 
 /* ---------- choices, arrows and messages ---------- */
@@ -643,6 +725,8 @@ interface Ask {
   btns: [string, string][];
   /** time left to choose, 0 to 1 */
   k?: number;
+  /** the offer of a dogfight or a boss: gold, its two choices side by side, as in the flat view (beta: marked as such) */
+  offer?: { beta: boolean };
 }
 const shownEl = (id: string) => {
   const el = document.getElementById(id);
@@ -657,9 +741,10 @@ function askNow(): Ask | null {
     return {
       title: document.getElementById('h-dfo-t')!.textContent ?? '',
       btns: [
-        [G.af?.bs ? 'Fly free' : 'Join dogfight', 'dfo-join'],
-        [G.af?.bs ? 'Stay on rail, circle it' : 'Stay on the rail', 'dfo-stay'],
+        [G.af?.bs ? 'Fly free' : 'Join Dog Fight', 'dfo-join'],
+        [G.af?.bs ? 'Stay and circle it' : 'Stay on Rail', 'dfo-stay'],
       ],
+      offer: { beta: !G.af?.bs },
     };
   if (wm)
     return {
@@ -675,7 +760,14 @@ function askNow(): Ask | null {
   if (shownEl('h-clear')) return { title: 'All clear', btns: [] };
   return null;
 }
-const askRect = (i: number) => ({ x: 48, y: 150 + i * 138, w: 864, h: 118 });
+const askRect = (i: number, a: Ask) => {
+  if (!a.offer) return { x: 48, y: 150 + i * 138, w: 864, h: 118 };
+  const first = a.offer.beta ? 500 : 390;
+  return i ? { x: 48 + first + 16, y: 130, w: 848 - first, h: 130 } : { x: 48, y: 130, w: first, h: 130 };
+};
+/** the offer's gold, and the beta tag's violet, as on the page */
+const OFFER = '#ffd23d',
+  BETA = '#6a3df0';
 let askHover = -1,
   drawnAsk = '';
 /** where a ray meets a panel facing you, on its canvas; null if it misses */
@@ -695,7 +787,7 @@ function pickAsk(h: Hand | undefined, a: Ask): { i: number; at: V3 | null } {
   if (!p) return { i: -1, at: null };
   return {
     i: a.btns.findIndex((_, i) => {
-      const r = askRect(i);
+      const r = askRect(i, a);
       return p.u >= r.x && p.u <= r.x + r.w && p.v >= r.y && p.v <= r.y + r.h;
     }),
     at: p.at,
@@ -716,25 +808,61 @@ function drawAsk(a: Ask) {
   const { x, cv } = askP,
     w = cv.width;
   x.clearRect(0, 0, w, cv.height);
-  const end = a.btns.length ? askRect(a.btns.length - 1).y + 118 + 78 : 130;
-  x.fillStyle = 'rgba(3, 6, 14, 0.9)';
-  x.strokeStyle = a.k != null ? RED : GUN;
+  const last = a.btns.length ? askRect(a.btns.length - 1, a) : null,
+    end = last ? last.y + last.h + 78 : 130;
+  x.fillStyle = a.offer ? 'rgba(10, 6, 2, 0.92)' : 'rgba(3, 6, 14, 0.9)';
+  x.strokeStyle = a.offer ? OFFER : a.k != null ? RED : GUN;
   x.lineWidth = 6;
   x.beginPath();
   x.roundRect(4, 4, w - 8, end - 8, 24);
   x.fill();
   x.stroke();
   x.textAlign = 'center';
-  x.fillStyle = a.btns.length ? '#ffffff' : AMBER;
-  x.font = `700 62px ${FONT}`;
-  x.fillText(a.title, w / 2, 88);
+  x.fillStyle = a.offer ? OFFER : a.btns.length ? '#ffffff' : AMBER;
+  /* (a boss's name and title can be long: smaller, to fit) */
+  const title = a.offer ? a.title.toUpperCase() : a.title;
+  for (let px = a.offer ? 46 : 62; px > 26; px -= 2) {
+    x.font = `700 ${px}px ${FONT}`;
+    if (x.measureText(title).width < w - 80) break;
+  }
+  x.fillText(title, w / 2, 88);
   if (a.k != null) {
     x.fillStyle = AMBER;
     x.fillRect(48, 116, 864 * a.k, 14);
   }
   a.btns.forEach(([label], i) => {
-    const r = askRect(i),
+    const r = askRect(i, a),
       on = i === askHover;
+    if (a.offer) {
+      /* the first filled gold, the other dark; whichever you point at gets a thick white edge */
+      const beta = !i && a.offer.beta;
+      x.beginPath();
+      x.roundRect(r.x, r.y, r.w, r.h, 16);
+      x.fillStyle = i ? '#05070c' : OFFER;
+      x.fill();
+      x.lineWidth = on ? 12 : 4;
+      x.strokeStyle = on ? '#ffffff' : i ? '#c9d6de' : OFFER;
+      x.stroke();
+      x.font = `700 42px ${FONT}`;
+      x.fillStyle = i ? '#ffffff' : '#140c00';
+      const say = `${i ? '▼' : '▲'} ${label}`,
+        long = x.measureText(say).width,
+        x0 = r.x + (r.w - long - (beta ? 112 : 0)) / 2;
+      x.textAlign = 'left';
+      x.fillText(say, x0, r.y + 80);
+      if (beta) {
+        x.fillStyle = BETA;
+        x.beginPath();
+        x.roundRect(x0 + long + 18, r.y + 42, 94, 46, 8);
+        x.fill();
+        x.fillStyle = '#ffffff';
+        x.font = `700 28px ${FONT}`;
+        x.textAlign = 'center';
+        x.fillText('BETA', x0 + long + 65, r.y + 75);
+      }
+      x.textAlign = 'center';
+      return;
+    }
     x.beginPath();
     x.roundRect(r.x, r.y, r.w, r.h, 16);
     x.lineWidth = 4;
@@ -839,7 +967,7 @@ function drawGuide() {
     street or valley, or lean clear of a rockslide. Flashing twice a second, steady with Reduce motion */
 const drawnCue = ['', '', ''];
 function drawCues(play: boolean) {
-  const out = play && !(G.af && G.af.ph !== 'offer') && !G.turn && !G.dive,
+  const out = play && !(G.af && G.af.ph !== 'offer') && !G.dive,
     h = out ? askHop() : null,
     r = out && !h ? slideNow() : null,
     lit = S.calm || Math.sin((performance.now() / 1000) * Math.PI * 4) > -0.4,
@@ -980,7 +1108,7 @@ function shadeView(dt: number) {
       !S.vig || mode !== 'play'
         ? 0
         : G.brl && S.rolls === 'true' && !S.calm
-          ? 0.8
+          ? 0.45
           : f
             ? Math.min(1, Math.max(0, Math.abs(f.vt ?? 0) - 0.08) / 0.35)
             : 0;
@@ -1208,7 +1336,7 @@ function buildMeters() {
   /* what you can shoot on a boss you're flying round, in corner brackets */
   for (const m of marks()) {
     const col = rgb(m.hit ? HIT : m.core ? MARK_CORE : MARK);
-    for (const [a, b, c, d] of corners(m.r)) {
+    for (const [a, b, c, d] of corners(m.r, m.arm)) {
       const p = scr(m.x + a, m.y + b, m.cz).map((v) => v * 0.93) as V3,
         q = scr(m.x + c, m.y + d, m.cz).map((v) => v * 0.93) as V3;
       core.add(p, q, col, (m.core ? 2.4 : 1.6) * m.a);
@@ -1241,6 +1369,28 @@ const METER_BACK = new THREE.Color('#05080c'),
   METER_EDGE = new THREE.Color('#c8d6e0');
 
 /** power-ups, enemy plasma, explosions and your cannon fire */
+/** the gun under your belly, that the laser, Furnace and Cryo lance fire from, turned toward what you're aiming at; returns its muzzle */
+function bellyGun(to: V3): V3 {
+  const o: V3 = [0, -0.95, 0.75],
+    d: V3 = [to[0] - o[0], to[1] - o[1], to[2] - o[2]],
+    l = Math.hypot(...d) || 1,
+    f = d.map((v) => v / l) as V3,
+    m = Math.hypot(f[0], f[2]) || 1,
+    r: V3 = [f[2] / m, 0, -f[0] / m],
+    u: V3 = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]],
+    c = rgb(GUN),
+    P = (z: number, a: number, w: number): V3 => [0, 1, 2].map((i) => o[i] + f[i] * z + r[i] * Math.cos(a) * w + u[i] * Math.sin(a) * w) as V3,
+    rings: [number, number][] = [[-0.25, 0.13], [0.1, 0.13], [0.14, 0.055], [0.6, 0.045], [0.62, 0.07], [0.7, 0.07]];
+  rings.forEach(([z, w], i) => {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * 6.283,
+        b = ((k + 1) / 8) * 6.283;
+      core.add(P(z, a, w), P(z, b, w), c, 0.8);
+      if (i) core.add(P(rings[i - 1][0], a, rings[i - 1][1]), P(z, a, w), c, 0.5);
+    }
+  });
+  return P(0.72, 0, 0);
+}
 function buildObjects(gun: V3) {
   const pu = rgb(ECOL.pu),
     gc = rgb(GUN);
@@ -1433,25 +1583,21 @@ function buildObjects(gun: V3) {
     const fade = Math.min(1, G.lz / 0.3, (2.5 - G.lz) / 0.15 + 0.2),
       t = target(),
       end = scr(inp.rx, inp.ry, t?.cz ?? 60);
-    for (const h of hands.length ? hands : [null]) {
-      const from = (h && h.src && h.tip) || gun;
-      halo.add(from, end, gc, 1.6 * fade);
-      core.add(from, end, WHITE, 1.4 * fade);
-    }
+    const from = bellyGun(end);
+    halo.add(from, end, gc, 1.6 * fade);
+    core.add(from, end, WHITE, 1.4 * fade);
     glows.add(end, 2.5, gc, 0.8 * fade);
   }
   /* the Furnace's fire or the Cryo lance's beam, from each gun to where you aim; and the guns' glow as they heat up */
-  for (const h of hands.length ? hands : [null]) {
-    const from = (h && h.src && h.tip) || gun,
-      heat = G.heat ?? 0,
-      j = G.jet;
-    if (heat > 0.35) glows.add(from, 0.12 + heat * 0.14, rgb(heat > 0.8 ? '#ffd8b0' : '#ff5a2a'), heat);
-    if (!j) continue;
+  const hotness = G.heat ?? 0;
+  if (hotness > 0.35) for (const h of hands.length ? hands : [null]) glows.add((h && h.src && h.tip) || gun, 0.12 + hotness * 0.14, rgb(hotness > 0.8 ? '#ffd8b0' : '#ff5a2a'), hotness);
+  for (const j of G.jet ? [G.jet] : []) {
     const J = JET[j.k],
       c = rgb(J.col),
       fade = Math.min(1, j.t / 0.25, (J.t - j.t) / 0.12 + 0.15),
       far = j.k === 'flame' ? 45 : (target()?.cz ?? 60),
       end = scr(inp.rx, inp.ry, far),
+      from = bellyGun(end),
       now = S.calm ? 0 : performance.now() / 1000;
     if (j.k === 'cryo') {
       halo.add(from, end, c, 1.6 * fade);
@@ -1674,6 +1820,8 @@ function aimWith(h: Hand) {
 
 /** the game is holding still for a choice */
 const held = () => G.af?.ph === 'offer';
+/** in the middle of crossing to another street or valley */
+const crossing = () => !G.af && !!G.L?.hops?.some((h) => G.z > h.z - G.v * 3 && G.z < h.z + h.len);
 /** the hand whose thumbstick steers, when you steer in a dogfight: the left, or the only one */
 function steerHand(): Hand | undefined {
   const f = G.af;
@@ -1784,6 +1932,8 @@ function pollInput(): V3 {
         /* (holding it steers for the path, without a roll getting in the way) */
         h.ln = { at: performance.now(), dir: h.fx };
         pulse(h, 0.3, 30);
+      } else if (play && crossing()) {
+        /* (crossing over the roofs: a push that way is for steering, never a roll) */
       } else if (play) {
         barrelRoll(h.fx);
         pulse(h, 0.8, 90);
@@ -1954,6 +2104,7 @@ function frame(t: number) {
     drawNotes();
     if (!ask?.btns.length) drawGuide();
   }
+  drawRev(play);
   shadeView(dt);
   if (!play) {
     const at = pickHover();
@@ -2006,6 +2157,11 @@ function setup() {
     p.mesh.position.set(side * 0.72, -0.42, -1.25);
     p.mesh.rotation.set(-0.3, -side * 0.5, 0, 'YXZ');
   }
+  /* (over the weapons display, clear of where you aim) */
+  revP = panel(0.56, 0.56, 512, 512);
+  revP.mesh.position.set(0.82, 0.08, -1.25);
+  revP.mesh.rotation.set(0, -0.5, 0, 'YXZ');
+  revP.mesh.visible = false;
   /* a choice: a little above eye level, over what it's about; the arrow at either side; messages at the upper left */
   askP = panel(1.4, 0.75, 960, 514);
   askP.mesh.position.set(0, 0.3, -2.3);
@@ -2022,7 +2178,7 @@ function setup() {
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);
   askP.mesh.visible = guideP.mesh.visible = noteP.mesh.visible = false;
-  rig.add(menuP.mesh, hudP.mesh, hudR.mesh, radarP.mesh, askP.mesh, guideP.mesh, noteP.mesh);
+  rig.add(revP.mesh, menuP.mesh, hudP.mesh, hudR.mesh, radarP.mesh, askP.mesh, guideP.mesh, noteP.mesh);
   setupHands(r);
   renderer = r;
   return r;

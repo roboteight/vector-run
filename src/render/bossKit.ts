@@ -4,7 +4,7 @@ import { ctx } from '../dom';
 import { bWorld, waterAt } from '../game/bossShape';
 import { shade } from '../settings';
 import type { V3 } from '../types';
-import { cs } from './camera';
+import { clipN, cs } from './camera';
 import { glow } from './canvas';
 import { rec } from './record';
 
@@ -64,7 +64,7 @@ export function projV(vs: V3[], f: (v: V3) => V3) {
     cv: V3[] = [];
   for (const v of vs) {
     const q = f(v);
-    if (q[2] < NEAR) return null;
+    if (q[2] < NEAR && !rec.all) return null;
     Q.push(W / 2 + (q[0] / q[2]) * F, H / 2 - (q[1] / q[2]) * F);
     cv.push(q);
   }
@@ -127,7 +127,7 @@ export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright
     const c = cs(w[0], w[1], w[2]);
     cv.push(c);
     Q.push(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
-    return c[2] >= NEAR;
+    return rec.all || c[2] >= NEAR;
   };
   for (const pl of pls) {
     if (water.on || occ.test) {
@@ -146,15 +146,18 @@ export function bLines(pls: V3[][], rot: number, col: string, lw: number, bright
           if (da < 0) a = m;
           else b = m;
         }
-        if (!put(a) || !put(b)) return;
-        e.push(idx, idx + 1);
+        /* (a piece reaching behind you is left out, not the whole shape with it) */
+        const seen = [put(a), put(b)];
+        if (seen[0] && seen[1]) e.push(idx, idx + 1);
         idx += 2;
       }
       continue;
     }
+    let was = false;
     for (let i = 0; i < pl.length; i++) {
-      if (!put(bWorld(pl[i][0], pl[i][1], pl[i][2], rot))) return;
-      if (i) e.push(idx + i - 1, idx + i);
+      const now = put(bWorld(pl[i][0], pl[i][1], pl[i][2], rot));
+      if (i && was && now) e.push(idx + i - 1, idx + i);
+      was = now;
     }
     idx += pl.length;
   }
@@ -185,7 +188,7 @@ export function glowAt(p: V3, r: number, col: string, a: number) {
   const w = bWorld(p[0], p[1], p[2], 0);
   if (water.on && aboveWater(w) < 0) return;
   const c = cs(w[0], w[1], w[2]);
-  if (c[2] < NEAR) return;
+  if (c[2] < NEAR && !rec.all) return;
   /* in VR, a glow at the same point (its brightness folded into its size) */
   if (rec.on) {
     if (a > 0.02) rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 4) * Math.min(1, a * 1.5) } });
@@ -231,12 +234,13 @@ export function plates(
       ws = clipPoly(ws);
       if (ws.length < 3) continue;
     }
-    const cam = ws.map((w) => cs(w[0], w[1], w[2]));
-    if (cam.some((c) => c[2] < NEAR)) continue;
+    const raw = ws.map((w) => cs(w[0], w[1], w[2])),
+      cam = !rec.all && raw.some((c) => c[2] < NEAR) ? clipN(raw) : raw;
+    if (cam.length < 3) continue;
     /* the plate's normal, turned outward (away from cen) */
-    const u = [cam[1][0] - cam[0][0], cam[1][1] - cam[0][1], cam[1][2] - cam[0][2]],
-      v = [cam[2][0] - cam[0][0], cam[2][1] - cam[0][1], cam[2][2] - cam[0][2]],
-      fc = cam.reduce((s, c) => [s[0] + c[0] / cam.length, s[1] + c[1] / cam.length, s[2] + c[2] / cam.length] as V3, [0, 0, 0] as V3);
+    const u = [raw[1][0] - raw[0][0], raw[1][1] - raw[0][1], raw[1][2] - raw[0][2]],
+      v = [raw[2][0] - raw[0][0], raw[2][1] - raw[0][1], raw[2][2] - raw[0][2]],
+      fc = raw.reduce((s, c) => [s[0] + c[0] / raw.length, s[1] + c[1] / raw.length, s[2] + c[2] / raw.length] as V3, [0, 0, 0] as V3);
     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     if (n[0] * (fc[0] - cc[0]) + n[1] * (fc[1] - cc[1]) + n[2] * (fc[2] - cc[2]) < 0) n = n.map((x) => -x);
     const facing = n[0] * fc[0] + n[1] * fc[1] + n[2] * fc[2] < 0;

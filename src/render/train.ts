@@ -214,7 +214,7 @@ function drawCar(c: TrainCar) {
   for (const q of c.parts) {
     if (q.kind === 'drone' && live(q)) {
       const w = p.at(q.p);
-      drawDrone(w[0], w[1], w[2], 0, t, q.hit > 0, SCREAMER, undefined, 0);
+      drawDrone(w[0], w[1], w[2], 0, t, q.hit > 0, SCREAMER, undefined, 0, 1);
     }
     place(q, p.at);
   }

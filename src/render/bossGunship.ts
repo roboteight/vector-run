@@ -1,6 +1,6 @@
 /* The Maw: an armoured attack helicopter, jaws painted on its nose. One solid model, so near parts hide far ones. */
 import { bWorld, look } from '../game/bossShape';
-import { gunshipEl, GUNSHIP_POS, gunshipYaw, isChin, swivel } from '../game/gunshipShape';
+import { gunshipEl, GUNSHIP_POS, gunshipYaw, isChin, swivel, ROTOR } from '../game/gunshipShape';
 import { S } from '../settings';
 import type { Boss, V3 } from '../types';
 import { dets, louvres, piping, seams, Solid, type Look } from './solid';
@@ -176,14 +176,18 @@ export function drawGunship(b: Boss, fade: number) {
     m.tube([x * 1.25 - 0.8, y - 4.6, z], [x * 1.25 + 0.8, y - 4.6, z], 1.7, 1.7, 8, STEEL);
   }
   /* the mast and the main rotor: five blades, slow enough to follow, inside a faint ring */
-  m.tube([0, 9, -4], [0, 17, -4], 1.7, 1.2, 8, STEEL);
-  m.tube([0, 16.4, -4], [0, 18.6, -4], 2.8, 2, 8, C, { lit: 0.42 });
+  /* (a tall mast, braced to the hull, with a swashplate and its control rods) */
+  m.block([-2.8, 2.8, -8, 0], 7, [-1.7, 1.7, -6.2, -1.8], 13.5, C, { dark: 0.13, lit: 0.38 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 3), right: louvres(0.2, 0.8, 0.2, 0.8, 3) });
+  m.tube([0, 13, -4], [0, ROTOR - 1.4, -4], 1.5, 1.1, 8, STEEL);
+  m.tube([0, ROTOR - 5.6, -4], [0, ROTOR - 4.6, -4], 2.9, 2.9, 10, STEEL, { lit: 0.42 });
+  for (let k = 0; k < 4; k++) m.lines([[[Math.cos(k * 1.571 + 0.4) * 2.6, ROTOR - 4.6, -4 + Math.sin(k * 1.571 + 0.4) * 2.6], [Math.cos(k * 1.571 + 0.4) * 2.2, ROTOR - 1, -4 + Math.sin(k * 1.571 + 0.4) * 2.2]]], STEEL, 1.4, 0.8, 0.4);
+  m.tube([0, ROTOR - 1.8, -4], [0, ROTOR + 0.6, -4], 2.8, 2, 8, C, { lit: 0.42 });
   const ra = calm ? 0.3 : b.t * 3.2,
     bl = (r: number, a: number, y: number): V3 => [Math.cos(a) * r, y, -4 + Math.sin(a) * r];
   for (let k = 0; k < 5; k++) {
     const a = ra + k * 1.2566;
-    m.face([bl(3, a - 0.24, 17.6), bl(42, a - 0.03, 18.6), bl(42, a + 0.036, 18.6), bl(3, a + 0.24, 17.6)], [0, 12, -4], C, { two: true, lit: 0.36, a: 0.9 });
+    m.face([bl(3, a - 0.24, ROTOR - 0.6), bl(42, a - 0.03, ROTOR + 0.4), bl(42, a + 0.036, ROTOR + 0.4), bl(3, a + 0.24, ROTOR - 0.6)], [0, ROTOR - 6, -4], C, { two: true, lit: 0.36, a: 0.9 });
   }
-  m.lines([Array.from({ length: 41 }, (_, i) => bl(43, i * 0.15708, 18.6))], C, 1.1, 0.35);
+  m.lines([Array.from({ length: 41 }, (_, i) => bl(43, i * 0.15708, ROTOR + 0.4))], C, 1.1, 0.35);
   m.paint();
 }

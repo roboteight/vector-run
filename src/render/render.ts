@@ -2,8 +2,7 @@
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
 import { drawBurn, placeBaits } from './burn';
 import { flashNow } from './nuke';
-import { circleView } from '../game/circle';
-import { ECOL, F, GUN, H, PAL, W } from '../config';
+import { ECOL, F, GUN, H, PAL, TYPES, W } from '../config';
 import { ctx, cv } from '../dom';
 import { crossing, dX, dY, X, Y } from '../level/track';
 import { P, S } from '../settings';
@@ -12,23 +11,25 @@ import { lastShield, target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { drawOrb } from './orb';
-import { setCam, wsOf } from './camera';
+import { C, setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawFx } from './fx';
-import { drawObjects } from './objects';
-import { drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
+import { drawObjects, drawOne } from './objects';
+import { drawBelly, drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawArtillery } from './artillery';
-import { drawChest, drawDog, drawSat, drawWing } from './support';
+import { drawEscort } from './bridge';
+import { drawChest, drawDog, drawSat, drawWing, guardAmong } from './support';
+import { early, inAir, screened } from './sight';
 import { arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies } from './airfight';
 import { drawCarrier } from './carrier';
 import { drawTrain } from './train';
 import { drawMeters } from './meters';
-import { drawCity } from './city';
+import { drawAir, drawCity } from './city';
 import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
 import { vr } from '../vr/flag';
@@ -64,11 +65,10 @@ export function render() {
     /* breaking into a hidden path: over to the hole in the wall, and round into the tunnel */
     dive = diveView(),
     [mx, my] = G.dive ? mouthOf(G.dive.s) : [0, 0],
-    turn = circleView(),
-    ya = a + dive.yaw + turn.yaw;
+    ya = a + dive.yaw;
   setCam({
-    x: X(z) + (G.dx || 0) * (1 - dive.over) + mx * dive.over * 0.86 + dive.x + turn.x,
-    y: Y(z) - low * 11 + ((G.lift || 0) + (G.dy || 0)) * (1 - dive.over) + my * dive.over + turn.y,
+    x: X(z) + (G.dx || 0) * (1 - dive.over) + mx * dive.over * 0.86 + dive.x,
+    y: Y(z) - low * 11 + ((G.lift || 0) + (G.dy || 0)) * (1 - dive.over) + my * dive.over,
     z,
     cy: Math.cos(ya),
     sy: Math.sin(ya),
@@ -95,6 +95,7 @@ export function render() {
       pitch: pc,
     });
   }
+  early.clear();
   if (vr.on) return renderVR();
   /* in the flat view a flying boss in a crevasse parts the walls round its outline too, so none of it ever sinks
      into the rock (VR measures every boss itself); any other arena opened in VR closes again if you leave VR */
@@ -107,7 +108,7 @@ export function render() {
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(W / 2 + G.shx, H / 2 + G.shy);
-  ctx.rotate(G.roll + (G.droll || 0) + circleView().roll + diveView().roll);
+  ctx.rotate(G.roll + (G.droll || 0) + diveView().roll);
   ctx.translate(-W / 2, -H / 2);
   if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
@@ -127,19 +128,28 @@ export function render() {
       hills();
       ctx.globalAlpha = 1;
     }
+    const air = G.traf?.air,
+      /* (a news helicopter is over the roofs, not off in the distance) */
+      heli = !!air && !air.far;
+    if (!heli) drawAir();
     /* (an enemy carrier coming out of its portal, far off and high over the track) */
     drawCarrier();
     world();
-    drawSolid();
+    const low: [number, () => void][] = heli && screened([X(G.z) + air.x, Y(G.z) + air.y, air.z], 6) ? [[air.z - C.z, drawAir]] : [];
+    /* (aircraft with a building, a bridge or a mountainside in front of them go in among the scenery: see sight.ts) */
+    /* (and the Gyre on its way past, on the ground among it all) */
+    const orb: [number, () => void][] = G.orb?.b.z ? [[G.orb.b.z - C.z, drawOrb]] : [];
+    drawSolid([...planesAmong(), ...low, ...orb]);
+    if (heli && !low.length) drawAir();
     drawCity();
     dust();
     /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
        than it, and its solid armour must not hide them */
-    drawOrb();
     if (G.boss) bossDraw();
     drawBurn(true);
     drawBurn(false);
     drawTrain();
+    drawEscort();
     drawArtillery();
     drawObjects();
     drawWing();
@@ -161,6 +171,7 @@ export function render() {
     drawBolts();
     drawLaser();
     drawJet();
+    drawBelly();
     drawMissiles();
   }
   drawDeflector();
@@ -245,6 +256,16 @@ export function render() {
   }
 }
 
+/** flat view: the aircraft to paint among the scenery, with how far off each is */
+function planesAmong(): [number, () => void][] {
+  const out = guardAmong();
+  for (const e of G.en) {
+    if (e.gone || !inAir(e) || !screened([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], TYPES[e.type].r)) continue;
+    early.add(e);
+    out.push([e.z - C.z, () => drawOne(e)]);
+  }
+  return out;
+}
 /** a flying military boss's outline in track terms (across from the centre line, height, z), front to back */
 function airOutline(): V3[] | null {
   const b = G.boss,
@@ -278,10 +299,12 @@ function renderVR() {
   backdrop();
   world();
   startRecording();
+  drawAir();
   drawCity();
   drawOrb();
   drawCarrier();
   drawTrain();
+  drawEscort();
   drawArtillery();
   drawObjects();
   drawWing();

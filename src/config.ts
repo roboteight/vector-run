@@ -102,8 +102,6 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   kami: { hp: 2, pts: 350, r: 2.6 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
-/** how many times bigger the Warden, a giant violet hulk, is drawn than an ordinary one */
-export const WARDEN_BIG = 3.4;
 export const BIOME: Record<Biome, string> = {
   tube: 'Neon bore',
   hall: 'Grid hall',
@@ -115,6 +113,7 @@ export const BIOME: Record<Biome, string> = {
   under: 'Underground',
   city: 'Neon city',
   road: 'Expressway',
+  bridge: 'Suspension bridge',
 };
 /** landscape draw weights: tunnels come up twice as often */
 export const BLW: Biome[] = ['tube', 'tube', 'hall', 'field', 'canyon', 'lake'];
@@ -135,3 +134,9 @@ export const AMMO = [0, 0, 20, 30, 40];
 export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 /** crystals needed to reach the next Mark */
 export const need = (t: number) => 10 + t * 4;
+
+/** the friendly fighters' colour: white-hot with the player's cyan, so they read as on your side */
+export const ALLY = '#c9fbff';
+/** the red of a first-aid kit's cross, and the seconds a supply crate falls for */
+export const AID_COL = '#ff2d3d',
+  CHEST_FALL = 1.4;

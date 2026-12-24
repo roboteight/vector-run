@@ -2,7 +2,7 @@
    near parts hide far ones; the legs already shot off lie where they fell. */
 import { bWorld, look } from '../game/bossShape';
 import { swivel } from '../game/gunshipShape';
-import { DECK, legAt, spiderEl, spiderLens, spiderPos, spiderYaw } from '../game/spiderShape';
+import { DECK, legAt, legGunAt, spiderEl, spiderLens, spiderPos, spiderYaw } from '../game/spiderShape';
 import { G } from '../state';
 import { S as PS } from '../settings';
 import type { Boss, V3 } from '../types';
@@ -33,6 +33,20 @@ const oval = ([z, w, y0, y1]: [number, number, number, number]): V3[] =>
 const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 const BURNT = '#7a5a4a';
+/** what the Prime and the Omega wear that the first one doesn't: a second colour, spines, and lit seams */
+const TRIM = ['', '#ffc65c', '#ff6a2a'];
+/** a leg's minigun: a housing, a cluster of barrels that spins, and a drum of shells */
+function minigun(w: Solid, C: string, R: string, spin: number, flash: boolean) {
+  w.box([-1.9, 1.9, -2.6, 3], -1.9, 1.9, C, { dark: 0.16, lit: 0.46, bias: 2.2 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 2), right: louvres(0.2, 0.8, 0.2, 0.8, 2), back: seams(0.5) });
+  w.tube([0, 0, -3.6], [0, 0, -2.6], 1.8, 1.8, 8, STEEL, { lit: 0.46, bias: 2.3 });
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.5708 + spin;
+    w.tube([Math.cos(a) * 0.95, Math.sin(a) * 0.95, -9.8], [Math.cos(a) * 0.95, Math.sin(a) * 0.95, -3.6], 0.42, 0.46, 5, STEEL, { lit: 0.52, bias: 2.3 });
+  }
+  w.tube([0, 0, -8.6], [0, 0, -7.8], 1.6, 1.6, 8, R, { lit: 0.42, bias: 2.5 });
+  w.tube([0, -3, 0.4], [0, -1.6, 0.4], 1.5, 1.5, 8, R, { dark: 0.2, lit: 0.4, bias: 2.1 });
+  if (flash) w.glow([0, 0, -11], 3.4, '#ffc46a', 0.7, 3);
+}
 export function drawSpider(b: Boss, fade: number) {
   const C = look.col,
     R = look.core,
@@ -47,6 +61,20 @@ export function drawSpider(b: Boss, fade: number) {
   for (const s of [-1, 1]) {
     const o = b.open * 9;
     m.block([-6.5, 6.5, 50, 54 - b.open], s > 0 ? 8 + o : -1 - o, [-5, 5, 50, 55.5 - b.open], s > 0 ? 15 + o * 0.7 : 8 - o, C, { dark: 0.15, lit: 0.4, bias: 0.6 }, { front: louvres(0.15, 0.85, 0.2, 0.8, 3) });
+  }
+  /* the Prime: a ridge of spines down its back and horns over its eyes. The Omega: spines down its flanks too, and a crown */
+  const v = Math.min(2, b.loop ?? 0),
+    TR = TRIM[v];
+  if (v) {
+    for (const [z, y, h] of [[17, 17, 9], [24, 20, 13], [31, 22.5, 15], [38, 21.5, 13], [45, 18.5, 9]]) m.tube([0, y - 1, z], [0, y + h, z + h * 0.55], 2.4, 0.15, 4, TR, { dark: 0.14, lit: 0.46, bias: 0.8 });
+    for (const s of [-1, 1]) {
+      m.tube([s * 5, 8, -27], [s * 9, 19, -38], 1.9, 0.15, 5, TR, { lit: 0.48, bias: 0.8 });
+      m.block([Math.min(s * 12, s * 13.6), Math.max(s * 12, s * 13.6), -14, 3], -5, [Math.min(s * 12, s * 13.4), Math.max(s * 12, s * 13.4), -11, 1], 6, TR, { dark: 0.12, lit: 0.4, bias: 0.7 }, { left: louvres(0.12, 0.88, 0.2, 0.8, 4), right: louvres(0.12, 0.88, 0.2, 0.8, 4) });
+      if (v < 2) continue;
+      for (const [z, x, y] of [[20, 13, 7], [30, 17, 8], [40, 14.5, 8]]) m.tube([s * (x - 1), y, z], [s * (x + 13), y + 5, z + 7], 2.2, 0.15, 4, TR, { dark: 0.14, lit: 0.46, bias: 0.8 });
+      m.tube([s * 8, 5, -25], [s * 19, 9, -35], 1.7, 0.15, 5, TR, { lit: 0.48, bias: 0.8 });
+      m.tube([s * 2.4, 11, -24], [s * 3.6, 25, -30], 1.6, 0.15, 5, TR, { lit: 0.48, bias: 0.8 });
+    }
   }
   /* eight eyes, and jaws */
   for (let i = 0; i < 8; i++) {
@@ -92,6 +120,15 @@ export function drawSpider(b: Boss, fade: number) {
     hinge(ankle, 3.2, 3);
     m.tube(ankle, mix(ankle, foot, 0.62), 2.5, 1.9, 7, AC, { dark: 0.14, lit: 0.38 });
     m.tube(mix(ankle, foot, 0.62), foot, 1.9, 0.4, 5, stg ? BURNT : STEEL, { lit: 0.45 });
+    if (v) {
+      /* (spurs up its thigh and a gold plate on its shin; the Omega's are lit along their length) */
+      for (const k of v > 1 ? [0.3, 0.48, 0.66] : [0.4, 0.62]) {
+        const p = mix(root, knee, k);
+        m.tube([p[0], p[1] + 3, p[2]], [p[0] - side[2] * 2, p[1] + 12, p[2] + side[0] * 2], 1.6, 0.12, 4, TR, { lit: 0.46, bias: 0.8 });
+      }
+      m.tube(mix(knee, ankle, 0.18), mix(knee, ankle, 0.42), 4.4, 3.9, 7, stg > 1 ? BURNT : TR, { dark: 0.14, lit: 0.42, bias: 0.6, det: seams(0.5) });
+      if (v > 1 && stg < 2) m.lines([-1, 1].flatMap((k) => [[root, knee], [knee, ankle]].map(([p, q]) => [0.12, 0.88].map((u): V3 => { const c = mix(p, q, u); return [c[0] + side[0] * k * 4.3, c[1], c[2] + side[2] * k * 4.3]; }))), R, 2, 0.95, 1.2);
+    }
     /* a ram along the shin, to the claw */
     const off = (p: V3, k: number): V3 => [p[0] + side[0] * k, p[1], p[2] + side[2] * k];
     m.lines([-3.4, 3.4].map((k) => [off(mix(knee, ankle, 0.5), k), off(mix(ankle, foot, 0.3), k)]), STEEL, 1.4, 0.7);
@@ -106,6 +143,12 @@ export function drawSpider(b: Boss, fade: number) {
       w = m.sub((p) => [jt[0] + p[0] * js, jt[1] + p[1] * js, jt[2] + p[2] * js], lit(i)),
       cap = (r: number, y: number): V3[] => Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.7854 + 0.39) * r, y, Math.sin(k * 0.7854 + 0.39) * r]);
     skin(w, [cap(3.6, -5), cap(5.4, -2.4), cap(5.6, 0.8), cap(4.2, 4), cap(1.6, 5.8)], R, { dark: 0.2, lit: 0.42, bias: 2 });
+    /* a minigun each side of it, on a stub axle */
+    for (const s of [-1, 1]) {
+      const g = legGunAt(b, i, s);
+      m.tube([jt[0] + side[0] * s * 4, jt[1], jt[2] + side[2] * s * 4], g, 1.3, 1.3, 6, STEEL, { lit: 0.46, bias: 1.8 });
+      minigun(m.sub((p) => swivel(g, spiderYaw(b, i), spiderEl(b, i), p), lit(i)), C, TR || R, PS.calm ? 0 : (b.segs[i].spn ?? 0), (b.segs[i].mf ?? 0) > 0 && (b.segs[i].mk ?? 0) % 2 === (s > 0 ? 1 : 0));
+    }
   }
   /* the canopy: an armoured deck held over its back on struts */
   for (const [x, z] of [[-9, -11], [9, -11], [-9, 9], [9, 9]]) m.tube([x, 9, z], [x * 1.3, DECK - 1, z], 1.1, 1.1, 6, STEEL);

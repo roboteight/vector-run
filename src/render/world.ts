@@ -1,18 +1,18 @@
 /* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
-import { guide } from '../game/convoy';
 import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
-import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, HOP, HOP_RUN, hopAt, LC, OPEN_SKY, streetsAt, X, Y } from '../level/track';
+import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, HOP, HOP_RUN, hopAt, LC, mixAt, OPEN_SKY, sink, streetsAt, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
 import type { Biome, Secret, Fork, V2, V3 } from '../types';
 import { C, clipN, cs, pj, seg2, toScr } from './camera';
 import { glow } from './canvas';
 import { boom } from './fx';
+import { near } from './hide';
 import { BIT, ROCK } from './meshes';
 import { queueGates } from './gate';
 import { queueTowers } from './tower';
@@ -106,6 +106,34 @@ function ridged(pr: V2[], k: number, z: number, c: number, home: number): V2[] {
     return [u + (s * Math.min(a, mid) - u) * t, v + (low - v) * t];
   });
 }
+/* The mountains a crevasse runs through carry on out to either side as far as you can see, so there's never a way round it. From its edges they rise
+   out of the open ground in one great face; where it comes out of a tunnel they're at their full height already. */
+const RANGE = [0, 26, 64, 118, 200, 330, 540, 800];
+/** how far along the way into a crevasse a place is: 0 outside it, 1 inside */
+const rockAt = (m: ReturnType<typeof mixAt>) => (m.b0 === 'canyon' ? 1 - (m.b1 === 'canyon' ? 0 : m.t) : m.b1 === 'canyon' ? m.t : 0);
+/** the range at one ring, outward from each crest (left, then right), as points in the camera's space */
+function rangeAt(m: ReturnType<typeof mixAt>, w: number, k: number, z: number, left: V2, right: V2, xl: number, xr: number, y: number): V3[][] {
+  const other = m.b0 === 'canyon' ? m.b1 : m.b0,
+    up = OPEN_SKY.includes(other) ? w : 1;
+  return [left, right].map(([u, v], e) =>
+    RANGE.map((d, i) => {
+      const top = i ? 52 + hsh(k * 5 + i, 31 + e * 7) * 34 + (i % 2 ? 9 : 0) : v;
+      return cs((e ? xr : xl) + u + (e ? d : -d) + (i ? hsh(k, i + e * 11) * 12 : 0), y + (i ? -6 + (top + 6) * up : top), z);
+    }),
+  );
+}
+function queueRange(a: V3[][], b: V3[][], dz: number, k: number) {
+  /* (just behind the crevasse's own walls, which hide most of it from inside) */
+  const q: QItem = { dz: dz + 0.4, quads: [], lines: [], nodes: [] };
+  a.forEach((from, e) => {
+    const to = b[e];
+    for (let i = 0; i + 1 < RANGE.length; i++) {
+      q.quads.push([[from[i], from[i + 1], to[i + 1], to[i]], 1]);
+      q.lines.push([to[i], to[i + 1], 1], [from[i + 1], to[i + 1], 0.75], [(i + k) % 2 ? from[i] : from[i + 1], (i + k) % 2 ? to[i + 1] : to[i], 0.5]);
+    }
+  });
+  CQ.push(q);
+}
 export const FILLB = ['#1a1816', '#131110', '#0c0b0a', '#060606'];
 
 const T16: V2[] = Array.from({ length: 16 }, (_, j) => {
@@ -165,6 +193,7 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   /* water: ripple lines across the surface and nothing running lengthwise, so it reads as liquid, not ground */
   lake: { lv: FLOOR, fv: Array(16).fill(0), long: [] },
   city: { lv: FLOOR, fv: FLOOR, long: [0, 2, 4, 12, 14] },
+  bridge: { lv: FLOOR, fv: Array(16).fill(0), long: [] },
   road: { lv: FLOOR, fv: Array(16).fill(0), long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
   /* secret tunnels: solid rock all round, ridges along every other joint */
   cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
@@ -200,6 +229,8 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'city') return C16;
   if (b === 'road') return R16;
   if (b === 'lake') return lakeProf(k);
+  /* (open water a long way under a suspension bridge) */
+  if (b === 'bridge') return lakeProf(k).map(([u, v], j) => (FLOOR[j] ? [u * 4.5, v - 45] : [u, v]));
   if (b === 'cave') return caveProf(k);
   if (b === 'bldg') return BLDG;
   if (b === 'under') return UNDER;
@@ -207,18 +238,6 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
 
-/** landscape changes blend over 2×TW units */
-const TW = 25;
-export function mixAt(z: number) {
-  const Z = G.L.zones;
-  let i = 0;
-  while (i + 1 < Z.length && Z[i + 1].z0 <= z) i++;
-  const q = Z[i],
-    n = Z[i + 1];
-  if (n && z > n.z0 - TW) return { b0: q.b, b1: n.b, t: ease((z - (n.z0 - TW)) / (2 * TW)) };
-  if (i > 0 && z < q.z0 + TW) return { b0: Z[i - 1].b, b1: q.b, t: ease((z - (q.z0 - TW)) / (2 * TW)) };
-  return { b0: q.b, b1: q.b, t: 0 };
-}
 const lerpA = <T extends number[]>(a: T, b: T, t: number) => a.map((v, i) => v + (b[i] - v) * t) as T;
 
 /** the line pattern of one landscape style between ring A and ring B, at weight w (cross-fading during a change) */
@@ -276,7 +295,7 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
       L.push([B[7], B[9], w]);
       if (w > 0.5 && q.dz < 110) q.nodes.push(B[8], B[4], B[12]);
     }
-  } else if (st === 'lake') {
+  } else if (st === 'lake' || st === 'bridge') {
     /* swell crests brighter, troughs fainter; the near water gets a glint at each crest */
     const crest = 0.55 + 0.45 * Math.abs(Math.sin(k * 0.85));
     for (let j = 0; j < 16; j++) if (lv[j] > 0.01) L.push([B[j], B[(j + 1) % 16], w * lv[j] * crest]);
@@ -376,8 +395,18 @@ function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {
 }
 
 /** paint the queue far to near: fills first, then lines bucketed into four opacity levels */
-export function drawSolid() {
-  if (!CQ.length) return;
+/** (among: aircraft with scenery in front of them, each painted at its own depth so whatever is nearer covers it) */
+export function drawSolid(among: [number, () => void][] = []) {
+  among.sort((u, v) => v[0] - u[0]);
+  let next = 0;
+  const upTo = (dz: number) => {
+    while (next < among.length && among[next][0] > dz) {
+      ctx.save();
+      among[next++][1]();
+      ctx.restore();
+    }
+  };
+  if (!CQ.length) return upTo(-Infinity);
   const p = P(),
     bone = S.pal === 'bone',
     al = 1 - (G.arena || 0) * 0.85,
@@ -385,6 +414,7 @@ export function drawSolid() {
   CQ.sort((u, v) => v.dz - u.dz);
   ctx.lineJoin = 'round';
   for (const q of CQ) {
+    upTo(q.dz);
     const k = q.dz < 35 ? 0 : q.dz < 85 ? 1 : q.dz < 150 ? 2 : 3;
     if (q.bulk) drawBulkhead(q.bulk, fills[k]);
     if (q.quads.length) {
@@ -433,6 +463,7 @@ export function drawSolid() {
         }
     }
   }
+  upTo(-Infinity);
 }
 
 const ring = (pts: V3[], lv?: number[], fv?: number[]): Ring => ({ p: pts, lv: lv || ONES, fv: fv || ONES });
@@ -491,13 +522,15 @@ function queueTrack() {
     /* (the other streets round a crossing in a city, where their middles are, and the one the rail is following) */
     next: (Ring | null)[] = [],
     main: number | null = null,
-    side: number[] = [];
+    side: number[] = [],
+    range: V3[][] | null = null;
   for (let k = k0; k <= k1; k++) {
     const z = k * SP;
     {
       const fz = biomeAt(z) === 'tube' ? forkAt(z) : null;
       if (fz) {
         prev = forkRing(k, fz, prev, PB);
+        range = null;
         continue;
       }
     }
@@ -508,13 +541,18 @@ function queueTrack() {
       home = vale ? (Math.min(...sts) + Math.max(...sts)) / 2 : 0,
       cx = sts ? BX(z) + sts[0] : X(z),
       cy = Y(z),
-      A = prof16(m.b0, k, z),
-      Bp = m.t > 0 ? prof16(m.b1, k, z) : A,
+      rock = rockAt(m),
+      /* (a crevasse's walls rise out of open ground as you come to it, rather than fading in) */
+      rise = rock > 0 && rock < 1 && OPEN_SKY.includes(m.b0) && OPEN_SKY.includes(m.b1),
+      low = (p: V2[], b: Biome) => (rise && b !== 'canyon' ? p.map((q, j): V2 => (j > 3 && j < 13 ? [prof16('canyon', k, z)[j][0], p[3][1]] : q)) : p),
+      A = low(prof16(m.b0, k, z), m.b0),
+      Bp = m.t > 0 ? low(prof16(m.b1, k, z), m.b1) : A,
       pr = m.t > 0 ? A.map((v, i) => lerpA(v, Bp[i], m.t)) : A;
     const P0 = PROF[m.b0],
       P1 = PROF[m.b1],
-      lv = m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv,
-      fv0 = m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv,
+      solid = (v: number[]) => (rise ? v.map((a, j) => (j > 3 && j < 12 && CANV[j] ? Math.min(1, rock * 5) : a)) : v),
+      lv = solid(m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv),
+      fv0 = solid(m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv),
       /* a crevasse's floor round a boss is open lines, so the boss shows below it (see arena) */
       ak = m.b0 === 'canyon' || m.b1 === 'canyon' ? arenaK(z) : 0,
       fv = ak ? fv0.map((a, j) => (CAN_FLOOR.includes(j) ? a * (1 - ak) : a)) : fv0;
@@ -523,6 +561,13 @@ function queueTrack() {
       lv,
       fv,
     );
+    if (rock > 0) {
+      const c = vale ? sts : [0],
+        x0 = vale ? BX(z) : X(z),
+        here = rangeAt(m, rock, k, z, pr[9], pr[7], x0 + Math.min(...c), x0 + Math.max(...c), cy);
+      if (range) queueRange(range, here, z - SP / 2 - C.z, k);
+      range = here;
+    } else range = null;
     /* (each street joined to its own: the rail's, then the others, left to right) */
     if (sts && main != null && sts[0] !== main) {
       const all = [main, ...side],
@@ -577,24 +622,6 @@ function queueTrack() {
   }
 }
 
-/** arrows down the track in the distance, pointing the way: they light up one after another, away from you (all steady
-    with Reduce motion) */
-function queueGuide() {
-  const g = guide();
-  if (g <= 0) return;
-  for (let i = 0; i < 3; i++) {
-    const z = G.z + 105 + i * 24,
-      dz = z - C.z,
-      on = S.calm ? 1 : Math.floor((performance.now() / 260) % 5) === i ? 1 : 0.28,
-      lines: Line[] = [];
-    if (dz < 2 || dz > FAR) continue;
-    for (const [w, back] of [[8, 0], [5.4, -4]]) {
-      const p = (x: number, y: number, d: number) => cs(X(z + d) + x, Y(z) + 7 + y, z + d);
-      lines.push([p(-w, -3.4, back), p(0, 2.6, back + 9), on * g], [p(0, 2.6, back + 9), p(w, -3.4, back), on * g]);
-    }
-    CQ.push({ dz, quads: [], lines, nodes: [], col: '#ffffff' });
-  }
-}
 /** gold checkpoint gates: a ring with a pennant; passed ones dim */
 function queueFlags() {
   for (const f of G.L.flags) {
@@ -632,7 +659,7 @@ function queueDeco() {
     if (d.gone || dz < -4 || dz > FAR || d.y < -30) continue;
     const m = d.rock ? ROCK : BIT,
       cx = X(d.z) + d.x,
-      cy = Y(d.z) + d.y,
+      cy = Y(d.z) + d.y + sink(d.z),
       a = d.a + G.z * 0.04 * d.sp,
       ca = Math.cos(a),
       sa = Math.sin(a);
@@ -664,7 +691,7 @@ function queuePoles() {
     const PL: Line[] = [],
       ln = (a: V3, b: V3) => PL.push([a, b, 1]);
     const bx = X(y.z) + y.x,
-      g = Y(y.z) - 5,
+      g = Y(y.z) + groundAt(y.z),
       h = y.h,
       th = y.fallT != null ? Math.min(1, y.fallT) ** 2 * 1.45 : 0,
       c = Math.cos(th),
@@ -699,7 +726,7 @@ function queuePoles() {
               zi = o.z + (y.z - o.z) * t,
               q = cs(
                 X(zi) + o.x + (y.x - o.x) * t + e,
-                Y(zi) - 5 + o.h + (h - o.h) * t + dy - Math.sin(t * Math.PI) * 1.3,
+                Y(zi) + groundAt(zi) + o.h + (h - o.h) * t + dy - Math.sin(t * Math.PI) * 1.3,
                 zi,
               );
             if (pv) ln(pv, q);
@@ -805,6 +832,7 @@ function queueBuilding(s: Secret, t: number) {
     zB = s.z + 46,
     P3 = (x: number, y: number, z: number) => cs(bx + sd * x, by + y, z),
     q: QItem = { dz: zA - C.z, quads: [], lines: [], nodes: [], fill: '#060a12', col: '#7fd8ff' };
+  near.push({ x0: bx + Math.min(sd * x0, sd * x1), x1: bx + Math.max(sd * x0, sd * x1), z0: zA, z1: zB, top: by + top });
   /* the solid block: the face toward the track, the end toward you and the roof */
   q.quads.push(
     [[P3(x0, bot, zA), P3(x0, top, zA), P3(x0, top, zB), P3(x0, bot, zB)], 1],
@@ -915,12 +943,11 @@ export const queue = (q: QItem) => CQ.push(q);
 
 /** build this frame's paint queue */
 export function world() {
-  CQ.length = 0;
+  CQ.length = near.length = 0;
   queueTrack();
   queueSecrets();
   queueExits();
   queueFlags();
-  queueGuide();
   queueDeco();
   queuePoles();
   queueGates();
@@ -968,7 +995,7 @@ export function backdrop() {
   for (let z = C.z - 10; z < C.z + FAR; z += 10) {
     const m = mixAt(z);
     for (const b of [m.b0, m.b1]) {
-      if (['field', 'lake', 'city', 'road'].includes(b) && !tc) tf = 1;
+      if (['field', 'lake', 'city', 'road', 'bridge'].includes(b) && !tc) tf = 1;
       if (b === 'canyon' && !tf) tc = 1;
     }
     if (tf || tc) break;

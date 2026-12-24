@@ -13,11 +13,11 @@ let crowd = 1;
 export function countGlow() {
   let n = 0;
   for (const f of G.fx) if (f.t >= 0 && (f.k === 'ball' || f.k === 'flash' || f.k === 'star')) n++;
-  crowd = Math.min(1, 5 / Math.max(1, n));
+  crowd = Math.min(1, 3 / Math.max(1, n));
 }
 export function glowEase(x: number, y: number): number {
   const d = Math.hypot(x - inp.rx, y - inp.ry);
-  return crowd * (0.35 + 0.65 * Math.min(1, d / 170));
+  return crowd * (0.2 + 0.8 * Math.min(1, d / 220));
 }
 
 export function boom(x: number, y: number, s: number, col: string, big: boolean) {

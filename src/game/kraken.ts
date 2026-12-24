@@ -15,7 +15,7 @@ import { rollNow } from '../ui/rollWarn';
 import { bLocal, ARMOURED, bWorld, levAim, look, WORN } from './bossShape';
 import { hurt, shootAt } from './combat';
 import { ramming, startRam } from './gunship';
-import { guideFor, BEAK, FRONT, grabbers, HOVER, isArm, krakenPos, spared } from './krakenShape';
+import { guideFor, BEAK, FRONT, armRoot, grabbers, HOVER, isArm, krakenPos, spared } from './krakenShape';
 import { levSplash } from './boss';
 import { flyIn } from './open';
 import { detonate } from './nuke';
@@ -25,6 +25,8 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
 const RANGE = 95,
   SPEED = 17,
   TURN = 0.4,
+  /** how fast it swings its next arm round to you while you circle it */
+  SHOW = 0.85,
   /** how deep it goes, and how long it stays under */
   DEEP = -34,
   UNDER = 7,
@@ -51,6 +53,23 @@ export function krakenDoing(b: Boss): string {
 }
 
 
+/** which way it turns to bring the nearest of the arms that have to go first round to you (facing: the way that has its beak to you). Null: only
+    the front two are left */
+function offer(b: Boss, facing: number): number | null {
+  let best: number | null = null,
+    near = 9;
+  for (const g of b.segs) {
+    if (!isArm(g.i) || g.gone || FRONT.includes(g.i)) continue;
+    const r = armRoot(g.i),
+      to = wrap(facing - Math.atan2(-r[0], -r[2])),
+      d = Math.abs(wrap(to - (b.yaw ?? 0)));
+    if (d < near) {
+      near = d;
+      best = to;
+    }
+  }
+  return best;
+}
 /** where it goes; returns its height over the water */
 export function krakenMove(b: Boss, f: AirFight, dt: number): number {
   const at = b.at!,
@@ -85,11 +104,13 @@ export function krakenMove(b: Boss, f: AirFight, dt: number): number {
     v = (b.mv ??= [0, 0]),
     k = Math.min(1, dt * 1.2),
     y = b.yaw ?? 0,
-    most = (hold ? 1.6 : TURN) * dt;
+    /* (circling it, you can't get round behind it yourself: it turns its other arms to you one after another) */
+    side = !hold && f.bs === 'ring' ? offer(b, Math.atan2(-me[0], -me[1])) : null,
+    most = (hold ? 1.6 : side != null ? SHOW : TURN) * dt;
   v[0] += ((gx / gd) * sp - v[0]) * k;
   v[1] += ((gz / gd) * sp - v[1]) * k;
   b.at = [at[0] + v[0] * dt, at[1] + v[1] * dt];
-  if (!still) b.yaw = wrap(y + clamp(wrap(Math.atan2(-me[0], -me[1]) - y), -most, most));
+  if (!still) b.yaw = wrap(y + clamp(wrap((side ?? Math.atan2(-me[0], -me[1])) - y), -most, most));
   b.roll = (PS.calm ? 0 : Math.sin(b.t * 0.9) * 0.05) + (b.roll ?? 0) * Math.max(0, 1 - dt * 3) * 0.5;
   b.pitch = (b.pitch ?? 0) * Math.max(0, 1 - dt * 2);
   const want = b.dv === 'down' || under ? DEEP : HOVER + Math.sin(b.t * 0.8) * (PS.calm ? 1 : 3);
@@ -295,31 +316,50 @@ function wreck(b: Boss, f: AirFight, dt: number): number {
 }
 function release(b: Boss) {
   const p = bWorld(0, 22, 0, 0),
-    /* (it's lightly built: half what the reactor would have taken, or a third of a Prime's) */
-    less = b.core.hp * (b.loop ? 0.67 : 0.5);
+    /* (it's lightly built: just over a quarter of what the reactor would have taken, or an eighth of a Prime's) */
+    less = b.core.hp * (b.loop ? 0.88 : 0.72);
   b.core.hp -= less;
   b.core.max -= less;
   b.total -= less;
   b.dr = { p, v: [0, 14, 0], yaw: b.yaw ?? 0, pitch: 0, bank: 0, a: b.yaw ?? 0, t: 0 };
-  b.sky = { t: 0, said: 99 };
-  flyIn(b.loop ? 3 : 2);
+  b.sky = { t: 0, said: guideFor(b) };
+  flyIn(b.loop ? 4 : 3);
   popText(W / 2, H * 0.2, 'Shoot down the drone!', look.core, 2.8);
   announce(`It has split open and launched a drone, which is guiding a satellite strike onto this spot. Shoot the drone down within ${guideFor(b)} seconds.`);
   radio('copilot', 'He’s using the satellite targeting system!', 'We’re gonna get nuked! Shoot that drone down!');
   tone(200, 1200, 1.2, 'sawtooth', 0.06);
 }
-/** the drone: round and round the wreck, swinging in and out and up and down, its marker on it all the while. It hardly fights */
+/** the drone: round and round the wreck, swinging in and out and up and down, its marker on it all the while. It's hard to hold on to: it doubles back
+    without warning, breaks away hard when you hit it, and shoots back. Half-way through, more planes come to cover it */
 function drone(b: Boss, f: AirFight, dt: number) {
   const d = b.dr!;
   d.t += dt;
   /* (flown free it ranges wider; on the rail it stays where you can keep it in view) */
   const r = f.bs === 'free' ? 62 + 28 * Math.sin(d.t * 0.31) : 42 + 13 * Math.sin(d.t * 0.37),
     y = f.ground + 42 + 17 * Math.sin(d.t * 0.53);
-  d.a += (36 / r) * dt * -(f.way ?? 1);
-  const g: V3 = [b.at![0] + Math.sin(d.a) * r - d.p[0], y - d.p[1], b.at![1] + Math.cos(d.a) * r - d.p[2]],
+  d.dir ??= -(f.way ?? 1);
+  d.brk = Math.max(0, (d.brk ?? 0) - dt);
+  d.turn = (d.turn ?? 2.5) - dt;
+  /* (hit, it breaks away up or down, now and then doubling back; never twice in a row, so you can get back on it) */
+  if (b.core.hit > 0 && d.turn < 1.6 && !d.brk) {
+    d.brk = 0.7;
+    d.up = d.p[1] > f.ground + 44 ? -1 : 1;
+    d.turn = Math.random() < 0.3 ? 0 : 2.8;
+  }
+  if (d.turn <= 0) {
+    d.dir = -d.dir;
+    d.turn = 2.8 + Math.random() * 1.8;
+  }
+  if (!d.more && b.sky && b.sky.t > guideFor(b) / 2) {
+    d.more = 1;
+    flyIn(2);
+    announce('More planes are flying in to cover the drone.');
+  }
+  d.a += ((d.brk ? 62 : 44) / r) * dt * d.dir;
+  const g: V3 = [b.at![0] + Math.sin(d.a) * r - d.p[0], y + (d.brk ? d.up! * 20 : 0) - d.p[1], b.at![1] + Math.cos(d.a) * r - d.p[2]],
     n = Math.hypot(...g) || 1,
-    sp = Math.min(58, n * 2.4),
-    k = Math.min(1, dt * 3);
+    sp = Math.min(d.brk ? 76 : 64, n * 2.6),
+    k = Math.min(1, dt * 3.6);
   for (let i = 0; i < 3; i++) {
     d.v[i] += ((g[i] / n) * sp - d.v[i]) * k;
     d.p[i] += d.v[i] * dt;
@@ -377,13 +417,13 @@ export function krakenAim(b: Boss, f: AirFight, dt: number) {
   }
 }
 
-/** its attacks in turn: rockets, guns, arms slapping the water up at you. The drone: only a short burst now and then */
+/** its attacks in turn: rockets, guns, arms slapping the water up at you. The drone: short bursts at you */
 export function krakenFire(b: Boss, alive: BossSeg[]) {
   const rip = (b.rip ??= []);
   if (b.crip) {
     if (!b.dr) return;
-    for (let k = 0; k < (b.loop ? 4 : 3); k++) rip.push({ at: b.t + 0.2 + k * 0.12, i: -1, k, sp: (k - 1) * 4 });
-    b.fireT *= 1.5;
+    for (let k = 0; k < (b.loop ? 6 : 5); k++) rip.push({ at: b.t + 0.2 + k * 0.12, i: -1, k, sp: (k - 2) * 4 });
+    b.fireT *= 0.95;
     return;
   }
   const has = (i: number) => alive.some((g) => g.i === i),
@@ -399,8 +439,13 @@ export function krakenFire(b: Boss, alive: BossSeg[]) {
     const dir = Math.random() < 0.5 ? -1 : 1;
     for (let k = 0; k < 14; k++) rip.push({ at: b.t + 0.5 + k * 0.08, i: 9, k: k % 3, sp: dir * (k - 6.5) * 2.6 });
   } else {
-    /* two arms rear up and slam down: each throws a sheet of shots */
-    const two = [...arms].sort((x, y) => krakenPos(x.i, b)[2] - krakenPos(y.i, b)[2]).slice(0, 2);
+    /* the two arms nearest you rear up and slam down: each throws a sheet of shots */
+    const q = bLocal(G.af!.p),
+      off = (g: BossSeg) => {
+        const p = krakenPos(g.i, b);
+        return Math.hypot(p[0] - q[0], p[2] - q[2]);
+      },
+      two = [...arms].sort((x, y) => off(x) - off(y)).slice(0, 2);
     two.forEach((g, j) => {
       const at = b.t + 1 + j * 0.45;
       g.lock = at - 0.12;

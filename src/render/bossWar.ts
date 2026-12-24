@@ -504,7 +504,30 @@ export function warOver(b: Boss, fade: number) {
     const i = g.i,
       L = (p: V3) => warPt(b, i, p),
       f = (g.mf ?? 0) / 0.12;
-    if (i < 2) {
+    if (i > 12) {
+      /* a Gatling gun over its tail: six barrels in a ring on a post */
+      const p = warPos(i, b),
+        spin = S.calm ? 0 : b.t * ((g.lock ?? 0) > b.t ? 14 : 1);
+      plates(cylY(p[0], p[2], p[1] - 5, p[1] - 2.4, 1.6, 8), [p[0], p[1] - 3.6, p[2]], C1, fade, { dark: 0.1, lit: 0.4, lw: 1 });
+      for (let k = 0; k < 6; k++) {
+        const t = (k / 6) * 6.283 + spin;
+        barrels.push([L([Math.cos(t), Math.sin(t), -4]), L([Math.cos(t), Math.sin(t), -11])]);
+      }
+      for (const z of [-5, -10.6]) fine.push(Array.from({ length: 9 }, (_, q) => L([Math.cos(q * 0.785) * 1.5, Math.sin(q * 0.785) * 1.5, z])));
+      if (f > 0) glowAt(warMuzzle(b, i, 0), 2.6, '#ffe14d', f * fade);
+    } else if (i > 10) {
+      /* a panel in its flank: two doors that part, the light of the bay behind them, hazard stripes along the sill */
+      const sd = i === 11 ? -1 : 1,
+        x = sd * 1.56,
+        o = (g.door ?? 0) * 4.6;
+      for (const k of [-1, 1]) {
+        const z0 = k * (0.3 + o),
+          z1 = k * 5.4;
+        if (Math.abs(z0) < 5.2) fine.push([L([x, -3.2, z0]), L([x, 3.2, z0]), L([x, 3.2, z1]), L([x, -3.2, z1]), L([x, -3.2, z0])]);
+      }
+      if (g.door) for (const z of [-3, 0, 3]) glowAt(L([x, 0, z]), 3, '#c58bff', g.door * 0.6 * fade);
+      for (let z = -5; z < 5; z += 1.6) haz.push([L([x, -3.9, z]), L([x, -3.4, z + 0.8])]);
+    } else if (i < 2) {
       /* a rotary cannon: six barrels in a ring, spinning while it fires, a muzzle ring, an ammunition belt
          looping back into the hull and a louvre on the housing's side */
       const spin = S.calm ? 0 : b.t * (f > 0 || (g.lock ?? 0) > b.t ? 14 : 1.5);

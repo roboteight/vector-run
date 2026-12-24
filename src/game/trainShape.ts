@@ -59,8 +59,8 @@ export const engineBare = () =>
 /** a train's cars for sector n, the engine at z0 and the rest behind it */
 export function makeCars(n: number, pass: boolean, z0: (cars: number) => number): TrainCar[] {
   const part = (kind: TrainPart['kind'], p: V3, hp: number): TrainPart => ({ tp: 1, kind, p, hp, max: hp, hit: 0, sx: null, ...(kind === 'drone' ? {} : { arm: hp * (1 - PLATING) }) }),
-    /* (its strength stops growing at sector 8: after that it only gets longer) */
-    m = Math.min(8, n),
+    /* (its strength stops growing at sector 5: after that it only gets longer) */
+    m = Math.min(5, n),
     /* (lighter armour on one you overtake: you've only moments at each car) */
     k = pass ? 0.6 : 0.88,
     gun = (18 + m * 4) * k,
@@ -74,7 +74,7 @@ export function makeCars(n: number, pass: boolean, z0: (cars: number) => number)
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
       flat: () => [part('hut', [0, 4.6, 8.4], (16 + m * 4) * k), ...BAYS.slice(0, n < 5 ? 2 : 3).map((z) => part('drone', [0, 10.5, z], TYPES.drone.hp))],
     },
-    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(ORDER.length, 6 + Math.floor(n / 2)))],
+    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(ORDER.length, 9, 6 + Math.floor(n / 2)))],
     z = z0(kinds.length);
   return kinds.map((kind, i) => ({ kind, z: z - i * PITCH, parts: make[kind](), fireT: 1 + (i % 3) * 0.8, launchT: 2 }));
 }

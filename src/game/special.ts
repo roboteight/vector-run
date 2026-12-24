@@ -4,7 +4,7 @@
 import { dropChest, openPack } from './drops';
 import { AIR_MAX } from './support';
 import { floorAt, openSky } from '../level/track';
-import { GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
+import { CHEST_FALL, GUN, H, PU, SPEC, SPECIALS, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { boom, popText } from '../render/fx';
@@ -112,7 +112,7 @@ const airSpot = (o: Target): V3 | null => {
     b = G.boss;
   if (b && G.af?.bs && (o.seg || o.core)) {
     /* (a boss fought in the open: its weapons, and its core once that's open, but nothing under water) */
-    if (b.phase !== 'fight' || b.dv === 'under' || b.ret === 'away' || (o.core ? !coreOpen() : (o as BossSeg).hide)) return null;
+    if (b.phase !== 'fight' || b.dv === 'under' || (o.core ? !coreOpen() : (o as BossSeg).hide)) return null;
     const q = o.core ? b.def.coreAt!(b) : b.def.pos!((o as BossSeg).i, b);
     return bWorld(q[0], q[1], q[2], 0);
   }
@@ -480,8 +480,7 @@ export function stepSpecial(dt: number, on: boolean) {
    bursts, 50 seekers, 50 swarm missiles, and Mk IV cannons with plenty of shots. Marks the run as cheated, like "imboring". */
 export const CHEST_SHOTS = 999;
 /** seconds of falling, then how fast it closes on you, and how far ahead it lands */
-export const CHEST_FALL = 1.4,
-  CHEST_CLOSE = 30,
+const CHEST_CLOSE = 30,
   CHEST_AHEAD = 62;
 /** how far ahead the chest is, and how high above the rail, at time t */
 export function chestAt(t: number): [number, number] {

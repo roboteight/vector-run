@@ -48,9 +48,8 @@ function wants(o: Target): 0 | 1 | 2 {
   if ('ox' in o) {
     const e = o as Enemy;
     if (e.sub) return 0;
-    /* (a Warden is a boss of a kind) */
-    if (e.ap || e.big) return 2;
-    return isPlane(e.type) || isGround(e.type) ? 1 : 0;
+    if (e.ap) return 2;
+    return e.wd || isPlane(e.type) || isGround(e.type) ? 1 : 0;
   }
   /* (a weapon on a boss you're flying round) */
   if (G.af?.bs && G.boss?.segs.includes(o as BossSeg)) return 1;
@@ -98,8 +97,10 @@ export function meters(vr = false): Meter[] {
     if (o.sx == null) continue;
     const r = o.sr ?? 10,
       [x, y] = o.rc ? toScr((o.rc[0] + o.rc[2]) / 2, o.rc[1]) : [o.sx, o.sy! - r],
-      big = o.rc || o.ff ? 110 : 90;
-    out.push({ ...base, x, y: y - 12, w: Math.max(vr ? 40 : 30, Math.min(big, r * 1.7)), cz: o.cz ?? 40 });
+      big = o.rc || o.ff ? 110 : 90,
+      /* (a boss's many weapons: theirs fade away from your aim, as their brackets do) */
+      dim = 'seg' in o ? nearAim(x, y, r, 0.25) : 1;
+    out.push({ ...base, a: a * dim, x, y: y - 12, w: Math.max(vr ? 40 : 30, Math.min(big, r * 1.7)), cz: o.cz ?? 40 });
   }
   const top = vr ? bossMeter() : null;
   if (top) out.push(top);
@@ -127,8 +128,9 @@ export interface Mark {
   cz: number;
   core: boolean;
   hit: boolean;
-  /** how solid: faint until your aim comes near */
+  /** how solid: faint until your aim comes near; and how far along each side its corners reach (0 to 1) */
   a: number;
+  arm: number;
 }
 export function marks(): Mark[] {
   const b = G.nk ? null : G.boss;
@@ -138,19 +140,21 @@ export function marks(): Mark[] {
       if (o.sx == null || o.gone) return;
       const rc = o.rc,
         [x, y] = rc ? toScr((rc[0] + rc[2]) / 2, (rc[1] + rc[3]) / 2) : [o.sx, o.sy!];
-      const r = Math.max(9, Math.min(46, (rc ? Math.max(rc[2] - rc[0], rc[3] - rc[1]) / 2 : o.sr ?? 10) * 1.1));
+      const full = Math.max(9, Math.min(46, (rc ? Math.max(rc[2] - rc[0], rc[3] - rc[1]) / 2 : o.sr ?? 10) * 1.1)),
+        /* away from your aim it's also smaller, with only the tips of its corners */
+        near = nearAim(x, y, full, 0);
       /* (its core, the one thing that finishes it, never goes as faint) */
-      out.push({ x, y, r, cz: o.cz ?? 100, core, hit: o.hit > 0, a: nearAim(x, y, r, core ? 0.45 : undefined) });
+      out.push({ x, y, r: Math.min(full, 22 + 24 * near) * (0.8 + 0.2 * near), cz: o.cz ?? 100, core, hit: o.hit > 0, a: nearAim(x, y, full, core ? 0.35 : undefined), arm: 0.22 + 0.28 * near });
     };
   for (const g of b.segs) if (!g.hide && !warded(g)) add(g, false);
   if (coreOpen()) add(b.core, true);
   return out;
 }
 /** a mark's four corners, as lines round its middle */
-export const corners = (r: number): [number, number, number, number][] =>
+export const corners = (r: number, arm = 0.5): [number, number, number, number][] =>
   [-1, 1].flatMap((i) => [-1, 1].flatMap((j): [number, number, number, number][] => [
-    [i * r, j * r, i * r * 0.5, j * r],
-    [i * r, j * r, i * r, j * r * 0.5],
+    [i * r, j * r, i * r * (1 - arm), j * r],
+    [i * r, j * r, i * r, j * r * (1 - arm)],
   ]));
 export const MARK = '#ffe14d',
   MARK_CORE = '#ffffff';
@@ -165,7 +169,7 @@ export function drawMeters() {
   for (const m of marks()) {
     ctx.globalAlpha = m.a;
     ctx.beginPath();
-    for (const [a, b, c, d] of corners(m.r)) {
+    for (const [a, b, c, d] of corners(m.r, m.arm)) {
       ctx.moveTo(m.x + a, m.y + b);
       ctx.lineTo(m.x + c, m.y + d);
     }

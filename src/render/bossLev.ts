@@ -99,7 +99,7 @@ const wy = (z: number) => waterAt(z);
 /* ---------- drawing in world space: spray, foam, the wake and the beam aren't part of the boat ---------- */
 function wGlow(w: V3, r: number, col: string, a: number) {
   const c = cs(w[0], w[1], w[2]);
-  if (c[2] < NEAR || a <= 0.01) return;
+  if ((c[2] < NEAR && !rec.all) || a <= 0.01) return;
   if (rec.on) {
     rec.parts.push({ v: [], e: [], col, lw: 0, solid: false, core: { at: c, r: (r / 4) * Math.min(1, a * 1.5) } });
     return;
@@ -118,7 +118,7 @@ function wLines(pls: V3[][], col: string, lw: number, bright: number, a: number)
     e: number[] = [];
   for (const pl of pls) {
     const c = pl.map((w) => cs(w[0], w[1], w[2]));
-    if (c.some((q) => q[2] < NEAR)) continue;
+    if (!rec.all && c.some((q) => q[2] < NEAR)) continue;
     const at = cv.length;
     cv.push(...c);
     for (let i = 1; i < c.length; i++) e.push(at + i - 1, at + i);
@@ -153,7 +153,7 @@ function wLines(pls: V3[][], col: string, lw: number, bright: number, a: number)
 /** a dark patch on the water (the boat's shadow below the surface), as a filled polygon of world points */
 function wPatch(P: V3[], a: number) {
   const c = P.map((w) => cs(w[0], w[1], w[2]));
-  if (c.some((q) => q[2] < NEAR)) return;
+  if (!rec.all && c.some((q) => q[2] < NEAR)) return;
   if (rec.on) {
     rec.parts.push({ v: c, e: [], col: '#000000', lw: 0, solid: false, faces: [c.map((_, i) => i)], fill: '#020a0a' });
     return;
@@ -924,6 +924,62 @@ function levBlades(b: Boss, fade: number) {
     }
   });
 }
+/** a solid bar of light from p to q, r thick, cut off where it passes the camera (in the headset it carries on past you) */
+function bar(p: V3, q: V3, r: number, col: string, a: number) {
+  let A = cs(...p),
+    B = cs(...q);
+  const cut = (u: V3, v: V3): V3 => {
+    const k = (NEAR - u[2]) / (v[2] - u[2]);
+    return [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k, NEAR];
+  };
+  if (!rec.all) {
+    if (A[2] < NEAR && B[2] < NEAR) return;
+    if (A[2] < NEAR) A = cut(A, B);
+    if (B[2] < NEAR) B = cut(B, A);
+  }
+  if (rec.on) {
+    /* (six-sided, white hot, with glowing edges in its colour) */
+    const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]],
+      l = Math.hypot(...d) || 1,
+      n = d.map((v) => v / l),
+      h = Math.hypot(n[0], n[2]) || 1,
+      u = [n[2] / h, 0, -n[0] / h],
+      w = [n[1] * u[2], n[2] * u[0] - n[0] * u[2], -n[1] * u[0]],
+      v: V3[] = [],
+      e: number[] = [],
+      faces: number[][] = [];
+    for (let i = 0; i < 6; i++) {
+      const c = Math.cos(i * 1.0472) * r,
+        s = Math.sin(i * 1.0472) * r,
+        o = [0, 1, 2].map((j) => u[j] * c + w[j] * s);
+      v.push([A[0] + o[0], A[1] + o[1], A[2] + o[2]], [B[0] + o[0], B[1] + o[1], B[2] + o[2]]);
+      e.push(i * 2, i * 2 + 1);
+      const j = (i + 1) % 6;
+      faces.push([i * 2, i * 2 + 1, j * 2 + 1, j * 2]);
+    }
+    rec.parts.push({ v, e, col, lw: 2, k: 1.4 * a, solid: false, tube: r, beam: 1, faces, fill: '#fff4ec' });
+    return;
+  }
+  const at = (c: V3): [number, number, number] => [W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F, Math.min(46, Math.max(1.6, (r * F) / c[2]))],
+    [x0, y0, r0] = at(A),
+    [x1, y1, r1] = at(B),
+    len = Math.hypot(x1 - x0, y1 - y0) || 1,
+    nx = -(y1 - y0) / len,
+    ny = (x1 - x0) / len;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [k, c, al] of [[2.6, col, 0.22], [1.5, col, 0.5], [0.7, '#ffffff', 0.95]] as [number, string, number][]) {
+    ctx.globalAlpha = al * a;
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x0 + nx * r0 * k, y0 + ny * r0 * k);
+    ctx.lineTo(x1 + nx * r1 * k, y1 + ny * r1 * k);
+    ctx.lineTo(x1 - nx * r1 * k, y1 - ny * r1 * k);
+    ctx.lineTo(x0 - nx * r0 * k, y0 - ny * r0 * k);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 /** the laser's beam, while it fires: from the lens across the track, sweeping, white hot in the middle */
 export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 10) {
   if (b.lz !== 'fire' || b.segs[gun].gone) return;
@@ -936,8 +992,7 @@ export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 1
     to: V3 = far ? [from[0] + (far[0] - from[0]) * k0, from[1] + (far[1] - from[1]) * k0, from[2] + (far[2] - from[2]) * k0] : [X(zt) + (b.lzB ?? 0) + (b.lzD ?? 1) * (b.lzS ?? 0), Y(zt) + (G.lift || 0) - 1.5, zt],
     k = Math.min(1, (b.lzT ?? 0) / 0.15) * Math.min(1, (1.8 - (b.lzT ?? 0)) / 0.25),
     fl = S.calm ? 1 : 0.85 + Math.random() * 0.15;
-  wLines([[from, to]], look.core, 9 * k * fl, 0.2, 0.55 * fade);
-  wLines([[from, to]], '#ffffff', 3.5 * k * fl, 1, fade);
+  bar(from, to, 1.1 * k * fl, look.core, k * fade);
   wGlow(from, 9, '#ffffff', k * fade);
   wGlow(from, 16, look.core, 0.6 * k * fade);
   /* where it strikes the water: a burst of steam */
