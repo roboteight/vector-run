@@ -19,9 +19,10 @@ export function drawOrb() {
     S = b.S || 1;
   look.col = BDEF.gyre.col;
   look.core = BDEF.gyre.core;
-  asBoss(b, () => drawGyre(b, 1));
+  /* (coming back from up the line, it grows out of the haze) */
+  asBoss(b, () => drawGyre(b, o.way && !o.side ? Math.min(1, o.t / 0.9) : 1));
   /* (dust off the ground behind it) */
-  if (!PS.calm) {
+  if (!PS.calm && !(o.way && o.t > 4.3)) {
     const m = new Solid((p) => p);
     for (let k = 0; k < 5; k++) {
       const u = (b.t * 1.3 + k / 5) % 1;

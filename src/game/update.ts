@@ -2,7 +2,8 @@
 import { isFlier, isPlane, pickPlane } from './fliers';
 import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
-import { stepOrb } from './orb';
+import { arrive, arrived, stepOrb } from './orb';
+import { BORDER } from './bossShape';
 import { keysFly } from './fly';
 import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
@@ -12,6 +13,7 @@ import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W } from '../config';
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
+import { seaAt } from './sea';
 import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, hopAt, LC, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
@@ -24,12 +26,14 @@ import { CODES } from './cheats';
 import { stepTour } from './tour';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
-import { headOn, SPAWN } from './inbound';
+import { headOn, loops, SPAWN, overFleet } from './inbound';
 import { airLoot, airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
 import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
-import { promptTidy } from './warCharge';
 import { spawnGround, stepGround } from './ground';
 import { isGround } from './groundShape';
+import { isSea } from './navyShape';
+import { atSea } from '../level/ocean';
+import { spawnBoat, stepBoat, stepNavy } from './navy';
 import { stepArmour } from './armour';
 import { startTrain, stepTrain } from './train';
 import { T } from './trophies';
@@ -51,7 +55,7 @@ import { stepHeat } from './heat';
 import { pace } from './jets';
 import { recharge } from './upgrades';
 import { stepPacks } from './drops';
-import { alliesDue, clearY, climbOut, dogPos, openAt, roofAhead, startDogfight, stepDog, stepSat, stepWing } from './support';
+import { alliesDue, clearY, climbOut, dogPos, roofAhead, startDogfight, stepDog, stepSat, stepWing } from './support';
 import { EEL_END, EEL_LAG, EEL_N, eelAng, eelAt, WATER } from './eel';
 
 /** a standing building or forcefield within 3 seconds' flight ahead (or still around you) */
@@ -76,7 +80,7 @@ function spawn() {
     /* (the armoured train has the stretch to itself, but for power-ups) */
     if (!c && G.train && G.train.ph !== 'dead' && list[i].type !== 'pu') continue;
     /* (never more than you can deal with: with plenty still about, an ordinary wave stays away) */
-    if (!c && list[i].type !== 'pu' && list[i].type !== 'kami' && list[i].type !== 'eel' && !list[i].mini && crowded()) continue;
+    if (!c && list[i].type !== 'pu' && list[i].type !== 'kami' && list[i].type !== 'eel' && !isSea(list[i].type) && !overFleet(list[i]) && !list[i].mini && crowded()) continue;
     spawnWave(list[i]);
   }
 }
@@ -96,6 +100,7 @@ const crowded = () => {
 export function spawnWave(w: Wave) {
   {
     if (isGround(w.type)) return spawnGround(w);
+    if (isSea(w.type)) return spawnBoat(w);
     if (w.type === 'kami') {
       const [x, y] = w.offs[0];
       G.en.push({ type: 'kami', z: w.z, ox: x, oy: y, bx: x, by: y, hp: flierHp('kami'), t: 0, ph: 0, fire: 1e9, hold: 0, life: 0, hit: 0 });
@@ -139,10 +144,9 @@ export function spawnWave(w: Wave) {
     /* a dart squad weaves in step, and shares a count for the Squad down trophy */
     const st = Math.random() * 6,
       sq = w.to ? { left: w.offs.length } : undefined,
-      /* out in the open, enemy fighters always loop wide round the play area (never settling into a line beside
-         your squadron) instead of strafing past */
-      dog = w.type === 'raider' && openAt(w.z),
-      /* about half of all raids come at you head-on, from far down the track, instead of up from behind */
+      /* one raid a sector, where no carrier comes, loops wide round you with your squadron after it */
+      dog = loops(w),
+      /* most other raids come at you head-on, from far down the track; the rest up from behind */
       head = w.type === 'raider' && headOn(w);
     const pack = w.mini ? { n: w.offs.length, left: w.offs.length } : null;
     w.offs.forEach((o, i) => {
@@ -187,10 +191,9 @@ export function spawnWave(w: Wave) {
         hit: 0,
       });
     });
-    if (dog && !w.boss) startDogfight(w.offs.length);
-    else if (dog) {
-      radio('copilot', 'Enemy fighters looping round us!', 'Catch them as they swing past. Shoot them down.');
-      tone(880, 440, 0.35, 'square', 0.06);
+    if (dog) {
+      G.looped = 1;
+      startDogfight(w.offs.length);
     } else if (w.type === 'raider' && head) {
       radio('copilot', 'Bandits inbound, dead ahead!', "They're coming straight at us. Shoot them down.");
       tone(880, 440, 0.35, 'square', 0.06);
@@ -335,7 +338,8 @@ function moveEnemies(dt0: number, on: boolean) {
     }
     if (e.gw != null) continue;
     if (e.gv) {
-      stepGround(e, dt, on);
+      if (isSea(e.type)) stepBoat(e, dt, on);
+      else stepGround(e, dt, on);
       if (e.gone) continue;
     } else if (e.type === 'kami') {
       stepJumper(e, dt, on);
@@ -358,12 +362,27 @@ function moveEnemies(dt0: number, on: boolean) {
       /* a dragon's ball broken loose: it falls to the floor (a tunnel's is lower) and bounces along the track
          toward you, keeping its place across it, each bounce peaking about level with you so the ones in your
          path always have to be dealt with */
-      const floor = floorAt(e.z),
+      const wet = biomeAt(e.z) === 'lake',
+        /* (a piece floats half under) */
+        floor = wet ? seaAt(e.ox, e.z) + 0.2 : floorAt(e.z),
         g = 30;
+      if (e.drop.fl != null) {
+        /* afloat: it bobs on the swell and loses its way, and you pass over it */
+        e.drop.fl += dt;
+        e.drop.cl += (G.v * (G.ease ?? 1) - e.drop.cl) * Math.min(1, dt * 0.9);
+        e.z += (G.v * (G.ease ?? 1) - e.drop.cl) * dt;
+        const deep = 2.2 * Math.exp(-e.drop.fl * 1.8) * Math.sin(e.drop.fl * 5);
+        e.oy = floor - Math.max(-0.5, deep) + (S.calm ? 0 : Math.sin(e.t * 1.7 + e.idx! * 1.3) * 0.18);
+        if (!wet || e.z < G.z - 4) e.gone = 1;
+        continue;
+      }
       e.z += (G.v - e.drop.cl) * dt;
       e.drop.vy -= g * dt;
       e.oy += e.drop.vy * dt;
-      if (e.oy < floor) {
+      if (e.oy < floor && wet) {
+        e.drop.fl = 0;
+        if (e.z - G.z < 90) tone(220, 60, 0.18, 'sine', 0.05);
+      } else if (e.oy < floor) {
         e.oy = floor;
         e.drop.vy = Math.sqrt(2 * g * (1.5 - floor));
         if (e.z - G.z < 60) tone(140, 70, 0.06, 'sine', 0.05);
@@ -922,13 +941,14 @@ export function update(dt: number, rdt: number) {
   if (G.dive) {
     const s = G.dive.s;
     if (stepDive(dt)) enterCave(s);
-  } else if (!air) G.z += G.v * dt;
+  } else if (!air) G.z += G.v * (G.ease ?? 1) * dt;
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
   if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
   if (!air) spawn();
   moveEnemies(dt, on);
   if (!air) stepTrain(dt, on);
+  if (!air) stepNavy(dt, on);
   for (const d of G.dust) {
     d.z -= G.v * dt;
     if (d.z < 1.5) {
@@ -1088,8 +1108,9 @@ export function update(dt: number, rdt: number) {
       const zb = biomeAt(G.z + 20);
       if (zb !== G.zb) {
         if (G.zb && !G.boss) {
-          popText(W / 2, 96, BIOME[zb], P()[0]);
-          announce(`Entering ${BIOME[zb]}.`);
+          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : BIOME[zb];
+          popText(W / 2, 96, place, P()[0]);
+          announce(`Entering ${place}.`);
         }
         G.zb = zb;
       }
@@ -1104,16 +1125,19 @@ export function update(dt: number, rdt: number) {
     if (G.dfOnly && !air && G.z >= G.L.len) railAgain();
     if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;
-      startBoss();
+      /* (the Gyre rolls in first, and is fought from where it stops) */
+      const ball = arrived();
+      if (BORDER[(G.sector - 1) % BORDER.length] !== 'gyre' || ball) startBoss(false, ball);
+      else if (!G.orb) arrive();
     }
     const tr = G.L.train;
     if (tr && !G.train && !G.trainDone && !G.boss && !G.cave && !air && !G.dfOnly && G.z >= tr.z && G.z < tr.end - G.v * 12) startTrain();
     /* (a boss waits on the rail while you're off in a dogfight) */
     /* (circling the War Machine, it carries on walking and turning while you fly round it) */
-    if (G.boss && (!air || G.af?.wm || G.af?.bs)) bossStep(dt, rdt);
+    /* (nor does the Gyre stir from where it stopped while you choose) */
+    if (G.boss && (!air || G.af?.bs) && !(G.boss.here && (G.af as { ph: string } | null | undefined)?.ph === 'offer')) bossStep(dt, rdt);
     /* (the scenery comes back up after a boss breaks off) */
     else if (G.arena) G.arena = Math.max(0, G.arena - rdt * 0.5);
-    promptTidy();
   } else if (mode === 'title' && G.z > G.L.len) {
     /* attract mode behind the title menu loops the sector */
     G.z = 0;

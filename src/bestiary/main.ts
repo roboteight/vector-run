@@ -25,6 +25,8 @@ import { drawSledge } from '../render/sledge';
 import { drawGround } from '../render/ground';
 import { BOATS, drawBoat, FOE_BOATS, OUR_BOATS, OUR_COL } from '../render/boats';
 import { Solid } from '../render/solid';
+import { drawTurret, FORT_COL, fortress } from '../render/navy';
+import { FORT_GUNS } from '../game/navyShape';
 import { startHangar } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
@@ -265,9 +267,23 @@ for (const [id, k, side] of [...FOE_BOATS.map((k) => [k, k, 'foe'] as const), ..
       m.paint();
     });
 }
+/* a sea fortress, its five guns swinging */
+ENEMY.fort = (t) =>
+  from([0, 5.4, 60], reach(12), 2.7 + Math.sin(t * 0.4) * 0.5, 0.26, () => {
+    const k = 0.5,
+      m = new Solid((p) => [p[0] * k, p[1] * k, 60 + p[2] * k]);
+    m.size = k;
+    fortress(m, FORT_COL, true, false, t);
+    FORT_GUNS.forEach((at, i) => {
+      const a = Math.PI + Math.atan2(at[0], at[2]) * (i < 4 ? 1 : 0) + Math.sin(t * 0.7 + i) * 0.4,
+        [s, c] = [Math.sin(a), Math.cos(a)];
+      drawTurret(m.sub((p) => [at[0] + p[0] * c + p[2] * s, at[1] + p[1], at[2] + p[2] * c - p[0] * s]), '#ffb35c', i % 2 === 1, 0);
+    });
+    m.paint();
+  });
 for (const [id, [r, yaw, tilt, draw]] of Object.entries(FRIEND)) ENEMY[id] = (t) => from([0, 0, 60], reach(r), yaw + Math.sin(t * 0.5) * 0.7, tilt, () => draw(t));
 /* the vehicles on a turntable, their turrets swinging */
-for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2], ['truck', 6.6, 1.4]] as const) {
+for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2], ['truck', 6.6, 1.4], ['hound', 6.4, 1.8]] as const) {
   const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: 0 } });
   ENEMY[id] = (t) => {
     e.t = t;
@@ -283,7 +299,7 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
   ENEMY.train = (t) => {
     for (const c of cars) for (const p of c.parts) p.hit = hitFx ? 0.1 : 0;
     G.train = { ph: 'fight', t, z: 60, v: 30, adv: 0, sg: 0, surges: 0, side: 1, cars, q: [], boomT: 0, total: 1 };
-    from([0, -1, 60 - PITCH * 1.4], 84, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, drawTrain);
+    from([0, -1, 60 - PITCH * 1.9], 104, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, drawTrain);
     G.train = null;
   };
 }
@@ -327,7 +343,7 @@ const FRAME: Record<BossKind, [number, number]> = {
   stormcrow: [84, 4],
   juggernaut: [42, 0],
   leviathan: [50, -4],
-  warmachine: [42, -4],
+  warmachine: [66, 0],
 };
 /** a boss in the given version (0 base, 1 Prime, 2 Omega) */
 function makeBoss(kind: BossKind, loop: number): Boss {

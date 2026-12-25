@@ -9,6 +9,7 @@ import { vr } from '../vr/flag';
 import { carrierGunDown, carrierTargets } from './carrier';
 import { trainPartDown, trainTargets } from './train';
 import { isGround } from './groundShape';
+import { isSea } from './navyShape';
 import { blastAt } from './blast';
 import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
@@ -17,7 +18,7 @@ import type { BossSeg, TrainPart, Bullet, CarrierGun } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
-import { X, Y } from '../level/track';
+import { biomeAt, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { P, S } from '../settings';
 import { G, inp, mode } from '../state';
@@ -60,6 +61,16 @@ export const rate = (e: Enemy) =>
     grub: 6,
     wisp: 2.8,
     imp: 99,
+    /* (boats and sea forts fire for themselves: game/navy.ts) */
+    wavebike: 99,
+    gunboat: 99,
+    hovercraft: 99,
+    hydrofoil: 99,
+    skimmer: 99,
+    sub: 99,
+    corvette: 99,
+    destroyer: 99,
+    mount: 99,
     orb: 3.3,
     worm: 2.6,
     dragon: 3.2,
@@ -76,7 +87,7 @@ export const rate = (e: Enemy) =>
     jeep: 99,
     apc: 99,
     tank: 99,
-    heavy: 99, truck: 9,
+    heavy: 99, truck: 9, hound: 99,
     pu: 99,
   })[e.type] *
   Math.max(0.45, 1 - G.sector * 0.08) *
@@ -101,7 +112,7 @@ export function shootAt(
     to = open.t;
     T = open.T;
   }
-  const zt = G.z + G.v * T,
+  const zt = G.z + G.v * (G.ease ?? 1) * T,
     t: V3 = to ?? [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
       Y(zt) + (G.lift || 0) + (Math.random() - 0.5) * 2 * jit,
@@ -528,7 +539,7 @@ export function kill(o: Target) {
     /* a bandit in a dogfight: a proper fireball, however far off, and its burning wreck falls out of the sky */
     boom(o.sx!, o.sy!, Math.max(26, o.sr! * 1.5), '#ff9a3d', true);
     airDown(o as Enemy);
-  } else if (isGround(o.type) || o.type === 'kami') {
+  } else if (isGround(o.type) || isSea(o.type) || o.type === 'kami') {
     /* a vehicle goes up in a fireball, with bits of it flying */
     const e = o as Enemy;
     blastAt(X(e.z) + e.ox, Y(e.z) + e.oy, e.z, TYPES[e.type].r * 1.8);
@@ -647,7 +658,9 @@ function breakApart(head: Enemy) {
   });
   popText(W / 2, H * 0.28, `${name} broken! Shoot the falling pieces`, ECOL[head.type], 1.8);
   announce(
-    `The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`,
+    biomeAt(head.z) === 'lake'
+      ? `The ${name.toLowerCase()} broke apart. ${balls.length} pieces are falling into the water, where they float: shoot them for points.`
+      : `The ${name.toLowerCase()} broke apart. ${balls.length} pieces are bouncing toward you: shoot the ones in your path or dodge them.`,
   );
   crunch(0.5, 0.8, 900);
 }

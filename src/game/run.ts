@@ -9,7 +9,7 @@ import { FLARES } from './flares';
 import { clearHint } from '../ui/hints';
 import { newTrack } from './trophies';
 import { hideRevolver } from '../ui/revolver';
-import { AMMO, ECOL, H, W, SPECIALS } from '../config';
+import { AMMO, ECOL, END, H, W, SPECIALS } from '../config';
 import { level } from '../level/generate';
 import { popText } from '../render/fx';
 import { G, setG } from '../state';
@@ -18,7 +18,7 @@ import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
 import { maxShield } from './upgrades';
-import { tourSector, tourSeed, meets, waveIs } from './tour';
+import { tourSector, tourSeed, waveIs } from './tour';
 
 const CP_KEY = 'vector-run-checkpoint';
 export const saveCp = (c: Checkpoint) => {
@@ -30,7 +30,9 @@ export const saveCp = (c: Checkpoint) => {
 };
 export const loadCp = (): Checkpoint | null => {
   try {
-    return JSON.parse(localStorage.getItem(CP_KEY) || localStorage.getItem('rail-shooter-checkpoint') || 'null');
+    const c: Checkpoint | null = JSON.parse(localStorage.getItem(CP_KEY) || localStorage.getItem('rail-shooter-checkpoint') || 'null');
+    /* (one from past the end, before the game had one) */
+    return c && c.sector > END ? null : c;
   } catch {
     return null;
   }
@@ -47,7 +49,10 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5, bridge: 9 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5, bridge: 9, ocean: 12 };
+/** dev only: the first wave of an enemy that no carrier's dogfight, nor the boss, nor the train would cut short */
+const meetAt = (L: Level, k: string, any = false) =>
+  L.waves.findIndex((w) => waveIs(w, k) && w.z > 150 && !(L.train && w.z > L.train.z - 350 && w.z < L.train.end + 200) && (any || (w.z < L.len - 500 && !L.carriers.some((c) => c > w.z - 500 && c < w.z + 350))));
 /** dev only: the first seed from this one whose layout has everything the link asks for */
 function devSeed(seed: number, n: number, sky: boolean) {
   const asks: [string, (L: Level) => unknown][] = [
@@ -58,7 +63,7 @@ function devSeed(seed: number, n: number, sky: boolean) {
     ['valley', (L) => L.hops?.some((h) => h.valley)],
     ['slide', (L) => L.slides?.[0]],
     ['train', (L) => L.train],
-    ['meet', (L) => meets(L, devParam('meet')!)],
+    ['meet', (L) => meetAt(L, devParam('meet')!) >= 0],
     ['crash', (L) => L.crash],
     ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
@@ -68,6 +73,9 @@ function devSeed(seed: number, n: number, sky: boolean) {
     const L = level(seed + i, n, sky);
     if (on.every(([, has]) => has(L))) return seed + i;
   }
+  /* (some only ever turn up near the end) */
+  const k = devParam('meet');
+  if (k) for (let i = 0; i < 150; i++) if (meetAt(level(seed + i, n, sky), k, true) >= 0) return seed + i;
   popText(W / 2, H * 0.3, `Sector ${n} never has that: try another`, '#ffd23d', 6);
   return seed;
 }
@@ -190,11 +198,18 @@ export function makeRun(
   /* dev only: ?meet=dragon starts just before the first of that enemy (warden, grub, wisp, orb, worm, dragon, eel...) */
   const meet = import.meta.env.DEV ? devParam('meet') : null;
   if (meet && live && first) {
-    const i = G.L.waves.findIndex((w) => waveIs(w, meet));
+    const near = meetAt(G.L, meet),
+      i = near < 0 ? meetAt(G.L, meet, true) : near;
     if (i >= 0) {
       G.z = Math.max(0, G.L.waves[i].z - 130);
-      G.wi = G.L.waves.findIndex((w) => w.z > G.z + 30);
+      /* (what you came for is the first to come) */
+      G.wi = i;
     }
+  }
+  /* dev only: ?ocean=1 starts just short of the sea */
+  if (import.meta.env.DEV && devParam('ocean') && G.L.sea) {
+    G.z = G.L.sea.z0 - G.v * 3;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
   /* dev only: ?bridge=1 starts just before the suspension bridge and its convoy */
   if (import.meta.env.DEV && devParam('bridge') && G.L.convoy?.br) {

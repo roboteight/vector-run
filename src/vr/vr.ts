@@ -735,8 +735,7 @@ const shownEl = (id: string) => {
 /** the choice up now, if any: the same ones as the flat game's, which stay in charge of what each does */
 function askNow(): Ask | null {
   if (mode !== 'play') return null;
-  const of = shownEl('h-dfo'),
-    wm = shownEl('h-wm');
+  const of = shownEl('h-dfo');
   if (of)
     return {
       title: document.getElementById('h-dfo-t')!.textContent ?? '',
@@ -745,17 +744,6 @@ function askNow(): Ask | null {
         [G.af?.bs ? 'Stay and circle it' : 'Stay on Rail', 'dfo-stay'],
       ],
       offer: { beta: !G.af?.bs },
-    };
-  if (wm)
-    return {
-      title: document.getElementById('h-wm-t')!.textContent ?? '',
-      btns: wm.classList.contains('back')
-        ? [['Back to the rail', 'wm-back']]
-        : [
-            ['Fight', 'wm-fight'],
-            ['Flee', 'wm-flee'],
-          ],
-      ...(wm.classList.contains('back') ? {} : { k: +wm.style.getPropertyValue('--k') || 0 }),
     };
   if (shownEl('h-clear')) return { title: 'All clear', btns: [] };
   return null;

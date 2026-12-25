@@ -44,7 +44,7 @@ function under(f: AirFight): Seen | null {
   const c = cs(...leadAt(b));
   return c[2] > 8 && Math.hypot(W / 2 + (c[0] / c[2]) * F - inp.rx, H / 2 - (c[1] / c[2]) * F - inp.ry) < Math.max(40, (20 * F) / c[2]) ? b : null;
 }
-const can = (f: AirFight | null | undefined): f is AirFight => !!f && mode === 'play' && f.ph === 'fight' && !f.wm && flies(f) && !G.nk;
+const can = (f: AirFight | null | undefined): f is AirFight => !!f && mode === 'play' && f.ph === 'fight' && flies(f) && !G.nk;
 
 /** each frame; what you're following, if anything */
 export function stepFollow(rdt: number): Lead | null {

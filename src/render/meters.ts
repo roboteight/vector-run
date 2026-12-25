@@ -9,6 +9,7 @@ import { allT, target } from '../game/combat';
 import { bossLeft, coreOpen } from '../game/boss';
 import { bWorld, warded } from '../game/bossShape';
 import { isGround } from '../game/groundShape';
+import { isSea } from '../game/navyShape';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G, inp } from '../state';
@@ -49,7 +50,7 @@ function wants(o: Target): 0 | 1 | 2 {
     const e = o as Enemy;
     if (e.sub) return 0;
     if (e.ap) return 2;
-    return e.wd || isPlane(e.type) || isGround(e.type) ? 1 : 0;
+    return e.wd || isPlane(e.type) || isGround(e.type) || isSea(e.type) ? 1 : 0;
   }
   /* (a weapon on a boss you're flying round) */
   if (G.af?.bs && G.boss?.segs.includes(o as BossSeg)) return 1;

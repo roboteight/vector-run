@@ -5,7 +5,7 @@ import { isUnit } from '../game/fliers';
 import { drawUnit } from './units';
 import { F, FAR, H, W } from '../config';
 import { ctx } from '../dom';
-import { P, S } from '../settings';
+import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { AirPilot, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
@@ -17,6 +17,7 @@ import { drawDrone, SCREAMER } from './drone';
 import { drawGuard } from './fighter';
 import { drawRaider } from './raider';
 import { rec } from './record';
+import { SEA as SEA_Y, seaPoint } from '../game/sea';
 
 /** the sky, with the horizon where the camera's pitch puts it */
 function sky() {
@@ -29,7 +30,7 @@ function sky() {
   ctx.fillStyle = g;
   ctx.fillRect(-W, hy - 2000, W * 3, 2000);
   g = ctx.createLinearGradient(0, hy, 0, hy + 200);
-  g.addColorStop(0, '#141826');
+  g.addColorStop(0, G.af!.sea ? shade(seaCol(), 0.12) : '#141826');
   g.addColorStop(1, '#020203');
   ctx.fillStyle = g;
   ctx.fillRect(-W, hy, W * 3, 2000);
@@ -46,10 +47,118 @@ function sky() {
 
 /** the lagoon a boss is fought over: its colour, and how high its swell is at a point (flat with Reduce motion) */
 export const SEA = '#28c4d8';
+/** the open ocean's is deeper */
+export const seaCol = () => (S.pal === 'bone' ? SEA : G.af?.open ? '#2f7dff' : SEA);
 export const swell = (x: number, z: number) => {
+  /* (out on the ocean, the same waves you fly over on the rail; round a boss they stay low) */
+  if (G.af?.open && !G.af.bs) return seaPoint(x, z, 1) - SEA_Y;
   const t = S.calm ? 0 : performance.now() / 1000;
-  return 0.5 + 0.5 * Math.sin(x * 0.045 + t * 0.9) * Math.cos(z * 0.038 - t * 0.7);
+  return 0.5 + 0.9 * Math.sin(x * 0.045 + t * 1.5) * Math.cos(z * 0.038 - t * 1.2);
 };
+
+/** the water under a fight, as a sheet of facets that rise and fall, brighter toward the tops of the waves, with foam breaking along the crests.
+    Fine near you, coarse out to the horizon. Shared with the headset (vr/arena.ts), so both see the same sea.
+    facet: its corners in the world, and its colour. foam: a streak of white water, and how bright */
+export function waterMesh(facet: (p: V3[], col: string) => void, foam: (a: V3, b: V3, k: number) => void, all = false) {
+  const f = G.af!,
+    BIG = 60,
+    REACH = 780,
+    col = seaCol(),
+    tall = f.open && !f.bs ? 3 : 0.9,
+    base = f.open && !f.bs ? 0 : 0.5,
+    t = S.calm ? 0 : performance.now() / 1000,
+    h = (x: number, z: number) => swell(x, z),
+    /* (each corner nudged off the square, always the same way, so it never looks like tiles) */
+    v = (x: number, z: number): V3 => {
+      const a = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453,
+        r = a - Math.floor(a),
+        px = x + (r - 0.5) * 15,
+        pz = z + (((r * 57.3) % 1) - 0.5) * 13;
+      return [px, f.ground + h(px, pz), pz];
+    },
+    tri = (p: V3[], d: number) => {
+      const [a, b, c] = p,
+        m = ((a[1] + b[1] + c[1]) / 3 - f.ground - base) / tall,
+        /* (lit from ahead of the waves, so each has a bright face and a dark back) */
+        u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+        ny = u[2] * w[0] - u[0] * w[2] || 1,
+        gx = (u[1] * w[2] - u[2] * w[1]) / ny,
+        gz = (u[0] * w[1] - u[1] * w[0]) / ny,
+        k = Math.max(0.08, Math.min(0.72, 0.27 + m * 0.2 + ((gz * 3 + gx) * 1.6) / tall)) * (0.35 + 0.65 * Math.max(0, 1 - d / REACH));
+      facet(p, shade(col, Math.round(k * 28) / 28));
+    },
+    cell = (x: number, z: number, s: number, d: number) => {
+      const a = v(x, z),
+        b = v(x, z + s),
+        c = v(x + s, z + s),
+        e = v(x + s, z);
+      if ((x / s + z / s) % 2) tri([a, b, c], d), tri([a, c, e], d);
+      else tri([a, b, e], d), tri([b, c, e], d);
+    },
+    x0 = Math.floor((C.x - REACH) / BIG) * BIG,
+    z0 = Math.floor((C.z - REACH) / BIG) * BIG;
+  for (let x = x0; x < C.x + REACH; x += BIG)
+    for (let z = z0; z < C.z + REACH; z += BIG) {
+      const d = Math.hypot(x + BIG / 2 - C.x, z + BIG / 2 - C.z);
+      if (d > REACH || (!all && cs(x + BIG / 2, f.ground, z + BIG / 2)[2] < -BIG)) continue;
+      if (d > 210) {
+        cell(x, z, BIG, d);
+        continue;
+      }
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++) {
+          const a = x + i * 20,
+            b = z + j * 20,
+            e = Math.hypot(a + 10 - C.x, b + 10 - C.z);
+          cell(a, b, 20, e);
+          /* along the crests, white water: joined up from one facet to the next, breaking up at its ends */
+          const p = v(a, b),
+            q = v(a + 20, b),
+            crest = (o: V3) => {
+              const y = o[1] - f.ground;
+              return y >= h(o[0], o[2] - 18) && y >= h(o[0], o[2] + 18) ? Math.max(0, (y - base) / tall - 0.12) : 0;
+            },
+            k = (crest(p) + crest(q)) * (0.75 + 0.25 * Math.sin(t * 2 + a * 0.4 + b));
+          if (k > 0.08) {
+            p[1] += 0.25;
+            q[1] += 0.25;
+            foam(p, q, Math.min(1, k * 1.6) * Math.max(0.12, 1 - e / 240));
+          }
+        }
+    }
+}
+/** and on the flat screen */
+function sea() {
+  waterMesh(
+    (p, col) => {
+      const c = clipN(p.map((q) => cs(...q)));
+      if (c.length < 3) return;
+      ctx.beginPath();
+      c.forEach((q, i) => {
+        const x = W / 2 + (q[0] / q[2]) * F,
+          y = H / 2 - (q[1] / q[2]) * F;
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+      ctx.closePath();
+      /* (its own colour round the rim too, so no seams show) */
+      ctx.fillStyle = ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.fill();
+      ctx.stroke();
+    },
+    (a, b, k) => {
+      ctx.strokeStyle = '#dff1ff';
+      ctx.globalAlpha = k * 0.85;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      seg2(cs(...a), cs(...b));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    },
+  );
+}
 
 /** the ground grid under you, in bands that fade with distance (each line in short pieces, so the far ones drop
     out past the view distance) */
@@ -61,9 +170,7 @@ function grid() {
     x0 = Math.floor((C.x - reach) / step) * step,
     z0 = Math.floor((C.z - reach) / step) * step,
     pal = P();
-  /* (over a lagoon it's water: a gentle swell, in its own colour) */
-  const sw = (p: V3): V3 => (f.sea ? [p[0], p[1] + swell(p[0], p[2]), p[2]] : p);
-  ctx.strokeStyle = f.sea ? SEA : pal[0];
+  ctx.strokeStyle = pal[0];
   ctx.lineWidth = 1;
   for (const band of [0, 1, 2]) {
     const lo = (band * reach) / 3,
@@ -85,7 +192,7 @@ function grid() {
         ] as [V3, V3][]) {
           const d = Math.hypot((p[0] + q[0]) / 2 - C.x, (p[2] + q[2]) / 2 - C.z);
           if (d < lo || d >= hi) continue;
-          seg2(cs(...sw(p)), cs(...sw(q)));
+          seg2(cs(...p), cs(...q));
         }
       }
     ctx.stroke();
@@ -152,13 +259,15 @@ function edge() {
     n = Math.min(90, Math.round(f.R / 8.3)),
     t = performance.now() / 1000,
     blink = S.calm ? 1 : 0.55 + 0.45 * Math.sin(t * 4);
+  const m = Math.min(172, Math.round(f.R / 4.2)),
+    rM = f.R + 70;
+  /* (no land in sight out on the ocean) */
+  if (!f.open) {
   /* mountains, out past the edge (only the near side of the ring is within view) */
   ctx.strokeStyle = P()[1];
   ctx.globalAlpha = 0.6;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  const m = Math.min(172, Math.round(f.R / 4.2)),
-    rM = f.R + 70;
   for (let i = 0; i < m; i++) {
     const a0 = (i / m) * Math.PI * 2,
       a1 = ((i + 1) / m) * Math.PI * 2,
@@ -187,6 +296,7 @@ function edge() {
     p = q;
   }
   ctx.stroke();
+  }
   /* the fence: a line round the edge at the floor and the ceiling, and pylons along it */
   ctx.strokeStyle = '#ffd23d';
   ctx.globalAlpha = 0.35 + 0.4 * f.warn;
@@ -228,7 +338,8 @@ function edge() {
 /** the arena behind everything else */
 export function airScene() {
   sky();
-  grid();
+  if (G.af!.sea) sea();
+  else grid();
   if (G.af!.city) city();
   edge();
 }

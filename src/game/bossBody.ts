@@ -5,6 +5,7 @@ import { bLegAt, lower } from './bastionShape';
 import { headAt, neckAt } from './hydraShape';
 import { BALL, gLegAt, legsOut } from './gyreShape';
 import { legAt } from './spiderShape';
+import { warArm } from './warShape';
 import { tilted } from './vesperShape';
 
 /** what you can fly into: fat lines from one point to another (radius last) */
@@ -83,6 +84,16 @@ export function solids(b: Boss): [V3, V3, number][] {
       }
     return o;
   }
+  if (b.kind === 'warmachine')
+    return [
+      [[0, -34, 1], [0, -12, 1], 7],
+      [[0, -4, 0], [0, 14, 0], 15],
+      [[0, 22, -2], [0, 34, -2], 7],
+      ...[0, 1, 2, 3].filter((k) => !b.segs[k]?.gone).flatMap((k): [V3, V3, number][] => {
+        const a = warArm(b, k);
+        return [[a.sh, a.el, 5], [a.el, a.ha, 5]];
+      }),
+    ];
   const out: [V3, V3, number][] = [[[0, 5, -24], [0, 6, 42], 20]];
   for (let i = 0; i < 8; i++) {
     if (b.segs[i]?.gone) continue;
@@ -104,6 +115,7 @@ const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
   reaper: [[0, -2, 0], [21, 9.5, 27]],
   gyre: [[0, -2, 0], [24, 13, 24]],
   widow: [[0, 4, 9], [14, 13, 34]],
+  warmachine: [[0, 6, 1], [14, 15, 7.5]],
 };
 /** a boss's wings, as flat panels on each side: across, height, and front and back edge at the inner end, then at the outer. The
     weapons on top can't be hit from beneath, nor the ones slung below from above */

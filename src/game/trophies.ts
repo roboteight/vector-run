@@ -2,6 +2,7 @@
    Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
 import { tone } from '../audio/sfx';
+import { END } from '../config';
 import { $, announceTrophy } from '../dom';
 import { G, mode } from '../state';
 import type { BossKind, Enemy, RunTrack, SpecialKind } from '../types';
@@ -27,7 +28,8 @@ interface Def {
   need?: number;
 }
 
-export const TROPHIES: Def[] = [
+/** (the ones for bosses past the end of the game wait until there's a way to earn them) */
+export const TROPHIES: Def[] = ([
   { id: 'first', name: 'First contact', goal: 'Destroy your first enemy.', tier: 'bronze' },
   { id: 'crystals', name: 'Crystal clear', goal: 'Shoot 50 red crystals.', tier: 'bronze', stat: 'crystals', need: 50 },
   { id: 'worm', name: 'Worm turner', goal: 'Shoot down every segment of a neon worm.', tier: 'bronze' },
@@ -53,7 +55,7 @@ export const TROPHIES: Def[] = [
   { id: 'stormcrow', name: 'Wings clipped', goal: 'Destroy the Storm Crow.', tier: 'silver' },
   { id: 'juggernaut', name: 'Stopped in its tracks', goal: 'Destroy the Juggernaut.', tier: 'silver' },
   { id: 'leviathan', name: 'Sunk for good', goal: 'Destroy the Leviathan.', tier: 'gold' },
-  { id: 'warmachine', name: 'Bad dog', goal: 'Destroy the War Machine.', tier: 'gold' },
+  { id: 'warmachine', name: 'Disarmed', goal: 'Destroy the War Machine.', tier: 'gold' },
   { id: 'train', name: 'End of the line', goal: 'Destroy an armoured train before it gets away.', tier: 'silver' },
   { id: 'mk4', name: 'Storm gatling', goal: 'Charge your cannons all the way to Mk IV.', tier: 'silver' },
   { id: 'clean', name: 'Untouchable', goal: 'Clear a sector without losing a shield.', tier: 'silver' },
@@ -77,7 +79,7 @@ export const TROPHIES: Def[] = [
     tier: 'gold',
   },
   { id: 'all', name: 'Vector master', goal: 'Earn every other trophy.', tier: 'platinum' },
-];
+] as Def[]).filter((t) => !(t.id === 'prime' && END < 14) && !(t.id === 'omega' && END < 27));
 
 /* ---------- saved progress ---------- */
 const KEY = 'vector-run-trophies';
@@ -102,7 +104,7 @@ const save = () => {
 };
 
 export const progress = () => ({ got: { ...S.got }, stats: { ...S.stats } });
-export const earned = () => Object.keys(S.got).length;
+export const earned = () => TROPHIES.filter((t) => S.got[t.id]).length;
 
 /* ---------- the per-run record (reset by makeRun) ---------- */
 export const newTrack = (): RunTrack => ({ hit: false, cp: false, cheat: false, used: [] });

@@ -122,7 +122,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     const t = G.train;
     if (t && t.ph !== 'dead') {
       x.fillStyle = BANDIT;
-      for (const c of t.cars) if (near(c.z, c.z)) x.fillRect(X0(t.side * 58) - 2.6 * u, Y0(c.z) - 3.4 * u, 5.2 * u, 6.8 * u);
+      for (const c of t.cars) if (near(c.z, c.z)) x.fillRect(X0(t.side * 58) - 2.6 * u, Y0(c.z) - (c.half ? 5.4 : 3.4) * u, 5.2 * u, (c.half ? 10.8 : 6.8) * u);
     }
     x.globalAlpha = 1;
   };

@@ -4,7 +4,7 @@ What's left, as of 2026-12-19. Finished work and how it was decided is in the gi
 
 ## To test (nobody has yet)
 
-- **A real VR headset:** dogfights and the War Machine's charge (comfort, scale, frame rate, panel sizes), cities and
+- **A real VR headset:** dogfights and the War Machine (comfort, scale, frame rate, panel sizes), cities and
   crossings, the Furnace and Cryo lance, the overheat bar, crossing over a train.
 - Screen readers (VoiceOver, NVDA), phones and touch, zoom and reflow, browsers other than Chrome (Safari above all).
 - Full playthroughs, for balance: the tougher bosses, overheating in a boss fight, upgrades stacking up over a long run,

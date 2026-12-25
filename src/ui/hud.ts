@@ -62,7 +62,7 @@ export function hud() {
   hs(
     'pw',
     [
-      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.wm ? 'Circling the War Machine' : G.af?.bs && G.af.ph !== 'offer' ? (G.af.bs === 'free' ? 'Flying free' : 'Circling it') : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
+      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.bs && G.af.ph !== 'offer' ? (G.af.bs === 'free' ? 'Flying free' : 'Circling it') : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
       /* (the boost is on a VR thumbstick) */
       vr.on && youFly() ? (G.af!.brake ? 'Braking' : G.af!.boost ? 'Boosting' : G.af!.bcool ? `Boost in ${Math.ceil(G.af!.bcool)}` : 'Boost ready') : '',
       hot() ? 'Cannons overheated' : '',

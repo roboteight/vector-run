@@ -25,9 +25,10 @@ import { drawChest, drawDog, drawSat, drawWing, guardAmong } from './support';
 import { early, inAir, screened } from './sight';
 import { arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
-import { airScene, drawAirAllies } from './airfight';
+import { airScene, drawAirAllies, swell } from './airfight';
 import { drawCarrier } from './carrier';
 import { drawTrain } from './train';
+import { drawArenaShips, drawFarShips, drawSeaVR, seaScenery } from './navy';
 import { drawMeters } from './meters';
 import { drawAir, drawCity } from './city';
 import { drawClimbCue } from './tower';
@@ -113,8 +114,9 @@ export function render() {
   if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
     airScene();
+    drawArenaShips(swell);
     /* (circling the War Machine: it's out there with you) */
-    if (G.boss && (af.wm || af.bs)) bossDraw();
+    if (G.boss && af.bs) bossDraw();
     drawBurn(true);
     drawBurn(false);
     drawCarrier();
@@ -131,6 +133,7 @@ export function render() {
     const air = G.traf?.air,
       /* (a news helicopter is over the roofs, not off in the distance) */
       heli = !!air && !air.far;
+    drawFarShips();
     if (!heli) drawAir();
     /* (an enemy carrier coming out of its portal, far off and high over the track) */
     drawCarrier();
@@ -139,7 +142,7 @@ export function render() {
     /* (aircraft with a building, a bridge or a mountainside in front of them go in among the scenery: see sight.ts) */
     /* (and the Gyre on its way past, on the ground among it all) */
     const orb: [number, () => void][] = G.orb?.b.z ? [[G.orb.b.z - C.z, drawOrb]] : [];
-    drawSolid([...planesAmong(), ...low, ...orb]);
+    drawSolid([...planesAmong(), ...low, ...orb, ...seaScenery()]);
     if (heli && !low.length) drawAir();
     drawCity();
     dust();
@@ -286,7 +289,8 @@ function renderVR() {
   if (G.af && G.af.ph !== 'offer') {
     /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
     startRecording();
-    if (G.boss && (G.af.wm || G.af.bs)) bossDraw();
+    drawArenaShips(swell);
+    if (G.boss && G.af.bs) bossDraw();
     placeBaits();
     drawCarrier();
     drawObjects();
@@ -299,6 +303,7 @@ function renderVR() {
   backdrop();
   world();
   startRecording();
+  drawSeaVR();
   drawAir();
   drawCity();
   drawOrb();

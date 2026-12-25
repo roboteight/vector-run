@@ -13,6 +13,7 @@ import { isArm, spared, krakenBox, krakenCore, krakenMuzzle, krakenPos } from '.
 import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import { BALL, gyreBox, gyreCore, gyreMuzzle, gyrePos, isGLeg, isGPod } from './gyreShape';
+import { WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos } from './warShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
 /** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
@@ -225,43 +226,45 @@ export const BDEF: Record<BossKind, BossDef> = {
     title: 'The Unstoppable Siege',
     col: '#a6ff5c',
     core: '#ffb020',
-    n: 8,
-    ang: (i) => [200, 340, 160, 20, 230, 310, 250, 290][i],
+    n: 12,
+    /* (its tracks take a good deal more than a gun does) */
+    hard: (i) => (isTread(i) ? 1.9 : 1),
+    ang: (i) => [200, 340, 160, 20, 230, 310, 250, 290, 195, 345, 165, 15][i],
     rs: 1,
     spin: 0,
     intro:
-      'a super-heavy tank on four tracks, with gun turrets on the corners of its deck, mortar pods beside its main turret, two swivelling missile launchers on the turret roof and a twin rail cannon; its reactor sits behind shutters in the turret',
+      'a super-heavy tank on four tracks you can break to slow it down, with gun turrets on the corners of its deck, mortar pods beside its main turret, two swivelling missile launchers on the turret roof and a twin rail cannon; its reactor sits behind shutters in the turret',
     mil: 'ground',
     sz: 0.85,
     base: 16,
     cr: 0.6,
-    pos: (i, b) => (i < 4 ? JUG_POS[i] : jugTurn(JUG_POS[i], b.ty ?? 0)),
+    pos: (i, b) => (i < 4 || isTread(i) ? JUG_POS[i] : jugTurn(JUG_POS[i], b.ty ?? 0)),
     box: () => [3, 3.4, 4.6],
-    mesh: (i, b) => (i < 4 ? JUG_MESH[i] : i < 6 ? jugBox(b.ty ?? 0) : jugLauncherMesh(b, i)),
+    mesh: (i, b) => (i < 4 ? JUG_MESH[i] : isTread(i) ? JUG_TREAD : i < 6 ? jugBox(b.ty ?? 0) : jugLauncherMesh(b, i)),
     coreAt: (b) => jugTurn([0, -0.2, -7.5], b.ty ?? 0),
   },
   warmachine: {
     dist: 2.15,
     name: 'War Machine',
-    title: 'The Hound of War',
-    col: '#4fa8ff',
-    core: '#ff2e4d',
-    n: 15,
-    ang: (i) => [200, 340, 150, 30, 120, 60, 270, 220, 320, 100, 80, 180, 0, 135, 45][i],
+    title: 'The Iron Colossus',
+    col: '#7f86ff',
+    core: '#ff6a2a',
+    n: 12,
+    ang: (i) => [330, 210, 350, 190, 30, 150, 90, 30, 330, 270, 210, 150][i],
     rs: 1,
     spin: 0,
     intro:
-      'a heavily armoured war engine on four legs that trots like a dog, with rotary cannons on its shoulders, missile racks and mortars on its back, a chin gun, guns on its knees a turret of twin siege cannons, Gatling guns over its tail and panels in its flanks that let Vortexes out; its reactor sits behind blast doors in its head',
+      'a towering iron colossus that floats over the ground, with a weapon in each of its four hands (a storm gun, a rail lance, a war hammer and a great blade), a missile box on each shoulder, and a halo of six blades behind its back that wakes when its arms are gone; its core is behind the doors in its chest',
     mil: 'ground',
-    sz: 1.05,
-    base: 31,
-    cr: 0.6,
-    tough: 1.5,
-    wade: true,
+    sz: 1.15,
+    base: WAR_BASE,
+    cr: 0.75,
+    tough: 2.4,
+    /* (the boxes on its shoulders give way sooner) */
+    hard: (i) => (i === 4 || i === 5 ? 0.7 : 1),
     pos: (i, b) => warPos(i, b),
-    box: (i) => WAR_BOX[i],
-    mesh: (i, b) => warMesh(i, b),
-    coreAt: () => [0, -1, -37.5],
+    box: (i) => warBox(i),
+    coreAt: () => WAR_CORE,
   },
   leviathan: {
     dist: 2.05,
@@ -404,11 +407,7 @@ export function milShot(
   }
   if (b.kind === 'warmachine') {
     const p = warMuzzle(b, i, k);
-    if (i > 12) return { p, how: 'tracer' };
-    if (i < 0 || i >= 9) return { p, how: 'rail' };
-    if (i < 2 || i >= 6) return { p, how: 'tracer' };
-    if (i < 4) return { p, how: 'rocket', arc: 2.4, T: 2.4 };
-    return { p, how: 'rocket', arc: 11 + Math.random() * 4, T: 3 };
+    return i === 1 ? { p, how: 'rail' } : i === 4 || i === 5 ? { p, how: 'rocket', arc: 5, T: 2.5 } : { p, how: 'tracer' };
   }
   if (b.kind === 'juggernaut') {
     if (i < 0) return { p: jugTurn([k % 2 ? 2.4 : -2.4, JUG_RAIL_Y, JUG_MUZZLE - 2], b.ty ?? 0), how: 'rail' };
@@ -431,6 +430,9 @@ export function milShot(
 
 /* ---------- the Juggernaut: a super-heavy tank on four splayed tracks ---------- */
 /** its armour: four gun turrets on the corners of its deck, and two mortar pods either side of the main turret */
+/** its four track units: breaking them isn't needed to beat it, but each one slows it, and with all four gone it can't move */
+export const isTread = (i: number) => i > 7;
+const JUG_TREAD = boxMesh([1.4, 5, 11.5]);
 const JUG_POS: V3[] = [
   [-18, -1, -21],
   [18, -1, -21],
@@ -441,6 +443,11 @@ const JUG_POS: V3[] = [
   /* (the missile launchers' pivots, on the turret roof, in the turret's frame) */
   [-5, 10.6, 2.5],
   [5, 10.6, 2.5],
+  /* (the outer faces of its four track units) */
+  [-38.6, -10.5, -22],
+  [38.6, -10.5, -22],
+  [-38.6, -10.5, 24],
+  [38.6, -10.5, 24],
 ];
 /** (its corner turrets are drawn this much bigger than they were first made) */
 export const JUG_TK = 1.3;
@@ -523,7 +530,7 @@ function jugBox(a: number): Mesh3 {
 
 /** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new, then they all return as
     Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine */
-export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine'];
+export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'kraken', 'leviathan', 'warmachine'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
 /** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more, Vespers three, Storm Crows four */
@@ -828,174 +835,6 @@ function jugLauncherMesh(b: Boss, i: number): Mesh3 {
 export const jugLauncherTube = (b: Boss, i: number, k: number): V3 =>
   jugLauncherPt(b, i, [((k % 2) - 0.5) * 2.4, (Math.floor(k / 2) - 0.5) * 1.6, -3.6]);
 
-/* ---------- the War Machine: a long armoured hull on four dog-like legs (sector 13, the last and hardest) ----------
-   Boss frame: x across, y up, z along (its head toward you at -z). Its middle stands WAR_BASE above its feet. It
-   trots: diagonal legs move together, each knee bending back, the planted feet sliding back under it as it walks
-   (backwards, keeping its head and guns on you). Its armour: two shoulder cannons (0, 1), two missile racks on
-   its back (2, 3), two mortars over its hindquarters (4, 5), a chin gun under its head (6), guns on its front
-   knees (7, 8) and the twin siege cannons of the turret on its back (9, 10). Its reactor sits in its head */
-/** (its def's base) */
-export const WAR_BASE = 31;
-/** how far it sinks (boss units) wading in a lagoon, legs in the water */
-export const WAR_WADE = 5;
-const WAR_HIP: V3[] = [
-  [-10.5, -6, -25],
-  [10.5, -6, -25],
-  [-10.5, -6, 26],
-  [10.5, -6, 26],
-];
-const WAR_L1 = 17,
-  WAR_L2 = 18;
-export const WAR_STRIDE = 10;
-/** how far it drops when it kneels onto the treads on its lower legs, and how high its forearms then lie over the ground */
-export const WAR_DROP = 9;
-export const WAR_KNEEL = 4.7;
-/** the main turret on its back turns about an upright axis through here (z) */
-export const WAR_AXIS = -2;
-export const warHip = (k: number) => WAR_HIP[k];
-/** leg k's place in its stride, 0 to 1 (0 to 0.5 planted, then swinging forward): diagonal pairs together */
-export const warPhase = (b: Boss, k: number) => ((b.gait ?? 0) + (k === 0 || k === 3 ? 0 : 0.5)) % 1;
-/** leg k's foot (boss frame): planted on the ground sliding back, or lifted and swinging forward */
-export function warFoot(b: Boss, k: number): V3 {
-  const h = WAR_HIP[k],
-    ph = warPhase(b, k),
-    /* (kneeling, its lower legs lie flat along the ground, treads under them) */
-    d = b.knl ?? 0,
-    gy = -WAR_BASE + 0.3 + (WAR_DROP + WAR_KNEEL) * d - (b.bob ?? 0),
-    x = h[0] + Math.sign(h[0]) * 2.5,
-    z0 = h[2] + (k < 2 ? -2 : 3) * (1 - d) - 5 * d,
-    far = WAR_STRIDE * (1 - d);
-  if (ph < 0.5) return [x, gy, z0 + far * (1 - 4 * ph)];
-  const u = (ph - 0.5) / 0.5,
-    e = u * u * (3 - 2 * u);
-  return [x, gy + Math.sin(u * Math.PI) * 6.5 * (1 - d), z0 + far * (-1 + 2 * e)];
-}
-/** leg k's knee: bent back (toward its tail), like a dog's */
-export function warKnee(b: Boss, k: number): V3 {
-  const h = WAR_HIP[k],
-    f = warFoot(b, k),
-    d: V3 = [f[0] - h[0], f[1] - h[1], f[2] - h[2]],
-    L = Math.max(Math.abs(WAR_L1 - WAR_L2) + 0.5, Math.min(WAR_L1 + WAR_L2 - 0.5, Math.hypot(d[0], d[1], d[2]))),
-    u: V3 = [d[0] / L, d[1] / L, d[2] / L],
-    a = (WAR_L1 * WAR_L1 - WAR_L2 * WAR_L2 + L * L) / (2 * L),
-    hh = Math.sqrt(Math.max(0, WAR_L1 * WAR_L1 - a * a)),
-    /* (the knee goes back, a little out) */
-    w: V3 = [Math.sign(h[0]) * 0.15, 0, 1],
-    dot = w[0] * u[0] + w[1] * u[1] + w[2] * u[2],
-    p: V3 = [w[0] - dot * u[0], w[1] - dot * u[1], w[2] - dot * u[2]],
-    pm = Math.hypot(p[0], p[1], p[2]) || 1;
-  return [h[0] + u[0] * a + (p[0] / pm) * hh, h[1] + u[1] * a + (p[1] / pm) * hh, h[2] + u[2] * a + (p[2] / pm) * hh];
-}
-/** a turret-frame point turned with the main turret (by a) */
-export function warTurn(p: V3, a: number): V3 {
-  if (!a) return p;
-  const c = Math.cos(a),
-    s = Math.sin(a),
-    zr = p[2] - WAR_AXIS;
-  return [p[0] * c - zr * s, p[1], WAR_AXIS + p[0] * s + zr * c];
-}
-/** where its armour sits: fixed places on its hull, the knee guns on its knees, the siege cannons on the turret */
-const WAR_POS: V3[] = [
-  [-15, 1, -17],
-  [15, 1, -17],
-  [-7.5, 12.5, 10],
-  [7.5, 12.5, 10],
-  [-7, 10.5, 25],
-  [7, 10.5, 25],
-  [0, -9.5, -35],
-  [-14, 0, 0],
-  [14, 0, 0],
-  [-5, 15.5, -6],
-  [5, 15.5, -6],
-  /* (the panels in its flanks, and the Gatling guns over its tail) */
-  [-13.6, 3, 9],
-  [13.6, 3, 9],
-  [-10.5, 9.5, 33],
-  [10.5, 9.5, 33],
-];
-export const WAR_PANELS = [11, 12];
-export function warPos(i: number, b: Boss): V3 {
-  if (i === 7 || i === 8) {
-    const k = warKnee(b, i - 7);
-    return [k[0] + Math.sign(k[0]) * 2.6, k[1] + 1.2, k[2] - 1];
-  }
-  if (i === 9 || i === 10) return warTurn(WAR_POS[i], b.ty ?? 0);
-  return WAR_POS[i];
-}
-/** which way a piece points (its own yaw, or the turret's) and how far it's raised */
-export const warYaw = (b: Boss, i: number) => (i === 9 || i === 10 ? (b.ty ?? 0) : (b.segs?.[i]?.yw ?? 0));
-export const warEl = (b: Boss, i: number) => (i === 2 || i === 3 ? 0.08 + (b.segs?.[i]?.el ?? 0) * 0.5 : 0);
-/** a point in a piece's own frame (x across, y up, z back from its face) to the boss's frame */
-export function warPt(b: Boss, i: number, p: V3): V3 {
-  const e = warEl(b, i),
-    a = warYaw(b, i),
-    ce = Math.cos(e),
-    se = Math.sin(e),
-    y = p[1] * ce - p[2] * se,
-    z = p[1] * se + p[2] * ce,
-    c = Math.cos(a),
-    s = Math.sin(a),
-    o = warPos(i, b);
-  return [o[0] + p[0] * c - z * s, o[1] + y, o[2] + p[0] * s + z * c];
-}
-const WAR_BOX: V3[] = [
-  [3.4, 3.4, 6],
-  [3.4, 3.4, 6],
-  [3.2, 2.4, 4.2],
-  [3.2, 2.4, 4.2],
-  [3.4, 3, 3.8],
-  [3.4, 3, 3.8],
-  [3, 2.6, 3.6],
-  [2.4, 2.4, 3.2],
-  [2.4, 2.4, 3.2],
-  [2.8, 3, 7],
-  [2.8, 3, 7],
-  [1.5, 4, 6],
-  [1.5, 4, 6],
-  [2.6, 2.6, 4],
-  [2.6, 2.6, 4],
-];
-const WAR_MESH = WAR_BOX.map((h) => boxMesh(h));
-/** a piece's box, turned (and raised) about its middle */
-function warMesh(i: number, b: Boss): Mesh3 {
-  const M = WAR_MESH[i],
-    o = warPos(i, b);
-  if (i >= 4 && i <= 5) return M;
-  return {
-    v: M.v.map((p) => {
-      const w = warPt(b, i, p);
-      return [w[0] - o[0], w[1] - o[1], w[2] - o[2]] as V3;
-    }),
-    f: M.f,
-  };
-}
-/** where its weapons fire from: a shoulder cannon's 6 rotary barrels (k), a rack's 6 tubes, a mortar's 4, the
-    chin gun, a knee gun, a siege cannon's muzzle */
-export function warMuzzle(b: Boss, i: number, k: number): V3 {
-  if (i < 0) return warTurn([k % 2 ? 5 : -5, 15.5, -43], b.ty ?? 0);
-  if (i > 12) return warPt(b, i, [0, 0, -11]);
-  if (i < 2) {
-    const a = (k / 6) * 6.283 + (b.t * 14) % 6.283;
-    return warPt(b, i, [Math.cos(a) * 1.3, Math.sin(a) * 1.3, -14]);
-  }
-  if (i < 4) return warPt(b, i, [((k % 3) - 1) * 1.9, (Math.floor(k / 3) - 0.5) * 1.6, -4.4]);
-  if (i < 6) {
-    const p = WAR_POS[i];
-    return [p[0] + ((k % 2) - 0.5) * 2.8, p[1] + 4.4, p[2] - 1 + (Math.floor(k / 2) - 0.5) * 2.8];
-  }
-  if (i === 6) return warPt(b, i, [k % 2 ? 0.9 : -0.9, 0, -9]);
-  if (i < 9) return warPt(b, i, [0, 0, -6]);
-  return warTurn([WAR_POS[i][0], WAR_POS[i][1], -43], b.ty ?? 0);
-}
-/** where the main turret would point to aim at you */
-export function warTurretAim(b: Boss) {
-  if (G.af?.bs) return levAim(b, [0, 0, WAR_AXIS]);
-  const c = bWorld(0, 0, WAR_AXIS, 0),
-    dx = X(G.z) + (G.off || 0) - c[0],
-    dz = c[2] - G.z;
-  return Math.max(-1.1, Math.min(1.1, Math.atan2(dx, dz) + (b.yaw ?? 0)));
-}
-
 /** the drone bays along each flank (boss-local z), on the lower hull */
 export const LEV_BAYS = [-34, -10];
 /** the torpedo compartment on its back (boss-local z) */
@@ -1006,7 +845,9 @@ export const LEV_TORP_Z = 5;
     to a half as much armour again as it first had.) */
 export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
   const def = BDEF[kind],
+    /* (and the War Machine's core, once it's open, is out of reach through every dive) */
+    /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
     tough = (def.tough ?? 1) * (kind === 'gyre' ? 0.55 : 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + n * 10) * tough)];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.6 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))];
 }

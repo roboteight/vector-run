@@ -1,11 +1,11 @@
-/* The enemy carrier: what starts a dogfight. From sector 3 on (more often, and tougher, in later sectors), a flash
+/* The enemy carrier: what starts a dogfight. From sector 3 on (tougher in later sectors), a flash
    of light opens a portal in the sky far ahead and a huge, bulbous airship slowly emerges from it, hovering high
    over the track. The game holds still while you choose: join the dogfight, or stay on the rail (it sends a
    squadron after you and leaves). In the dogfight it hovers over the arena, above where you fly, launching
    fighters and Screamers from the tubes along its sides; gatling turrets round its middle and a heat-seeker turret
    underneath fire on you. Destroy every gun and it stops launching, opens a new portal and retreats through it.
-   The dogfight ends once it has gone and every fighter it launched is down. Never at a boss or in a tunnel, and
-   in VR too. A mid-sector boss breaks off when a carrier arrives. */
+   The dogfight ends once it has gone and every fighter it launched is down. One a sector at most, never in a tunnel, and
+   never with a boss about (Chris: a dogfight and a boss together goes wrong): a boss arriving sends any carrier away. */
 import { isUnit, pickPlane, planeSpd, unitHp } from './fliers';
 import { W, H } from '../config';
 import { crunch, howl, tone } from '../audio/sfx';
@@ -63,18 +63,25 @@ export function carrierDue() {
   G.cvAt!.shift();
   startCarrier(G.sector);
 }
-/** a mid-sector boss part-way through its fight: a carrier comes and the boss breaks off (from sector 3) */
-export function carrierAtBoss() {
-  /* (far enough in the open for it to come through and the boss to clear off before the offer) */
-  if (!S.dogfight || G.cv || G.af || G.sector < 3 || !openAhead(G.v * 10)) return false;
-  startCarrier(G.sector, true);
-  return true;
+/** a boss is coming: no carrier stays about, nor (at the end of the sector: last) comes after it. One still in its portal never came; one that's out backs away */
+export function carrierAway(last = false) {
+  if (last) {
+    G.cvAt = [];
+    G.cvL = G.L;
+  }
+  const c = G.cv;
+  if (!c || c.ph === 'leave' || c.ph === 'gone') return;
+  if (c.em < 0.3) G.cv = null;
+  else {
+    c.ph = 'leave';
+    c.t = 0;
+  }
 }
 
 /** a carrier comes: a portal opens far ahead, high over the track */
-export function startCarrier(sector: number, boss = false) {
+export function startCarrier(sector: number) {
   const zc = G.z + 560;
-  G.cv = { ...makeCarrier([X(zc), Y(zc) + 112, zc], Math.atan(dX(zc)) + Math.PI, Math.max(0, Math.min(8, sector - 3))), ...(boss ? { boss: 1 as const } : {}) };
+  G.cv = { ...makeCarrier([X(zc), Y(zc) + 112, zc], Math.atan(dX(zc)) + Math.PI, Math.max(0, Math.min(8, sector - 3))) };
   tone(90, 900, 1.2, 'sawtooth', 0.06);
   crunch(0.25, 1, 500);
   radio('guard', 'Large ship coming through, dead ahead!', 'Enemy carrier. It launches fighters. Take out its guns.');
@@ -146,14 +153,15 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
       c.portal = 0;
     }
   } else if (c.ph === 'wait') {
-    /* it hangs there: the dogfight is offered (once a boss that broke off has gone) */
-    if (!G.af && (!openAhead(60) || (!S.dogfight && !G.dfOnly))) {
+    /* it hangs there: the dogfight is offered  */
+    if (G.boss) carrierAway();
+    else if (!G.af && (!openAhead(60) || (!S.dogfight && !G.dfOnly))) {
       /* (you're under a roof, or about to be, or you've just turned dogfights off: it leaves) */
       c.ph = 'leave';
       c.t = 0;
       /* (you took a hidden path as it came: it tries again once you're out) */
       if (G.cave) (G.cvAt ??= []).unshift(G.cave.s.to + 40);
-    } else if (!G.boss && !G.af) {
+    } else if (!G.af) {
       offerAirFight();
     }
   } else if (c.ph === 'fight') {

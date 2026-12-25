@@ -16,12 +16,14 @@
       with neither, the carrier's dogfight. A hard stretch (an ambush or a Warden) leads into it, with a care package
       shortly before that; a run of crystals and power-ups follows it.
    9. Two extras turn up more than usual (extrasOf), never the same pair twice running.
-  10. Trains stay on the ground: open range all along the railway, and no city in sight of it. */
+  10. Trains stay on the ground: open range all along the railway, and no city in sight of it.
+  11. The Leviathan's sector is an ocean: land for its first part, then open water all the way to the boss, with the fleet's battle on it. */
 import { BDEF, BORDER } from '../game/bossShape';
 import type { Biome, EnemyType, Extra, Level } from '../types';
 import { crashSectors } from './crash';
 import { besieged, isCity, SIEGE, smallCity } from './city';
 import { rng } from './rng';
+import { FLEET, isOcean } from './ocean';
 import { FL, OPEN_SKY, zoneAt } from './track';
 
 export const RULES = {
@@ -57,11 +59,11 @@ export const SKY = OPEN_SKY;
 const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
 /** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
 export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
-export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy'];
+export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy', 'hound'];
 
 /** how far a railway keeps from any city, at either end */
 export const CITY_OFF = 220;
-export type Battle = 'train' | 'mid' | 'both' | 'pass' | 'crash' | null;
+export type Battle = 'fleet' | 'train' | 'mid' | 'both' | 'pass' | 'crash' | null;
 /** what a sector is built round: the train in every second sector of the first eight, a train to overtake in those
     between; then a boss's mid-sector attack or, about as often, the train in its place; both for the War Machine */
 export function battleOf(seed: number, n: number): Battle {
@@ -70,6 +72,8 @@ export function battleOf(seed: number, n: number): Battle {
     kind = BORDER[k - 1];
   /* (only the Storm Crow comes part-way through as well: the other real bosses' sectors have the train) */
   if (kind === 'warmachine') return 'train';
+  /* (out at sea it's the enemy's fleet) */
+  if (isOcean(n)) return 'fleet';
   /* (no railway through a city) */
   if (isCity(n)) return BDEF[kind].mid ? 'mid' : crashSectors(seed).includes(n) ? 'crash' : null;
   if (k <= 8) return k % 2 ? 'pass' : 'train';
@@ -78,7 +82,7 @@ export function battleOf(seed: number, n: number): Battle {
 }
 /** the two things a sector has more of than usual */
 export function extrasOf(seed: number, n: number): Extra[] {
-  const all: Extra[] = ['gates', 'ground', 'towers', 'eel', 'dragons', 'allies'],
+  const all: Extra[] = ['gates', 'ground', 'towers', 'eel', 'dragons'],
     pick = (m: number, not: string): Extra[] => {
       const r = rng(seed + m * 7919 + 1818),
         can = all.filter((e) => !((isCity(m) || isDry(m)) && e === 'eel'));
@@ -94,10 +98,10 @@ export function extrasOf(seed: number, n: number): Extra[] {
   for (let m = 1; m <= n; m++) last = (out = pick(m, last)).join();
   return out;
 }
-export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
+export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' || b === 'fleet' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
 
 /** the stretches its battles take up (the train you overtake too, for keeping other things clear) */
-export const battles = (L: Level) => [L.mid, L.train, L.chase, L.crash].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
+export const battles = (L: Level) => [L.mid, L.train, L.chase, L.crash, L.fleet].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
 
 /** how long a carrier takes from its portal opening to its offer, with a little to spare */
 const CARRIER_T = 7.5;
@@ -109,6 +113,8 @@ export function carrierRoom(L: Level, z: number, v: number) {
   if (battles(L).some((b) => z + v * CARRIER_T > b.z && z < b.end + v * RULES.breather)) return false;
   if (L.forks.some((f) => f.zc + FL > z - 20 && f.zc < z + on)) return false;
   if (L.hops?.some((h) => h.valley && z + v * 4 > h.z - v * 3 && z - 20 < h.z + h.len + 30)) return false;
+  /* (nor with the great bridge in its way) */
+  if (L.sea && z + on > L.sea.br - 60 && z - 40 < L.sea.br) return false;
   if (L.convoy && z + v * 4 > L.convoy.z - 20 && z - 20 < L.convoy.end + 110) return false;
   for (let d = -20; d <= on; d += 20) if (!SKY.includes(zoneAt(L, z + d))) return false;
   return true;
@@ -128,6 +134,11 @@ export function broken(L: Level, n: number): string[] {
   if (war) out.push('2: wrong number of big battles');
   if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
   if (b.some((q) => q.open > L.len)) out.push('2: battle runs into the boss');
+  if (isOcean(n) && !L.sky) {
+    /* 11. the ocean: open water from its shore to the boss, the fleet's battle whole */
+    if (!L.sea || !L.fleet || L.fleet.end - L.fleet.z < v * FLEET - 1) out.push('11: no ocean');
+    else for (let z = L.sea.z0; z < L.len + 200; z += 20) if (zoneAt(L, z) !== 'lake') { out.push('11: land in the ocean'); break; }
+  }
   const tr = L.train;
   if (tr && (!tr.cross.length || tr.cross.some((c) => c - tr.clen < tr.z || c + tr.clen > tr.end))) out.push('2: a crossing over the train falls outside its stretch');
   if (tr) {

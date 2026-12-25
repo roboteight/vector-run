@@ -1,6 +1,7 @@
 /* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
+import { COL, openness, SEA, seaPoint } from '../game/sea';
 import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
@@ -218,7 +219,7 @@ function lakeProf(k: number): V2[] {
   const t = S.calm ? 0 : performance.now() / 1000;
   return F16.map(([u, v], j) =>
     FLOOR[j]
-      ? [u, v - 0.6 + Math.sin(t * 1.4 + k * 0.85 + j * 0.9) * 0.45 + Math.sin(t * 0.7 - k * 0.3) * 0.25]
+      ? [u, v - 0.6 + Math.sin(t * 2.3 + k * 0.85 + j * 0.9) * 0.6 + Math.sin(t * 1.2 - k * 0.3) * 0.35]
       : [u, v],
   );
 }
@@ -228,6 +229,12 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'field') return F16;
   if (b === 'city') return C16;
   if (b === 'road') return R16;
+  /* (the open sea: a much wider sheet of water, with a real swell on it) */
+  if (b === 'lake' && G.L.sea && z >= G.L.sea.z0) {
+    const o = openness(z),
+      w = 1 + (COL / 12 - 1) * o;
+    return F16.map(([u, v], j) => (FLOOR[j] ? [u * w, seaPoint(u * w, z)] : [u, v]));
+  }
   if (b === 'lake') return lakeProf(k);
   /* (open water a long way under a suspension bridge) */
   if (b === 'bridge') return lakeProf(k).map(([u, v], j) => (FLOOR[j] ? [u * 4.5, v - 45] : [u, v]));
@@ -294,6 +301,28 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     if (k % 4 === 0) {
       L.push([B[7], B[9], w]);
       if (w > 0.5 && q.dz < 110) q.nodes.push(B[8], B[4], B[12]);
+    }
+  } else if (st === 'lake' && G.L.sea && k * SP >= G.L.sea.z0) {
+    /* the open sea: deep blue, brighter up the face of each wave, with foam breaking along the crests */
+    if (!q.col) q.col = S.pal === 'bone' ? undefined : '#5f8fe6';
+    const z = k * SP,
+      up = (j: number) => (seaPoint((j < 5 ? j : j - 16) * COL, z) - SEA) / 2;
+    for (const j of [12, 13, 14, 15, 0, 1, 2, 3]) {
+      const h = Math.max(up(j), up((j + 1) % 16));
+      L.push([B[j], B[(j + 1) % 16], w * Math.max(0.3, Math.min(1, 0.6 + h * 0.5))]);
+      if (k % 2 === 0) L.push([A.p[j], B[j], w * 0.35]);
+      /* (a crest: a second line of white water just over it) */
+      if (h > 0.45 && q.dz < 170) {
+        const at = (u: number): V3 => [B[j][0] + (B[(j + 1) % 16][0] - B[j][0]) * u, B[j][1] + (B[(j + 1) % 16][1] - B[j][1]) * u + 0.35, B[j][2] + (B[(j + 1) % 16][2] - B[j][2]) * u];
+        /* (sliding along the crest as it breaks) */
+        const run = S.calm ? 0 : ((performance.now() / 1000) * 0.22 + k * 0.37 + j * 0.61) % 0.34;
+        for (const a of [-0.3, 0.04, 0.38, 0.72]) {
+          const p = Math.max(0, a + run),
+            e = Math.min(1, a + run + 0.2);
+          if (e > p) L.push([at(p), at(e), w]);
+        }
+        if (q.dz < 110) q.nodes.push(at(0.5));
+      }
     }
   } else if (st === 'lake' || st === 'bridge') {
     /* swell crests brighter, troughs fainter; the near water gets a glint at each crest */

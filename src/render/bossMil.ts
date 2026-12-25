@@ -3,7 +3,7 @@
    the vehicle they are mounted on (milExtras, before them) and the detail on them (milOver, after them). You meet
    a ground boss almost at ground level, so it is designed to read face on, and it turns as it swerves to show
    you its flanks. */
-import { bWorld, JUG_AXIS, JUG_TK, JUG_MUZZLE, JUG_RAIL_Y, jugLauncherAt, jugLauncherPt, jugLauncherTube, jugMortar, jugPos, jugTurn, jugYaw, look } from '../game/bossShape';
+import { isTread, bWorld, JUG_AXIS, JUG_TK, JUG_MUZZLE, JUG_RAIL_Y, jugLauncherAt, jugLauncherPt, jugLauncherTube, jugMortar, jugPos, jugTurn, jugYaw, look } from '../game/bossShape';
 import { S, shade } from '../settings';
 import type { Boss, V3 } from '../types';
 import { paint, bLines, diam, glowAt, plates, prism, prismZ } from './bossKit';
@@ -12,7 +12,6 @@ import { ctx } from '../dom';
 import { cs } from './camera';
 import { rec } from './record';
 import { levBody, levOver } from './bossLev';
-import { warBody, warOver } from './bossWar';
 
 /** the 12 edges of a box, as polylines */
 export function boxL(c: V3, h: V3): V3[][] {
@@ -292,7 +291,7 @@ export function stadium(yc: number, r: number, z0: number, z1: number, n = 6): [
 }
 /** a track unit at x (its outer side toward s), centred at cz: a solid track, road wheels and return rollers on
     its outer face, track links running round it (still with Reduce motion), and the strut to the hull */
-function trackUnit(s: number, cz: number, t: number, fade: number) {
+function trackUnit(s: number, cz: number, t: number, fade: number, broken = false) {
   const C1 = look.col,
     xi = s * 26,
     xo = s * 34,
@@ -326,7 +325,7 @@ function trackUnit(s: number, cz: number, t: number, fade: number) {
   const fine: V3[][] = [];
   /* on both faces (the inner one faces you too as it comes at you): five solid road wheels with hubs and
      spokes, a toothed drive sprocket at each end and a return roller up top, all turning */
-  const spin = S.calm ? 0 : t * 2.2,
+  const spin = S.calm || broken ? 0 : t * 2.2,
     disc = (x: number, y: number, z: number, r: number, n = 10): V3[] =>
       Array.from({ length: n }, (_, i): V3 => [x, y + Math.sin((i / n) * 6.283) * r, z + Math.cos((i / n) * 6.283) * r]);
   for (const out of [xo + s * 0.2, xi - s * 0.2]) {
@@ -361,6 +360,22 @@ function trackUnit(s: number, cz: number, t: number, fade: number) {
     bLines(hubs, 0, look.core, 1, 0.5, fade * 0.8);
   }
   /* the track links: short bars round the outline, moving round (the run on the ground goes back toward you) */
+  /* broken: the track has come off its wheels and lies in a heap beside them, the hubs smoking */
+  if (broken) {
+    bLines(
+      [0, 1, 2].map((k): V3[] => Array.from({ length: 9 }, (_, i): V3 => [xo + s * (1.5 + k * 1.6 + Math.sin(i * 1.7 + k) * 0.8), -15.6 + (i % 2) * 0.5, z0 + 1 + i * 2.7 + k])),
+      0,
+      C1,
+      2,
+      0.3,
+      fade * 0.8,
+    );
+    for (let k = 0; k < 3; k++) {
+      const ph = S.calm ? k / 3 : (t * 0.5 + k / 3) % 1;
+      glowAt([xo, -8 + ph * 13, cz + (k - 1) * 4], 2.4 + ph * 4, '#5a524a', (1 - ph) * 0.4 * fade);
+    }
+    glowAt([xo + s, -11, cz], 3.4, '#ff7a1a', 0.35 * fade);
+  }
   const L: [number, number][] = [];
   let tot = 0;
   for (let i = 0; i < prof.length; i++) {
@@ -413,8 +428,11 @@ function juggernaut(b: Boss, fade: number) {
     [-1, 24],
     [1, 24],
   ];
+  const lost = (s: number, cz: number) => !!b.segs[8 + (cz > 0 ? 2 : 0) + (s > 0 ? 1 : 0)]?.gone,
+    /* (its tracks turn as fast as it's really moving) */
+    rolled = b.mv ? b.mv[1] / 11 : t;
   units.sort((u, v) => depth([v[0] * 30, -11, v[1]]) - depth([u[0] * 30, -11, u[1]]));
-  for (const [s, cz] of units.slice(0, 2)) trackUnit(s, cz, t, fade);
+  for (const [s, cz] of units.slice(0, 2)) trackUnit(s, cz, rolled, fade, lost(s, cz));
   /* ---- the hull: low and wide, a steep sloped glacis in front, a sloped engine deck behind ---- */
   plates(
     prism(
@@ -802,7 +820,7 @@ function juggernaut(b: Boss, fade: number) {
     );
   }
   /* ---- the near track units over the hull, and dust from all four ---- */
-  for (const [s, cz] of units.slice(2)) trackUnit(s, cz, t, fade);
+  for (const [s, cz] of units.slice(2)) trackUnit(s, cz, rolled, fade, lost(s, cz));
   dust([-30, 30], -24, -16, t, fade);
 }
 
@@ -815,7 +833,7 @@ function juggernautOver(b: Boss, fade: number) {
     slits: V3[][] = [],
     tubes: V3[][] = [];
   for (const g of b.segs) {
-    if (g.gone) continue;
+    if (g.gone || isTread(g.i)) continue;
     const p = jugPos(g.i);
     if (g.i < 4) {
       /* the turret's housing turns with it: a mantlet over the guns, a bustle behind with a louvre on its back
@@ -911,7 +929,6 @@ function juggernautOver(b: Boss, fade: number) {
 export function milExtras(b: Boss, fade: number): boolean {
   if (b.kind === 'juggernaut') juggernaut(b, fade);
   else if (b.kind === 'leviathan') levBody(b, fade);
-  else if (b.kind === 'warmachine') warBody(b, fade);
   else return false;
   return true;
 }
@@ -919,6 +936,5 @@ export function milExtras(b: Boss, fade: number): boolean {
 export function milOver(b: Boss, fade: number) {
   if (b.kind === 'juggernaut') juggernautOver(b, fade);
   else if (b.kind === 'leviathan') levOver(b, fade);
-  else if (b.kind === 'warmachine') warOver(b, fade);
   paint(null, () => launchSmoke(b, fade));
 }

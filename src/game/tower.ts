@@ -114,7 +114,7 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
       }
     }
     /* reaching it: anything standing higher than you are is a crash */
-    if (on && dz < 1.5 && dz > -t.d && !t.gone && G.boss?.wc?.ph !== 'flee' && (G.lift || 0) < need(t)) {
+    if (on && dz < 1.5 && dz > -t.d && !t.gone && (G.lift || 0) < need(t)) {
       topple(t, true);
       hurt();
     }

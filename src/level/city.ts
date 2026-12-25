@@ -173,7 +173,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
       L.carriers.some((c) => over(c - 20, c + v * 4)) ||
       L.forks.some((f) => over(f.zc - 60, f.zc + 240)) ||
       L.secrets.some((q) => (q.z > a - 80 && q.z < b + 60) || (q.to > z - 170 && q.to < z + hlen + 40)) ||
-      L.waves.some((w) => ['jeep', 'apc', 'tank', 'heavy'].includes(w.type) && over(w.z - 10, w.z + v * 2.5))
+      L.waves.some((w) => ['jeep', 'apc', 'tank', 'heavy', 'hound'].includes(w.type) && over(w.z - 10, w.z + v * 2.5))
     )
       continue;
     const k = L.hops.length,

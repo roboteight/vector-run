@@ -34,7 +34,17 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   tank: '#ff9f43',
   heavy: '#ff6f4d',
   truck: '#e0a45c',
+  hound: '#ff62c0',
   kami: '#f4ff4d',
+  wavebike: '#ffd84d',
+  gunboat: '#ff6b6b',
+  hovercraft: '#b9dc4e',
+  hydrofoil: '#ff70b8',
+  skimmer: '#c08bff',
+  sub: '#7d8dff',
+  corvette: '#ffb35c',
+  destroyer: '#ff5f57',
+  mount: '#ffb35c',
   pu: '#ffd23d',
   bul: '#ff8a2a',
 };
@@ -99,7 +109,17 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   tank: { hp: 8, pts: 400, r: 3.9 },
   heavy: { hp: 24, pts: 1200, r: 6 },
   truck: { hp: 6, pts: 300, r: 3.9 },
+  hound: { hp: 5, pts: 450, r: 3.4 },
   kami: { hp: 2, pts: 350, r: 2.6 },
+  wavebike: { hp: 3, pts: 250, r: 3.2 },
+  gunboat: { hp: 7, pts: 400, r: 4.4 },
+  hovercraft: { hp: 10, pts: 500, r: 5 },
+  hydrofoil: { hp: 6, pts: 450, r: 5 },
+  skimmer: { hp: 12, pts: 800, r: 6.5 },
+  sub: { hp: 16, pts: 1000, r: 6 },
+  corvette: { hp: 22, pts: 1200, r: 8 },
+  destroyer: { hp: 44, pts: 2500, r: 11 },
+  mount: { hp: 8, pts: 400, r: 3.8 },
   pu: { hp: 1, pts: 0, r: 2.2 },
 };
 export const BIOME: Record<Biome, string> = {
@@ -140,3 +160,7 @@ export const ALLY = '#c9fbff';
 /** the red of a first-aid kit's cross, and the seconds a supply crate falls for */
 export const AID_COL = '#ff2d3d',
   CHEST_FALL = 1.4;
+
+/** the last sector: beat its boss and you've won. 13 is each boss once (Chris, 2026-12-25, while the difficulty settles). The harder
+    rounds are all still here, the Prime bosses in 14 to 26 and Omega from 27: set this to Infinity to have them back */
+export const END: number = 13;

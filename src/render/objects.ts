@@ -19,6 +19,8 @@ import { early, inAir, screened } from './sight';
 import { ICON, poly } from './shapes';
 import { drawJelly, drawManta } from './cosmic';
 import { drawGround } from './ground';
+import { isSea } from '../game/navyShape';
+import { drawFort, drawSeaFoe } from './navy';
 import { drawJumper } from './jumper';
 import { drawDart, drawRaider } from './raider';
 import { drawChain, isChain, linkChains } from './chain';
@@ -284,8 +286,9 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (isUnit(o.type)) return drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0, wound(o));
   if (o.type === 'drone') {
-    /* (launching, it starts small inside the bay and grows to full size as it comes out) */
-    drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, o.ap ? SCREAMER : SCREAMER * Math.min(1, 0.3 + (o.life / 0.6) * 0.7), o.ap?.yaw ?? (o.esc ? 0 : undefined), o.ap?.pitch ?? o.pit ?? 0);
+    /* (launching, it starts small inside the bay and grows to full size as it comes out; off a train it's full size,
+       and unfolds its wings as it lifts off) */
+    drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, o.ap || o.rise ? SCREAMER : SCREAMER * Math.min(1, 0.3 + (o.life / 0.6) * 0.7), o.ap?.yaw ?? (o.esc ? 0 : undefined), o.ap?.pitch ?? o.pit ?? 0, o.rise ? Math.max(0, 1 - o.life / 0.6) : 0);
     return;
   }
   if (o.type === 'raider') {
@@ -296,6 +299,7 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.type === 'imp') return drawDart(w, o.ox > 0 ? 0.55 : -0.55, -0.35, Math.sin(o.t * 3) * 0.4 + o.t * 1.2, o.t, o.hit > 0);
   if (o.type === 'jelly') return drawJelly(w, o.t, o.ph, o.hit > 0);
   if (o.type === 'manta') return drawManta(w, o.t, o.side ?? 1, o.hit > 0);
+  if (isSea(o.type)) return drawSeaFoe(o);
   if (o.gv) return drawGround(o);
   if (o.type === 'kami') return drawJumper(o);
   if (isChain(o.type)) return drawChain(o, w);
@@ -363,7 +367,13 @@ export function drawObjects() {
     objs: (Enemy | Bullet)[] = G.af && G.af.ph !== 'offer' ? [...G.en, ...G.bul].sort((u, v) => depth(v) - depth(u)) : [...G.en, ...G.bul].sort((u, v) => v.z - u.z),
     n = G.bul.reduce((c, b) => c + (b.gone ? 0 : 1), 0);
   bulA = Math.min(1, 1.8 / Math.sqrt(Math.max(1, n)));
-  for (const o of objs) if (!early.has(o)) drawOne(o);
+  /* (the sea fortresses go in among them, each behind its own guns and in front of whatever's beyond it) */
+  const forts = G.af && G.af.ph !== 'offer' ? [] : [...(G.sea?.forts ?? [])].sort((u, v) => v.z - u.z);
+  for (const o of objs) {
+    while (forts.length && forts[0].z + 14 > o.z) drawFort(forts.shift()!);
+    if (!early.has(o)) drawOne(o);
+  }
+  forts.forEach(drawFort);
   ctx.globalAlpha = 1;
   drawFlares();
 }

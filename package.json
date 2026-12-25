@@ -14,6 +14,7 @@
     "build:bestiary": "vite build --mode bestiary",
     "stills": "node scripts/stills.mjs",
     "guns": "node scripts/guns.mjs",
+    "check:arms": "node scripts/check-arms.mjs",
     "check:levels": "node scripts/check-levels.mjs"
   },
   "devDependencies": {

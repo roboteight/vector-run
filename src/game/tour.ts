@@ -2,7 +2,7 @@
    play, whichever link you came in by: a scene once it has played out a while, a boss and its sector once the sector is clear.
    And Free play (?free=1): one sector after another, passing over the ones already ticked, each laid out to hold as many of
    the scenes you haven't met as it can. */
-import { H, W } from '../config';
+import { END, H, W } from '../config';
 import { spdOf } from '../level/rules';
 import { FALL_T } from '../level/crash';
 import { level } from '../level/generate';
@@ -12,7 +12,8 @@ import type { Level, Wave } from '../types';
 import { artAt } from './artillery';
 import { BORDER, bossLoop } from './bossShape';
 
-const LAST = 26;
+/** (the page lists the sectors up to the end of the game) */
+const LAST = Math.min(26, END);
 const got = (id: string) => {
   try {
     return localStorage.getItem(`played-${id}`) === '1';
@@ -30,10 +31,10 @@ function tick(id: string) {
   return true;
 }
 
-/** an enemy redrawn or new: whether a layout holds it (a pack of Wardens is a wave of hulks with mini set), and whether one's in plain view */
+/** an enemy redrawn or new: whether a layout holds it (a pack of Wardens is a wave of hulks with mini set), and whether one's in plain view (from well off, as a good gun has most of them before they're near) */
 export const meets = (L: Level, k: string) => L.waves.some((w) => waveIs(w, k));
 export const waveIs = (w: Wave, k: string) => (k === 'warden' ? !!w.mini : w.type === k && !w.mini);
-const inView = (k: string) => G.en.some((e) => (k === 'warden' ? !!e.wd : e.type === k && !e.wd) && !e.gone && !e.sub && e.z - G.z < 90 && e.z > G.z);
+const inView = (k: string) => G.en.some((e) => (k === 'warden' ? !!e.wd : e.type === k && !e.wd) && !e.gone && !e.sub && e.z - G.z < 170 && e.z > G.z);
 /** each scene, by its name on the page: what to call it, the sector it's at home in, whether a layout holds it, whether it's
     going on now, and for how many seconds before it counts */
 interface Scene {
@@ -50,6 +51,7 @@ const SCENES: Scene[] = [
   { id: 'train-1', name: 'Armoured train', at: 2, has: (L) => L.train, on: () => G.train, t: 8 },
   { id: 'convoy-1', name: 'Supply convoy', at: 10, has: (L) => L.convoy && !L.convoy.br, on: () => G.con, t: 5 },
   { id: 'bridge-1', name: 'Bridge escort', at: 9, has: (L) => L.convoy?.br, on: () => G.esc, t: 8 },
+  { id: 'ocean-1', name: 'Ocean and the enemy fleet', at: 12, has: (L) => L.sea, on: () => G.sea?.told && G.L.fleet && G.z > G.L.fleet.z && G.z < G.L.fleet.end, t: 10 },
   { id: 'road-1', name: 'Roadblock', at: 5, has: (L) => L.city?.roads.find((r) => !r.br), on: () => G.L.city?.roads.some((r) => !r.br && (r.done || past(r.z - 30))), t: 0.5 },
   { id: 'art-1', name: 'Friendly artillery', at: 5, has: (L, n) => artAt(L, n, spdOf(n)) != null, on: () => G.art, t: 6 },
   { id: 'city-1-hop-1', name: 'Switching streets', at: 5, has: (L) => L.hops?.some((h) => !h.valley), on: () => G.L.hops?.some((h) => !h.valley && h.told && past(h.z)), t: 0.5 },
@@ -67,8 +69,9 @@ const SCENES: Scene[] = [
       ['worm', 'Neon worm', 2],
       ['dragon', 'Rose dragon', 4],
       ['eel', 'Giant eel', 6],
+      ['hound', 'Robot dogs', 3],
     ] as const
-  ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: k === 'eel' ? 1 : 3 })),
+  ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),
   { id: 'dogfight', name: 'Dogfight with a carrier', at: 3, has: () => false, on: () => G.af && !G.af.bs && G.af.ph !== 'offer', t: 8 },
 ];
 
@@ -97,6 +100,9 @@ export function tourClear(resumed: boolean) {
   tick(`boss-${BORDER[(G.sector - 1) % BORDER.length]}${bossLoop(G.sector) ? '-prime-1' : ''}`);
   if (began === G.sector || resumed) tick(`sector-${G.sector}`);
 }
+
+/** Free play: is any sector still to be flown? */
+export const tourLeft = () => Array.from({ length: LAST }, (_, i) => i + 1).some((n) => !got(`sector-${n}`));
 
 /** Free play: the next sector after this one that isn't ticked, going round to the start again; with them all ticked, the home of a
     scene you haven't met; with nothing left at all, simply the next */

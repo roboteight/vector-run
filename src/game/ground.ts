@@ -9,7 +9,9 @@ import { covered, roadX, trailX } from '../level/city';
 import { G } from '../state';
 import { rotY } from '../render/solid';
 import type { Biome, Enemy, GroundType, V3, Wave } from '../types';
+import { ECOL, H, W } from '../config';
 import { announce } from '../dom';
+import { popText } from '../render/fx';
 import { crunch, tone } from '../audio/sfx';
 import { radio } from '../ui/radio';
 import { shootAt } from './combat';
@@ -19,7 +21,15 @@ import { floor, GROUND, pose, turretYaw } from './groundShape';
 /** how fast they drive, as a share of your own speed; and how far ahead you first see them */
 const PACE = 0.6,
   JEEP = 0.7,
-  SEEN = 215;
+  /** a robot dog stops, spins round and crouches this long, this many seconds before you reach it; then it jumps at you */
+  SPIN = 0.75,
+  POUNCE = 1.9,
+  /** and how many seconds its jump takes */
+  JUMP = 1.15,
+  SEEN = 215,
+  /** (a robot dog starts nearer and runs a little slower, so its jump isn't long in coming) */
+  DOG = 0.55,
+  DOG_SEEN = 150;
 const DRIVE = ['field', 'hall', 'canyon', 'city'];
 /** how far from the middle they keep, between walls */
 const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9 };
@@ -37,10 +47,12 @@ export function spawnGround(w: Wave) {
     room = ROOM[biomeAt(w.z)];
   /* (as far off as there's road for them, so there's time to deal with them on the way up to them) */
   let from = w.z;
-  while (from < G.z + SEEN && biomeAt(from + 10) === biomeAt(w.z)) from += 10;
+  while (from < G.z + (type === 'hound' ? DOG_SEEN : SEEN) && biomeAt(from + 10) === biomeAt(w.z)) from += 10;
   w.offs.forEach(([x, dz], i) => {
-    const lane = room ? Math.sign(x || 1) * Math.min(room, Math.abs(x)) : x,
-      z = from - (from > w.z + dz ? dz : -dz);
+    const lane = room ? Math.sign(x || 1) * Math.min(room, Math.abs(x)) : x;
+    let z = from - (from > w.z + dz ? dz : -dz);
+    /* (never inside a building: this side of it) */
+    for (const t of G.L.towers) if (!t.gone && z > t.z - s.w - 2 && z < t.z + t.d + s.w && Math.abs(lane - t.x) < t.hw + s.w + 1) z = t.z - s.w - 3;
     G.en.push({
       type,
       z,
@@ -61,18 +73,46 @@ export function spawnGround(w: Wave) {
   if (type === 'jeep') {
     radio('copilot', 'Gun jeeps on the road ahead!', 'They will swing their guns round on you as you catch them up. Take them out.');
     tone(300, 420, 0.3, 'sawtooth', 0.05);
+  } else if (type === 'hound') {
+    radio('copilot', 'Robot dogs on the road ahead!', 'They’ll turn and jump at us. Shoot them down, or roll clear.');
+    tone(520, 180, 0.35, 'sawtooth', 0.06);
   } else if (type === 'heavy') {
     radio('copilot', 'Heavy tank on the road ahead!', 'Twin cannons and rockets. Keep dodging and keep firing.');
     tone(90, 60, 0.8, 'sawtooth', 0.1);
   } else announce(type === 'apc' ? 'Troop carrier ahead. It drops mines from its ramp.' : 'Light tank ahead.');
 }
 
+/** something standing across a vehicle's way that you fly over or break through (a low building, a forcefield) and it can't: how far ahead of
+    its nose, or null. It stops there, still firing (the ones out in the open steer round if they've time) */
+function wall(e: Enemy): number | null {
+  const s = GROUND[e.type as GroundType];
+  let to: number | null = null;
+  const at = (z: number, end: number) => {
+    const a = z - e.z - s.w - 1.5;
+    if (end > e.z && a < 6) to = Math.min(to ?? Infinity, a);
+  };
+  for (const t of G.L.towers) if (!t.gone && Math.abs(e.ox - t.x) < t.hw + s.w + 0.5) at(t.z, t.z + t.d);
+  for (const q of G.L.gates) if (!q.gone && Math.abs(e.ox) < q.hw + s.w) at(q.z, q.z + 1);
+  return to;
+}
+
 export function stepGround(e: Enemy, dt: number, on: boolean) {
+  const z0 = e.z,
+    g = e.gv!,
+    held = wall(e);
+  stepDrive(e, dt, on);
+  /* (up against it: it can go no further) */
+  if (held != null && !e.gone && g.con == null && e.z > z0 + Math.max(0, held)) {
+    e.z = z0 + Math.max(0, held);
+    if (!g.up) e.oy = floor(e.z) + GROUND[e.type as GroundType].h;
+  }
+}
+function stepDrive(e: Enemy, dt: number, on: boolean) {
   const s = GROUND[e.type as GroundType],
     g = e.gv!,
     b = biomeAt(e.z),
     d = e.z - G.z,
-    pace = e.type === 'jeep' ? JEEP : PACE,
+    pace = e.type === 'jeep' ? JEEP : e.type === 'hound' ? DOG : PACE,
     hall = !!ROOM[b];
   /* off the ground it can drive on (it was already out of the way) */
   if (!DRIVE.includes(b) && !(b === 'road' && g.con != null)) {
@@ -83,10 +123,14 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
   if (
     g.con == null &&
     !g.leave &&
+    g.pn == null &&
     d > 0 &&
     ((b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
-  )
-    g.leave = 1;
+  ) {
+    /* (a robot dog doesn't: it stops where it is, turns, and waits for you) */
+    if (e.type === 'hound' && d > 20) g.pn = 0;
+    else g.leave = 1;
+  }
   const was = e.ox;
   if (g.con != null) {
     /* in a convoy: in its row and lane, all of them at the convoy's speed */
@@ -101,10 +145,14 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
       g.lost = 1;
       return void (e.gone = 1);
     }
+  } else if (g.pn != null) return pounce(e, dt, on);
+  else if (e.type === 'hound' && !g.leave && d > 20 && d < G.v * POUNCE) {
+    g.pn = 0;
+    tone(240, 700, 0.3, 'square', 0.05);
   } else if (g.leave) {
     /* slows and turns away (in a hall it just brakes, and you pass it) */
     g.lt = (g.lt ?? 0) + dt;
-    e.z += G.v * Math.max(0.1, pace - g.lt * 1.2) * dt;
+    e.z += G.v * Math.max(hall ? 0 : 0.1, pace - g.lt * 1.2) * dt;
     if (!hall) {
       g.vx = Math.min(30, (g.vx ?? 0) + 26 * dt);
       e.ox += (Math.sign(e.ox) || 1) * g.vx * dt;
@@ -122,6 +170,7 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     let lane = e.bx + Math.sin(e.t * (e.type === 'jeep' ? 1.1 : 0.5) + e.ph) * (e.type === 'jeep' ? (hall ? 1.2 : 5) : hall ? 0.4 : 1.2);
     for (const t of G.L.towers) {
       const ah = t.z - e.z;
+      if (t.gone) continue;
       if (ah < 60 && ah > -t.d - 6) {
         const sd = Math.sign(e.ox - t.x) || 1;
         lane = t.x + sd * Math.max(t.hw + s.w + 3, Math.abs(lane - t.x));
@@ -145,6 +194,35 @@ export function stepGround(e: Enemy, dt: number, on: boolean) {
     }
   }
 }
+/** a robot dog's pounce: it stops, spins round to face you and crouches; then it jumps at where you were as it left the ground, so roll or slide clear */
+function pounce(e: Enemy, dt: number, on: boolean) {
+  const g = e.gv!,
+    t = (g.pn = g.pn! + dt),
+    d = e.z - G.z;
+  e.life += dt;
+  if (!g.to && (t < SPIN || d > G.v * JUMP)) {
+    /* (it skids to a halt as it turns) */
+    e.z += G.v * DOG * Math.max(0, 1 - t / 0.45) * dt;
+    const k = Math.min(1, t / 0.55);
+    g.yw = (Math.sign(e.ox) || 1) * Math.PI * k * k * (3 - 2 * k);
+    e.oy = floor(e.z) + GROUND.hound.h;
+    return void guns(e, dt, on && t > SPIN && d <= 180);
+  }
+  if (!g.to) {
+    g.to = [G.off || 0, G.lift || 0, Math.max(d, 1)];
+    g.vx = e.ox;
+    popText(e.sx ?? W / 2, (e.sy ?? H / 2) - 30, 'Roll!', ECOL.hound, 1);
+    tone(500, 1100, 0.25, 'sawtooth', 0.07);
+    announce('A robot dog is jumping at you. Roll!');
+  }
+  const k = Math.max(0, Math.min(1, 1 - d / g.to[2])),
+    y0 = floor(e.z) + GROUND.hound.h,
+    y = y0 + (g.to[1] - y0) * k + Math.sin(k * Math.PI) * 3;
+  e.ox = g.vx! + (g.to[0] - g.vx!) * k;
+  g.up = Math.max(0.01, y - y0);
+  g.pt = 0.35 * (1 - k * 1.6);
+  e.oy = y;
+}
 /** its guns, if it has any and you're in range: a burst or a pair of shells, then a pause. False if it's holding fire */
 export function guns(e: Enemy, dt: number, on: boolean) {
   const g = e.gv!;
@@ -162,9 +240,9 @@ export function guns(e: Enemy, dt: number, on: boolean) {
   if (e.fire <= 0) {
     const hurry = Math.max(0.5, 1 - G.sector * 0.05) * (0.8 + Math.random() * 0.4);
     g.turn = (g.turn ?? 0) + 1;
-    g.q = e.type === 'jeep' ? 5 : e.type === 'apc' ? 6 : e.type === 'tank' ? 1 : g.turn % 2 ? 2 : 6;
+    g.q = e.type === 'jeep' || e.type === 'hound' ? 4 + (e.type === 'jeep' ? 1 : 0) : e.type === 'apc' ? 6 : e.type === 'tank' ? 1 : g.turn % 2 ? 2 : 6;
     g.qt = 0;
-    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9 }[e.type as GroundType] * hurry + 0.4 + (e.gw != null ? 2.5 : 0);
+    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9, hound: 2.6 }[e.type as GroundType] * hurry + 0.4 + (e.gw != null ? 2.5 : 0);
   }
   return true;
 }

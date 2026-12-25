@@ -20,7 +20,7 @@ import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
 import { makePu, shootAt } from './combat';
-import { PITCH, HALF, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars } from './trainShape';
+import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars } from './trainShape';
 import { T } from './trophies';
 
 const muzzle = (c: TrainCar, p: TrainPart, k: number): V3 => {
@@ -41,7 +41,7 @@ export const trainLeft = () => G.train?.cars.reduce((s, c) => s + c.parts.reduce
 export function startTrain() {
   const pass = !!G.L.train!.pass,
     /* (one you overtake is far ahead; otherwise it comes up from behind) */
-    cars = makeCars(G.sector, pass, (k) => (pass ? G.z + 235 + (k - 1) * PITCH : G.z - 30)),
+    cars = makeCars(G.sector, pass, (span) => (pass ? G.z + 235 + span : G.z - 30)),
     z0 = cars[0].z;
   G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
   G.train.total = trainLeft();
@@ -112,9 +112,9 @@ function passSpeed(t: Train) {
 }
 /** in the main battle: a while at its tail, then you gain on it and move up alongside (further the second time), hold
     there, and it draws ahead again */
-function surge(t: Train, n: number, dt: number) {
+function surge(t: Train, n: number, span: number, dt: number) {
   /* (never nearer than three cars to the engine: that waits until all the others are wrecked) */
-  const most = Math.max(0, (n - 4) * PITCH - 12),
+  const most = Math.max(0, span - 3 * PITCH - 12),
     /* (with a crossing coming up you move up alongside for it, and stay there until you're over, so the train is
        under you as you go) */
     soon = G.L.train!.cross.some((c) => c - G.z < G.v * 9 && c - G.z > -G.v * 1.5),
@@ -183,16 +183,17 @@ export function stepTrain(dt: number, on: boolean) {
   }
   t.side = railSide(G.L, G.z);
   const joined = t.cars.filter((c) => !c.off),
+    span = backTo(joined, joined.length - 1),
     live = t.cars.filter((c) => c.wreck == null);
   /* its speed: up past you as it arrives, then keeping its last car just ahead; away at the end */
   if (t.ph === 'in' || t.ph === 'fight') {
     let rel: number;
     if (t.pass) {
       rel = -passSpeed(t);
-      if (t.ph === 'in' && t.z - (joined.length - 1) * PITCH - G.z < 150) t.ph = 'fight';
+      if (t.ph === 'in' && t.z - span - G.z < 150) t.ph = 'fight';
     } else {
-      if (t.ph === 'fight') surge(t, joined.length, dt);
-      const gap = G.z + 27 + HALF + (joined.length - 1) * PITCH + Math.sin(t.t * 0.5) * 4 - t.adv - t.z;
+      if (t.ph === 'fight') surge(t, joined.length, span, dt);
+      const gap = G.z + 27 + (joined.length ? halfOf(joined[joined.length - 1]) : 0) + span + Math.sin(t.t * 0.5) * 4 - t.adv - t.z;
       rel = Math.max(-24, Math.min(t.ph === 'in' ? 75 : 20, gap * 2));
       if (t.ph === 'in' && gap < 12) t.ph = 'fight';
     }
@@ -226,9 +227,8 @@ export function stepTrain(dt: number, on: boolean) {
       wreck(next, true);
     }
   }
-  let k = 0;
+  joined.forEach((c, i) => (c.z = t.z - backTo(joined, i)));
   for (const c of t.cars) {
-    if (!c.off) c.z = t.z - k++ * PITCH;
     /* (each car rumbles as you go past it) */
     if (!c.by && c.z < G.z + 10 && t.ph === 'fight') {
       c.by = 1;
@@ -247,7 +247,7 @@ export function stepTrain(dt: number, on: boolean) {
     joined[i].off = 1;
     joined[i].sd = t.side;
     joined[i].v = t.v;
-    t.adv = Math.max(0, t.adv - PITCH);
+    t.adv = Math.max(0, t.adv - roomOf(joined[i]));
     tone(700, 200, 0.5, 'sawtooth', 0.04);
   }
   for (const c of t.cars)
@@ -257,8 +257,8 @@ export function stepTrain(dt: number, on: boolean) {
       c.roll = Math.max(-0.5, Math.min(0.5, (c.roll ?? 0) - c.sd! * dt * 0.28));
       c.slide = (c.slide ?? 0) + c.sd! * dt * 3;
     }
-  t.cars = t.cars.filter((c) => c.z > G.z - 30 || !(c.off || t.ph === 'dead'));
-  if ((t.ph === 'out' && t.z - joined.length * PITCH > G.z + 235) || (t.ph === 'dead' && (t.t > 9 || !t.cars.length))) {
+  t.cars = t.cars.filter((c) => c.z > G.z - 20 - halfOf(c) || !(c.off || t.ph === 'dead'));
+  if ((t.ph === 'out' && t.z - span - PITCH > G.z + 235) || (t.ph === 'dead' && (t.t > 9 || !t.cars.length))) {
     G.train = null;
     G.trainDone = 1;
     return;

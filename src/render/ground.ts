@@ -168,6 +168,74 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
     }
     flash(t, [0, 0.5, -3.5], e.gv!.mf ?? 0, 1.8);
   },
+  /* the robot dog (once the War Machine's own shape, now the size of a small tank): an armoured hull slung on four legs whose knees bend back */
+  hound(m, t, e, col, fine) {
+    const g = e.gv!,
+      trim = pale(col),
+      air = !!g.up,
+      down = g.pn != null && !air ? Math.min(1, g.pn / 0.6) : 0,
+      still = g.pn != null && g.pn > 0.45,
+      a0 = e.t * (S.calm ? 6 : 13),
+      /* (its back rises and falls as it runs, and sinks as it crouches) */
+      y = 4.1 + (still ? 0 : Math.sin(a0 * 2) * 0.14) - down * 1.2,
+      k = kit(m, 1.45, 3.4, -3.4),
+      B = (p: V3): V3 => [p[0], p[1] + y, p[2]];
+    /* the hull: a deep chest, a narrower waist, and haunches */
+    const slab = (z0: number, z1: number, w: number, lo: number, hi: number, c = col, o: Look = {}, d: Sides = {}) =>
+      m.block([-w, w, z0, z1], y + lo, [-w * 0.72, w * 0.72, z0 + 0.25, z1 - 0.25], y + hi, c, o, d);
+    const side = { left: louvres(0.2, 0.8, 0.2, 0.75, 3), right: louvres(0.2, 0.8, 0.2, 0.75, 3) };
+    m.block([-0.8, 0.8, -2.9, 2.9], y - 1.15, [-1.4, 1.4, -3.2, 3.2], y - 0.35, col, { dark: 0.08 }, { back: seams(0.33, 0.66) });
+    slab(0.5, 3.3, 1.5, -0.35, 0.95, col, {}, side);
+    slab(-1, 0.6, 1.2, -0.35, 0.8, trim, { dark: 0.07 }, { left: seams(0.33, 0.66), right: seams(0.33, 0.66) });
+    slab(-3.3, -0.9, 1.45, -0.35, 1, col, {}, { ...side, front: louvres(0.2, 0.8, 0.2, 0.8, 2) });
+    /* overlapping plates down its spine */
+    for (let i = 0; i < 4; i++) m.block([-0.7, 0.7, -2.9 + i * 1.55, -1.5 + i * 1.55], y + 0.86, [-0.42, 0.42, -2.8 + i * 1.55, -1.95 + i * 1.55], y + 1.3, trim, { bias: 0.7 });
+    /* its head: a wedge on a short neck, a red visor, jaw plates and two ears */
+    m.tube(B([0, 0.35, 3]), B([0, 0.75, 4]), 0.6, 0.48, 8, FIT, { bias: 0.4 });
+    m.block([-0.75, 0.75, 3.8, 5.5], y + 0.35, [-0.55, 0.55, 3.9, 4.9], y + 1.5, col, { bias: 0.8 }, { left: seams(0.5), right: seams(0.5), top: seams(0.5) });
+    m.block([-0.5, 0.5, 4.2, 5.35], y - 0.05, [-0.62, 0.62, 4, 5.45], y + 0.32, FIT, { bias: 0.8 });
+    m.face([B([-0.66, 0.75, 5.36]), B([0.66, 0.75, 5.36]), B([0.6, 1.12, 5.14]), B([-0.6, 1.12, 5.14])], B([0, 0.9, 4]), GLASS, { dark: 0.7, lit: 0.3, bias: 2.2 });
+    if (g.pn != null) m.glow(B([0, 0.95, 5.5]), 1.6, '#ff4a5e', 0.8, 3);
+    for (const s of [-1, 1]) m.tube(B([s * 0.45, 1.4, 4.2]), B([s * 0.62, 2.25, 3.7]), 0.2, 0.03, 5, trim, { bias: 1 });
+    /* the legs: thigh, shin and paw, two and two as it runs; stretched out as it jumps */
+    for (const z of [2.25, -2.3])
+      for (const s of [-1, 1]) {
+        const ph = a0 + (z > 0 ? 0 : 2.4) + (s > 0 ? 0 : 0.7),
+          h: V3 = [s * 1.6, y - 0.1, z],
+          f: V3 = air ? [s * 1.7, y - 1.7, z + (z > 0 ? 2.6 : -2.6)] : still ? [s * (1.75 + down * 0.35), 0.28, z + (z > 0 ? 0.7 : -0.3)] : [s * 1.7, 0.28 + Math.max(0, Math.sin(ph)) * 1.2, z + Math.cos(ph) * 1.75],
+          dy = f[1] - h[1],
+          dz = f[2] - h[2],
+          L = Math.min(4.25, Math.hypot(dy, dz)),
+          up = Math.sqrt(Math.max(0, 2.2 * 2.2 - (L * L) / 4)),
+          n = Math.hypot(dy, dz) || 1,
+          /* (the knee, always on the side toward its tail) */
+          q: V3 = [s * 1.85, h[1] + (dy / n) * (L / 2) + (dz / n) * up, h[2] + (dz / n) * (L / 2) - Math.abs(dy / n) * up],
+          o: Look = { bias: 0.6 };
+        m.tube([s * 1.15, h[1], z], [s * 2.05, h[1], z], 0.72, 0.72, 9, col, { ...o, det: seams(0.5) });
+        m.tube(h, q, 0.55, 0.38, 6, trim, o);
+        m.tube([s * 1.5, q[1], q[2]], [s * 2.2, q[1], q[2]], 0.42, 0.42, 8, FIT, { bias: 0.9 });
+        m.tube(q, f, 0.34, 0.22, 6, col, o);
+        m.block([f[0] - 0.42, f[0] + 0.42, f[2] - 0.4, f[2] + 0.75], f[1] - 0.28, [f[0] - 0.28, f[0] + 0.28, f[2] - 0.3, f[2] + 0.4], f[1] + 0.2, FIT, { bias: 0.7 }, { top: seams(0.33, 0.66) });
+        if (fine) k.rod([s * 1.95, h[1] - 0.2, z + 0.45], [s * 1.95, (h[1] + q[1]) / 2, (z + q[2]) / 2 + 0.3], 0.08, WARN, { bias: 1 });
+      }
+    if (fine) {
+      for (const s of [-1, 1]) {
+        k.rod(B([s * 0.75, 0.9, -2.7]), B([s * 0.95, 1.7, -3.3]), 0.17, FIT, { bias: 0.8 }, 7);
+        m.lines([[B([s * 1.42, 0.05, -3]), B([s * 1.18, 0.05, -0.8]), B([s * 1.18, 0.05, 0.6]), B([s * 1.46, 0.05, 3.1])]], WARN, 1, 0.8, 1.6);
+      }
+      k.whip(-0.5, y + 0.9, -3, 2.6, e.t);
+    }
+    for (const s of [-1, 1]) m.face([B([s * 0.9 - 0.3, 0.1, -3.34]), B([s * 0.9 + 0.3, 0.1, -3.34]), B([s * 0.85 + 0.3, 0.36, -3.3]), B([s * 0.85 - 0.3, 0.36, -3.3])], B([0, 0, 0]), TAIL, { dark: 0.8, lit: 0.2, bias: 2.4 });
+    /* twin cannons on its back */
+    const w = t.sub((p) => [p[0], p[1] + y - 4.1, p[2]]);
+    w.tube([0, -0.35, 0], [0, 0.05, 0], 0.85, 0.75, 10, FIT, { bias: 1.2 });
+    w.block([-0.85, 0.85, -0.95, 1], 0.05, [-0.6, 0.6, -0.6, 0.8], 0.95, col, { bias: 1.5 }, { left: louvres(0.2, 0.8, 0.25, 0.75, 2), right: louvres(0.2, 0.8, 0.25, 0.75, 2), top: seams(0.5) });
+    for (const s of [-1, 1]) {
+      w.tube([s * 0.45, 0.45, -0.8], [s * 0.45, 0.45, -2.2 + (g.rec ?? 0) * 0.3], 0.24, 0.2, 7, FIT, { bias: 1.7, det: seams(0.5) });
+      w.tube([s * 0.45, 0.45, -2.2], [s * 0.45, 0.45, -3], 0.15, 0.17, 6, FIT, { bias: 1.8 });
+    }
+    flash(w, [0, 0.45, -3.3], g.mf ?? 0, 1.8);
+  },
   apc(m, t, e, col, fine) {
     const run = S.calm ? 0 : e.t * 11,
       open = e.gv!.ramp ?? 0,
@@ -437,10 +505,10 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
 };
 
 /** the Guard's colours for the vehicles they drive */
-export const GUARD: Record<GroundType, string> = { jeep: '#7fe3f7', apc: '#5fc9f2', tank: '#63d8e6', heavy: '#5fd9f2', truck: '#8fd4ff' };
+export const GUARD: Record<GroundType, string> = { jeep: '#7fe3f7', apc: '#5fc9f2', tank: '#63d8e6', heavy: '#5fd9f2', truck: '#8fd4ff', hound: '#5fc9f2' };
 /** what makes one the Guard's: white bars across it, a pennant on a tall mast, and a blue lamp */
 function colours(m: Solid, type: GroundType, t: number) {
-  const [w, y, z] = ({ jeep: [1.2, 2.72, 2.4], apc: [1.5, 4.75, -1.6], tank: [1.5, 3.4, -2.2], heavy: [2, 5.2, -3], truck: [1.7, 5.6, -2] } as const)[type],
+  const [w, y, z] = ({ jeep: [1.2, 2.72, 2.4], apc: [1.5, 4.75, -1.6], tank: [1.5, 3.4, -2.2], heavy: [2, 5.2, -3], truck: [1.7, 5.6, -2], hound: [0.9, 5.4, 1.6] } as const)[type],
     f = S.calm ? 0 : Math.sin(t * 9) * 0.25;
   m.lines([0, 0.55].map((d): V3[] => [[-w, y, z - d], [0, y, z + 0.8 - d], [w, y, z - d]]), '#ffffff', 2.2, 1, 3);
   m.lines([[[-w, y - 0.6, z - 1], [-w, y + 3.6, z - 1.2]]], FIT, 1.2, 0.9, 2);
@@ -464,7 +532,7 @@ export function drawGround(e: Enemy, col = ECOL[e.type], guard = false) {
   DRAW[type](m, t, e, guard ? GUARD[type] : col, fine);
   if (guard) colours(m, type, e.t);
   /* dust thrown up behind */
-  if (!S.calm)
+  if (!S.calm && !e.gv?.up)
     for (let i = 0; i < 4; i++) {
       const k = (e.t * 1.6 + i / 4) % 1,
         s = i % 2 ? 1 : -1,

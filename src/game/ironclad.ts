@@ -7,7 +7,7 @@ import { popText } from '../render/fx';
 import { S as PS } from '../settings';
 import { G } from '../state';
 import type { AirFight, Boss, BossSeg, V3 } from '../types';
-import { bLocal, bWorld, levAim, look } from './bossShape';
+import { bLocal, bWorld, isTread, levAim, look } from './bossShape';
 import { shootAt } from './combat';
 import { ironArc, ironNose, IRON_POS } from './ironShape';
 import { aimYou } from './open';
@@ -35,9 +35,11 @@ export function ironDrive(b: Boss, f: AirFight, dt: number) {
     /* (parked while the missile goes up) */
     halt = b.phase !== 'fight' || (b.msl ?? 0) > 0,
     top = halt ? 0 : DRIVE * (Math.abs(off) > 1 ? 0.55 : 1),
-    turn = clamp(off, -STEER * dt, STEER * dt) * Math.min(1, v[0] / 8);
+    /* (the Juggernaut: slower for every track you've broken, and stuck once they've all gone) */
+    go = b.kind === 'juggernaut' ? [1, 0.7, 0.42, 0.18, 0][b.segs.filter((g) => isTread(g.i) && g.gone).length] : 1,
+    turn = clamp(off, -STEER * go * dt, STEER * go * dt) * Math.min(1, v[0] / 8);
   /* v: its speed, and how far its wheels have rolled */
-  v[0] += clamp(top - v[0], -14 * dt, 6 * dt);
+  v[0] += clamp(top * go - v[0], -14 * dt, 6 * dt);
   v[1] += v[0] * dt;
   b.yaw = wrap(y + turn);
   b.at = [at[0] - Math.sin(b.yaw) * v[0] * dt, at[1] - Math.cos(b.yaw) * v[0] * dt];

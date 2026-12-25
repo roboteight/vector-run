@@ -4,6 +4,8 @@ import { drawBastion } from './bossBastion';
 import { levBeam, levFar, levHides, levStands } from './bossLev';
 import { drawGunship } from './bossGunship';
 import { drawGyre } from './bossGyre';
+import { drawWar } from './bossWar';
+import { warLens } from '../game/warShape';
 import { drawIronclad } from './bossIron';
 import { drawHydra } from './bossHydra';
 import { CLOUD_T } from '../game/bastionShape';
@@ -15,7 +17,7 @@ import { hidden } from '../game/bossBody';
 import { spiderLens } from '../game/spiderShape';
 import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { bLocal, boxMesh, bWorld, look, segPos } from '../game/bossShape';
+import { isTread, bLocal, boxMesh, bWorld, look, segPos } from '../game/bossShape';
 import { mixW, shade } from '../settings';
 import { G } from '../state';
 import type { Boss, BossSeg, Mesh3, V3 } from '../types';
@@ -89,7 +91,10 @@ function bossExtras(b: Boss, fade: number) {
   else if (milExtras(b, fade)) {
     /* (the military bosses draw themselves: bossMil.ts) */
   } else if (b.kind === 'bastion') drawBastion(b, fade);
-  else if (b.kind === 'ironclad') drawIronclad(b, fade);
+  else if (b.kind === 'warmachine') {
+    drawWar(b, fade);
+    levBeam(b, fade, warLens(b), -1);
+  } else if (b.kind === 'ironclad') drawIronclad(b, fade);
   else if (b.kind === 'maw') drawGunship(b, fade);
   else if (b.kind === 'gyre') drawGyre(b, fade);
   else if (b.kind === 'widow') {
@@ -144,7 +149,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad';
+const solid = (b: Boss) => b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad' || b.kind === 'warmachine';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);
@@ -197,20 +202,22 @@ function milSeg(b: Boss, g: BossSeg, fade: number) {
     /* a piece going into the water: drawn cut off at the surface, and out of reach once it's all under */
     wet = water.on ? V.filter((v) => aboveWater(bWorld(v[0], v[1], v[2], 0)) < 0).length : 0;
   if (wet === V.length) return;
+  /* (the Juggernaut's tracks are drawn with its hull: here only their outline, as they're struck) */
+  const own = b.kind === 'juggernaut' && isTread(g.i);
   let E = EDGES.get(M.f);
   if (!E) EDGES.set(M.f, (E = meshEdges(M)));
   if (wet) {
     plates(faces, c, BCOL, fade, { dark: 0.12, lit: 0.42, lw: 1.6 });
-  } else if (Q && !rec.on) {
+  } else if (Q && !rec.on && !own) {
     plates(faces, c, BCOL, fade, { dark: 0.12, lit: 0.42, lw: 1 });
   }
   const edges = E,
     ec = g.hit > 0 ? HIT : BCOL;
-  if (!wet) paint(c, () => strokeQ(Q, edges, ec, 2, 0.3, fade));
+  if (!wet && (!own || g.hit > 0)) paint(c, () => strokeQ(Q, edges, ec, 2, 0.3, fade));
   /* (painted, so its near edge shows past the hull, but out of reach) */
   if (far) return;
   /* (in VR the piece is solid too, and tints orange when struck) */
-  if (rec.on && Q && !wet) {
+  if (rec.on && Q && !wet && !own) {
     const p = rec.parts[rec.parts.length - 1];
     if (p) Object.assign(p, { faces: M.f, fill: shade(BCOL, 0.55 * fade), flash: fl * 0.5 });
   }
@@ -263,8 +270,7 @@ const SEG_FACES = [
 
 export function bossDraw() {
   /* (a boss that goes into the water is cut off at its surface) */
-  /* (the Leviathan's lagoon, and the War Machine's while it wades: its legs stand in the water) */
-  water.on = !!G.boss?.def.sea || (G.boss?.kind === 'warmachine' && (G.boss.wade ?? 0) > 0.02);
+  water.on = !!G.boss?.def.sea;
   /* (and the Leviathan's hull hides what's behind it) */
   const lev = G.boss?.kind === 'leviathan';
   occ.test = lev ? levHides() : G.af?.bs && G.boss && solid(G.boss) ? hides(G.boss) : null;
@@ -394,6 +400,11 @@ function drawBoss() {
   if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
   /* (the Gyre, with its plates shut over it) */
   if (b.kind === 'gyre' && b.orb) {
+    b.core.sx = null;
+    return;
+  }
+  /* (the War Machine's, behind the doors in its chest) */
+  if (b.kind === 'warmachine' && b.open < 0.05) {
     b.core.sx = null;
     return;
   }

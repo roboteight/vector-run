@@ -2,13 +2,14 @@
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
-import { BIOME, GUN, H, W } from '../config';
+import { BIOME, END, GUN, H, W } from '../config';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
 import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, saveCp, sectorCp } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
-import { tourClear, tourSector, tourSeed } from '../game/tour';
+import { look } from '../game/bossShape';
+import { tourClear, tourLeft, tourSector, tourSeed } from '../game/tour';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
@@ -214,6 +215,7 @@ export function clear() {
   setMode('clear');
   /* (dev only: tick it off on the play-anything page) */
   if (import.meta.env.DEV) tourClear(!!G.tr?.cp);
+  if (G.sector >= END && !(import.meta.env.DEV && devParam('free') && tourLeft())) return won();
   const to = nextSector();
   G.shield = Math.min(maxShield(), G.shield + 1);
   sectorCp();
@@ -229,7 +231,25 @@ export function clear() {
   tone(440, 880, 0.4, 'triangle', 0.12);
 }
 
+/** the last boss is down: you've won */
+function won() {
+  setMode('over');
+  G.live = false;
+  /* (nothing left to carry on from) */
+  G.cp = undefined;
+  clearCp();
+  setSaved({});
+  const nb = G.score > best && !G.tr?.cheat;
+  if (nb) setBest(G.score);
+  overNb = nb;
+  overWon = true;
+  overMenu();
+  announce(`You win! ${look.name} was the last of them. Score ${G.score}.`);
+  track('run_won', { sector: G.sector, score: G.score });
+  [523, 659, 784, 1047].forEach((q, i) => tone(q, q, i === 3 ? 0.9 : 0.22, 'triangle', 0.12, i * 0.18));
+}
 export function over() {
+  overWon = false;
   setMode('over');
   G.live = false;
   /* (a run with cheats earns no best score, as it earns no trophies) */
@@ -241,11 +261,18 @@ export function over() {
   track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
 }
-let overNb = false;
+let overNb = false,
+  overWon = false;
 function overMenu() {
   const nb = overNb,
     note = G.tr?.cheat ? ' Cheats were used, so it doesn\'t count as a best score.' : '',
     cp = G.cp;
+  if (overWon)
+    return show(
+      'You win!',
+      `All ${END} bosses are down, and ${look.name} was the last of them. Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}.${note} Harder rounds are on the way.`,
+      [['Play again', 'new'], ['Main menu', 'title'], [trophyLabel(), 'trophies'], ...vrBtn()],
+    );
   show(
     'Run over',
     G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,

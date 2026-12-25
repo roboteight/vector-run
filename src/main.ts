@@ -1,11 +1,11 @@
 /* Vector Run entry point: wire up the page, then run the frame loop. */
 import { spawnWave } from './game/update';
 import { initAirOffer } from './game/airfight';
-import { initWarPrompt } from './game/warCharge';
 import './style.css';
 import { makeRun } from './game/run';
 import { initInput } from './input';
 import { step } from './loop';
+import { END } from './config';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { $ } from './dom';
@@ -36,7 +36,7 @@ function frame(now: number) {
 }
 
 function start(d?: Saved) {
-  setSaved(d && d.sector ? d : {});
+  setSaved(d && d.sector && d.sector <= END ? d : {});
   /* a non-live run plays behind the title menu */
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
   titleMenu();
@@ -45,7 +45,6 @@ function start(d?: Saved) {
 
 initOptions();
 initAirOffer();
-initWarPrompt();
 initInput();
 initPwa();
 initFullscreen(pause);

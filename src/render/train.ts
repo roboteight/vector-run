@@ -4,7 +4,8 @@
 import { nearAim } from './nearAim';
 import { ECOL, F, FAR, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
-import { carPose, engineBare, MUZ, partYaw, TRAIN_COL } from '../game/trainShape';
+import { carPose, engineBare, HALF, halfOf, MUZ, partYaw, TRAIN_COL } from '../game/trainShape';
+import { dY } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { TrainCar, TrainPart, V3 } from '../types';
@@ -19,16 +20,16 @@ const COL = TRAIN_COL,
   /** the bolted-on armour: cold steel against the train's hot orange */
   STEEL = '#a9c0ea';
 
-function underframe(m: Solid, run: number) {
-  m.box([-2.9, 2.9, -10.2, 10.2], 1.2, 2.1, COL, { dark: 0.08, lit: 0.2 }, { left: piping(0.35), right: piping(0.35) });
+function underframe(m: Solid, run: number, L: number) {
+  m.box([-2.9, 2.9, -L + 0.2, L - 0.2], 1.2, 2.1, COL, { dark: 0.08, lit: 0.2 }, { left: piping(0.35), right: piping(0.35) });
   for (const s of [-1, 1])
-    for (const z of [-8, -5.2, 5.2, 8]) {
+    for (const z of [2.4 - L, 5.2 - L, ...(L > 18 ? [-1.4, 1.4] : []), L - 5.2, L - 2.4]) {
       m.tube([s * 2.2, 1, z], [s * 2.7, 1, z], 1, 1, 8, COL, { dark: 0.06, lit: 0.16, lw: 0.8 });
       m.lines([[[s * 2.75, 1 + Math.cos(run) * 0.8, z + Math.sin(run) * 0.8], [s * 2.75, 1 - Math.cos(run) * 0.8, z - Math.sin(run) * 0.8]]], COL, 0.8, 0.6, 0.4);
     }
   /* the coupling and buffers at its back */
-  m.lines([[[0, 1.6, -10.2], [0, 1.6, -12.6]]], COL, 2);
-  for (const s of [-1, 1]) m.tube([s * 1.8, 1.7, -10.2], [s * 1.8, 1.7, -11], 0.45, 0.6, 6, COL, { bias: 0.3 });
+  m.lines([[[0, 1.6, -L + 0.2], [0, 1.6, -L - 2.2]]], COL, 2);
+  for (const s of [-1, 1]) m.tube([s * 1.8, 1.7, -L + 0.2], [s * 1.8, 1.7, -L - 0.6], 0.45, 0.6, 6, COL, { bias: 0.3 });
 }
 /** sloped armour with louvres, seams and a pipe run down each side */
 const side = dets(louvres(0.06, 0.24, 0.2, 0.75, 5), louvres(0.76, 0.94, 0.2, 0.75, 5), seams(0.3, 0.5, 0.7), piping(0.12, 0.3, 0.7));
@@ -69,8 +70,8 @@ function slabSide(s: number, m: Solid, y0: number, y1: number, in0: number, in1:
   }
 }
 /** a thick bulkhead across its back end, with hazard chevrons */
-const bulkhead = (m: Solid, y1: number, o: Look) =>
-  m.block([-3.5, 3.5, -10.9, -10.3], 1.5, [-2.9, 2.9, -10.6, -10], y1, STEEL, { dark: 0.12, lit: 0.36, ...o, bias: 0.8 }, {
+const bulkhead = (m: Solid, y1: number, o: Look, L = HALF, w = 3.5) =>
+  m.block([-w, w, -L - 0.5, -L + 0.1], 1.5, [0.6 - w, w - 0.6, -L - 0.2, -L + 0.4], y1, STEEL, { dark: 0.12, lit: 0.36, ...o, bias: 0.8 }, {
     back: (q) => [0.15, 0.35, 0.55, 0.75].flatMap((u) => [[q(u, 0.08), q(u + 0.06, 0.2), q(u + 0.12, 0.08)], [q(u, 0.92), q(u + 0.06, 0.8), q(u + 0.12, 0.92)]]),
   });
 /** the plates round a gun that have to be shot off first: two cheeks either side of its barrels and a slab down each
@@ -130,7 +131,8 @@ function gunPart(m: Solid, c: TrainCar, p: TrainPart, t: number) {
     if (chg) g.glow([0, 1.4, -10.8], 1 + chg * 3, '#ff5a3d', chg, 4);
     if (mf) g.glow([0, 1.4, -11], 5, '#ffe14d', mf * 8, 4);
   } else if (p.kind === 'hut') {
-    const h = m.sub((q) => q, hot);
+    const dz = p.p[2] - 8.4,
+      h = m.sub((q) => [q[0], q[1], q[2] + dz], hot);
     if (p.arm != null) {
       h.block([-3.2, 3.2, 5.7, 6.3], 2.7, [-2.6, 2.6, 6.2, 6.7], 6.1, STEEL, { dark: 0.16, lit: 0.42, lw: 1.3, bias: 1 }, { back: dets(bolts, seams(0.33, 0.66)) });
       for (const s of facing(c)) h.block(s > 0 ? [3, 3.5, 6.6, 10] : [-3.5, -3, 6.6, 10], 2.7, s > 0 ? [2.5, 3, 6.9, 9.7] : [-3, -2.5, 6.9, 9.7], 6.1, STEEL, { dark: 0.16, lit: 0.42, lw: 1.3, bias: 1.2 }, { left: bolts, right: bolts });
@@ -147,7 +149,8 @@ function drawCar(c: TrainCar) {
     run = S.calm ? 0 : c.z * 0.9,
     o: Look = burnt ? { dark: 0.05, lit: 0.12 } : {},
     live = (q: TrainPart) => !q.gone;
-  underframe(m, run);
+  const L = halfOf(c);
+  underframe(m, run, L);
   if (c.kind === 'gat' || c.kind === 'msl' || c.kind === 'can') {
     const y1 = { gat: 6.4, msl: 4.4, can: 4.6 }[c.kind];
     hull(m, y1, o);
@@ -159,13 +162,22 @@ function drawCar(c: TrainCar) {
   if (c.kind === 'can') {
     m.block([-2.5, 2.5, 6.4, 9.2], 4.6, [-2, 2, 6.8, 8.8], 6.4, COL, o, { left: louvres(0.15, 0.85, 0.2, 0.8, 3), right: louvres(0.15, 0.85, 0.2, 0.8, 3) });
   } else if (c.kind === 'flat') {
-    slabs(c, m, 2.1, 3.7, 3.4, 3.3, -9.8, 9.8, o);
-    bulkhead(m, 3.6, o);
-    /* the deck: a landing circle where each drone stands, hazard bars down the sides */
-    m.box([-3.4, 3.4, -10, 10], 2.1, 2.7, COL, o, { left: (q) => Array.from({ length: 12 }, (_, i) => [q(i / 12, 0), q(i / 12 + 0.05, 1)]), right: (q) => Array.from({ length: 12 }, (_, i) => [q(i / 12, 0), q(i / 12 + 0.05, 1)]) });
+    /* the deck: long enough for its Screamers nose to tail, hazard bars down the sides */
+    const bars: Det = (q) => Array.from({ length: Math.round(L * 1.2) }, (_, i) => [q((i * 0.83) / L, 0), q((i * 0.83) / L + 0.6 / L, 1)]);
+    slabs(c, m, 1.2, 2.5, 4.3, 4.2, 0.6 - L, L - 0.6, o, Math.round(L / 2.6));
+    bulkhead(m, 3.6, o, L, 4.4);
+    m.box([-4.3, 4.3, 0.4 - L, L - 0.4], 2.1, 2.7, COL, o, { left: bars, right: bars, top: seams(0.2, 0.8) });
     for (const d of c.parts)
-      if (d.kind === 'drone') m.lines([Array.from({ length: 13 }, (_, i): V3 => [Math.cos(i * 0.5236) * 2.6, 2.74, d.p[2] + Math.sin(i * 0.5236) * 2.6])], burnt ? COL : '#ffe14d', 1, 0.8, 0.4);
-    if (burnt) m.block([-2.6, 2.6, 6.8, 9.8], 2.7, [-1.4, 2, 7.4, 9], 4.2, COL, o);
+      if (d.kind === 'drone') {
+        /* the cradle each one sits in, a padded saddle under its nose and its tail, and its berth marked out round it */
+        const z = d.p[2];
+        for (const e of [-2.2, 2.4]) {
+          m.block([-2.1, 2.1, z + e - 0.6, z + e + 0.6], 2.7, [-1, 1, z + e - 0.45, z + e + 0.45], 3.95, STEEL, { dark: 0.14, lit: 0.4, ...o, bias: 0.4 }, { left: seams(0.5), right: seams(0.5) });
+          for (const x of [-1, 1]) m.block(x > 0 ? [0.7, 1.7, z + e - 0.45, z + e + 0.45] : [-1.7, -0.7, z + e - 0.45, z + e + 0.45], 3.9, x > 0 ? [1.4, 1.8, z + e - 0.35, z + e + 0.35] : [-1.8, -1.4, z + e - 0.35, z + e + 0.35], 4.7, STEEL, { dark: 0.14, lit: 0.4, ...o, bias: 0.6 });
+        }
+        for (const x of [-1, 1]) m.lines([[[x * 3.2, 2.74, z - 4.9], [x * 3.9, 2.74, z - 4.9], [x * 3.9, 2.74, z + 6.2], [x * 3.2, 2.74, z + 6.2]]], burnt ? COL : '#ffe14d', 1, 0.8, 0.4);
+      }
+    if (burnt) m.block([-2.6, 2.6, L - 3.6, L - 0.6], 2.7, [-1.4, 2, L - 3, L - 1.4], 4.2, COL, o);
   } else if (c.kind === 'loco') {
     /* the engine: a long armoured hood under slab plating, a ram and wedge of a nose, a cab, and stacks glowing hot */
     slabs(c, m, 2.1, 5.2, 3.4, 3.15, -9.8, 8.6, o);
@@ -206,15 +218,16 @@ function drawCar(c: TrainCar) {
     /* gutted and burning */
     for (let i = 0; i < 6; i++) {
       const k = S.calm ? 0.4 : (t * 0.9 + i / 6) % 1,
-        z = -8 + i * 3.2;
+        z = (i / 5 - 0.5) * 1.55 * L;
       m.glow([Math.sin(i * 2.1) * 1.6, 3.4 + k * 5, z], 2 + k * 1.6, k < 0.45 ? '#ff8a2a' : '#7a6a60', 0.65 * (1 - k), 1);
     }
   }
   m.paint();
   for (const q of c.parts) {
     if (q.kind === 'drone' && live(q)) {
+      /* (square to the deck: turned, tilted and tipped with its car, looking back down the train) */
       const w = p.at(q.p);
-      drawDrone(w[0], w[1], w[2], 0, t, q.hit > 0, SCREAMER, undefined, 0, 1);
+      drawDrone(w[0], w[1], w[2], c.roll ?? 0, t, q.hit > 0, SCREAMER, p.h + Math.PI, -Math.atan(dY(c.z)), 1);
     }
     place(q, p.at);
   }

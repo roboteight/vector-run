@@ -106,7 +106,7 @@ function launch(i: number, o: OnScreen | null, kind: Missile['kind']) {
 /* ---------- missiles in a dogfight ---------- */
 /** they fly through the arena itself there: you and what you're after both turn, so steering them across the screen loses
     them (circling the War Machine you face it all the time, and the screen will do) */
-const inAir = () => airOn() && G.af!.ph === 'fight' && !G.af!.wm;
+const inAir = () => airOn() && G.af!.ph === 'fight';
 const airSpot = (o: Target): V3 | null => {
   const p = (o as Enemy).ap,
     b = G.boss;

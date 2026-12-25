@@ -95,6 +95,12 @@ export function streetsAt(L: Level, z: number): number[] {
 /** the rail's line before any crossings between streets: what a city is laid out from */
 /** the rail's own line. Over a suspension bridge it runs dead straight, and bends back into its curves beyond either end */
 const line = (ws: Wav[], z: number) => {
+  /* (and the ocean is level: the rail holds its height from the shore on) */
+  const s = G.L.sea;
+  if (s && ws === G.L.py && z > s.z0 - 160) {
+    const k = ease(Math.min(1, (z - s.z0 + 160) / 160));
+    return sum(ws, z) * (1 - k) + sum(ws, s.z0) * k;
+  }
   const b = G.L.convoy?.br,
     E = 130;
   if (!b || z < b.z0 - E || z > b.z1 + E) return sum(ws, z);

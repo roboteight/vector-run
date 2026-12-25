@@ -6,11 +6,11 @@
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { orbTime } from '../level/orbs';
-import { groundAt, X, Y, zoneAt } from '../level/track';
+import { dX, groundAt, X, Y, zoneAt } from '../level/track';
 import { boom } from '../render/fx';
 import { S as PS } from '../settings';
 import { G } from '../state';
-import type { Boss, Target } from '../types';
+import type { Boss, Target, V2 } from '../types';
 import { cs, toScr } from '../render/camera';
 import { F, H, W } from '../config';
 import { radio } from '../ui/radio';
@@ -33,7 +33,11 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   /** or, when it means to come back, to break off to one side: how long */
   LOOP = 3.4,
   /** how far out to the side it comes in from and goes off to, well out of view at that distance (in a headset too) */
-  WIDE = 520;
+  WIDE = 520,
+  /** arriving to be fought: how long it rolls in for, then sits there facing you, and how far off it is when the fight is offered */
+  IN = 4,
+  SIT = 1.3,
+  OFF = 250;
 /** how far across it has to be from the track there to be `x` to the side of straight ahead of you. (On a bend, the track itself may be well off
     to one side, and then it would seem to go off one way and come back the other) */
 const across = (z: number, x: number) => x - cs(X(z), Y(z), z)[0];
@@ -88,6 +92,23 @@ const openTo = (z: number) => {
   for (let q = G.z; q < z; q += 20) if (zoneAt(G.L, q) !== 'field') return false;
   return true;
 };
+/** the end of its sector: it rolls in to be fought, from the side it last went off to (or from up the line, if that's where it went), brakes, and
+    swings round to face you. The boss fight starts from exactly there: see `arrived` */
+export function arrive() {
+  const z1 = G.z + G.v * (IN + SIT),
+    yaw = Math.atan(dX(z1)),
+    end: V2 = [X(z1) + Math.sin(yaw) * OFF, z1 + Math.cos(yaw) * OFF],
+    side = G.orbSide ?? (Math.random() < 0.5 ? -1 : 1),
+    z = side ? G.z + 430 : end[1] + 270,
+    from: V2 = [X(z) + (side ? across(z, side * 560) : 30), z],
+    where = side < 0 ? 'on the left' : side > 0 ? 'on the right' : 'dead ahead';
+  G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / 13))), kind: 'arrive', t: 0, T: IN + SIT, side, d: z - G.z, fire: 99, q: [], x: 0, to: 0, way: [from, end] };
+  radio('copilot', `Here it comes, ${where}!`, 'It’s not running this time. Get ready!');
+  announce(`The giant armoured ball is rolling in ${where} to face you.`);
+  tone(44, 66, IN, 'sawtooth', 0.1);
+}
+/** it has rolled in and stopped: hand it over to the boss fight just as it stands */
+export const arrived = () => (G.orb?.kind === 'arrive' && G.orb.t >= G.orb.T ? G.orb.b : null);
 export function stepOrb(dt: number, on: boolean) {
   const list = G.L.orbs ?? [];
   if (!G.orb) {
@@ -97,13 +118,13 @@ export function stepOrb(dt: number, on: boolean) {
     at.done = 1;
     const far = at.kind === 'far',
       chase = at.kind === 'chase',
-      side = G.orbSide ?? (Math.random() < 0.5 ? -1 : 1),
+      side = G.orbSide || (Math.random() < 0.5 ? -1 : 1),
       again = G.orbSide != null,
       /* (it only goes off up the line if that's open ground all the way) */
       last = !far && !list.some((o) => !o.done && o.z > G.z) && openTo(G.z + G.v * orbTime(at.kind) + 620),
       where = side < 0 ? 'left' : 'right';
     /* (in on one side, off on the other) */
-    G.orbSide = -side;
+    G.orbSide = last ? 0 : -side;
     G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / 13))), kind: at.kind, t: 0, T: orbTime(at.kind), side, d: far ? 420 : chase ? FROM : 260, fire: chase ? 2.2 : 1.3, q: [], x: 0, last, to: last ? 0 : -side };
     if (far) {
       const seen = list.filter((q) => q !== at && q.done && q.kind === 'far').length;
@@ -127,14 +148,22 @@ export function stepOrb(dt: number, on: boolean) {
     S = b.S || 1;
   o.t += dt;
   b.t += dt;
-  if (o.t > o.T || G.boss || G.af || G.cave || G.train) {
+  if ((o.t > o.T && o.kind !== 'arrive') || G.boss || G.af || G.cave || G.train) {
     G.orb = null;
     return;
   }
   const z0 = b.z,
     x0 = b.ox,
     first = !z0;
-  if (o.kind === 'cross') {
+  if (o.way) {
+    /* in from the side in a long curve, slowing all the way, then stock still while you close on it */
+    const k = Math.min(1, o.t / IN),
+      e = 1 - (1 - k) ** 2,
+      [p, q] = o.way,
+      wz = p[1] + (q[1] - p[1]) * e + Math.sin(k * 3.1416) * (o.side ? 50 : 0);
+    o.d = wz - G.z;
+    b.ox = p[0] + (q[0] - p[0]) * e + (o.side ? 0 : Math.sin(k * 6.283) * 22 * (1 - k)) - X(wz);
+  } else if (o.kind === 'cross') {
     /* right across in front of you, closing as it goes, and off the other side */
     const k = o.t / o.T,
       /* (the last time, it turns up the line instead) */
@@ -173,16 +202,26 @@ export function stepOrb(dt: number, on: boolean) {
   /* (over a dip or a rise in the ground it rides up smoothly) */
   const h = groundAt(b.z) + BALL * S;
   b.oy = first ? h : b.oy + (h - b.oy) * Math.min(1, dt * 5);
+  if (first && o.way) b.yaw = Math.atan2(o.way[0][0] - o.way[1][0], o.way[0][1] - o.way[1][1]);
   if (first || !dt) return;
   const vx = (b.ox - x0) / dt,
     vz = (b.z - z0) / dt;
   /* it points the way it's going, and turns as fast as it's moving */
-  b.yaw = wrap((b.yaw ?? 0) + clamp(wrap(Math.atan2(-vx, -vz) - (b.yaw ?? 0)), -4 * dt, 4 * dt));
+  const face = o.way && o.t > IN - 0.3 ? Math.atan(dX(G.z)) : Math.atan2(-vx, -vz);
+  b.yaw = wrap((b.yaw ?? 0) + clamp(wrap(face - (b.yaw ?? 0)), -4 * dt, 4 * dt));
   b.rla = (b.rla ?? 0) + (Math.hypot(vx, vz) / (BALL * S)) * dt;
   crush(b, z0, on);
   if (o.kind === 'far') return;
   /* the Guard comes in after it */
   if (on && o.kind === 'chase' && o.t >= 2.4 && o.t - dt < 2.4) scramble();
+  if (o.way) {
+    /* (it slams to a stop) */
+    if (o.t >= IN && o.t - dt < IN) {
+      crunch(0.5, 0.8, 420);
+      tone(58, 30, 0.6, 'sine', 0.16);
+      if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.25);
+    }
+  }
   if (!PS.calm && Math.abs(o.d) < 60) G.shake = Math.max(G.shake ?? 0, 0.08);
   asBoss(b, () => guns(dt, on));
 }

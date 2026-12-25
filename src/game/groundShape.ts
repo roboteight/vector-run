@@ -19,6 +19,7 @@ export const GROUND: Record<GroundType, Spec> = {
   apc: { h: 3, w: 2.9, hold: 40, piv: [0, 4.6, 1], muz: [[0, 0.5, -3.2]] },
   tank: { h: 2.7, w: 3.2, hold: 42, piv: [0, 3.1, 0.4], muz: [[0, 0.9, -7.4]] },
   heavy: { h: 4.4, w: 5, hold: 56, piv: [0, 5, 1], muz: [[-1.3, 1.5, -11.5], [1.3, 1.5, -11.5], [-3.9, 2.4, -1.5], [3.9, 2.4, -1.5]] },
+  hound: { h: 3.6, w: 2, hold: 42, piv: [0, 5.5, -0.2], muz: [[-0.45, 0.45, -3], [0.45, 0.45, -3]] },
   truck: { h: 3, w: 2.7, hold: 42, piv: [0, 5, 3], muz: [[0, 0, 0]] },
 };
 export const isGround = (t?: EnemyType): t is GroundType => !!t && t in GROUND;
@@ -41,9 +42,9 @@ export function pose(e: Enemy) {
     };
   }
   const h = Math.atan(dX(e.z)) + (e.gv?.yw ?? 0),
-    base: V3 = [X(e.z) + e.ox, Y(e.z) + floor(e.z), e.z],
+    base: V3 = [X(e.z) + e.ox, Y(e.z) + floor(e.z) + (e.gv?.up ?? 0), e.z],
     /* (nose down a slope) */
-    sl = dY(e.z) + floor(e.z + 0.5) - floor(e.z - 0.5);
+    sl = e.gv?.up ? (e.gv.pt ?? 0) : dY(e.z) + floor(e.z + 0.5) - floor(e.z - 0.5);
   return {
     h,
     at: (p: V3): V3 => {

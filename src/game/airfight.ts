@@ -10,6 +10,7 @@
    In VR the offer and the steering are the headset's own (vr/vr.ts): you steer with a thumbstick, so the reticle
    only aims; the view stays level and eases after your craft's nose, turns are gentler, and the trip back to the rail
    happens in the dark, all for comfort. */
+import { atSea } from '../level/ocean';
 import { isPlane, isUnit, planeName, planeSpd, wantLifter } from './fliers';
 import { heldStep, krakenHolds } from './kraken';
 import { ALLY, F, H, KINDS, pickSpecial, TYPES, W } from '../config';
@@ -33,11 +34,10 @@ import { vr } from '../vr/flag';
 import { hurt, kill, makePu, rate, target } from './combat';
 import { maxShield } from './upgrades';
 import { carrierFoeDown, carrierTargets, carrierPush, carrierStay, foeHp, openAhead } from './carrier';
-import { bWorld, look } from './bossShape';
+import { look } from './bossShape';
 import { WATER } from './eel';
 import { cvWorld } from './carrierShape';
 import { over } from '../ui/menu';
-import { backPrompt, circleGuns } from './warCharge';
 
 /** (round a boss in the open) the arena */
 const R_BOSS = 430,
@@ -123,15 +123,6 @@ export function offerAirFight(quiet = false, boss = false) {
   );
   tone(520, 780, 0.18, 'square', 0.05);
 }
-/** the War Machine's charge, and you chose to fight: break off the rail and circle it, in the open round it */
-export function circleBoss() {
-  if (G.af || !G.boss) return;
-  offerAirFight(true);
-  const f = G.af as AirFight | null;
-  if (!f) return;
-  f.wm = 1;
-  enter();
-}
 /** a boss that's fought in the open has come: choose to fly free, or stay on the rail and circle it. (With Dogfights off,
     you stay on the rail without being asked) */
 export function offerBoss() {
@@ -156,16 +147,6 @@ function offerText(boss: boolean) {
   $('#dfo-b').hidden = boss;
   $('#dfo-stay').textContent = boss ? 'Stay on the rail and circle it' : 'Stay on Rail';
   $('#dfo-h').textContent = boss ? 'or aim up and hold to fly free' : 'or aim up and hold to join';
-}
-/** circling the War Machine: back to the rail (from its prompt, or when time's up) */
-export function circleBack() {
-  const f = G.af;
-  if (!f?.wm || f.ph !== 'fight') return;
-  backPrompt(false);
-  f.ph = 'back';
-  f.t = 0;
-  f.from = { p: [...f.p], yaw: f.yaw, pitch: f.pitch };
-  announce('Returning to the rail.');
 }
 function offerOff() {
   const el = $('#h-dfo');
@@ -255,18 +236,19 @@ function enter() {
   f.z0 = z0;
   f.ground = Y(z0) + groundAt(z0);
   f.city = [0, 60, 120].some((d) => biomeAt(z0 + d) === 'city');
+  /* (wherever you break off over water, it's water below you) */
+  const wet = biomeAt(z0);
+  f.open = atSea(G.L, z0);
+  if (!f.bs && (wet === 'lake' || wet === 'bridge')) {
+    f.sea = true;
+    f.ground = Y(z0) + (wet === 'bridge' ? -50 : WATER);
+  }
   f.floor = f.ground + FLOOR;
   f.ceil = f.ground + CEIL;
   f.c = [X(z0) + Math.sin(yaw) * 170, f.ground + 70, z0 + Math.cos(yaw) * 170];
   /* (with a carrier, the arena is round it: wider, and high enough to fly under it) */
   const cv = G.cv;
-  if (f.wm && G.boss) {
-    /* (round the War Machine: a tighter ring, low enough to strafe its flanks) */
-    const w = bWorld(0, 0, 0, G.boss.yaw ?? 0);
-    f.c = [w[0], f.ground + 45, w[2]];
-    f.R = 190;
-    f.ceil = f.ground + 110;
-  } else if (cv) {
+  if (cv) {
     /* (centred between you and it, so you start well inside) */
     f.c = [(cv.p[0] + X(z0)) / 2, f.ground + 70, (cv.p[2] + z0) / 2];
     f.R = R_CV;
@@ -283,6 +265,9 @@ function enter() {
     f.ceil = f.ground + (k === 'leviathan' ? 260 : k === 'hydra' ? 240 : 190);
     f.R = k === 'leviathan' ? R_LEV : k === 'hydra' ? R_HYDRA : R_BOSS;
     f.c = [X(z0) + Math.sin(yaw) * away, f.ground + 40, z0 + Math.cos(yaw) * away];
+    /* (one that's come in on its own is fought where it stands) */
+    const b = G.boss;
+    if (b.here) f.c = [X(b.z) + b.ox, f.ground + 40, b.z];
   }
   f.p = [X(z0) + (G.dx || 0), Y(z0) + (G.lift || 0), z0];
   f.yaw = yaw;
@@ -322,7 +307,7 @@ function enter() {
     e.hp = Math.max(e.hp, foeHp(e.type, cv?.lvl ?? Math.max(0, G.sector - 3)));
   }
   /* (now and then a transport has come with them, well back) */
-  if (!f.bs && !f.wm && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
+  if (!f.bs && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
   /* your Guard squadron comes with you */
   for (const s of [...(G.dog?.ships ?? []), ...(G.wing?.ships ?? []).map((w, i) => ({ ...w, seed: i * 2.3 + 1, down: undefined }))].slice(0, SQUAD))
     if (s.down == null) {
@@ -354,7 +339,7 @@ function enter() {
   G.dog = G.wing = null;
   G.afk = 1;
   /* vehicles on the ground below, wherever there is any */
-  if (!f.wm && !f.bs && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
+  if (!f.bs && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
   if (f.bs && G.boss?.kind === 'leviathan') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Its guns are armoured. Take out two of its turbines first!');
   else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its legs, bottom joint first. Take out four and it comes down!');
   else if (f.bs && G.boss?.kind === 'bastion') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Break one of its knees to bring it down, then hit the reactor in its chest. If it squats, get ready to roll!');
@@ -367,7 +352,7 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'hydra') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Three heads, and they strike in turn. Take them off one at a time.');
   else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
   else if (f.bs && G.boss?.kind === 'juggernaut') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the rails on that cannon. When they light up, move!');
-  else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, ${look.name}, and it’s coming straight for you!`, 'Roll when it charges, and shoot off its flank panels.');
+  else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, look up! ${look.name}!`, 'Four arms, four weapons. Take them off it one at a time!');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
   else radio(
     'guard',
@@ -398,23 +383,6 @@ function rollSwoop() {
   f.roll0 = off;
   f.p[0] += Math.cos(f.yaw) * side;
   f.p[2] -= Math.sin(f.yaw) * side;
-}
-/** slide round a point in a ring of this radius at this height, nose turned in to face it */
-function orbit(c: V3, R0: number, y: number, look: number, dt: number, rdt: number) {
-  const f = G.af!,
-    r0 = Math.hypot(f.p[0] - c[0], f.p[2] - c[2]),
-    r = r0 + clamp((R0 - r0) * 0.8, -90, 90) * dt,
-    a = Math.atan2(f.p[0] - c[0], f.p[2] - c[2]) + ((vr.on ? VR_ORBIT : 55) / Math.max(40, r)) * dt,
-    py = f.p[1] + (y - f.p[1]) * Math.min(1, dt * 0.8);
-  f.p = [c[0] + Math.sin(a) * r, py, c[2] + Math.cos(a) * r];
-  const ly = Math.atan2(c[0] - f.p[0], c[2] - f.p[2]) + 0.06,
-    lp = Math.atan2(look - f.p[1], r);
-  f.yaw = wrap(f.yaw + wrap(ly - f.yaw) * Math.min(1, dt * 2.5));
-  f.pitch += (lp - f.pitch) * Math.min(1, dt * 2.5);
-  f.bank += (0.18 - f.bank) * Math.min(1, rdt * 2);
-  f.warn = 0;
-  f.spd = vr.on ? VR_ORBIT : 55;
-  rollSwoop();
 }
 /** locked on to one of the carrier's guns: hold off to its side of the ship, swaying so you're no easy target, with your
     nose on the gun. If it's round the far side, you slide round the hull to it */
@@ -576,34 +544,34 @@ function lockOn(o: Mark) {
   const f = G.af!;
   f.lock = o;
   f.cand = null;
-  f.brk = f.idle = f.want = 0;
+  f.brk = f.idle = f.want = f.lkA = 0;
   f.az = undefined;
   announce(`Locked on: ${isGun(o) ? 'carrier gun' : planeName(o.type)}.`);
   tone(880, 1320, 0.09, 'square', 0.04);
 }
-/** (Auto-follow) something to go after. In the headset: the carrier's guns and its fighters in turn, each until it's
-    destroyed. On a flat screen: a fighter for as long as there is one, and the carrier's guns only when there's none. Firing at a gun never takes you off a fighter; on a gun, aiming at a fighter takes you to that, and firing steadily
-    at another gun moves you on to it. Getting nowhere for a good while moves you on too, so you're never stuck */
+/** (Auto-follow) something to go after, and you stay on it until it's destroyed: fighters flying across your view never take you off it, so
+    your view doesn't swing from one to the next. In the headset: the carrier's guns and its fighters in turn. On a flat screen: a fighter
+    for as long as there is one, and the carrier's guns only when there's none. Aiming at another and firing steadily moves you on to
+    that (not with auto-fire, which shoots at whatever goes by), and so does getting nowhere for a good while, so you're never stuck */
 function autoLock(rdt: number) {
   const f = G.af!,
     was = f.lock;
+  f.lkA = (f.lkA ?? 0) + rdt;
   if (was && lockable(was)) {
     const t = aimedAt(),
       firing = inp.kFire || inp.pFire || inp.gFire.some(Boolean);
     f.idle = was.hit > 0 || t === was ? 0 : (f.idle ?? 0) + rdt;
-    if (!vr.on && isGun(was) && t && !isGun(t)) return lockOn(t);
-    f.want = (vr.on || isGun(was)) && t && t !== was && isGun(t) && firing ? (f.want ?? 0) + rdt : 0;
-    if (f.want > 0.6) return lockOn(t!);
-    /* (flat screen: always the closest fighter, unless you're busy with one of the guns) */
-    if (!vr.on && !(isGun(was) && f.idle < 3)) {
-      f.tgt = isGun(was) ? null : was;
-      const e = closest(rdt);
-      if (e && e !== was) return lockOn(e);
-    }
-    if (f.idle < 25) return;
+    f.want = t && t !== was && firing && (vr.on ? isGun(t) : !S.auto || isGun(was)) ? (f.want ?? 0) + rdt : 0;
+    if (f.want > 0.8) return lockOn(t!);
+    if (f.idle < (vr.on ? 25 : 14)) return;
   }
-  const near = (l: Mark[]) =>
-      l.filter((o) => o !== was && lockable(o)).sort((a, b) => dist(spot(a), f.p) - dist(spot(b), f.p))[0],
+  /* (the nearest, but sooner one ahead of you than one behind, and never one that's running if there's another) */
+  const far = (o: Mark) => {
+      const q = spot(o),
+        off = Math.abs(wrap(Math.atan2(q[0] - f.p[0], q[2] - f.p[2]) - f.yaw));
+      return dist(q, f.p) + (vr.on ? 0 : off * 130) + (!isGun(o) && o.ap!.mode === 'flee' ? 2000 : 0);
+    },
+    near = (l: Mark[]) => l.filter((o) => o !== was && lockable(o) && (isGun(o) || isFoe(o))).sort((a, b) => far(a) - far(b))[0],
     gun = near(carrierTargets()),
     foe = near(G.en);
   const next = (!vr.on || (was && isGun(was)) ? foe : gun) ?? gun ?? foe;
@@ -613,38 +581,6 @@ function autoLock(rdt: number) {
   else f.lock = null;
 }
 
-/** (flat screen) the closest live fighter: one in front of you before any behind, and one running away only if there's no
-    other. Another has to be clearly closer for a moment to take over, so it doesn't flicker between two. Never the
-    carrier's guns */
-function closest(rdt: number): Enemy | null {
-  const f = G.af!,
-    was = f.tgt && !f.tgt.gone && f.tgt.ap ? f.tgt : null,
-    far = (e: Enemy) => {
-      const a = e.ap!,
-        off = Math.abs(wrap(Math.atan2(a.x - f.p[0], a.z - f.p[2]) - f.yaw));
-      return dist(at(a), f.p) + (off > (e === was ? 1.3 : 0.85) ? 400 : 0) + (a.mode === 'flee' ? 2000 : 0);
-    };
-  let best: Enemy | null = null,
-    bd = Infinity;
-  for (const e of G.en)
-    if (e.ap && !e.gone && isFoe(e)) {
-      const d = far(e);
-      if (d < bd) {
-        bd = d;
-        best = e;
-      }
-    }
-  if (!was || !best || best === was) {
-    /* (after a change it settles for a moment before it can change again) */
-    f.swap = Math.min(0, (f.swap ?? 0) + rdt);
-    return best;
-  }
-  f.swap = bd < far(was) * 0.75 || (f.swap ?? 0) < 0 ? (f.swap ?? 0) + rdt : 0;
-  if (f.swap < 0.15) return was;
-  f.swap = -1;
-  tone(880, 1320, 0.07, 'square', 0.03);
-  return best;
-}
 /** (flat screen) how far you're steering for yourself, 0 to 1: not at all while your aim is near the fighter you're
     following or anywhere round the middle, and fully once it's well out toward the edge */
 function steering(e: Enemy | null): number {
@@ -793,7 +729,7 @@ const BOOST_SPD = 115,
 /** are you the one flying (not with Auto-follow, nor on the way in or out) */
 export const youFly = () => {
   const f = G.af;
-  return !!f && f.ph === 'fight' && !f.wm && flies(f);
+  return !!f && f.ph === 'fight' && flies(f);
 };
 /** a burst of speed; says whether it started (not while the last one is still recharging) */
 export function boost() {
@@ -813,7 +749,7 @@ export function thrust(down: boolean) {
   if (!f || mode !== 'play') return false;
   if (down) {
     if (youFly()) f.held = 0;
-    else if (f.ph === 'fight' && !f.wm && !f.bs) {
+    else if (f.ph === 'fight' && !f.bs) {
       /* (say why, rather than nothing happening) */
       popText(W / 2, H * 0.3, 'Boost needs Free flight', '#ffd23d', 1.6);
       announce('Boost and brake need Free flight, in Options.');
@@ -1005,21 +941,16 @@ function stepYou(dt: number, rdt: number) {
     [yr, pr] = go;
   } else if (f.ph === 'fight') {
     f.own = 0;
-    if (flies(f) || f.wm) f.lock = null;
+    if (flies(f)) f.lock = null;
     else autoLock(rdt);
     f.gun = !!f.lock && isGun(f.lock);
     /* (flying free, the one you were on is remembered from frame to frame) */
-    if (!flies(f) || f.wm) f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
+    if (!flies(f)) f.tgt = f.lock && !isGun(f.lock) ? f.lock : null;
     if (!f.tgt && !f.fol) f.lv = undefined;
-    if (flies(f) && !f.wm) {
+    if (flies(f)) {
       f.tgt = null;
       if (tagAlong(dt, rdt)) return;
       [yr, pr] = freeHand(rdt);
-    } else if (f.wm) {
-      /* round the War Machine, gunship-style: your craft slides round a ring about it with its nose turned in,
-         so it stays in your sights while you strafe its flanks and back */
-      orbit(f.c, 95, f.ground + 32 + Math.sin(f.t * 0.6) * 6, f.ground + 20, dt, rdt);
-      return;
     } else if (f.gun) {
       gunStation(f.lock as CarrierGun, dt, rdt);
       return;
@@ -1034,7 +965,9 @@ function stepYou(dt: number, rdt: number) {
         /* nose on it, so it stays in front of you (your speed holds you a little behind) */
         const dx = t.x - f.p[0],
           dz = t.z - f.p[2];
-        yr = clamp(wrap(Math.atan2(dx, dz) - f.yaw) * 3, -1.9, 1.9);
+        /* (and it swings round to a new one gently) */
+        const most = Math.min(1.5, 0.35 + (f.lkA ?? 9) * 0.9);
+        yr = clamp(wrap(Math.atan2(dx, dz) - f.yaw) * 2.4, -most, most);
         pr = clamp((Math.atan2(t.y - f.p[1], Math.hypot(dx, dz)) - f.pitch) * 2.4, -0.9, 0.9);
       } else if (t) {
         /* sit a little behind and above it, so it stays in front of you */
@@ -1483,16 +1416,6 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
   if (f.ph === 'in' && f.t >= IN_T) {
     f.ph = 'fight';
     f.t = 0;
-  } else if (f.ph === 'fight' && f.wm) {
-    /* circling the War Machine: after a while, the way back is offered (aim up and hold, or its button); you
-       go back anyway a little later, or as soon as it's down */
-    if (G.boss) circleGuns(G.boss, dt);
-    if (f.t > 14 && !f.bk) {
-      f.bk = 1;
-      backPrompt(true);
-    }
-    if (f.bk) f.up = !vr.on && aimY() < H * 0.22 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
-    if (!G.boss || G.boss.phase !== 'fight' || f.t > 26 || f.up > 0.45) circleBack();
   } else if (f.ph === 'fight' && !f.bs) {
     const left = G.en.filter((e) => e.ap && !e.gone).length,
       /* (it's never over while the carrier is there, unless it has been a wreck on the ground for a moment, or while anything it sent is
@@ -1597,7 +1520,6 @@ export function railAgain() {
 /** stop any dogfight (a run ends or restarts) */
 export function airOff() {
   offerOff();
-  backPrompt(false);
   G.cv = null;
   $('#h-clear').hidden = true;
   G.af = null;

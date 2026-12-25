@@ -982,7 +982,7 @@ function bar(p: V3, q: V3, r: number, col: string, a: number) {
 }
 /** the laser's beam, while it fires: from the lens across the track, sweeping, white hot in the middle */
 export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 10) {
-  if (b.lz !== 'fire' || b.segs[gun].gone) return;
+  if (b.lz !== 'fire' || b.segs[gun]?.gone) return;
   const land = (z: number) => (b.def.sea ? wy(z) : (G.af?.ground ?? 0)),
     from = bWorld(tip[0], tip[1], tip[2], 0),
     zt = G.z + G.v * 0.3,

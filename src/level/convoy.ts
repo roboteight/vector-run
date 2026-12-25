@@ -109,6 +109,6 @@ export function settleConvoy(L: Level, n: number) {
   /* (no rocks on its dirt road) */
   L.deco = L.deco.filter((d) => d.cr || !hit(d.z - 5, d.z + 5) || zoneAt(L, d.z) !== 'field' || Math.abs(d.x - trailX(L, d.z)) > 11 + d.r);
   const waves = L.waves;
-  L.waves = waves.filter((w) => !(['jeep', 'apc', 'tank', 'heavy'].includes(w.type) && hit(w.z - 60, w.z + 40)));
+  L.waves = waves.filter((w) => !(['jeep', 'apc', 'tank', 'heavy', 'hound'].includes(w.type) && hit(w.z - 60, w.z + 40)));
   if (L.waves.length < waves.length && broken(L, n).length) L.waves = waves;
 }

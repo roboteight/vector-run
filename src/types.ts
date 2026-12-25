@@ -8,11 +8,18 @@ export interface Mesh3 {
   f: number[][];
 }
 
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | UnitType | GroundType | 'pu';
+import type { BoatKind } from './render/boats';
+export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | UnitType | GroundType | SeaType | 'pu';
+/** the enemy's boats (game/navy.ts), and a gun mounted on a sea fortress */
+export type SeaType = 'wavebike' | 'gunboat' | 'hovercraft' | 'hydrofoil' | 'skimmer' | 'sub' | 'corvette' | 'destroyer' | 'mount';
+/** a sea fortress: where it stands, its guns, and how long ago it was finished off */
+export interface Fort { z: number; x: number; guns: Enemy[]; dead?: number; boom?: number }
+/** a ship or boat going about its business: which way it heads, whether it's far off on the horizon, and the ends of its water */
+export interface Ship { k: BoatKind; z: number; x: number; dir: number; far?: 1; lim?: [number, number]; off?: 1 }
 /** the bigger enemy planes (game/fliers.ts) */
 export type UnitType = 'lifter' | 'hornet' | 'vortex' | 'rook';
 /** vehicles that drive on the open range and through grid halls (game/ground.ts) */
-export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck';
+export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck' | 'hound';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke';
@@ -126,7 +133,11 @@ export interface Enemy extends Target {
       when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
   gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1;
     /** in a convoy: its row, from the back; and whether it got away */
-    con?: number; lost?: 1; on?: 1 };
+    con?: number; lost?: 1; on?: 1;
+    /** a robot dog: how long since it stopped to pounce, how far off the ground it is, how far its nose is up, and where it's jumping to (across, up) from how far off */
+    pn?: number; up?: number; pt?: number; to?: [number, number, number];
+    /** a gun on a sea fortress: whose, where on it, and whether it's one of the light ones */
+    fort?: Fort; at?: V3; side?: 1 };
   /** a vehicle under a dogfight: which way it faces in the world */
   gw?: number;
   /** a jumper: waiting on a roof, or in the air (t seconds in), from where to where */
@@ -171,7 +182,8 @@ export interface Enemy extends Target {
   /** a dragon's body ball broken loose when its head was shot: bouncing down the track toward you (its upward
       speed) */
   /** (cl: how fast it closes on you, whatever your own speed) */
-  drop?: { vy: number; cl: number };
+  /** (fl: seconds since it landed in water, where it floats) */
+  drop?: { vy: number; cl: number; fl?: number };
   /** an enemy fighter coming at you head-on, from far ahead, rather than up from behind */
   head?: 1;
   /** dragons and giant eels: this segment's place along the body counting only the segments left (so the body
@@ -430,7 +442,7 @@ export interface City {
   wires: { z: number; n: number; dk: number; ends: [WireEnd, WireEnd] }[];
 }
 /** what a sector is built round, and the two things that turn up in it more than usual (they change every sector) */
-export type Extra = 'gates' | 'ground' | 'towers' | 'eel' | 'dragons' | 'allies';
+export type Extra = 'gates' | 'ground' | 'towers' | 'eel' | 'dragons';
 export interface Fork {
   zc: number;
   /** 1: the branches split up and down (1 is up) instead of left and right (1 is right) */
@@ -456,6 +468,11 @@ export interface Level {
   flight?: (z: number) => void;
   px: Wav[];
   py: Wav[];
+  /** the open ocean (level/ocean.ts): where it begins, its fortresses, its ships, and the great bridge across it; and the fleet's battle */
+  sea?: { z0: number; forts: { z: number; x: number }[]; ships: Ship[]; br: number };
+  fleet?: { z: number; end: number; open: number };
+  /** boats out on the lagoons */
+  boats?: Ship[];
   len: number;
   cw: number;
   zones: Zone[];
@@ -533,6 +550,8 @@ export interface TrainCar {
   sd?: -1 | 1;
   kind: CarKind;
   z: number;
+  /** its half length, if it's longer than the others (a flatbed) */
+  half?: number;
   parts: TrainPart[];
   fireT: number;
   launchT: number;
@@ -815,21 +834,25 @@ export interface BossCore extends Target {
   max: number;
 }
 export interface Boss {
-  /** (the War Machine) seconds to its next charge and its next Vortex, whether that's been called out, and how its step lifts it */
+  /** it has come in on its own and is fought where it stands (the Gyre) */
+  here?: 1;
+  /** (the War Machine) seconds to its next big move and its next Vortex */
   ramN?: number;
   /** the Leviathan going down: seconds */
   sunk?: number;
-  /** the War Machine: how angry it is (0 to 2), its big moves so far, charges still to come in this run and whether this is one of them, a leap
-      (seconds, from and to) and how far off the ground it is */
+  /** the War Machine: which act of its fight it's in (0 to 2), its big moves so far, dives still to come in this run and whether this is one of them */
   stg?: number;
   bigN?: number;
+  /** (the War Machine) the big move it's making and for how long, how far its halo has opened (0 to 1) and turned, how long since it dropped out
+      of the sky, and which of its moves have been called out */
+  wa?: { k: 'slam' | 'sweep' | 'lance' | 'wake' | 'rage'; t: number };
+  halo?: number;
+  hsp?: number;
+  ent?: number;
+  told?: string[];
   runN?: number;
   again?: boolean;
-  jmp?: { t: number; from: [number, number]; to: [number, number] };
-  jy?: number;
   vxT?: number;
-  vxSaid?: 1;
-  wlk?: number;
   /** (the Gyre) which way it faced last frame */
   wasY?: number;
   kind: BossKind;
@@ -911,25 +934,7 @@ export interface Boss {
   chg?: number;
   rec?: number;
   /** its main turret's turn (radians from straight ahead) and the countdown to its next spell tracking you */
-  /** the War Machine: how far through its trot it is, how deep it's wading (0 to 1), its footfalls (dust or
-      splashes) and each leg's last place in its stride */
-  /** a carrier was called in (mid-sector, from sector 3), and the boss breaks off for it */
-  /** the War Machine's charge: asking (live prompt), fleeing, or the crash if you didn't answer */
-  wc?: { ph: 'ask' | 'flee' | 'crash'; t: number; up: number; dn: number } | null;
-  /** till its next charge, and its guns' next burst while you circle it */
-  wcT?: number;
-  wcG?: number;
-  cvAsk?: 1;
-  cvFlee?: 1;
   gait?: number;
-  /** the War Machine: how far it's down on its treads (0 to 1), and how far they've run */
-  knl?: number;
-  /** how far its body is bobbing up as it walks (boss units): its planted feet stay on the ground */
-  bob?: number;
-  run?: number;
-  wade?: number;
-  steps?: { p: V3; t: number; wet: number }[];
-  lph?: number[];
   ty?: number;
   trk?: number;
   /** how far a flying boss has climbed above its usual height to clear a crevasse's walls */
@@ -1191,7 +1196,9 @@ export interface AirFight {
   solo?: 1;
   /** (flying free round a boss) you've taken the controls */
   flown?: 1;
+  /** it's over water; and that water is the open ocean, with nothing on the horizon but ships */
   sea?: boolean;
+  open?: boolean;
   /** (it) your speed while carried round it, and how long the controls have been let go */
   cv?: V3;
   rest?: number;
@@ -1199,10 +1206,6 @@ export interface AirFight {
   way?: 1 | -1;
   /** it's over a city */
   city?: boolean;
-  /** circling the War Machine (from its charge), not a dogfight with bandits */
-  wm?: 1;
-  /** the way back to the rail has been offered (circling the War Machine) */
-  bk?: 1;
   ph: 'offer' | 'in' | 'fight' | 'back';
   /** fighters shot down since the last power-up */
   dry?: number;
@@ -1233,9 +1236,9 @@ export interface AirFight {
   want?: number;
   lkT?: number;
   brk?: number;
-  /** (flat screen) how long another fighter has been clearly closer than the one you're following; and how far you're
+  /** (flat screen) seconds since you locked on, so your nose swings round to it gently; and how far you're
       steering for yourself instead, 0 to 1 */
-  swap?: number;
+  lkA?: number;
   /** (W A S D) the stick those keys stand for, easing across */
   stick?: [number, number];
   own?: number;
@@ -1459,6 +1462,8 @@ export interface Game {
   /** friendly fighters on the scene */
   wing?: Wing | null;
   dog?: Dog | null;
+  /** this sector's raid that circles you has been (one at most, and only where no carrier comes) */
+  looped?: 1;
   /** a dogfight off the rail, in open sky (or the offer of one) */
   af?: AirFight | null;
   /** the enemy carrier: it comes through a portal and starts a dogfight */
@@ -1498,7 +1503,10 @@ export interface Game {
   artDone?: 0 | 1;
   /** the Gyre rolling by on the rail (game/orb.ts): seconds, how long it's here, which side it came from, how far ahead it is, to its next
       burst, the shots still to come, and how many bursts */
-  orb?: { b: Boss; kind: 'far' | 'chase' | 'cross'; t: number; T: number; side: number; d: number; fire: number; q: { at: number; i: number; sp: number }[]; x: number; last?: boolean; to: number } | null;
+  /** out on the ocean: the fortresses standing, and what's been called out; and how far your craft has eased off beside one (1 full speed) */
+  sea?: { forts: Fort[]; seen: Set<object>; told?: 1; br?: 1 };
+  ease?: number;
+  orb?: { b: Boss; kind: 'far' | 'chase' | 'cross' | 'arrive'; /** (arriving for the fight: where it rolls in from, and where it stops, across and along the world) */ way?: [V2, V2]; t: number; T: number; side: number; d: number; fire: number; q: { at: number; i: number; sp: number }[]; x: number; last?: boolean; to: number } | null;
   /** the side it went off to: it always comes back on the same side */
   orbSide?: number;
   /** the airliner coming down over the city (game/crash.ts): seconds; where you were when it began, and where it hits; the side that burns; its
@@ -1573,6 +1581,4 @@ export interface Carrier {
   tf: number[];
   /** you chose to stay on the rail: it sends a squadron after you and leaves */
   stay?: 1;
-  /** a mid-sector boss broke off as it arrived */
-  boss?: 1;
 }

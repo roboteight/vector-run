@@ -60,7 +60,13 @@ export function drawChain(o: Enemy, w: V3) {
   /* which way it points: along the body. A head turns to look at you too, and one falling on its own tumbles */
   let f: V3 = a || b ? unit(sub(a ?? w, b ?? w)) : [Math.sin(o.t * 2) * 0.5, 0.2, -1],
     up: V3 = [Math.sin(o.t * 1.3 - i * 0.6) * 0.25, 1, 0];
-  if (type === 'eel') {
+  if (o.drop?.fl != null) {
+    /* (floating: it lies along the water, turning slowly and rocking) */
+    const h = i * 2.4 + o.t * 0.12,
+      k = S.calm ? 0 : Math.sin(o.t * 1.5 + i) * 0.22;
+    f = [Math.sin(h), k * 0.5, Math.cos(h)];
+    up = [k, 1, 0];
+  } else if (type === 'eel') {
     const k = o.side ?? 1,
       g = o.ang ?? 0;
     f = [Math.cos(g), Math.sin(g), 0];
@@ -76,6 +82,24 @@ export function drawChain(o: Enemy, w: V3) {
     fine = rec.full || c[2] < (type === 'eel' ? 90 : 48);
   if (c[2] > FAR) return;
   (type === 'worm' ? worm : type === 'dragon' ? dragon : eel)(m, i, n, len, o.t, fine);
+  if (o.drop?.fl != null) {
+    /* foam round it, and the splash it made going in: a ring spreading out and spray falling back */
+    const fl = o.drop.fl,
+      v = new Solid((p) => [w[0] + p[0], w[1] + p[1], w[2] + p[2]]),
+      hoop = (r: number): V3[] => Array.from({ length: 13 }, (_, k): V3 => [Math.cos((k / 12) * 6.2832) * r, -0.1, Math.sin((k / 12) * 6.2832) * r]);
+    v.lines([hoop(2.6 + (S.calm ? 0 : Math.sin(o.t * 1.6 + i) * 0.3))], '#dff6ff', 1, 0.5, 0.2);
+    if (fl < 1.1) {
+      const q = 1 - fl / 1.1;
+      v.lines([hoop(2 + fl * 7)], '#dff6ff', 1.6, q, 0.2);
+      v.lines(Array.from({ length: 9 }, (_, k): V3[] => {
+        const g = k * 0.698 + i,
+          y = Math.max(0, (5 + (k % 3) * 2) * fl * 2 - 9 * fl * fl * 1.6),
+          d = 1 + fl * 3;
+        return [[Math.cos(g) * d, y, Math.sin(g) * d], [Math.cos(g) * d * 1.12, y + 1.1 * q, Math.sin(g) * d * 1.12]];
+      }), '#dff6ff', 1.5, q, 0.3);
+    }
+    v.paint();
+  }
   m.paint();
 }
 

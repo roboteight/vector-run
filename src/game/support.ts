@@ -53,7 +53,7 @@ export function alliesDue() {
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
   while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();
   squadron('assist');
-  radio('guard', 'Guard Vector One, moving in to assist.', 'Three friendlies above you for a few seconds.');
+  radio('guard', 'Guard Vector One, moving in to assist.', 'Heavy traffic ahead. We’ll fly this stretch with you.');
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -98,7 +98,9 @@ export function climbOut(s: { y: number; dz: number; pit?: number }, u: number, 
 }
 /** how long each kind of visit lasts: arriving, on station, breaking off */
 const ARRIVE = 1.5,
-  STAY = { assist: 9, strike: 5.5 },
+  STAY = { assist: 11, strike: 5.5 },
+  /** (helping out: they stay on while there's plenty to shoot at, up to this much longer) */
+  MORE = 9,
   LEAVE = 2.5;
 
 export function stepWing(dt: number) {
@@ -108,6 +110,7 @@ export function stepWing(dt: number) {
   /* (the Gyre rolling by: they stay on its tail till it's gone) */
   const prey = w.mode === 'assist' ? orbMark() : null;
   if (prey && w.t > ARRIVE) w.ext = (w.ext ?? 0) + dt;
+  if (w.mode === 'assist' && !prey && w.t > ARRIVE + 6 && w.t < ARRIVE + STAY.assist + MORE && G.en.filter((e) => live(e) && e.type !== 'pu' && e.z > G.z).length >= 4) w.ext = Math.max(w.ext ?? 0, w.t - ARRIVE - STAY.assist + 2);
   const stay = STAY[w.mode] + (w.ext ?? 0);
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
   if (w.mode === 'assist' && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {

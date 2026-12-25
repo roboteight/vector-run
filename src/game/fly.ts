@@ -13,7 +13,7 @@ export const flies = (f: AirFight) => {
   return c ? c === 'free' : S.pilot !== 'auto';
 };
 /** W A S D fly your craft right now (rather than moving your aim) */
-export const keysFly = () => !vr.on && G.af?.ph === 'fight' && !G.af.wm && flies(G.af) && S.letters && !byTouch();
+export const keysFly = () => !vr.on && G.af?.ph === 'fight' && flies(G.af) && S.letters && !byTouch();
 /** what those keys are asking for: right and down are positive, as for the VR stick */
 export const keyStick = (): [number, number] => {
   const k = inp.keys;

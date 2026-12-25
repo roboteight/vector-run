@@ -923,7 +923,7 @@ const look2 = (side: string) => (side === 'foe' ? '#ff5a3d' : '#7fe0ff');
 
 /** a boat at sea, k times life size, at at() (which turns and places it): it heaves, pitches and rolls on the water, whose height
     level(x, z) gives in the boat's own metres; its wake lies along the surface */
-export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1) {
+export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1, hot = false) {
   const l = BOATS[k].len,
     /* (up on foils or on a cushion of air it hardly feels them) */
     soft = k === 'hydrofoil' || k === 'skimmer' ? 0.25 : k === 'hovercraft' ? 0.6 : 1,
@@ -941,7 +941,7 @@ export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, 
       const u = x * cr - y * sr,
         v = x * sr + y * cr;
       return at([u, v * cp + z * sp + up, z * cp - v * sp]);
-    }),
+    }, hot),
     w = new Solid(([x, y, z]) => at([x, y + level(x, z), z]));
   m.size = w.size = size;
   drawBoat(m, k, col, fine, t, side, w);

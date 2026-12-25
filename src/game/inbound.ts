@@ -1,5 +1,6 @@
 /* Enemy squadrons still on their way along the rail, for the radar to show before they arrive. Kept apart from the
    game's loop so the drawing can ask without pulling it in. */
+import { S } from '../settings';
 import { G } from '../state';
 import type { Wave } from '../types';
 import { openAt } from './support';
@@ -10,9 +11,14 @@ export const SPAWN = 200;
 const EARLY = 6,
   CLOSING = 40;
 
-/** do these fighters come at you head-on (about half of all raids), or up from behind? Settled the first time anyone
+/** part of the enemy fleet's battle, out on the ocean? */
+export const overFleet = (w: Wave) => !!G.L.fleet && w.z >= G.L.fleet.z && w.z <= G.L.fleet.end;
+/** does this raid circle round you, your squadron with you? Only one a sector, and only where no carrier's dogfight is coming
+    (one dogfight a sector); any other flies at you along the track */
+export const loops = (w: Wave) => w.type === 'raider' && !w.boss && !G.looped && !G.boss && !overFleet(w) && openAt(w.z) && !(S.dogfight && G.L.carriers.length);
+/** do these fighters come at you head-on (most raids do), or up from behind? Settled the first time anyone
     asks, so the radar and the raid agree */
-export const headOn = (w: Wave) => (w.hd ??= !!w.boss || Math.random() < 0.5);
+export const headOn = (w: Wave) => (w.hd ??= !!w.boss || Math.random() < 0.75);
 
 /** the squadrons about to arrive: how far ahead each is (negative: behind), and how many fighters */
 export function inbound(): { dz: number; n: number }[] {
@@ -24,7 +30,7 @@ export function inbound(): { dz: number; n: number }[] {
     if (eta > EARLY) break;
     if (w.type !== 'raider') continue;
     const more = Math.max(0, eta) * CLOSING;
-    out.push({ dz: openAt(w.z) ? SPAWN + more : headOn(w) ? 260 + more : -22 - more, n: w.offs.length });
+    out.push({ dz: loops(w) ? SPAWN + more : headOn(w) ? 260 + more : -22 - more, n: w.offs.length });
   }
   return out;
 }

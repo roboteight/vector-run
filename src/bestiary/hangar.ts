@@ -39,7 +39,7 @@ interface Unit {
   /** it's afloat: which boat it is, on water with waves in it */
   boat?: BoatKind;
 }
-const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'train'];
+const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'hound', 'train', 'fort'];
 /** where the boss stands, down the track */
 const BZ = 600,
   FOV = 46,
@@ -860,6 +860,16 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   go('boss', ask && BORDER.includes(ask) ? ask : 'bastion');
   if (of) go(of, one);
   if (of || (ask && BORDER.includes(ask))) box.scrollIntoView();
+  /* (&alone=1: the one model fills the window, with nothing beside it and the controls folded away) */
+  if (q.has('alone')) {
+    document.documentElement.classList.add('alone');
+    if (craft.checked) craft.click();
+    if (!body.hidden) $('hg-hide').click();
+    const all = document.createElement('a');
+    all.href = location.pathname;
+    all.textContent = 'All models';
+    full.after(all);
+  }
 
   new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting)).observe(bay);
   new ResizeObserver(() => paint()).observe(bay);

@@ -3,12 +3,12 @@
    round you, since you can turn your head, with solid ground and hills, and stars overhead. The level horizon and
    the stars are also something steady to look at while you turn, for comfort. */
 import type * as THREE from 'three';
-import { P, S } from '../settings';
+import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
 import { C, cs } from '../render/camera';
 import { airBlock } from '../render/city';
-import { SEA, swell } from '../render/airfight';
+import { seaCol, waterMesh } from '../render/airfight';
 
 /** what it draws with: the VR scene's batches of lines, faces and glows (vr/vr.ts) */
 export interface Brush {
@@ -31,14 +31,13 @@ export function buildArena(b: Brush) {
   const f = G.af!,
     y = f.ground,
     pal = P(),
-    grid = b.rgb(f.sea ? SEA : pal[0]),
-    lie = (x: number, z: number) => y + (f.sea ? swell(x, z) : 0),
+    grid = b.rgb(pal[0]),
     hill = b.rgb(pal[1]),
-    dark = b.rgb(f.sea ? '#04151a' : '#05070d'),
+    dark = b.rgb(f.sea ? shade(seaCol(), 0.1) : '#05070d'),
     rock = b.rgb('#0b0e18');
   /* the ground: one dark plate out to the horizon, with a thin glow where it meets the sky */
   const N = 40,
-    rim = (i: number, r: number): V3 => cs(C.x + Math.sin((i / N) * 6.2832) * r, y - 0.4, C.z + Math.cos((i / N) * 6.2832) * r),
+    rim = (i: number, r: number): V3 => cs(C.x + Math.sin((i / N) * 6.2832) * r, y - (f.sea ? 5 : 0.4), C.z + Math.cos((i / N) * 6.2832) * r),
     /* (in rings: one long sliver from under you to the horizon upset the depth sorting, and hid the grid and anything low) */
     RINGS = [0.5, 60, 200, 600, 2400];
   for (let i = 0; i < N; i++) {
@@ -50,15 +49,19 @@ export function buildArena(b: Brush) {
   /* the grid, fading with distance */
   const x0 = Math.floor((C.x - REACH) / STEP) * STEP,
     z0 = Math.floor((C.z - REACH) / STEP) * STEP;
+  if (f.sea) {
+    const white = b.rgb('#dff1ff');
+    waterMesh((p, col) => b.poly(p.map((q) => cs(...q)), b.rgb(col), 1), (p, q, k) => b.line(cs(...p), cs(...q), white, k * 0.8), true);
+  } else
   for (let a = x0; a <= C.x + REACH; a += STEP)
     for (let c = z0; c <= C.z + REACH; c += STEP) {
-      const o = cs(a, lie(a, c), c);
+      const o = cs(a, y, c);
       for (const [dx, dz] of [
         [STEP, 0],
         [0, STEP],
       ]) {
         const k = 0.6 * (1 - Math.hypot(a + dx / 2 - C.x, c + dz / 2 - C.z) / REACH);
-        if (k > 0.02) b.line(o, cs(a + dx, lie(a + dx, c + dz), c + dz), grid, k);
+        if (k > 0.02) b.line(o, cs(a + dx, y, c + dz), grid, k);
       }
     }
   /* over a city: a block to each square of the grid */
@@ -86,7 +89,8 @@ export function buildArena(b: Brush) {
     rM = f.R + 70,
     foot = (i: number): V3 => [f.c[0] + Math.sin((i / m) * 6.2832) * rM, y, f.c[2] + Math.cos((i / m) * 6.2832) * rM],
     high = (i: number) => 40 + 30 * Math.abs(Math.sin((i % m) * 2.7)) + 25 * Math.abs(Math.sin((i % m) * 1.3));
-  for (let i = 0; i < m; i++) {
+  /* (but out on the ocean there's no land in sight) */
+  for (let i = 0; i < m && !f.open; i++) {
     const p = foot(i),
       q = foot(i + 1),
       p1 = cs(p[0], y + high(i), p[2]),

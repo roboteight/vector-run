@@ -1,7 +1,8 @@
 /* The boss viewer's moves: for every boss, the states you can put it in and the attacks you can set off. The poses use the
    same fields the game sets in a fight, so the game's own drawing does the rest. */
 import { BASTION_H, bastionArc, CHAMBER, footRest, isKnee } from '../game/bastionShape';
-import { bLocal, levAim, WAR_BASE, WAR_DROP } from '../game/bossShape';
+import { bLocal, levAim } from '../game/bossShape';
+import { ACT, WAR_BASE, WAR_LOW, warLens, type WarAct } from '../game/warShape';
 import { gunshipArc, swivels } from '../game/gunshipShape';
 import { hydraArc } from '../game/hydraShape';
 import { ironArc } from '../game/ironShape';
@@ -114,6 +115,14 @@ function beam(s: Show, tip: V3) {
   if (b.lz === 'fire') b.lzY += (-45 + b.lzS) / 170;
 }
 
+/** one of the War Machine's big moves, with the arm that makes it */
+const swing = (name: string, k: WarAct, arm: number): Attack => ({
+  name,
+  T: ACT[k].T + 0.6,
+  pose: ({ b, a }) => {
+    if (!b.segs[arm].gone && a < ACT[k].T) b.wa = { k, t: a };
+  },
+});
 const CORE: State[] = [{ name: 'Core sealed' }, { name: 'Core open', open: 1 }];
 
 export const FIGHTS: Record<BossKind, Fight> = {
@@ -560,8 +569,8 @@ export const FIGHTS: Record<BossKind, Fight> = {
   },
   juggernaut: {
     tips: 1,
-    states: [...CORE, { name: 'Stripped, core open', open: 1, gone: range(20) }],
-    arc: (_, i) => (i < 4 ? [0, 1.2] : i > 5 ? [0, 3] : null),
+    states: [...CORE, { name: 'Tracks broken, stuck', gone: [8, 9, 10, 11] }, { name: 'Stripped, core open', open: 1, gone: range(20) }],
+    arc: (_, i) => (i < 4 ? [0, 1.2] : i === 6 || i === 7 ? [0, 3] : null),
     live: ({ b, at }) => {
       b.ty = clamp(levAim(b, [0, 0, 5]), -1.2, 1.2) * (at[2] < b.z ? 1 : 0);
       b.chg = 0;
@@ -620,46 +629,44 @@ export const FIGHTS: Record<BossKind, Fight> = {
     ],
   },
   warmachine: {
-    tips: 1,
-    high: WAR_BASE - 0.3,
-    states: [...CORE, { name: 'On its treads', pose: ({ b }) => (b.dash = 1) }, { name: 'Stripped, core open', open: 1, gone: range(20) }],
-    arc: (_, i) => (i < 2 || i === 6 ? [0, 1] : i < 4 ? [0, 1.5] : null),
+    high: WAR_BASE,
+    states: [
+      { name: 'Four arms, halo asleep' },
+      { name: 'Hammer and lance gone', gone: [1, 2] },
+      { name: 'Disarmed, halo awake', gone: range(6), tag: 'halo' },
+      { name: 'Core open', open: 1, gone: range(12), tag: 'core' },
+    ],
+    arc: (_, i) => (i < 2 || i === 4 || i === 5 ? [0, 1.3] : null),
     live: (s) => {
-      const b = s.b;
-      b.gait = s.gait;
-      b.ty = clamp(levAim(b, [0, 15, -2]), -1.2, 1.2);
-      b.wade = 0;
-      /* (down on its treads to charge, and in the state that shows them) */
-      b.knl = clamp((b.knl ?? 0) + (b.dash ? s.dt / 0.55 : -s.dt / 0.9), 0, 1);
-      b.run = (b.run ?? 0) + s.dt * (b.dash ? 55 : 14);
-      b.hgt = WAR_BASE - 0.3 - WAR_DROP * b.knl;
-      b.dash = 0;
-      b.chg = 0;
-      b.rec = 0;
-      s.slide = (40 * b.S) / 1.7;
+      const b = s.b,
+        st = !b.segs.some((g) => g.i < 6 && !g.gone) ? 1 : 0;
+      for (const g of b.segs) if (g.i > 5) g.hide = st ? 0 : 1;
+      b.halo = st;
+      b.hsp = s.t * (st ? 0.55 : 0.2);
+      b.segs[0].spn = s.t * 5;
+      b.hgt = (b.segs.every((g) => g.gone) ? WAR_LOW : WAR_BASE) + Math.sin(s.t * 1.3) * 1.2;
+      b.wa = undefined;
+      b.lz = undefined;
+      b.lzY = clamp(levAim(b, [0, 28, 0]), -0.9, 0.9);
+      b.lzE = 0;
+      s.slide = 12;
     },
     attacks: [
+      swing('Hammer', 'slam', 2),
+      swing('Great blade', 'sweep', 3),
       {
-        name: 'Siege cannons',
-        T: 4,
+        ...swing('Rail lance', 'lance', 1),
         pose: (s) => {
-          s.b.chg = s.a < 1.4 ? 1.4 - s.a : 0;
-          s.b.rec = s.a > 1.4 ? Math.max(0, 0.6 - (s.a - 1.4)) : 0;
-          for (const i of [9, 10]) if (!s.b.segs[i]?.gone && s.when(1.4 + (i - 9) * 0.25)) s.fire(i, 0);
+          if (s.b.segs[1].gone) return;
+          swing('', 'lance', 1).pose!(s);
+          for (let k = 0; k < 3; k++) if (s.when(ACT.lance.hit + k * 0.32)) s.fire(1, k);
         },
       },
-      { name: 'Shoulder cannons', T: 3.4, w: [{ i: [0, 1], n: 20, every: 0.09, at: 0.3, gap: 0.05, sweep: 24 }] },
-      { name: 'Missile racks', T: 4, w: [{ i: [2, 3], n: 6, every: 0.17, at: 0.5, gap: 0.08, sweep: 22 }] },
-      { name: 'Mortars', T: 4.6, w: [{ i: [4, 5], n: 4, every: 0.3, at: 0.3, gap: 0.15, sweep: 40 }] },
-      { name: 'Chin and knee guns', T: 3.4, w: [{ i: [6, 7, 8], n: 22, every: 0.09, at: 0.3, gap: 0.04, sweep: 24 }] },
-      {
-        ...charge(42),
-        pose: (s) => {
-          charge(42).pose!(s);
-          s.b.pitch = 0;
-          s.b.dash = s.a < 4.2 ? 1 : 0;
-        },
-      },
+      { name: 'Storm gun', T: 3.4, w: [{ i: [0], n: 24, every: 0.07, at: 0.4, sweep: 20 }] },
+      { name: 'Shoulder missiles', T: 4, w: [{ i: [4, 5], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 22 }] },
+      { name: 'Halo barrage', T: 3.4, only: 'halo', w: [{ i: range(12).slice(6), n: 5, every: 0.4, at: 0.3, gap: 0.07, sweep: 30 }] },
+      { name: 'Eye beam', T: 4.6, only: 'core', pose: (s) => beam(s, warLens(s.b)) },
+      { ...charge(60), name: 'Dive' },
     ],
   },
 };
@@ -672,7 +679,9 @@ export function able(st: State, at: Attack, b: Boss): boolean {
   if (at.name === 'Block volley') return !st.gone;
   if (at.name === 'Scythe sweep') return !st.gone?.includes(4);
   if (at.name === 'Head barrage') return !(st.gone?.includes(0) && st.gone.includes(1));
-  if (at.name === 'Siege cannons') return !st.gone;
+  if (at.name === 'Hammer') return !st.gone?.includes(2);
+  if (at.name === 'Great blade') return !st.gone?.includes(3);
+  if (at.name === 'Rail lance') return !st.gone?.includes(1);
   return !at.w || at.w.some((w) => w.i.some((i) => b.segs[i] && !st.gone?.includes(i)));
 }
 /** every weapon it has, together */

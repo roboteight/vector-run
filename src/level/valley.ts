@@ -86,7 +86,7 @@ export function settleValleys(L: Level, seed: number, n: number) {
     const z = ok[Math.floor(r() * ok.length)],
       waves = L.waves;
     /* (nothing drives into one, if the sector can spare it) */
-    L.waves = waves.filter((w) => !(['jeep', 'apc', 'tank', 'heavy'].includes(w.type) && Math.abs(w.z - z) < v * 2.5));
+    L.waves = waves.filter((w) => !(['jeep', 'apc', 'tank', 'heavy', 'hound'].includes(w.type) && Math.abs(w.z - z) < v * 2.5));
     if (L.waves.length < waves.length && broken(L, n).length) L.waves = waves;
     L.slides.push({ z, s: r() < 0.5 ? -1 : 1, seed: Math.floor(r() * 1e6) });
   }

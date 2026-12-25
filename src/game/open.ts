@@ -57,7 +57,7 @@ const MOST = 6;
 export function placeBoss(f: AirFight) {
   const b = G.boss!;
   b.at = [f.c[0], f.c[2]];
-  b.yaw = wrap(f.yaw + Math.PI / 2);
+  if (!b.here) b.yaw = wrap(f.yaw + Math.PI / 2);
   b.goal = undefined;
   if (b.kind === 'warmachine') {
     /* (it starts on the far side, facing you, and comes on) */
@@ -80,7 +80,7 @@ export function ringFor(b: Boss | null): { y: number; r: number; look: number } 
   if (b?.kind === 'hydra') return { y: 46, r: 150, look: 32 };
   if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
-  if (b?.kind === 'warmachine') return { y: 50, r: 150, look: 32 };
+  if (b?.kind === 'warmachine') return { y: 50, r: 165, look: 50 };
   if (b?.kind === 'juggernaut') return { y: 38, r: 112, look: 15 };
   /* (the Leviathan: clear of its bow as it turns, further out round the bigger ones) */
   if (b?.kind === 'leviathan') return { y: 54, r: Math.min(250, 118 * (b.S || 1)), look: b.crip ? 14 : 28 };
@@ -133,8 +133,7 @@ export function moveBoss(b: Boss, h: number, dt: number) {
     return;
   }
   if (b.kind === 'warmachine') {
-    warRoam(b, f, dt);
-    settle(b, f, rides(b) + (b.wlk ?? 0) + (b.jy ?? 0));
+    settle(b, f, warRoam(b, f, dt));
     strikes(b, dt);
     return;
   }
@@ -358,9 +357,9 @@ export function begin(b: Boss) {
   b.t = 0;
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
-  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : 'then its reactor, when it rises', look.core, 2.6);
-  const first = lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
+  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : b.kind === 'warmachine' ? 'Shoot off its arms' : 'Shoot its weapons', look.col, 2.6);
+  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'warmachine' ? 'Then its halo, and then its core' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : 'then its reactor, when it rises', look.core, 2.6);
+  const first = b.kind === 'warmachine' ? ' Shoot off its four arms and the missile boxes on its shoulders. Then the halo behind it wakes: shoot off its six blades, and its core opens.' : lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   if (b.kind === 'stormcrow')
     return announce(
       G.af!.bs === 'free'
