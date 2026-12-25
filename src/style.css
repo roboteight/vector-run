@@ -1778,6 +1778,19 @@ select {
 #news h2:focus {
   outline: none;
 }
+#news h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 1.2;
+  color: #2ee8ff;
+}
+#news .news-in > p:not(.news-beta) {
+  margin: 0 0 10px;
+}
+#news a {
+  color: #2ee8ff;
+  text-underline-offset: 3px;
+}
 #news ul {
   margin: 0 0 22px;
   padding-left: 1.2em;
