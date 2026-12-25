@@ -16,6 +16,7 @@ import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
+import { drawBits, drawFireworks, drawSquad } from './finale';
 import { drawFx } from './fx';
 import { drawObjects, drawOne } from './objects';
 import { drawBelly, drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
@@ -137,6 +138,7 @@ export function render() {
     if (!heli) drawAir();
     /* (an enemy carrier coming out of its portal, far off and high over the track) */
     drawCarrier();
+    drawFireworks();
     world();
     const low: [number, () => void][] = heli && screened([X(G.z) + air.x, Y(G.z) + air.y, air.z], 6) ? [[air.z - C.z, drawAir]] : [];
     /* (aircraft with a building, a bridge or a mountainside in front of them go in among the scenery: see sight.ts) */
@@ -159,6 +161,8 @@ export function render() {
     drawDog();
     drawSat();
     drawChest();
+    drawSquad();
+    drawBits();
   }
   ctx.restore();
   /* the dip to dark as you leave the rail for a dogfight, or rejoin it, or go through the wall into a hidden path */
@@ -169,7 +173,7 @@ export function render() {
     ctx.globalAlpha = 1;
   }
   drawFx();
-  if (mode !== 'title') {
+  if (mode !== 'title' && !G.fin) {
     cockpit();
     drawBolts();
     drawLaser();
@@ -226,7 +230,7 @@ export function render() {
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  if (mode !== 'title') {
+  if (mode !== 'title' && !G.fin) {
     drawMeters();
     artCockpit();
     if (S.radar) {
@@ -304,6 +308,9 @@ function renderVR() {
   world();
   startRecording();
   drawSeaVR();
+  drawFireworks();
+  drawSquad();
+  drawBits();
   drawAir();
   drawCity();
   drawOrb();

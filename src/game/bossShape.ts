@@ -259,9 +259,10 @@ export const BDEF: Record<BossKind, BossDef> = {
     sz: 1.15,
     base: WAR_BASE,
     cr: 0.75,
-    tough: 2.4,
-    /* (the boxes on its shoulders give way sooner) */
-    hard: (i) => (i === 4 || i === 5 ? 0.7 : 1),
+    /* (at 2.4 it took a thousand hits, twice any other boss: far too long) */
+    tough: 1.2,
+    /* (the boxes on its shoulders, and the blades of its halo, small and always turning, give way sooner) */
+    hard: (i) => (i > 3 ? 0.6 : 1),
     pos: (i, b) => warPos(i, b),
     box: (i) => warBox(i),
     coreAt: () => WAR_CORE,

@@ -16,10 +16,18 @@ export const CRAFT_R = 7;
 const slice = ([z, w, y0, y1]: number[]): V3[] => [[-w * 0.6, y0, z], [w * 0.6, y0, z], [w, y0 + (y1 - y0) * 0.45, z], [w * 0.5, y1, z], [-w * 0.5, y1, z], [-w, y0 + (y1 - y0) * 0.45, z]];
 
 /** at a place in the world, its nose toward -z (turn: radians); t moves its cannons and engines */
-export function drawCraft(at: V3, turn: number, t: number) {
+export function drawCraft(at: V3, turn: number, t: number, roll = 0, pitch = 0) {
   const c = Math.cos(turn),
     s = Math.sin(turn),
-    m = new Solid((p) => [at[0] + p[0] * c - p[2] * s, at[1] + p[1], at[2] + p[0] * s + p[2] * c]);
+    [cr, sr, cp, sp] = [Math.cos(roll), Math.sin(roll), Math.cos(pitch), Math.sin(pitch)],
+    /* (roll to its right and nose up are positive, as seen from behind) */
+    m = new Solid((q) => {
+      const x = q[0] * cr + q[1] * -sr,
+        y0 = q[0] * sr + q[1] * cr,
+        y = y0 * cp - q[2] * sp,
+        z = y0 * sp + q[2] * cp;
+      return [at[0] + x * c - z * s, at[1] + y, at[2] + x * s + z * c];
+    });
   /* the hull: a short nose, vents behind the cockpit, two engines */
   skin(m, [[-6.4, 0.12, -0.5, -0.2], [-5, 0.62, -0.7, 0.25], [-3, 0.98, -0.8, 0.55], [0, 1.2, -0.85, 0.75], [2.8, 1.15, -0.75, 0.75], [4.6, 0.9, -0.5, 0.6]].map(slice), HULL, { dark: 0.12, lit: 0.36 }, (i, j) =>
     i === 3 && (j === 2 || j === 4) ? louvres(0.15, 0.85, 0.2, 0.8, 4) : i > 1 && (j === 1 || j === 5) ? dets(piping(0.4), seams(0.5)) : i > 0 ? seams(0.5) : undefined,

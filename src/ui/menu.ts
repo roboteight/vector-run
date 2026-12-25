@@ -15,6 +15,7 @@ import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
+import { startFinale } from '../game/finale';
 import { openNews } from './news';
 import { homeOptions, OPTS, stepOption, takeOptions, type OptKey } from './options';
 import { setLinked, vr } from '../vr/flag';
@@ -134,6 +135,8 @@ function newRun() {
   clearCp();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
   play();
+  /* dev only: ?finale=1 goes straight to the ending */
+  if (import.meta.env.DEV && devParam('finale')) won();
 }
 
 /** Dogfight mode (beta): carrier after carrier, each tougher, joined straight away; the rest of the mode is still
@@ -243,9 +246,15 @@ function won() {
   if (nb) setBest(G.score);
   overNb = nb;
   overWon = true;
+  track('run_won', { sector: G.sector, score: G.score });
+  /* you fly home first, seen from outside; then the results */
+  if (import.meta.env.DEV) localStorage.setItem('played-finale', '1');
+  startFinale(results);
+}
+function results() {
+  setMode('over');
   overMenu();
   announce(`You win! ${look.name} was the last of them. Score ${G.score}.`);
-  track('run_won', { sector: G.sector, score: G.score });
   [523, 659, 784, 1047].forEach((q, i) => tone(q, q, i === 3 ? 0.9 : 0.22, 'triangle', 0.12, i * 0.18));
 }
 export function over() {

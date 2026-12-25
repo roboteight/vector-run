@@ -28,7 +28,7 @@ export type UpKind = 'plate' | 'cool' | 'aim' | 'racks' | 'mags' | 'cap';
 export type FuseKind = 'storm' | 'fire' | 'spear';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
 export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road' | 'bridge';
-export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over';
+export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over' | 'end';
 export type BossKind =
   | 'bastion'
   | 'maw'
@@ -1339,6 +1339,8 @@ export interface Cave {
   wi: number;
 }
 export interface Game {
+  /** the ending, while it plays and behind the results after it (game/finale.ts) */
+  fin?: import('./game/finale').Fin | null;
   tr?: RunTrack;
   seed: number;
   sector: number;

@@ -91,7 +91,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Cities (`src/level/city.ts`, `src/game/city.ts`, `src/render/city.ts`): an avenue 20 below the rail with traffic, lights and side streets, three districts, each city in one state (pristine, worn or ruined), crossings over the rooftops into the next street, left or right as you choose (`hops` in `src/level/track.ts`), towers that fall across the avenue, rooftop guns, roadblocks, jumpers, and traffic lights and skybridges you can shoot down (a damaged one may swing down across your path). Sectors 5, 7 and 10 are city nearly all the way; most others pass through a small one. Expressways run beside the rail elsewhere.
 - What's in front of what (`src/render/sight.ts`): airliners and private jets are backdrop only, far off and behind everything (two at most a sector), while news helicopters hold over a city's roofs; a building, bridge or mountainside covers any aircraft behind it, which can't be aimed at till it's clear; enemies, shots, pickups and the Guard are up front. The Guard squadron is never more than three, and comes once a sector, for its hardest stretch.
 - Every sector: care package, hard stretch, main event, reward, plus two extras that change each sector (`src/level/rules.ts`).
-- Music: recorded tracks (made with Gemini) per group of three sectors (level and boss), a dogfight track and crossfades. In tunnels the music and every sound effect reverberate off the walls (`src/audio/tunnel.ts`).
+- Music: recorded tracks (made with Gemini) for every sector (level and boss), a dogfight track, an ending track and crossfades. In tunnels the music and every sound effect reverberate off the walls (`src/audio/tunnel.ts`).
 
 ## Accessibility
 

@@ -22,7 +22,7 @@
 <p id="vr-note" role="status"></p>
 </header>
 <div id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="reload">Reload now</button><button type="button" class="later">Later</button></div>
-<dialog id="news" data-release="2026-12h" aria-labelledby="news-t">
+<dialog id="news" data-release="2026-12i" aria-labelledby="news-t">
  <div class="news-in">
   <button type="button" class="news-x" aria-label="Close what's new">✕</button>
   <h2 id="news-t" tabindex="-1" autofocus>What's new</h2>
@@ -39,19 +39,27 @@
    <li><b>Civilians:</b> sedans, taxis, coupes, station wagons, sports and muscle cars, SUVs, pickups, farm trucks, vans, campers, off-roaders, hover cars and pods, police cars, ambulances, fire engines, news helicopters, airliners and private jets. Out on the water: speedboats, offshore racers, coast guard cutters, tugboats, cargo ships, oil tankers and cruise ships.</li>
   </ul>
   <h3>New soundtrack</h3>
-  <p>Seventeen original tracks. Each group of three sectors has one for the level and a faster one for its bosses, and they echo when you fly down a tunnel. <a href="/soundtrack">Hear them all</a>.</p>
+  <p>Seventeen original tracks. Every sector has its own song, a faster one takes over for its boss, and they echo when you fly down a tunnel. <a href="/soundtrack">Hear them all</a>.</p>
   <ul>
-   <li><b>Sectors 1 to 3:</b> Terminal Velocity Breach. Bosses: Locked On Target.</li>
-   <li><b>Sectors 4 to 6:</b> Overdrive Afterburner. Bosses: Velocity Breach.</li>
-   <li><b>Sectors 7 to 9:</b> Thunder Over the Trench. Bosses: Skybound Siege.</li>
-   <li><b>Sectors 10 to 12:</b> Afterburner Ignition. Bosses: Iron Heartbeat.</li>
-   <li><b>Sector 13:</b> Juggernaut at Zenith. Boss: Terminal Velocity Run.</li>
+   <li><b>Sector 1:</b> Terminal Velocity Breach. Bastion: Locked On Target.</li>
+   <li><b>Sector 2:</b> Overdrive Afterburner. Maw: Velocity Breach.</li>
+   <li><b>Sector 3:</b> Thunder Over the Trench. Widow: Skybound Siege.</li>
+   <li><b>Sector 4:</b> Afterburner Ignition. Reaper: Iron Heartbeat.</li>
+   <li><b>Sector 5:</b> Skybound Siege. Hydra: Hard Lock On.</li>
+   <li><b>Sector 6:</b> Juggernaut at Zenith. Juggernaut: Terminal Velocity Run.</li>
+   <li><b>Sector 7:</b> Iron Wing Ascent. Vesper: Against the Iron Wall.</li>
+   <li><b>Sector 8:</b> Locked On Target. Gyre: Velocity Breach.</li>
+   <li><b>Sector 9:</b> Against the Iron Wall. Ironclad: Skybound Siege.</li>
+   <li><b>Sector 10:</b> Hard Lock On. Storm Crow: Locked On Target.</li>
+   <li><b>Sector 11:</b> Iron Heartbeat. Kraken: Velocity Breach.</li>
+   <li><b>Sector 12:</b> Terminal Velocity Run. Leviathan: Against the Iron Wall.</li>
+   <li><b>Sector 13:</b> Last Coin Standing. War Machine: Overclocked Steel.</li>
    <li><b>Dogfights:</b> Banking Toward the Sun.</li>
-   <li><b>Saved for the harder rounds:</b> Iron Wing Ascent, Against the Iron Wall, Last Coin Standing, Hard Lock On, Beyond the Final Level and Overclocked Steel.</li>
+   <li><b>The ending:</b> Beyond the Final Level.</li>
   </ul>
   <h3>New in the game</h3>
   <ul>
-   <li><b>An ending:</b> beat all thirteen bosses and you've won. The harder Prime and Omega rounds are away while we get the difficulty right.</li>
+   <li><b>An ending:</b> beat all thirteen bosses and you fly home with your squadron, seen from outside for the first time, under fireworks. Skip it whenever you like. The harder Prime and Omega rounds are away while we get the difficulty right.</li>
    <li><b>The open ocean:</b> sector 12 heads out to sea, with an enemy fleet, two floating fortresses, fighters overhead and a great bridge to fly under.</li>
    <li><b>Livelier water:</b> bigger, faster waves, and pieces of a broken eel now float.</li>
    <li><b>The Kraken comes later:</b> it now waits in sector 11, just before the Leviathan. The Juggernaut takes its old place in sector 6.</li>
@@ -146,6 +154,8 @@
 <div class="visor">
  <div class="screen" id="screen" tabindex="0" role="group" aria-label="Game screen" aria-describedby="how-sum">
   <canvas id="cv" role="img" aria-label="First-person view from a mech cockpit down a glowing red wireframe tunnel, with spiky neon enemies ahead and two cyan twin-barrel cannons at the bottom"></canvas>
+  <p id="fin-t" aria-hidden="true" hidden>Victory</p>
+  <button type="button" id="fin-skip" hidden>Skip</button>
   <div id="hud" hidden>
    <span id="h-sector">Sector 1</span>
    <span><span id="h-score">0</span> <span id="h-combo"></span></span>
@@ -205,7 +215,7 @@
    <dt>Friendly squadron</dt><dd>Once a sector, for its hardest stretch, Base sends three friendly fighters (white, with cyan engines) to fly just ahead of you and pick off enemies. They stay longer while there are plenty about.</dd>
    <dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd>
    <dt>Full screen</dt><dd><kbd>G</kbd>, the Full screen button above the game, or the one in the menus. <kbd>Esc</kbd> or <kbd>G</kbd> leaves it; leaving in the middle of a run pauses the game.</dd>
-   <dt>Music</dt><dd><kbd>M</kbd> turns the soundtrack on or off: retro glory metal, with a new track every three sectors, a faster, darker one for their boss fights and one for dogfights. Volume is in Options.</dd>
+   <dt>Music</dt><dd><kbd>M</kbd> turns the soundtrack on or off: retro glory metal, with a new track for every sector, a faster, darker one for its boss fight, one for dogfights and one for the ending. Volume is in Options.</dd>
    <dt>Poles</dt><dd>Telephone poles line the open range. Hit one, even by accident, and it sparks and topples (10 points).</dd>
    <dt>Forks</dt><dd>Tunnels split in two, either left and right or up and down. Steer toward the branch you want as you approach (arrow keys or WASD, or move the reticle or your VR hand toward it): the mech drifts that way, further the closer the fork gets, and glides on into that branch. The cyan outline shows your pick; it locks as you enter the chamber. The gold glow marks the bonus path, with a special weapon and crystals; from sector 3 it's the harder way, with darts and a hulk waiting in it.</dd>
    <dt>Checkpoints</dt><dd>Each sector has three to six gold checkpoint gates, the last one just before the boss. If you die, choose <b>Retry from checkpoint</b> to restart at the last gate you passed with your score, cannons, ammo, novas and upgrades as they were there, and 3 shields. Your checkpoint is remembered in this browser, so you can continue from it later.</dd>

@@ -1542,6 +1542,40 @@ select {
   border-radius: 4px;
   cursor: pointer;
 }
+#fin-t {
+  position: absolute;
+  inset: 12% 0 auto;
+  z-index: 2;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(44px, 11cqw, 120px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: 0 0 4px #000, 0 0 26px #ff9a3d;
+  pointer-events: none;
+}
+#fin-t[hidden] {
+  display: none;
+}
+#fin-skip {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 3;
+  min-width: 88px;
+  min-height: 44px;
+  background: #000000c0;
+}
+#fin-skip[hidden] {
+  display: none;
+}
+#fin-skip:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
 #h-fol {
   position: absolute;
   left: 50%;

@@ -33,6 +33,7 @@ import { ICON, rev, REV_T } from '../ui/revolver';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
 import { step } from '../loop';
+import { endFinale, TITLE } from '../game/finale';
 import { leanable } from '../game/update';
 import { C, cs, fromScr, toScr } from '../render/camera';
 import { aimSide, FILLB, paintQueue } from '../render/world';
@@ -727,6 +728,8 @@ interface Ask {
   k?: number;
   /** the offer of a dogfight or a boss: gold, its two choices side by side, as in the flat view (beta: marked as such) */
   offer?: { beta: boolean };
+  /** just the word, huge and gold, with no panel behind it (the ending's "Victory") */
+  big?: boolean;
 }
 const shownEl = (id: string) => {
   const el = document.getElementById(id);
@@ -734,6 +737,7 @@ const shownEl = (id: string) => {
 };
 /** the choice up now, if any: the same ones as the flat game's, which stay in charge of what each does */
 function askNow(): Ask | null {
+  if (mode === 'end' && G.fin && G.fin.t < 9) return G.fin.t < TITLE ? { title: 'VICTORY', btns: [], big: true } : { title: 'Press A to skip', btns: [] };
   if (mode !== 'play') return null;
   const of = shownEl('h-dfo');
   if (of)
@@ -796,6 +800,23 @@ function drawAsk(a: Ask) {
   const { x, cv } = askP,
     w = cv.width;
   x.clearRect(0, 0, w, cv.height);
+  if (a.big) {
+    x.textAlign = 'center';
+    let px = 260;
+    do x.font = `700 ${(px -= 6)}px ${FONT}`;
+    while (px > 60 && x.measureText(a.title).width > w - 90);
+    x.lineWidth = 14;
+    x.lineJoin = 'round';
+    x.strokeStyle = '#000000';
+    x.strokeText(a.title, w / 2, 230);
+    x.shadowColor = '#ff9a3d';
+    x.shadowBlur = 26;
+    x.fillStyle = OFFER;
+    x.fillText(a.title, w / 2, 230);
+    x.shadowBlur = 0;
+    askP.tex.needsUpdate = true;
+    return;
+  }
   const last = a.btns.length ? askRect(a.btns.length - 1, a) : null,
     end = last ? last.y + last.h + 78 : 130;
   x.fillStyle = a.offer ? 'rgba(10, 6, 2, 0.92)' : 'rgba(3, 6, 14, 0.9)';
@@ -1692,6 +1713,8 @@ function setupHands(r: THREE.WebGLRenderer) {
         inp.gCool[h.c] = Math.min(inp.gCool[h.c], 0);
       } else {
         aimH = i;
+        /* (the trigger you've been firing with doesn't skip the ending) */
+        if (mode === 'end') return;
         if (!pickHover() && shuts()) act('back');
         else choose(hover);
       }
@@ -1866,6 +1889,8 @@ function pollInput(): V3 {
       /* (X, or A with only one controller, follows what you've locked on to; the satellite is no use out there) */
       if (press(4) && !((!right || hands.filter((x) => x.src?.gamepad).length < 2) && pressFollow())) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
+    } else if (mode === 'end') {
+      if (press(4) || press(5)) endFinale();
     } else {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
@@ -2060,7 +2085,7 @@ function frame(t: number) {
   for (const h of hands) h.grp.visible = play && !!h.src;
   if (import.meta.env.DEV && showGuns) previewHands();
   /* the menu, or the HUD under your view while you play */
-  menuP.mesh.visible = !play;
+  menuP.mesh.visible = !play && mode !== 'end';
   hudP.mesh.visible = hudR.mesh.visible = play;
   radarP.mesh.visible = play && S.radar;
   if (radarP.mesh.visible) {
@@ -2075,6 +2100,9 @@ function frame(t: number) {
   cursor.visible = false;
   const ask = askNow();
   askP.mesh.visible = !!ask;
+  /* (the big word stands well back, over the ships, not in your face) */
+  askP.mesh.position.set(0, ask?.big ? 1.9 : 0.3, ask?.big ? -6 : -2.3);
+  askP.mesh.scale.setScalar(ask?.big ? 3.4 : 1);
   drawCues(mode === 'play' && !ask);
   guideP.mesh.visible = noteP.mesh.visible = false;
   if (ask) {
@@ -2094,7 +2122,9 @@ function frame(t: number) {
   }
   drawRev(play);
   shadeView(dt);
-  if (!play) {
+  if (mode === 'end') {
+    /* (nothing to point at: A or B skips it) */
+  } else if (!play) {
     const at = pickHover();
     drawMenu();
     if (at) {

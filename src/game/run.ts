@@ -265,9 +265,10 @@ export function makeRun(
 }
 
 /** build the current sector's level; each sector is 10% faster, up to 2.2×, and starts with at least 2 novas */
-export function enter() {
+export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   Object.assign(G, {
-    L: level(G.seed, G.sector, G.sky),
+    L,
+    fin: null,
     z: 0,
     wi: 0,
     packs: [],

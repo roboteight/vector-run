@@ -1,5 +1,5 @@
 /* The soundtrack: recorded tracks (made with Gemini), streamed from /music rather than built into the page.
-   Each group of three sectors has its own level track and a faster boss-rush track; dogfights have their own.
+   Each sector has its own level track and a faster one for its boss; dogfights and the ending have their own.
    Two players crossfade, so a track never stops before the next one starts. In a tunnel, hall or cave the music
    echoes and reverberates off the walls (audio/tunnel.ts) until you come out. If a track can't be played
    (offline before it was ever heard, say), the synthesised score in music.ts plays instead. */
@@ -17,23 +17,45 @@ export interface Track {
   /** where it plays */
   use: string;
 }
-/** each sector group's level track and boss-rush track (sectors 1-3, 4-6, ... 22-24, then round again) */
-export const SECTOR_TRACKS: [Track, Track][] = [
-  ['01-terminal-velocity-breach', 'Terminal Velocity Breach', '01-locked-on-target-boss', 'Locked On Target'],
-  ['02-overdrive-afterburner', 'Overdrive Afterburner', '02-velocity-breach-boss', 'Velocity Breach'],
-  ['03-thunder-over-the-trench', 'Thunder Over the Trench', '03-skybound-siege-boss', 'Skybound Siege'],
-  ['04-afterburner-ignition', 'Afterburner Ignition', '04-iron-heartbeat-boss', 'Iron Heartbeat'],
-  ['05-juggernaut-at-zenith', 'Juggernaut at Zenith', '05-terminal-velocity-run-boss', 'Terminal Velocity Run'],
-  ['06-iron-wing-ascent', 'Iron Wing Ascent', '06-against-the-iron-wall-boss', 'Against the Iron Wall'],
-  ['07-last-coin-standing', 'Last Coin Standing', '07-hard-lock-on-boss', 'Hard Lock On'],
-  ['08-beyond-the-final-level', 'Beyond the Final Level', '08-overclocked-steel-boss', 'Overclocked Steel'],
-].map(([lf, lt, bf, bt], g) => {
-  const s = `sectors ${g * 3 + 1} to ${g * 3 + 3}`;
-  return [
-    { file: lf, title: lt, use: `Level, ${s}` },
-    { file: bf, title: bt, use: `Boss rush, ${s}` },
-  ];
-});
+const SONG = {
+  LOT: ['01-locked-on-target-boss', 'Locked On Target'],
+  TVB: ['01-terminal-velocity-breach', 'Terminal Velocity Breach'],
+  OA: ['02-overdrive-afterburner', 'Overdrive Afterburner'],
+  VB: ['02-velocity-breach-boss', 'Velocity Breach'],
+  SS: ['03-skybound-siege-boss', 'Skybound Siege'],
+  TOT: ['03-thunder-over-the-trench', 'Thunder Over the Trench'],
+  AI: ['04-afterburner-ignition', 'Afterburner Ignition'],
+  IH: ['04-iron-heartbeat-boss', 'Iron Heartbeat'],
+  JZ: ['05-juggernaut-at-zenith', 'Juggernaut at Zenith'],
+  TVR: ['05-terminal-velocity-run-boss', 'Terminal Velocity Run'],
+  AIW: ['06-against-the-iron-wall-boss', 'Against the Iron Wall'],
+  IWA: ['06-iron-wing-ascent', 'Iron Wing Ascent'],
+  HLO: ['07-hard-lock-on-boss', 'Hard Lock On'],
+  LCS: ['07-last-coin-standing', 'Last Coin Standing'],
+  BFL: ['08-beyond-the-final-level', 'Beyond the Final Level'],
+  OS: ['08-overclocked-steel-boss', 'Overclocked Steel'],
+} as const;
+const song = (k: keyof typeof SONG, use: string): Track => ({ file: SONG[k][0], title: SONG[k][1], use });
+/** each sector's own level track, and the one for its boss and its armoured train: no two sectors share a level track, and nothing is heard
+    again within a sector of where it last played (after sector 13, round again) */
+export const SECTOR_TRACKS: [Track, Track][] = (
+  [
+    ['TVB', 'LOT'], // 1: Bastion
+    ['OA', 'VB'], // 2: Maw
+    ['TOT', 'SS'], // 3: Widow
+    ['AI', 'IH'], // 4: Reaper
+    ['SS', 'HLO'], // 5: Hydra
+    ['JZ', 'TVR'], // 6: Juggernaut
+    ['IWA', 'AIW'], // 7: Vesper
+    ['LOT', 'VB'], // 8: Gyre
+    ['AIW', 'SS'], // 9: Ironclad
+    ['HLO', 'LOT'], // 10: Storm Crow
+    ['IH', 'VB'], // 11: Kraken
+    ['TVR', 'AIW'], // 12: Leviathan
+    ['LCS', 'OS'], // 13: War Machine
+  ] as [keyof typeof SONG, keyof typeof SONG][]
+).map(([l, b], i) => [song(l, `Level, sector ${i + 1}`), song(b, `Boss, sector ${i + 1}`)]);
+export const ENDING_TRACK = song('BFL', 'The ending');
 export const DOGFIGHT_TRACK: Track = { file: 'dogfight-banking-toward-the-sun', title: 'Banking Toward the Sun', use: 'Dogfights' };
 
 /** where the music sounds closed in */
@@ -60,10 +82,12 @@ let T: {
 export const throughPause = () => mode === 'pause' && !S.musPause && !document.hidden;
 /** what should be playing now, or null for silence */
 export function wantTrack(): Track | null {
+  /* (the ending has its own, which plays on behind your results) */
+  if (S.music && G?.fin) return ENDING_TRACK;
   if (!S.music || !G?.live) return null;
   /* (the music carries on over a dogfight offer, and over the Sector clear screen into the next sector) */
   if (mode !== 'play' && mode !== 'clear' && !throughPause()) return null;
-  const pair = SECTOR_TRACKS[Math.floor((Math.max(1, G.sector) - 1) / 3) % SECTOR_TRACKS.length];
+  const pair = SECTOR_TRACKS[(Math.max(1, G.sector) - 1) % SECTOR_TRACKS.length];
   if (G.af && !G.af.bs && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
   if ((G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
   return pair[0];
