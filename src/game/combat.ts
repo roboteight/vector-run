@@ -2,6 +2,7 @@
 import { spook } from './nerve';
 import { frozen, shatterIce } from './jets';
 import { fuse, fused } from './fusion';
+import { helpNow } from './help';
 import { heatUp, hot, nearHot } from './heat';
 import { has, magazine, maxShield, rackful } from './upgrades';
 import { rollWarnOff } from '../ui/rollWarn';
@@ -214,7 +215,7 @@ function reach(o: OnScreen, ax: number, ay: number, pad: number) {
   return x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad;
 }
 /** how far off a target the reticle can be and still lock on: more with Aim assist, and with the Targeting upgrade */
-const padding = () => (S.assist ? 26 : 8) + 9 * has('aim');
+const padding = () => (S.assist || helpNow() === 'full' ? 26 : 8) + 9 * has('aim');
 /** city scenery that's no danger to you */
 const idle = (o: Target) => {
   const c = o as Partial<CityBit & Span>;

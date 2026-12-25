@@ -59,4 +59,5 @@ export function krakenMuzzle(b: Boss, i: number, k: number): V3 {
 }
 
 /** how long its drone needs to bring the satellite strike down, in seconds */
-export const guideFor = (b: Boss) => (b.loop ? 10 : 15);
+/** (seconds to shoot its drone down; twice as long with the beta's test help on, since nothing else could hold a tester up) */
+export const guideFor = (b: Boss) => (b.loop ? 10 : 15) * (G?.helped ? 2 : 1);

@@ -1111,6 +1111,7 @@ export interface Checkpoint {
   sats?: number;
   unstop?: boolean;
   loaded?: boolean;
+  helped?: boolean;
   cheat?: boolean;
 }
 
@@ -1410,6 +1411,8 @@ export interface Game {
   unstop?: boolean;
   /** the ARMEDTOTHECORE cheat: every kind of ammo kept topped up */
   loaded?: boolean;
+  /** those two came from the beta's test help (game/help.ts) */
+  helped?: boolean;
   shake: number;
   combo: number;
   ct: number;

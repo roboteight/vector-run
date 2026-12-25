@@ -9,7 +9,7 @@ import { chaseYou } from './open';
 import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
-import { BIOME, ECOL, F, GUN, H, pickSpecial, PU, W } from '../config';
+import { BETA, BIOME, ECOL, F, GUN, H, pickSpecial, PU, W } from '../config';
 import type { Enemy, Secret, Wave } from '../types';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -23,6 +23,7 @@ import { bossStep, startBoss } from './boss';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
+import { stepHelp } from './help';
 import { stepTour } from './tour';
 import { radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
@@ -910,12 +911,12 @@ function devDogfight() {
     startCarrier(Math.max(3, G.sector));
   }, 2500);
 }
-/** dev only: ?cheat=unstoppable,armed,armedtothecore turns those cheats on as each run starts (names as typed in
+/** (in beta, and dev) ?cheat=unstoppable,armed,armedtothecore turns those cheats on as each run starts (names as typed in
     play; an unknown one is reported in the console) */
 function devCheats() {
-  if (!import.meta.env.DEV || cheated === G || mode !== 'play' || !G.live) return;
+  if (!(BETA || import.meta.env.DEV) || cheated === G || mode !== 'play' || !G.live) return;
   cheated = G;
-  for (const c of (devParam('cheat') ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean))
+  for (const c of (devParam('cheat') ?? '').split(',').map((s) => s.trim().toLowerCase()).filter((c) => c && c !== 'none'))
     if ((c.startsWith('unstop') && G.unstop) || (c === 'armedtothecore' && G.loaded) || (c === 'armed' && G.tr?.cp)) {
       /* (already on, brought back by a checkpoint: typing it again would switch it off) */
     } else if (CODES[c]) CODES[c]();
@@ -924,6 +925,7 @@ function devCheats() {
 export function update(dt: number, rdt: number) {
   const on = G.live && mode === 'play';
   if (stepNuke(rdt)) return;
+  stepHelp();
   stepLoaded();
   devCheats();
   devDogfight();

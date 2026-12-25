@@ -350,6 +350,7 @@ export const gear = () => ({
   sats: G.sats,
   unstop: !!G.unstop,
   loaded: !!G.loaded,
+  helped: !!G.helped,
   cheat: !!G.tr?.cheat,
 });
 
@@ -373,7 +374,7 @@ export function sectorCp() {
 export const cpName = (c: Checkpoint) =>
   c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
 
-/** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, plus 3 shields */
+/** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, plus 3 shields (all of them at a boss) */
 export function fromCp(c: Checkpoint) {
   makeRun(c.seed, c.sector, c.score, 3, true, c.bombs ?? 1, c.tier || 1);
   G.up = { ...c.up };
@@ -383,7 +384,9 @@ export function fromCp(c: Checkpoint) {
   G.sats = c.sats ?? 1;
   G.unstop = c.unstop;
   G.loaded = c.loaded;
-  if (G.unstop) G.shield = maxShield();
+  G.helped = c.helped;
+  /* (a boss is hard enough without starting short: full shields there) */
+  if (G.unstop || c.boss) G.shield = maxShield();
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;

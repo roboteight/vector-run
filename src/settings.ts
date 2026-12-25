@@ -1,10 +1,12 @@
 /* Player options, best score and the per-sector colour themes. */
-import { PAL } from './config';
+import { BETA, PAL } from './config';
 import { G } from './state';
 import type { Biome } from './types';
 
 export interface Settings {
   speed: string;
+  /** (beta) help for chosen testers: can't die and every weapon, just can't die, or off; none is everyone else (game/help.ts) */
+  help: 'full' | 'life' | 'off' | 'none';
   assist: boolean;
   auto: boolean;
   /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
@@ -65,6 +67,7 @@ const write = (k: string, v: string) => {
 
 export const S: Settings = {
   speed: '1',
+  help: 'none',
   assist: false,
   auto: false,
   autoPu: false,
@@ -94,8 +97,14 @@ try {
   if (S.pilot !== 'auto') S.pilot = 'free';
   if (S.fly !== 'keys') S.fly = 'mouse';
   if (S.rolls !== 'sim') S.rolls = 'true';
+  if (!['full', 'life', 'off'].includes(S.help)) S.help = 'none';
 } catch {
   /* corrupt settings: keep defaults */
+}
+/** (beta) a chosen tester's link, /play?test=1: test help on in this browser from now on, unless they've since turned it off */
+if (BETA && S.help === 'none' && new URLSearchParams(location.search).get('test') === '1') {
+  S.help = 'full';
+  write('vector-run-settings', JSON.stringify(S));
 }
 /** dev only: ?opts=assist:1,speed:0.85 sets those options for this page alone (levels.html makes these links). What
     you'd chosen yourself is kept here and is what gets saved, unless you change that option in play */

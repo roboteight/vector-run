@@ -1856,3 +1856,6 @@ select {
   color: var(--ink);
   border-color: #6b5a70;
 }
+.o-beta[hidden] {
+  display: none;
+}

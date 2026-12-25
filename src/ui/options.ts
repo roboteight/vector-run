@@ -1,6 +1,7 @@
 /* The Options form under the game: applied straight away and remembered. */
 import { $, scr } from '../dom';
 import { muInit, muSetVolume } from '../audio/music';
+import { tester } from '../game/help';
 import { S, save, type Settings } from '../settings';
 
 const onOff = (v: boolean) => (v ? 'on' : 'off'),
@@ -9,7 +10,9 @@ const onOff = (v: boolean) => (v ? 'on' : 'off'),
 type Ticks = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 export type OptKey = keyof Settings;
 /** every option as a button that steps to its next choice, for the headset, which can't show the page's own form */
+const HELPS = { full: "can't die, every weapon", life: "can't die", off: 'off', none: 'off' };
 export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
+  help: { label: () => `Test help: ${HELPS[S.help]}`, next: () => (S.help = cycle(['full', 'life', 'off'] as const, S.help as 'full')) },
   rolls: {
     label: () => `Barrel rolls: ${S.rolls === 'true' ? 'True' : 'Simulated'}`,
     next: () => (S.rolls = S.rolls === 'true' ? 'sim' : 'true'),
@@ -93,6 +96,16 @@ export function initOptions() {
     S.speed = os.value;
     save();
   });
+  const he = $<HTMLSelectElement>('#o-help');
+  he.value = S.help;
+  he.addEventListener('change', () => {
+    S.help = he.value as Settings['help'];
+    save();
+    /* (the title screen's button says the same) */
+    const b = document.querySelector('[data-a="opt-help"]');
+    if (b) b.textContent = OPTS.help.label();
+  });
+  for (const el of document.querySelectorAll<HTMLElement>('.o-beta')) el.hidden = !tester();
   const fl = $<HTMLSelectElement>('#o-fly');
   fl.value = S.pilot;
   fl.addEventListener('change', () => {

@@ -164,3 +164,7 @@ export const AID_COL = '#ff2d3d',
 /** the last sector: beat its boss and you've won. 13 is each boss once (Chris, 2026-12-25, while the difficulty settles). The harder
     rounds are all still here, the Prime bosses in 14 to 26 and Omega from 27: set this to Infinity to have them back */
 export const END: number = 13;
+
+/** the game is in beta: chosen testers' links turn on test help (game/help.ts), and ?cheat= links work on the live site. Set this to
+    false when the beta label comes off */
+export const BETA: boolean = true;

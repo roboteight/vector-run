@@ -42,7 +42,7 @@ try{mine=JSON.parse(get('launch-opts'))??(lend(),mine)}catch{lend()}
 const at={'o-fly':'pilot','o-steer':'fly','p-red':'pal','p-bone':'pal'},key=(e)=>at[e.id]??e.id.slice(2);
 let C=[];
 const show=()=>{
- const o=Object.entries(mine).map(([k,v])=>k+':'+(v===true?1:v===false?0:v)).join(),q=(code()?'&cheat='+code():'')+(o?'&opts='+o:'');
+ const o=Object.entries(mine).map(([k,v])=>k+':'+(v===true?1:v===false?0:v)).join(),q='&cheat='+(code()||'none')+(o?'&opts='+o:'');
  for(const a of document.querySelectorAll('a[data-q]'))a.href='/play.html?'+a.dataset.q+q;
  for(const e of C){const v=mine[key(e)]??S[key(e)];if(e.type==='checkbox')e.checked=v;else if(e.type==='radio')e.checked=e.value===v;else e.value=e.type==='range'?Math.round(v*100):v}
 };
@@ -51,7 +51,7 @@ for(const r of R)r.addEventListener('change',()=>{lend();changed()});
 $('#own').addEventListener('click',()=>{mine={};changed();$('#said').textContent='Done: every option is as you set it in the game.'});
 show();
 const form=new DOMParser().parseFromString(await(await fetch('/play.html')).text(),'text/html').querySelector('#opts');
-const from=form.querySelector('fieldset:not(.disp)');from.querySelector('legend').remove();
+const from=form.querySelector('fieldset:not(.disp)');from.querySelector('legend').remove();for(const e of from.querySelectorAll('.o-beta'))e.remove();
 for(const k of HELP)$('#help').append(from.querySelector('#o-'+k).closest('label'));
 $('#rest').append(...from.childNodes,...form.querySelectorAll(':scope > .note'));
 C=[...document.querySelectorAll('#help input,#rest input,#rest select')];

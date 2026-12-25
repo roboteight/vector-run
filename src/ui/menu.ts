@@ -3,6 +3,7 @@ import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
 import { BIOME, END, GUN, H, W } from '../config';
+import { helpNow, tester } from '../game/help';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
@@ -150,6 +151,8 @@ function newDogfight() {
   announce('Dogfight mode. Enemy carriers come one after another, each tougher than the last.');
 }
 
+const titleText = () =>
+  `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}`;
 export function titleMenu() {
   setMode('title');
   hudEl.hidden = true;
@@ -158,6 +161,7 @@ export function titleMenu() {
   /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
   const sec = import.meta.env.DEV && devParam('sector'),
     linked = import.meta.env.DEV && (devParam('boss') || sec);
+  if (tester()) b.push(optBtn('help'));
   if (linked) b[0][0] = sec ? `Play sector ${sec} from the start` : `Fight the ${linked}`;
   if (import.meta.env.DEV && devParam('free')) b[0][0] = `${loadCp()?.sector ? 'Start again' : 'Free play'} from sector ${tourSector(0)}`;
   if (saved.sector && !linked) b.unshift([`Continue sector ${saved.sector}`, 'cont']);
@@ -174,7 +178,7 @@ export function titleMenu() {
   b.push(...vrBtn(), [trophyLabel(), 'trophies'], ...optsBtn(), ...howBtn(), ...newsBtn(), ...musBtn(), ...fsBtn());
   show(
     'Vector Run',
-    `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${best ? ` Best score ${best}.` : ''}`,
+    titleText(),
     b,
   );
 }
@@ -340,7 +344,7 @@ export const OPTIONS = 'Options';
 function options() {
   if (vr.on)
     return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
-      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'fly').map(optBtn),
+      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'fly' && (tester() || k !== 'help')).map(optBtn),
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');
@@ -513,6 +517,8 @@ export function act(a: Action) {
       b = MB.querySelector<HTMLButtonElement>(`[data-a="${a}"]`);
     if (b) b.textContent = l;
     for (const x of menuNow.btns) if (x[1] === a) x[0] = l;
+    if (k === 'help' && MT.textContent === 'Vector Run') MP.textContent = menuNow.text = titleText();
+    menuNow.v++;
     return announce(l);
   }
   if (a === 'mus') {
