@@ -4,7 +4,7 @@
 import { bears, crowAim, crowFlares, crowFire, pointed } from './crow';
 import { stepList } from './list';
 import { isCBox, isCGat } from './crowShape';
-import { isHalo } from './warShape';
+import { isKneeGun } from './warShape';
 import { vesperAim, vesperFire } from './vesper';
 import { isVGun, isVPod } from './vesperShape';
 import { CLOUD_T } from './bastionShape';
@@ -69,7 +69,7 @@ export function startBoss(mid = false, from: Boss | null = null) {
     hp: Math.round(shp * (def.hard?.(i) ?? 1)),
     hit: 0,
     sx: null,
-    ...((kind === 'widow' && i > 13) || (kind === 'warmachine' && isHalo(i)) ? { hide: 1 } : {}),
+    ...((kind === 'widow' && i > 13) || (kind === 'warmachine' && i > 5) ? { hide: 1 } : {}),
     ...(kind === 'widow' && isLeg(i) ? { stg: 0, more: 2 * Math.round(shp * def.hard!(i)) } : {}),
   }));
   const core = { core: 1 as const, hp: chp, max: chp, hit: 0, sx: null };
@@ -106,6 +106,8 @@ export function startBoss(mid = false, from: Boss | null = null) {
     for (const i of [8, 9]) b.segs[i].yw = from.segs[i].yw;
     G.orb = null;
   }
+  /* (testing: ?act=3 starts the War Machine at its second shape) */
+  if (import.meta.env?.DEV && kind === 'warmachine' && /[?&]act=3/.test(location.search)) for (const g of segs) if (g.i < 12) g.gone = 1 as never;
   G.boss = b;
   /* (one big thing at a time: no carrier, no raid still circling) */
   carrierAway(!mid);
@@ -1136,7 +1138,7 @@ export function bossStep(dt: number, rdt: number) {
         }
         /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
         const chase = (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
-          gat = (b.kind === 'warmachine' && !q.i) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
+          gat = (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
           w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')

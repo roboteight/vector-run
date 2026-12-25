@@ -840,12 +840,27 @@ export interface Boss {
   ramN?: number;
   /** the Leviathan going down: seconds */
   sunk?: number;
-  /** the War Machine: which act of its fight it's in (0 to 2), its big moves so far, dives still to come in this run and whether this is one of them */
+  /** the War Machine: which act of its fight it's in (0 to 3), its big moves so far, dives still to come in this run and whether this is one of them */
   stg?: number;
   bigN?: number;
   /** (the War Machine) the big move it's making and for how long, how far its halo has opened (0 to 1) and turned, how long since it dropped out
       of the sky, and which of its moves have been called out */
-  wa?: { k: 'slam' | 'sweep' | 'lance' | 'wake' | 'rage'; t: number };
+  wa?: { k: 'slam' | 'sweep' | 'lance' | 'wake' | 'change' | 'stab' | 'stomp' | 'rage'; t: number; i?: number };
+  /** (the War Machine) how far it has changed into its second shape (0 to 1), its stride, which way it's stepping, how far off the ground its leap
+      has it (0 to 1) and how far it rides up and down; its two cannons: where they point, the next shot, and their flashes */
+  xf?: number;
+  gt?: number;
+  stp?: [number, number];
+  leap?: number;
+  bob?: number;
+  cnY?: number;
+  cnE?: number;
+  cnT?: number;
+  cnN?: number;
+  /** (the War Machine) seconds to its next missiles in its second shape, and how many times it's fired them */
+  msT?: number;
+  msN?: number;
+  cnF?: [number, number];
   halo?: number;
   hsp?: number;
   ent?: number;

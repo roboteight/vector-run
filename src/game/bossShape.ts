@@ -13,7 +13,7 @@ import { isArm, spared, krakenBox, krakenCore, krakenMuzzle, krakenPos } from '.
 import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import { BALL, gyreBox, gyreCore, gyreMuzzle, gyrePos, isGLeg, isGPod } from './gyreShape';
-import { WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos } from './warShape';
+import { WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos, warWorld } from './warShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
 /** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
@@ -249,8 +249,8 @@ export const BDEF: Record<BossKind, BossDef> = {
     title: 'The Iron Colossus',
     col: '#7f86ff',
     core: '#ff6a2a',
-    n: 12,
-    ang: (i) => [330, 210, 350, 190, 30, 150, 90, 30, 330, 270, 210, 150][i],
+    n: 20,
+    ang: (i) => [330, 210, 350, 190, 30, 150, 90, 30, 330, 270, 210, 150, 30, 150, 330, 210, 330, 210, 60, 120][i],
     rs: 1,
     spin: 0,
     intro:
@@ -262,7 +262,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     /* (at 2.4 it took a thousand hits, twice any other boss: far too long) */
     tough: 1.2,
     /* (the boxes on its shoulders, and the blades of its halo, small and always turning, give way sooner) */
-    hard: (i) => (i > 3 ? 0.6 : 1),
+    hard: (i) => (i > 11 ? 0.5 : i > 3 ? 0.6 : 1),
     pos: (i, b) => warPos(i, b),
     box: (i) => warBox(i),
     coreAt: () => WAR_CORE,
@@ -408,7 +408,7 @@ export function milShot(
   }
   if (b.kind === 'warmachine') {
     const p = warMuzzle(b, i, k);
-    return i === 1 ? { p, how: 'rail' } : i === 4 || i === 5 ? { p, how: 'rocket', arc: 5, T: 2.5 } : { p, how: 'tracer' };
+    return i === 1 ? { p, how: 'rail' } : i === -2 ? { p, how: 'rocket', arc: 16 + Math.random() * 4, T: 3.4 } : i === 4 || i === 5 || i > 17 ? { p, how: 'rocket', arc: 5, T: 2.5 } : { p, how: 'tracer' };
   }
   if (b.kind === 'juggernaut') {
     if (i < 0) return { p: jugTurn([k % 2 ? 2.4 : -2.4, JUG_RAIL_Y, JUG_MUZZLE - 2], b.ty ?? 0), how: 'rail' };
@@ -567,6 +567,7 @@ export function bWorld(lx: number, ly: number, lz: number, rot: number): V3 {
     s = Math.sin(rot);
   return [X(b.z) + b.ox + lx * c - ly * s, Y(b.z) + b.oy + lx * s + ly * c, b.z + lz];
 }
+warWorld(bWorld);
 /** the reverse of bWorld (with rot 0): a world point to the boss's own frame */
 export function bLocal(w: V3): V3 {
   const b = G.boss!,
@@ -850,5 +851,5 @@ export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [num
     /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
     tough = (def.tough ?? 1) * (kind === 'gyre' ? 0.55 : 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.6 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))];
 }

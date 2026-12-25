@@ -34,4 +34,14 @@ for(const [a,len] of Object.entries(T)){const best={};
    for(const [n,f] of obst){if(kind==='arm'&&k<2&&n===(k?'guardL':'guardR'))continue;for(const [p,r] of P[k][kind])put(kind+k+'>'+n,f(p,r))}
    for(let j=k+1;j<4;j++)for(const kj of ['arm','wp'])for(const [p,r] of P[k][kind])for(const [q,u] of P[j][kj])put(kind+k+'x'+kj+j,r+u-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]))}}
  lines.push(a+': '+(Object.entries(best).sort((x,y)=>y[1][0]-x[1][0]).slice(0,14).map(([k,v])=>`${k} ${v[0]}@${v[1]}`).join(', ')||'clear'))}
+/* its second shape: claws, cannons and legs, standing, walking, striking and stamping */
+for(const [a,len] of Object.entries({stand:2,'stab right':2.2,'stab left':2.2,stomp:2.1,leap:1})){const best={};
+ for(let t=0;t<=len;t+=.05)for(const yw of [-1,-.5,0,.5,1])for(const go of [[0,-1],[1,0],[-1,0],[0,1]]){
+  const b={t:t+2,xf:1,hgt:33+(a==='leap'?17:0),gt:t%1,stp:go,leap:a==='leap'?1:0,cnY:yw,cnE:0,halo:1,hsp:0,wa:a.startsWith('stab')?{k:'stab',t,i:a.endsWith('right')?12:13}:a==='stomp'?{k:'stomp',t}:undefined,segs:Array.from({length:20},(_,i)=>({i,yw,el:0}))};
+  const put=(k,v)=>{if(v>deep)deep=v;if(v>0.3&&v>(best[k]?.[0]??0))best[k]=[+v.toFixed(1),+t.toFixed(2)]};
+  const P={};for(const k of [0,1]){const c=w.warClaw(b,k);P['claw'+k]=[...seg(c.root,c.el,3.2).slice(4),...seg(c.el,c.ha,2.8)];P['cannon'+k]=seg(w.inCannon(b,k,[0,0,-4]),w.inCannon(b,k,[0,0,-30]),2.8)}
+  for(const k of [0,1])P['turret'+k]=[-3,3].flatMap(x=>seg(w.inCannon(b,k,[x,9.4,-3]),w.inCannon(b,k,[x,9.4,5]),3.6,4));for(const k of [0,1,2,3]){const l=w.warLeg(b,k);P['leg'+k]=[...seg(l.root,l.knee,3.6).slice(5),...seg(l.knee,l.foot,3.4)];P['knee'+k]=[[w.kneeGun(b,k),4]]}
+  const n=Object.keys(P);for(const k of n){for(const [o,f] of [obst[0],['head',(p,r)=>box(p,r,[[-6,6],[23,38],[-10,4]])]])for(const [p,r] of P[k])put(k+'>'+o,f(p,r));
+   for(const j of n)if(j>k&&j.at(-1)+k.at(-1)&&!(k.startsWith('knee')&&j==='leg'+k.at(-1)))if(!(k.startsWith('knee')&&j==='leg'+k.at(-1))&&!(j.startsWith('leg')&&k==='knee'+j.at(-1))&&!(k.startsWith('leg')&&j==='knee'+k.at(-1)))for(const [p,r] of P[k])for(const [q,u] of P[j])put(k+'x'+j,r+u-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]))}}
+ lines.push(a+': '+(Object.entries(best).sort((x,y)=>y[1][0]-x[1][0]).slice(0,10).map(([k,v])=>`${k} ${v[0]}@${v[1]}`).join(', ')||'clear'))}
 console.log(lines.join('\n'));await s.close();process.exit(deep>2?1:0)

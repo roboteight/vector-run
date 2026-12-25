@@ -72,6 +72,7 @@ const SCENES: Scene[] = [
       ['hound', 'Robot dogs', 3],
     ] as const
   ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),
+  { id: 'war-shape', name: 'War Machine: second shape', at: 13, has: () => false, on: () => G.boss?.kind === 'warmachine' && (G.boss.xf ?? 0) >= 1, t: 3 },
   { id: 'dogfight', name: 'Dogfight with a carrier', at: 3, has: () => false, on: () => G.af && !G.af.bs && G.af.ph !== 'offer', t: 8 },
 ];
 

@@ -5,7 +5,7 @@ import { bLegAt, lower } from './bastionShape';
 import { headAt, neckAt } from './hydraShape';
 import { BALL, gLegAt, legsOut } from './gyreShape';
 import { legAt } from './spiderShape';
-import { warArm } from './warShape';
+import { warArm, warClaw, warLeg } from './warShape';
 import { tilted } from './vesperShape';
 
 /** what you can fly into: fat lines from one point to another (radius last) */
@@ -86,7 +86,14 @@ export function solids(b: Boss): [V3, V3, number][] {
   }
   if (b.kind === 'warmachine')
     return [
-      [[0, -34, 1], [0, -12, 1], 7],
+      ...((b.xf ?? 0) < 0.5 ? [[[0, -34, 1], [0, -12, 1], 7] as [V3, V3, number]] : [0, 1, 2, 3].flatMap((k): [V3, V3, number][] => {
+        const l = warLeg(b, k);
+        return [[l.root, l.knee, 4.5], [l.knee, l.foot, 3.5]];
+      })),
+      ...((b.xf ?? 0) < 0.5 ? [] : [0, 1].filter((k) => !b.segs[12 + k]?.gone).flatMap((k): [V3, V3, number][] => {
+        const c = warClaw(b, k);
+        return [[c.root, c.el, 3.5], [c.el, c.ha, 3]];
+      })),
       [[0, -4, 0], [0, 14, 0], 15],
       [[0, 22, -2], [0, 34, -2], 7],
       ...[0, 1, 2, 3].filter((k) => !b.segs[k]?.gone).flatMap((k): [V3, V3, number][] => {

@@ -634,17 +634,27 @@ export const FIGHTS: Record<BossKind, Fight> = {
       { name: 'Four arms, halo asleep' },
       { name: 'Hammer and lance gone', gone: [1, 2] },
       { name: 'Disarmed, halo awake', gone: range(6), tag: 'halo' },
-      { name: 'Core open', open: 1, gone: range(12), tag: 'core' },
+      { name: 'Changed: legs, claws and cannons', gone: range(12), tag: 'legs' },
+      { name: 'Core open', open: 1, gone: range(20), tag: 'core' },
     ],
-    arc: (_, i) => (i < 2 || i === 4 || i === 5 ? [0, 1.3] : null),
+    arc: (_, i) => (i < 2 || i === 4 || i === 5 || (i > 11 && i < 18) ? [0, 1.3] : null),
     live: (s) => {
       const b = s.b,
         st = !b.segs.some((g) => g.i < 6 && !g.gone) ? 1 : 0;
-      for (const g of b.segs) if (g.i > 5) g.hide = st ? 0 : 1;
+      /* (its second shape, once its halo has gone) */
+      const legs = !b.segs.some((g) => g.i < 12 && !g.gone);
+      for (const g of b.segs) if (g.i > 5) g.hide = (g.i > 11 ? legs : st) ? 0 : 1;
+      b.xf = legs ? 1 : 0;
+      b.stp = [0, -1];
+      b.gt = legs ? (s.t * 0.55) % 1 : 0;
+      b.leap = 0;
+      b.cnY = clamp(levAim(b, [0, 29, 3]), -1, 1);
+      b.cnE = 0;
+      b.cnF = [0, 0];
       b.halo = st;
       b.hsp = s.t * (st ? 0.55 : 0.2);
       b.segs[0].spn = s.t * 5;
-      b.hgt = (b.segs.every((g) => g.gone) ? WAR_LOW : WAR_BASE) + Math.sin(s.t * 1.3) * 1.2;
+      b.hgt = legs ? WAR_LOW : WAR_BASE + Math.sin(s.t * 1.3) * 1.2;
       b.wa = undefined;
       b.lz = undefined;
       b.lzY = clamp(levAim(b, [0, 28, 0]), -0.9, 0.9);
@@ -665,6 +675,19 @@ export const FIGHTS: Record<BossKind, Fight> = {
       { name: 'Storm gun', T: 3.4, w: [{ i: [0], n: 24, every: 0.07, at: 0.4, sweep: 20 }] },
       { name: 'Shoulder missiles', T: 4, w: [{ i: [4, 5], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 22 }] },
       { name: 'Halo barrage', T: 3.4, only: 'halo', w: [{ i: range(12).slice(6), n: 5, every: 0.4, at: 0.3, gap: 0.07, sweep: 30 }] },
+      {
+        name: 'Claw strike',
+        T: ACT.stab.T * 2 + 0.6,
+        only: 'legs',
+        pose: ({ b, a }) => {
+          const i = a < ACT.stab.T ? 12 : 13,
+            t = a - (i - 12) * ACT.stab.T;
+          if (t < ACT.stab.T) b.wa = { k: 'stab', t, i };
+        },
+      },
+      { name: 'Knee guns', T: 3, only: 'legs', w: [{ i: [14, 15, 16, 17], n: 14, every: 0.09, at: 0.4, sweep: 34 }] },
+      { name: 'Missile turrets', T: 4, only: 'legs', w: [{ i: [18, 19], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 26 }] },
+      { ...swing('Stamp', 'stomp', 2), only: 'core', pose: ({ b, a }) => void (a < ACT.stomp.T && (b.wa = { k: 'stomp', t: a })) },
       { name: 'Eye beam', T: 4.6, only: 'core', pose: (s) => beam(s, warLens(s.b)) },
       { ...charge(60), name: 'Dive' },
     ],
