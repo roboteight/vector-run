@@ -3,7 +3,7 @@
    Everything is in seconds of flight at full game speed, so a sector lasts as long as intended however fast it is.
 
    1. Length: 60 s for sector 1, 80 s plain, 120 s with a big battle (180 s for the War Machine's, which has two).
-      The boss at the end, dogfights and hidden paths come on top.
+      (10 s more in the Kraken's.) The boss at the end, dogfights and hidden paths come on top.
    2. One big battle a sector: the armoured train or a boss's mid-sector attack, never both, and no more than half of
       it. The War Machine's sector is the exception: it always has both. (A train you overtake isn't a big battle.)
    3. The same shape every time: a light warm-up, a build-up, the big battle, a breather, then the run to the boss.
@@ -17,13 +17,15 @@
       shortly before that; a run of crystals and power-ups follows it.
    9. Two extras turn up more than usual (extrasOf), never the same pair twice running.
   10. Trains stay on the ground: open range all along the railway, and no city in sight of it.
-  11. The Leviathan's sector is an ocean: land for its first part, then open water all the way to the boss, with the fleet's battle on it. */
+  11. The Leviathan's sector is an ocean: land for its first part, then open water all the way to the boss, with the fleet's battle on it.
+  12. The Kraken is seen at least twice on its way under the lagoons of its sector, and it's fought over one. */
 import { BDEF, BORDER } from '../game/bossShape';
 import type { Biome, EnemyType, Extra, Level } from '../types';
 import { crashSectors } from './crash';
 import { besieged, isCity, SIEGE, smallCity } from './city';
 import { rng } from './rng';
 import { FLEET, isOcean } from './ocean';
+import { isKraken, krakGood, krakTime } from './kraks';
 import { FL, OPEN_SKY, zoneAt } from './track';
 
 export const RULES = {
@@ -98,7 +100,9 @@ export function extrasOf(seed: number, n: number): Extra[] {
   for (let m = 1; m <= n; m++) last = (out = pick(m, last)).join();
   return out;
 }
-export const secondsOf = (n: number, b: Battle) => (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' || b === 'fleet' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
+/** the Kraken's sector runs a little longer, with room after the train for it to come up out of the water */
+const KRAKEN_ON = 10;
+export const secondsOf = (n: number, b: Battle) => (isKraken(n) && b === 'train' ? KRAKEN_ON : 0) + (n === 1 ? RULES.first : b === 'both' ? RULES.war : b === 'train' || b === 'mid' || b === 'fleet' ? RULES.big : (besieged(n) ? RULES.big : RULES.plain));
 
 /** the stretches its battles take up (the train you overtake too, for keeping other things clear) */
 export const battles = (L: Level) => [L.mid, L.train, L.chase, L.crash, L.fleet].filter((b) => !!b).sort((a, b) => a!.z - b!.z) as { z: number; end: number; open: number; pass?: 1 }[];
@@ -129,7 +133,7 @@ export function broken(L: Level, n: number): string[] {
     war = !!L.mid && !!L.train && !L.train.pass,
     s = (u: number) => (u / v).toFixed(1) + ' s',
     secs = L.len / v,
-    want = n === 1 ? RULES.first : war ? RULES.war : big.length || besieged(n) ? RULES.big : RULES.plain;
+    want = (n === 1 ? RULES.first : war ? RULES.war : big.length || besieged(n) ? RULES.big : RULES.plain) + (isKraken(n) && big.length ? KRAKEN_ON : 0);
   if (Math.abs(secs - want) > 1) out.push(`1: ${secs.toFixed(0)} s long, not ${want}`);
   if (war) out.push('2: wrong number of big battles');
   if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
@@ -138,6 +142,11 @@ export function broken(L: Level, n: number): string[] {
     /* 11. the ocean: open water from its shore to the boss, the fleet's battle whole */
     if (!L.sea || !L.fleet || L.fleet.end - L.fleet.z < v * FLEET - 1) out.push('11: no ocean');
     else for (let z = L.sea.z0; z < L.len + 200; z += 20) if (zoneAt(L, z) !== 'lake') { out.push('11: land in the ocean'); break; }
+  }
+  if (isKraken(n) && !L.sky) {
+    /* 12. the Kraken: seen at least twice on its way, and fought over water */
+    if (!krakGood(L, n)) out.push('12: nowhere for the Kraken to be seen twice');
+    for (let z = L.len - v * 2; z < L.len + 800; z += 40) if (zoneAt(L, z) !== 'lake') { out.push('12: no lagoon where the Kraken is fought'); break; }
   }
   const tr = L.train;
   if (tr && (!tr.cross.length || tr.cross.some((c) => c - tr.clen < tr.z || c + tr.clen > tr.end))) out.push('2: a crossing over the train falls outside its stretch');
@@ -211,11 +220,12 @@ export function broken(L: Level, n: number): string[] {
 /** the stretches between one enemy and the next, outside battles and breathers, longest first */
 export function lulls(L: Level, v: number) {
   const z = L.waves.filter((w) => w.type !== 'pu' && w.z < L.len).map((w) => w.z),
-    b = battles(L),
+    /* (nothing comes at you while the Kraken goes by, either) */
+    b: { z: number; end: number; pass?: 1 }[] = [...battles(L), ...(L.kraks ?? []).map((q) => ({ z: q.z - v * 3, end: q.z + v * krakTime(q.kind), pass: 1 as const }))].sort((p, q) => p.z - q.z),
     spans: [number, number][] = [];
   let a = 0;
   for (const q of b) {
-    spans.push([a, q.z]);
+    if (q.z > a) spans.push([a, q.z]);
     a = q.end + (q.pass ? 0 : v * RULES.breather);
   }
   spans.push([a, L.len]);

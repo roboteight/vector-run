@@ -353,6 +353,7 @@ function strikes(b: Boss, dt: number) {
 
 /** the choice has been made and you're there: the fight begins */
 export function begin(b: Boss) {
+  if (b.t0 != null) b.t0 += b.t;
   b.phase = 'fight';
   b.t = 0;
   const lev = b.kind === 'leviathan',

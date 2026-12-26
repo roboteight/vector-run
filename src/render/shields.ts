@@ -1,0 +1,61 @@
+/* Your shields, large and in front of you for a moment each time you lose one: the cell you lost breaks off, and the number left
+   is written out. The flat view draws it over the screen; the headset on a panel ahead of you (vr/vr.ts). The small row in
+   the corner is always there (ui/hud.ts). */
+import { maxShield } from '../game/upgrades';
+import { S } from '../settings';
+import { G } from '../state';
+import { meterCol } from './meters';
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif',
+  SHOW = 1.9,
+  FADE = 0.35;
+/** seconds since the last hit while it's showing, or null */
+export function shieldShown(): number | null {
+  const t = G.hitAt ? (performance.now() - G.hitAt) / 1000 : 9;
+  return t < SHOW ? t : null;
+}
+/** its colour: green, amber, then red, as the power meters are */
+export const shieldCol = (n: number) => meterCol(n <= 1 ? 0.1 : n <= maxShield() / 2 ? 0.4 : 1);
+
+/** centred on cx, its top at y; u is its scale (1 on the flat view) */
+export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, u = 1) {
+  const t = shieldShown();
+  if (t == null) return;
+  const max = maxShield(),
+    n = Math.max(0, G.shield),
+    w = 46 * u,
+    h = 20 * u,
+    g = 8 * u,
+    x0 = cx - (max * w + (max - 1) * g) / 2,
+    col = shieldCol(n);
+  x.save();
+  x.globalAlpha = Math.min(1, (SHOW - t) / FADE);
+  x.fillStyle = '#000000d8';
+  x.fillRect(x0 - 16 * u, y, cx * 2 - 2 * x0 + 32 * u, 78 * u);
+  x.strokeStyle = col;
+  x.lineWidth = 2 * u;
+  x.strokeRect(x0 - 16 * u, y, cx * 2 - 2 * x0 + 32 * u, 78 * u);
+  x.font = `800 ${24 * u}px ${FONT}`;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = '#ffffff';
+  x.fillText(n > 1 ? `Hit! ${n} shields left` : n ? 'Hit! Last shield' : 'Shields gone', cx, y + 22 * u);
+  const a0 = x.globalAlpha;
+  for (let i = 0; i < max; i++) {
+    const bx = x0 + i * (w + g),
+      by = y + 44 * u;
+    x.strokeStyle = i < n ? col : '#8a95a8';
+    x.strokeRect(bx, by, w, h);
+    if (i < n) {
+      x.fillStyle = col;
+      x.fillRect(bx, by, w, h);
+    } else if (i === n && t < 0.9) {
+      /* the one just lost: it drops away as it fades (with Reduce motion, only fades) */
+      x.globalAlpha = a0 * (1 - t / 0.9);
+      x.fillStyle = '#ff5a5a';
+      x.fillRect(bx, by + (S.calm ? 0 : t * t * 46 * u), w, h);
+      x.globalAlpha = a0;
+    }
+  }
+  x.restore();
+}

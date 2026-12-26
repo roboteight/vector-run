@@ -3,6 +3,7 @@ import { isFlier, isPlane, pickPlane } from './fliers';
 import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
 import { arrive, arrived, stepOrb } from './orb';
+import { krakenReady, stepKrak } from './krakenPass';
 import { BORDER } from './bossShape';
 import { keysFly } from './fly';
 import { chaseYou } from './open';
@@ -1078,6 +1079,7 @@ export function update(dt: number, rdt: number) {
   if (!air) stepConvoy(dt, on);
   if (!air) stepEscort(dt, on);
   if (G.orb || !air) stepOrb(dt, on);
+  stepKrak(dt, on);
   if (!air) stepArtillery(dt, on);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
@@ -1128,8 +1130,11 @@ export function update(dt: number, rdt: number) {
     if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;
       /* (the Gyre rolls in first, and is fought from where it stops) */
-      const ball = arrived();
-      if (BORDER[(G.sector - 1) % BORDER.length] !== 'gyre' || ball) startBoss(false, ball);
+      /* (and the Kraken is there already, closing up as you reach it) */
+      const kind = BORDER[(G.sector - 1) % BORDER.length],
+        ball = kind === 'kraken' ? krakenReady() : arrived();
+      if (kind === 'kraken') ball && startBoss(false, ball);
+      else if (kind !== 'gyre' || ball) startBoss(false, ball);
       else if (!G.orb) arrive();
     }
     const tr = G.L.train;

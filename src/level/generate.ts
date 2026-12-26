@@ -8,6 +8,7 @@ import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
 import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { orbsIn } from './orbs';
+import { isKraken, krakGood, placeKraks } from './kraks';
 import { crashAt } from './crash';
 import { bridgeIn, convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
@@ -25,6 +26,7 @@ export function level(seed: number, n: number, sky = false): Level {
   if (!sky) {
     L.orbs = orbsIn(L, n);
     placeLagoonBoats(L, seed, n, spdOf(n));
+    placeKraks(L, n);
   }
   return L;
 }
@@ -80,7 +82,8 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
   let best: Level | null = null,
     least = Infinity;
   const ex = extrasOf(seed, n),
-    con = !sky && convoyIn(seed, n);
+    /* (the Kraken's sector has enough going on without a convoy) */
+    con = !sky && !isKraken(n) && convoyIn(seed, n);
   /** good, but its convoy lost its road to something else: kept in case no other layout has room */
   let spare: Level | null = null;
   const wantBr = con && bridgeIn(seed, n);
@@ -310,6 +313,34 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   if (!town && L.train && !L.train.pass && isDry(n)) {
     for (const q of L.zones) if (q.z0 > 0 && q.z0 < L.len - 200 && (q.b === 'canyon' || (q.z0 >= L.train.open && q.b !== 'tube'))) q.b = 'field';
   }
+  /* the Kraken goes by under the water on its way to where it's fought: a long lagoon before the train, and water most of the way after it */
+  if (isKraken(n) && L.train) {
+    const a = L.train.z - 170,
+      long = v * 7.5 + 170,
+      i = L.zones.findIndex((q, k) => q.z0 < a && (L.zones[k + 1]?.z0 ?? Infinity) >= a - 20),
+      q = L.zones[i - (L.zones[i].b === 'field' && L.zones[i].z0 >= a - 60 ? 1 : 0)];
+    /* (the stretch that ends at the railway's open ground, taking a piece out of the one before if it's short) */
+    if (q && !['tube', 'city'].includes(q.b)) {
+      const k = L.zones.indexOf(q),
+        was = q.b;
+      if (k > 0 && (L.zones[k + 1]?.z0 ?? 0) > a + 20 && was === 'field') {
+        if (a - long > q.z0 + 40) L.zones.splice(k + 1, 0, { z0: a - long, b: 'lake' }, { z0: a, b: 'field' });
+        else L.zones.splice(k, 1, { z0: q.z0, b: 'lake' }, { z0: a, b: 'field' });
+      } else {
+        q.b = 'lake';
+        if (k > 0 && q.z0 > a - long && a - long - L.zones[k - 1].z0 > SCRAP && L.zones[k - 1].b !== 'tube') q.z0 = a - long;
+      }
+    }
+    const on = L.train.open + 20;
+    /* (its forks come before the train) */
+    if (L.forks.some((f) => f.zc < a)) L.forks = L.forks.filter((f) => f.zc + FL + 30 <= on);
+    if (!L.forks.some((f) => f.zc + FL + 30 > on)) {
+      L.zones = L.zones.filter((q) => q.z0 < on || q.z0 > L.len - 200);
+      L.zones.push({ z0: on, b: 'lake' });
+      L.zones.sort((p, q) => p.z0 - q.z0);
+    }
+    for (const q of L.zones) if (q.z0 >= L.len - 200) q.b = 'lake';
+  }
   /* every sector (but the Gyre's) has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
      after the forks, which lengthen their tunnels and push later stretches along, and never touches a tunnel.
      Next to another lagoon it simply makes one long lagoon */
@@ -333,6 +364,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
         for (let z = 120; z + long < L.len - 210; z += 20) {
           if (z + long > L.train.z - 170 - CITY_OFF && z < L.train.open + CITY_OFF) continue;
           if (L.forks.some((f) => f.zc + FL + 30 > z && f.zc - 40 < z + long)) continue;
+          /* (nor out of the Kraken's water) */
+          if (isKraken(n) && [0, 0.5, 1].some((u) => zoneAt(L, z + long * u) === 'lake')) continue;
           let clear = true;
           for (let q = z; q <= z + long; q += 20) if (zoneAt(L, q) === 'tube') clear = false;
           if (clear) at.push(z);
@@ -882,9 +915,13 @@ function placeFlags(L: Level, v: number) {
 function placeCarriers(L: Level, seed: number, n: number, v: number) {
   const want = n < 3 ? 0 : 1,
     cr = rng(seed + n * 7919 + 1717),
-    spots: number[] = [];
+    all: number[] = [];
   if (!want) return;
-  for (let z = 300; z < L.len; z += 20) if (carrierRoom(L, z, v) && carrierRoom(L, z + 80, v)) spots.push(z);
+  for (let z = 300; z < L.len; z += 20) if (carrierRoom(L, z, v) && carrierRoom(L, z + 80, v)) all.push(z);
+  /* (clear of the times the Kraken goes by) */
+  /* (tried a few at a time, spread out: it takes a while to work out) */
+  const seen = isKraken(n) && krakGood(L, n) ? all.filter((_, i) => i % 6 === 0).filter((c) => krakGood({ ...L, carriers: [c] }, n)) : [],
+    spots = seen.length ? seen : all;
   /* (with no battle in the sector, the dogfight is the main event: one comes just after the hard stretch) */
   if (!battles(L).length) {
     const z = spots.find((z) => z > L.test!.end + v);

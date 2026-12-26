@@ -38,7 +38,7 @@ function frame(now: number) {
 function start(d?: Saved) {
   setSaved(d && d.sector && d.sector <= END ? d : {});
   /* a non-live run plays behind the title menu */
-  makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
+  makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, false);
   titleMenu();
   requestAnimationFrame(frame);
 }

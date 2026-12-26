@@ -49,6 +49,8 @@ export function alliesDue() {
   /* (nor on the suspension bridge: there's no room between its ropes for a squadron) */
   if (!openAt(G.z) || roofAhead(CLEAR + 60) != null || spanNear(G.z, 700)) return;
   const L = G.L;
+  /* (nor across your view of the Kraken) */
+  if (G.kr || L.kraks?.some((q) => !q.done && q.z > G.z - 20 && q.z < G.z + G.v * 13)) return;
   if (!L.allies.length || L.allies[0] > G.z) return;
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
   while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();

@@ -27,7 +27,7 @@ import { radio } from '../ui/radio';
 import { isTread, ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, armsOf, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, LEV_BAYS, LEV_TORP_Z } from './bossShape';
 import { spawnWave } from './update';
 import { carrierAway } from './carrier';
-import { airLeft, airOff, airVel, mopUp, offerBoss } from './airfight';
+import { airOff, airVel, offerBoss, planesFall } from './airfight';
 import { beamAt } from './beam';
 import { isBox } from './gunshipShape';
 import { gunshipAim, gunshipFire, gunshipHarry } from './gunship';
@@ -51,7 +51,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const coreOpen = () => !!G.boss && G.boss.open > 0.6;
 
 /** the boss of this sector comes; mid is its first attack part-way through, which it breaks off */
-/** (from: the Gyre, just rolled in: it's taken on from exactly where it stands) */
+/** (from: the Gyre or the Kraken, already in front of you: it's taken on from exactly where it stands) */
 export function startBoss(mid = false, from: Boss | null = null) {
   const n = G.sector,
     kind = BORDER[(n - 1) % BORDER.length],
@@ -101,7 +101,11 @@ export function startBoss(mid = false, from: Boss | null = null) {
   };
   if (mid) b.mid = 1;
   else if (def.mid) b.back = 1;
-  if (from) {
+  if (from?.kind === 'kraken') {
+    /* (the Kraken, just closed up under its beam) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, t0: from.t, spl: from.spl, here: 1 });
+    G.kr = null;
+  } else if (from) {
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, rla: from.rla, orb: 1, orbP: 'roll', orbT: 0, hgt: BALL, here: 1 });
     for (const i of [8, 9]) b.segs[i].yw = from.segs[i].yw;
     G.orb = null;
@@ -692,16 +696,12 @@ export function bossLeft() {
 }
 /** it's gone: the sector is clear */
 function won() {
-  const f = inOpen(),
-    left = f ? airLeft() : 0;
   G.boss = null;
-  G.bul = [];
-  /* (won in the open with its planes still up: they have to go, too) */
-  if (f && left) return mopUp(f, left);
+  planesFall(0, true);
   sectorWon();
 }
 /** nothing left at all */
-export function sectorWon() {
+function sectorWon() {
   /* (won in the open: the next sector starts back on the rail) */
   if (G.af) {
     G.en = [];
@@ -1226,6 +1226,7 @@ export function bossStep(dt: number, rdt: number) {
         });
     }
   } else if (b.phase === 'die' && b.cloud != null) {
+    planesFall(rdt);
     /* (the Bastion has gone: a small mushroom cloud climbs from where it fell, while the Guard flies on unharmed) */
     const was = b.cloud;
     b.cloud += rdt;
@@ -1239,6 +1240,7 @@ export function bossStep(dt: number, rdt: number) {
   } else if (b.phase === 'die') {
     /* a chain of explosions, spaced so there are never more than 3 flashes a second */
     b.dieT -= rdt;
+    planesFall(rdt);
     b.nextBoom -= rdt;
     const sinking = founders(b);
     if (sinking) founder(b);

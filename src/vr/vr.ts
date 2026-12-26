@@ -19,6 +19,7 @@
    buttons and press A. In a dogfight, the left stick steers instead (click it to boost, hold the click to brake) (the only
    stick, with one controller; its click rolls). Choices the flat game puts on buttons (join a dogfight, flee or fight)
    come up on a panel: point and pull the trigger, or push a stick up for the first and down for the second. How to play, on the title and pause menus, shows the controller with each button labelled. */
+import { drawShields, shieldCol, shieldShown } from '../render/shields';
 import { flashNow } from '../render/nuke';
 import { fanShape } from '../render/drone';
 import * as THREE from 'three';
@@ -318,6 +319,7 @@ let menuP: Panel,
   hudR: Panel,
   /** the radar, low in front of you between the two displays */
   radarP: Panel,
+  hitP: Panel,
   revP: Panel,
   /** the choice panel (join a dogfight, flee or fight), the turn and evade arrow, and game messages at your left */
   askP: Panel,
@@ -592,8 +594,8 @@ function drawHud() {
     row(x, w, 100, 'Sector', String(G.sector));
     row(x, w, 150, 'Score', G.score.toLocaleString());
     row(x, w, 200, 'Combo', G.combo > 1 ? `×${G.combo}` : '—', G.combo > 1 ? AMBER : '#ffffff');
-    row(x, w, 260, 'Shield', `${sh}/${maxShield()}`, sh <= 1 ? RED : '#ffffff');
-    bar(x, 30, 276, w - 60, sh / maxShield(), sh <= 1 ? RED : GUN, maxShield());
+    row(x, w, 260, 'Shield', `${sh}/${maxShield()}`, shieldCol(sh));
+    bar(x, 30, 276, w - 60, sh / maxShield(), shieldCol(sh), maxShield());
     row(x, w, 346, 'Nova', String(G.bombs));
     row(
       x,
@@ -2087,6 +2089,12 @@ function frame(t: number) {
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play && mode !== 'end';
   hudP.mesh.visible = hudR.mesh.visible = play;
+  hitP.mesh.visible = play && !askP.mesh.visible && shieldShown() != null;
+  if (hitP.mesh.visible) {
+    hitP.x.clearRect(0, 0, 640, 170);
+    drawShields(hitP.x, 320, 6, 1.9);
+    hitP.tex.needsUpdate = true;
+  }
   radarP.mesh.visible = play && S.radar;
   if (radarP.mesh.visible) {
     radarP.x.clearRect(0, 0, 256, 256);
@@ -2192,6 +2200,11 @@ function setup() {
     rig.add(p.mesh);
     return p;
   });
+  /* your shields as you lose one: above where you aim, below a choice */
+  hitP = panel(0.9, 0.24, 640, 170);
+  hitP.mesh.position.set(0, 0.42, -2.2);
+  hitP.mesh.visible = false;
+  rig.add(hitP.mesh);
   noteP = panel(0.9, 0.36, 640, 256);
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);

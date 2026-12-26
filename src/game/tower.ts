@@ -6,6 +6,7 @@
    so the mech never bobs about while you shoot. A tall tower can also be shot down, though it's
    armoured and takes sustained heavy fire, so climbing is usually better (it collapses into rubble low
    enough to fly over, for points). Crashing into either costs shield and smashes the building. */
+import { krakenHigh } from './krakenPass';
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -80,7 +81,8 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
   /* crossing over the armoured train to its other side: up over its roof (a low hop if there's only railway) */
   /* (and over the roofs, where the rail crosses to the next street) */
   const over = Math.max(crossing(G.L, G.z) * (G.train ? CROSS_UP : 5), hopping(G.L, G.z) * 4.5),
-    up = Math.max(over, G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0),
+    /* (and over the lagoon, to look down on the Kraken) */
+    up = Math.max(over, krakenHigh() * (G.kr?.kind === 'smash' ? 13 : 17), G.clFor && room() ? Math.max(CLIMB, tall + 1) : 0),
     /* (over or under an air bridge: below the rail, if you ducked) */
     want = up > 0 ? up : (duckLift() ?? 0);
   /* up fast, down a little gentler */

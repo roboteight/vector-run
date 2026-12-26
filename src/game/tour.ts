@@ -59,6 +59,8 @@ const SCENES: Scene[] = [
   { id: 'slide-1', name: 'Rockslide', at: 2, has: (L) => L.slides?.[0], on: () => G.L.slides?.some((s) => s.t != null && past(s.z)), t: 0.2 },
   { id: 'orb-1', name: 'Gyre rolls past, close', at: 8, has: (L) => L.orbs?.some((o) => o.kind === 'chase'), on: () => G.orb?.kind === 'chase', t: 4 },
   { id: 'orb-far', name: 'Gyre rolls past, far off', at: 8, has: (L) => L.orbs?.some((o) => o.kind === 'far'), on: () => G.orb?.kind === 'far', t: 4 },
+  { id: 'krak-1', name: 'Kraken’s shadow', at: 11, has: (L) => L.kraks?.some((o) => o.kind === 'shadow'), on: () => G.kr?.kind === 'shadow', t: 4 },
+  { id: 'krak-smash', name: 'Kraken smashes the boats', at: 11, has: (L) => L.kraks?.some((o) => o.kind === 'smash'), on: () => G.kr?.kind === 'smash', t: 6 },
   { id: 'boss-stormcrow-mid-1', name: 'Storm Crow mid-sector attack', at: 10, has: (L, n) => L.mid && BORDER[(n - 1) % BORDER.length] === 'stormcrow', on: () => G.boss?.mid && G.boss.kind === 'stormcrow', t: 8 },
   ...(
     [

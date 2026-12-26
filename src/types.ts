@@ -512,6 +512,8 @@ export interface Level {
   slides?: Slide[];
   /** where the Gyre rolls by before its fight (level/orbs.ts): far off, coming at you, or cutting straight across in front of you */
   orbs?: { z: number; kind: 'far' | 'chase' | 'cross'; done?: 1 }[];
+  /** where the Kraken is seen on its way to its fight (level/kraks.ts) */
+  kraks?: { z: number; kind: 'shadow' | 'smash'; done?: 1 }[];
   /** the stretch it does that in, in place of a train */
   chase?: { z: number; end: number; open: number };
   /** where you catch up with a supply convoy, and where it gets away */
@@ -1009,7 +1011,12 @@ export interface Boss {
   cleft?: number;
   dr?: { p: V3; v: V3; yaw: number; pitch: number; bank: number; a: number; t: number; /** which way round it's going, seconds to its next change of mind, and how long and which way it's breaking away */ dir?: number; turn?: number; brk?: number; up?: number; more?: 1 };
   /** the satellite strike the drone is calling down: how long it has been guiding it, the last warning given, and once it fires, for how long */
-  sky?: { t: number; said: number; hit?: number };
+  /** (off: how far it has been cut off, 0 to 1) */
+  sky?: { t: number; said: number; hit?: number; off?: number };
+  /** how long it had been about before the fight (so its arms carry on moving without a jump) */
+  t0?: number;
+  /** (swimming by) how wide its arms are spread behind it, 0 to 1 */
+  swim?: number;
   /** (the Gyre) how far shut it is (1 a ball, 0 open on its legs), what it's doing and for how long, how far the ball has turned, which way its
       top half points, how high it was as it began to fold, and how many times it has charged this roll */
   orb?: number;
@@ -1205,11 +1212,8 @@ export interface AirAlly {
 export interface AirFight {
   /** a boss fought in the open (game/open.ts): you fly free, or you're carried round it in a ring; and whether it's a lagoon */
   bs?: 'free' | 'ring';
-  /** the boss is down, and its last planes are left to shoot down: how you were flying round it */
-  mop?: 'free' | 'ring';
-  /** (then) how many of them the Guard may still finish off, and whether it has gone home and left you the last */
-  quota?: number;
-  solo?: 1;
+  /** the boss is down: seconds until the next of its planes falls */
+  drop?: number;
   /** (flying free round a boss) you've taken the controls */
   flown?: 1;
   /** it's over water; and that water is the open ocean, with nothing on the horizon but ships */
@@ -1462,6 +1466,8 @@ export interface Game {
   brlCool?: number;
   /** the view's lift for a vertical fork's drift; the drift toward a fork's branch, whether that fork is vertical,
       and the drift held at the split */
+  /** when you last lost a shield (performance.now()), for the shields shown large in front of you */
+  hitAt?: number;
   dy?: number;
   fk?: number;
   fkV?: 0 | 1;
@@ -1527,6 +1533,12 @@ export interface Game {
   sea?: { forts: Fort[]; seen: Set<object>; told?: 1; br?: 1 };
   ease?: number;
   orb?: { b: Boss; kind: 'far' | 'chase' | 'cross' | 'arrive'; /** (arriving for the fight: where it rolls in from, and where it stops, across and along the world) */ way?: [V2, V2]; t: number; T: number; side: number; d: number; fire: number; q: { at: number; i: number; sp: number }[]; x: number; last?: boolean; to: number } | null;
+  /** the Kraken on its way to the fight (game/krakenPass.ts): seconds, how long, which side it's from, how far ahead, how clearly it's seen, its arms
+      up out of the water, the boats it's after (when an arm comes down on each, and seconds since), and seconds since it began to close up */
+  kr?: {
+    b: Boss; kind: 'shadow' | 'smash' | 'arrive'; t: number; T: number; side: number; d: number; fade: number; shut?: number;
+    tips: { base: V3; h: number; tip: V3 }[]; boats: { k: BoatKind; x: number; z: number; at: number; hit?: number; z0?: number }[];
+  } | null;
   /** the side it went off to: it always comes back on the same side */
   orbSide?: number;
   /** the airliner coming down over the city (game/crash.ts): seconds; where you were when it began, and where it hits; the side that burns; its

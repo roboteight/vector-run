@@ -23,14 +23,23 @@ export const grabbers = (b: Boss) => [1, 2, 0, 3, 7, 4, 6, 5].filter((i) => !b.s
 /** along arm i, from the body (0) to the claw (1). They trail and curl; slam down on the water; swing round as it charges; or
     reach out for you */
 export function armAt(b: Boss, i: number, u: number): V3 {
-  const t = b.t,
+  const t = b.t + (b.t0 ?? 0),
     fast = b.ram === 'go' ? 3.4 : 1,
     slap = b.segs?.[i]?.out ?? 0,
     r = 13 + u * 33 + Math.sin(u * 3.1416) * 4,
+    /* (on its way through the water it swims as an octopus does: mantle first, its arms streaming out behind, spreading wide and then
+       snapping shut to drive it on) */
+    away = b.swim,
     a = armA(i) + Math.cos(t * fast + i * 0.78 + u * 2.5) * (b.ram === 'go' ? 0.6 : 0.16) * u,
     y = -2 + (Math.sin(u * 3.61) * 0.85 - u * 2.4) * 6.5 + Math.sin(t * 1.45 * fast + i * 0.78 + u * 3.8) * (0.2 + u * 0.7) * 6 + slap * u * u * 34,
     p: V3 = [Math.cos(a) * r, y, -Math.sin(a) * r],
     k = b.gr ?? 0;
+  if (away != null) {
+    const c = Math.cos(armA(i)),
+      n = Math.sin(armA(i)),
+      w = Math.sin(t * 3 - u * 4 + i * 1.3) * 2.6 * u;
+    return [c * (13 + u * (away * 27 - 5)) + w, -2 + n * u * 2, -n * 12 * (1 - u) + u * (52 - away * 17)];
+  }
   if (k <= 0 || !G.af || !grabbers(b).includes(i)) return p;
   /* stretching out to where you are, arching over, one either side of you */
   const q = bLocal(G.af.p),

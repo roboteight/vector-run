@@ -17,7 +17,6 @@ import { ALLY, F, H, KINDS, pickSpecial, TYPES, W } from '../config';
 import { sendArmour } from './armour';
 import { hullPush, placeBoss, ringFor } from './open';
 import { SQUAD } from './support';
-import { sectorWon } from './boss';
 import { flies, keysFly, keyStick } from './fly';
 import { isBoss, leadAt, stepFollow, trailSlot } from './follow';
 import { byTouch } from '../ui/hints';
@@ -134,6 +133,8 @@ export function offerBoss() {
   if (!f) return;
   f.bs = 'ring';
   f.sea = !!b.def.sea;
+  /* (the water, till you set off: a boss that's already here is standing in it) */
+  if (f.sea) f.ground = Y(G.z) + WATER;
   if (!S.dogfight) return enter();
   offerText(true);
   $('#h-dfo-t').textContent = `${look.name}: ${b.def.title}`;
@@ -1063,10 +1064,9 @@ function stepUnit(e: Enemy, f: AirFight, dt: number) {
   if (e.type === 'lifter') {
     a.lr = 150;
     e.brood = (e.brood ?? 5) - dt;
-    /* (never once its boss is gone, so you aren't kept at it for ever) */
     if (e.brood <= 0) {
       e.brood = 9;
-      if (!f.mop && foes < 7 && (e.kids ?? 0) < 4) {
+      if (foes < 7 && (e.kids ?? 0) < 4) {
         e.kids = (e.kids ?? 0) + 1;
         const v = fwd(a);
         addPlane('hornet', [a.x - v[0] * 26, a.y - 4, a.z - v[2] * 26], wrap(a.yaw + Math.PI), 'break', a.dir);
@@ -1122,11 +1122,6 @@ export function airFoe(e: Enemy, dt: number) {
   a.mt = (a.mt ?? 0) - dt;
   /* (the transport never attacks: it circles, letting Stingers go, with its door guns on you; and a Vortex winds up its blast) */
   if (f.ph === 'fight' && isUnit(e.type)) stepUnit(e, f, dt);
-  /* (its boss is gone: nobody runs, so you're never left chasing one that's fled) */
-  if (f.mop && a.mode === 'flee') {
-    a.mode = 'loop';
-    a.mt = 0;
-  }
   /* (you're following it: it runs for it, on wide turns, rather than diving on you) */
   const led = f.fol === e;
   if (led && a.mode !== 'flee') {
@@ -1188,11 +1183,7 @@ export function airFoe(e: Enemy, dt: number) {
       const base = a.spd;
       /* (a Vortex winding up holds off in front of you, backing away as you come on) */
       a.spd = e.chg ? clamp((d - 90) * 2, -90, 40) : base * 1.35;
-      /* (one of a boss's last planes swings past beside you rather than ramming: they're yours to shoot down) */
-      const by = f.mop && !v && d < 110 ? 26 : 0,
-        lf = Math.cos(a.yaw) * (e.ph % 2 < 1 ? by : -by),
-        lz = -Math.sin(a.yaw) * (e.ph % 2 < 1 ? by : -by);
-      fly(a, [lead[0] + lf, lead[1] + by * 0.4, lead[2] + lz], 1.6, 1.1, dt);
+      fly(a, lead, 1.6, 1.1, dt);
       a.spd = base;
       const af = fwd(a),
         to: V3 = [(lead[0] - a.x) / d, (lead[1] - a.y) / d, (lead[2] - a.z) / d],
@@ -1270,20 +1261,6 @@ export const AWAY_T = 5,
 function stepAllies(dt: number) {
   const f = G.af!,
     foes = G.en.filter((e) => e.ap && !e.gone);
-  /* a boss's very last plane: they leave it to you */
-  if (f.mop && !f.solo && foes.length === 1 && f.t > 4) {
-    f.solo = 1;
-    const up = f.allies.filter((s) => s.down == null);
-    for (const s of f.allies) {
-      s.home = 1;
-      s.down ??= 0;
-      s.tgt = null;
-    }
-    if (up.length) {
-      announce('One plane left. The Guard is heading home to resupply and leaving it to you.');
-      radio('guard', 'This one’s all yours!', 'Heading home to resupply.');
-    }
-  }
   for (const s of f.allies) {
     const a = s.a;
     if (s.down != null) {
@@ -1343,17 +1320,10 @@ function stepAllies(dt: number) {
       if (s.sx != null && e.sx != null) {
         G.fx.push({ k: 'tracer', x: s.sx, y: s.sy!, x2: e.sx, y2: e.sy!, col: ALLY, t: 0, life: 0.14 });
         tone(1700, 900, 0.05, 'square', 0.012);
-        /* they don't often hit, and never finish one off: the kills are yours (but once a boss is down they may take a
-           couple of its last planes) */
-        const kills = f.quota ?? 0;
-        if (Math.random() < (f.mop ? 0.25 : 0.1) && (e.hp > 1 || kills > 0)) {
+        /* they don't often hit, and never finish one off: the kills are yours */
+        if (Math.random() < 0.1 && e.hp > 1) {
           e.hp -= 1;
           e.hit = 0.12;
-          if (e.hp <= 0) {
-            f.quota = kills - 1;
-            e.gone = 1;
-            blast(t.x, t.y, t.z);
-          }
         }
       }
     }
@@ -1422,11 +1392,6 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
          still flying) */
       cv = G.cv && G.cv.ph !== 'gone' && !(G.cv.ph === 'down' && G.cv.t > 3);
     if (!cv && !left) {
-      if (f.mop) {
-        /* (its boss went first: that's the sector) */
-        radio('guard', 'All bandits down.', 'Outstanding, Guard Vector One.');
-        return sectorWon();
-      }
       /* every bandit down: an All clear banner while you fly back to the rail */
       radio('guard', 'All bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
       $('#h-clear').hidden = false;
@@ -1465,24 +1430,20 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
   G.roll = S.calm || vr.on ? 0 : f.bank;
 }
 
-/** a boss fought in the open is gone, but its planes aren't: shoot down the last of them to clear the sector. You go on flying the
-    way you chose (circling, your craft now goes after them one at a time) */
-export function mopUp(f: AirFight, n: number) {
-  f.mop = f.bs;
-  f.fol = f.seek = null;
-  f.bs = undefined;
-  f.t = 0;
-  f.lock = f.cand = null;
-  f.tgt = null;
-  f.way = undefined;
-  f.cv = undefined;
-  f.dry = 0;
-  /* (the Guard may take a couple, never the last) */
-  f.quota = Math.min(2, n - 1);
-  const what = n === 1 ? 'its last plane' : `its last ${n} planes`;
-  popText(W / 2, H * 0.24, `Now shoot down ${what}`, '#2ee8ff', 3);
-  announce(`The boss is destroyed. Now shoot down ${what} to clear the sector.`);
-  radio('guard', 'That’s the big one down!', 'Its planes are still up. Finish them off.');
+/** the boss is beaten, and that's the fight: its planes lose power one after another (every third of a second, so their fires
+    never flash too fast) and fall out of the sky. Nothing more can hurt you. all: every one that's left */
+export function planesFall(dt: number, all = false) {
+  G.bul = [];
+  G.inv = Math.max(G.inv, 0.5);
+  const f = G.af;
+  if (!f) return;
+  f.drop = (f.drop ?? 0.3) - dt;
+  for (const e of G.en) {
+    if (!e.ap || e.gone || (f.drop > 0 && !all)) continue;
+    f.drop = 0.34;
+    e.gone = 1;
+    (f.wrecks ??= []).push({ a: { ...e.ap }, type: e.type, seed: e.ph, t: 0, vy: 0 });
+  }
 }
 
 /** back on the rail: the track's enemies come back and it carries on */

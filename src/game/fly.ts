@@ -7,9 +7,9 @@ import type { AirFight } from '../types';
 import { byTouch } from '../ui/hints';
 import { vr } from '../vr/flag';
 
-/** do you fly it yourself: what you chose before a boss (and for its last planes), or in a dogfight, the setting */
+/** do you fly it yourself: what you chose before a boss, or in a dogfight, the setting */
 export const flies = (f: AirFight) => {
-  const c = f.bs ?? f.mop;
+  const c = f.bs;
   return c ? c === 'free' : S.pilot !== 'auto';
 };
 /** W A S D fly your craft right now (rather than moving your aim) */

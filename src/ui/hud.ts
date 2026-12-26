@@ -1,5 +1,6 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
+import { shieldCol } from '../render/shields';
 import { trainLeft } from '../game/train';
 import { engineBare } from '../game/trainShape';
 import { vr } from '../vr/flag';
@@ -32,6 +33,7 @@ const el = {
   chg: $<HTMLProgressElement>('#h-chg'),
   shield: $('#h-shield'),
   shieldT: $('#h-shield-t'),
+  shieldN: $('#h-shield-n'),
   bomb: $<HTMLButtonElement>('#bomb'),
   sat: $<HTMLButtonElement>('#sat'),
   air: $<HTMLButtonElement>('#air'),
@@ -102,6 +104,8 @@ export function hud() {
       }),
     );
     el.shieldT.textContent = `Shield ${v} of ${max}`;
+    el.shieldN.textContent = `Shield ${v}/${max}`;
+    el.shield.parentElement!.style.setProperty('--sh', shieldCol(v));
   });
   hs('bm', G.bombs, (v) => {
     el.bomb.textContent = `Nova ×${v}`;

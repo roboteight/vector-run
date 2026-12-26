@@ -49,7 +49,7 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, crash: 5, bridge: 9, ocean: 12 };
+const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, krak: 11, crash: 5, bridge: 9, ocean: 12 };
 /** dev only: the first wave of an enemy that no carrier's dogfight, nor the boss, nor the train would cut short */
 const meetAt = (L: Level, k: string, any = false) =>
   L.waves.findIndex((w) => waveIs(w, k) && w.z > 150 && !(L.train && w.z > L.train.z - 350 && w.z < L.train.end + 200) && (any || (w.z < L.len - 500 && !L.carriers.some((c) => c > w.z - 500 && c < w.z + 350))));
@@ -65,6 +65,7 @@ function devSeed(seed: number, n: number, sky: boolean) {
     ['train', (L) => L.train],
     ['meet', (L) => meetAt(L, devParam('meet')!) >= 0],
     ['crash', (L) => L.crash],
+    ['krak', (L) => (L.kraks?.length ?? 0) > 1],
     ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
   const on = asks.filter(([k]) => devParam(k));
@@ -237,6 +238,15 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?krak=1 starts just before the Kraken's shadow first goes by (?krak=smash: before it comes up) */
+  if (import.meta.env.DEV && devParam('krak')) {
+    const o = devParam('krak') === 'smash' ? G.L.kraks?.at(-1) : G.L.kraks?.[0];
+    if (o) {
+      for (const q of G.L.kraks!) if (q.z < o.z) q.done = 1;
+      G.z = o.z - G.v * 2;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    }
+  }
   /* dev only: ?crash=1 starts a few seconds before the airliner comes over */
   if (import.meta.env.DEV && devParam('crash') && G.L.crash) {
     G.z = G.L.crash.z - G.v * 4;
@@ -326,6 +336,7 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   G.con = null;
   G.esc = null;
   G.orb = null;
+  G.kr = null;
   G.orbSide = undefined;
   G.crash = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
@@ -374,9 +385,9 @@ export function sectorCp() {
 export const cpName = (c: Checkpoint) =>
   c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
 
-/** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, plus 3 shields (all of them at a boss) */
+/** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, with every shield */
 export function fromCp(c: Checkpoint) {
-  makeRun(c.seed, c.sector, c.score, 3, true, c.bombs ?? 1, c.tier || 1);
+  makeRun(c.seed, c.sector, c.score, 5, true, c.bombs ?? 1, c.tier || 1);
   G.up = { ...c.up };
   G.ammo = c.ammo ?? G.ammo;
   G.air = c.air ?? 0;
@@ -385,8 +396,7 @@ export function fromCp(c: Checkpoint) {
   G.unstop = c.unstop;
   G.loaded = c.loaded;
   G.helped = c.helped;
-  /* (a boss is hard enough without starting short: full shields there) */
-  if (G.unstop || c.boss) G.shield = maxShield();
+  G.shield = maxShield();
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;

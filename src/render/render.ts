@@ -1,5 +1,6 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { krakenHigh } from '../game/krakenPass';
 import { drawBurn, placeBaits } from './burn';
 import { flashNow } from './nuke';
 import { ECOL, F, GUN, H, PAL, TYPES, W } from '../config';
@@ -11,6 +12,7 @@ import { lastShield, target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { drawOrb } from './orb';
+import { drawKrak, krakDepth } from './krakenPass';
 import { C, setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
@@ -18,6 +20,7 @@ import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawBits, drawFireworks, drawSquad } from './finale';
 import { drawFx } from './fx';
+import { drawShields } from './shields';
 import { drawObjects, drawOne } from './objects';
 import { drawBelly, drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawArtillery } from './artillery';
@@ -63,7 +66,7 @@ export function render() {
     rt = G.rise ? Math.min(1, G.rise.t / (calm ? 0.5 : RISE_T)) : 1,
     low = 1 - rt * rt * (3 - 2 * rt),
     /* (crossing over the train you look down at it a little) */
-    pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5 - (G.train ? 0.2 * crossing(G.L, z) : 0)),
+    pt = Math.atan(dY(z + 8)) + (calm ? 0 : low * 0.5 - (G.train ? 0.2 * crossing(G.L, z) : 0) - 0.12 * krakenHigh()),
     /* breaking into a hidden path: over to the hole in the wall, and round into the tunnel */
     dive = diveView(),
     [mx, my] = G.dive ? mouthOf(G.dive.s) : [0, 0],
@@ -144,7 +147,9 @@ export function render() {
     /* (aircraft with a building, a bridge or a mountainside in front of them go in among the scenery: see sight.ts) */
     /* (and the Gyre on its way past, on the ground among it all) */
     const orb: [number, () => void][] = G.orb?.b.z ? [[G.orb.b.z - C.z, drawOrb]] : [];
-    drawSolid([...planesAmong(), ...low, ...orb, ...seaScenery()]);
+    /* (and the Kraken on its way under the lagoon) */
+    const krak: [number, () => void][] = G.kr?.b.z ? [[krakDepth(), drawKrak]] : [];
+    drawSolid([...planesAmong(), ...low, ...orb, ...krak, ...seaScenery()]);
     if (heli && !low.length) drawAir();
     drawCity();
     dust();
@@ -217,6 +222,7 @@ export function render() {
     ctx.strokeRect(6, 6, W - 12, H - 12);
     ctx.globalAlpha = 1;
   }
+  if (!G.fin) drawShields(ctx, W / 2, H * 0.2);
   /* bloom: downsample the frame twice and add it back */
   smx.clearRect(0, 0, sm.width, sm.height);
   smx.drawImage(cv, 0, 0, sm.width, sm.height);
@@ -314,6 +320,7 @@ function renderVR() {
   drawAir();
   drawCity();
   drawOrb();
+  drawKrak();
   drawCarrier();
   drawTrain();
   drawEscort();

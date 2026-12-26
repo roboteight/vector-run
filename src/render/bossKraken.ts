@@ -10,7 +10,7 @@ import { G } from '../state';
 import type { Boss, V3 } from '../types';
 import { skin } from './bossGunship';
 import { splashes } from './bossLev';
-import { dets, louvres, piping, seams, Solid } from './solid';
+import { dets, louvres, piping, seams, Solid, type Look } from './solid';
 
 const BLUE = '#2f8dff',
   PINK = '#ff4a9d',
@@ -40,10 +40,39 @@ const box = (s: number, x0: number, x1: number, z0: number, z1: number): [number
 function shadowOf(b: Boss, fade: number) {
   const w = (p: V3): V3 => {
       const q = bWorld(p[0], 0, p[2], 0);
-      return [q[0], waterAt(q[2]) + 0.3, q[2]];
+      return [q[0], waterAt(q[2]) + 0.3 + (G.kr ? p[1] : 0), q[2]];
     },
     m = new Solid(w, false, fade),
     ring = (r: number, n = 18): V3[] => Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * 6.2832) * r, 0, Math.sin((i / n) * 6.2832) * r]);
+  if (G.kr) {
+    /* (going by on the rail: a great dark shape under the water, edged in its own colour, its lamps glowing up through it) */
+    const o: Look = { dark: 0.05, lit: 0.05, lw: 0.9, two: true },
+      T = '#0a8f86',
+      N = 6;
+    for (let i = 0; i < 8; i++) {
+      const p = Array.from({ length: N + 1 }, (_, k) => armAt(b, i, k / N)),
+        side = (k: number, s: number): V3 => {
+          const a = p[Math.max(0, k - 1)],
+            c = p[Math.min(N, k + 1)],
+            l = Math.hypot(c[0] - a[0], c[2] - a[2]) || 1,
+            r = s * (4 - (k / N) * 3.2);
+          return [p[k][0] + (-(c[2] - a[2]) / l) * r, 0, p[k][2] + ((c[0] - a[0]) / l) * r];
+        };
+      for (let k = 0; k < N; k++) m.face([side(k, -1), side(k, 1), side(k + 1, 1), side(k + 1, -1)], [0, -9, 0], T, { ...o, bias: -1 });
+    }
+    /* (its mantle, long and pointed at the front) */
+    m.face(Array.from({ length: 16 }, (_, i): V3 => [Math.cos(i * 0.3927) * 17, 0, Math.sin(i * 0.3927) * (Math.sin(i * 0.3927) < 0 ? 27 : 17)]), [0, -9, 0], T, o);
+    /* (so big that the water heaps up over its back as it goes, and its mantle just breaks the surface) */
+    const B = (u: number, a: number, k = 1): V3 => [Math.cos(a) * 15 * u * k, 5.5 * (1 - u * u) * k, -4 + Math.sin(a) * 23 * u * k],
+      U = [0.15, 0.55, 1];
+    for (let i = 0; i < 10; i++)
+      for (let k = 0; k < 2; k++) m.face([B(U[k], i * 0.6283), B(U[k], (i + 1) * 0.6283), B(U[k + 1], (i + 1) * 0.6283), B(U[k + 1], i * 0.6283)], [0, -9, -4], i % 2 ? BLUE : look.col, { dark: 0.07, lit: 0.26, lw: 1.1, bias: 2 });
+    for (const s of [-1, 1]) m.lines([[0, 0.25, 0.5, 0.75, 1].map((u): V3 => [s * (6 + u * 34), 0.6 + Math.sin(u * 9) * 0.5, -26 + u * 62])], '#cfffff', 1.6, 0.6, 2);
+    for (const s of [-1, 1]) m.glow([s * 8, 3, -14], 7, look.core, 0.6, 3);
+    const u = PS.calm ? 0.4 : (b.t * 0.45) % 1;
+    for (const k of [u, (u + 0.5) % 1]) m.lines([ring(24 + k * 30)], '#cfffff', 1.3, 0.45 * (1 - k), 2);
+    return m.paint();
+  }
   m.face(ring(17).slice(0, -1), [0, -9, 0], BLUE, { dark: 0.05, lit: 0.12, two: true });
   for (let i = 0; i < 8; i++) {
     if (b.segs[i]?.gone) continue;
@@ -62,10 +91,10 @@ export function drawKraken(b: Boss, fade: number) {
     shadowOf(b, fade);
     return splashes(b, fade * 0.55);
   }
-  if (b.sky) drawSky(b, fade);
+  if (b.sky) drawSky(b, fade * (1 - (b.sky.off ?? 0)));
   const C = look.col,
     K = look.core,
-    sea = !!G.af?.bs,
+    sea = !!G.af?.bs || !!G.kr || !!b.here,
     /* (what's under the water is flattened onto its surface: it sinks in, rather than showing through) */
     m = new Solid((p) => {
       const w = bWorld(p[0], p[1], p[2], 0);
@@ -259,7 +288,7 @@ function drawSky(b: Boss, fade: number) {
     c = bWorld(0, 0, 0, 0),
     y0 = waterAt(c[2]) + 0.4,
     K = look.core,
-    r = (3 + k * 12) * (1 + hit * hit * 6),
+    r = (G.kr ? 17 : 3 + k * 12) * (1 + hit * hit * 6),
     top = y0 + 520,
     m = new Solid((p) => [c[0] + p[0], p[1], c[2] + p[2]], false, fade),
     at = (a: number, y: number, q: number): V3 => [Math.cos(a) * q, y, Math.sin(a) * q],
@@ -300,10 +329,12 @@ function drawRay(b: Boss, fade: number) {
     beat = PS.calm ? 0.1 : Math.sin(t * 5) * 0.32,
     cb = Math.cos(d?.bank ?? 0),
     sb = Math.sin(d?.bank ?? 0),
+    /* (it folds away inside as the shell shuts) */
+    big = d ? 1 : Math.max(0.01, Math.min(1, ((b.cleft ?? 1) - 0.5) / 0.35)),
     m = new Solid(
       (p) => {
-        const q = swivel([0, 0, 0], d?.yaw ?? 0, d?.pitch ?? 0, [(p[0] * cb - p[1] * sb) * 1.35, (p[0] * sb + p[1] * cb) * 1.35, p[2] * 1.35]);
-        return d ? [d.p[0] + q[0], d.p[1] + q[1], d.p[2] + q[2]] : bWorld(q[0], q[1] + 22, q[2], 0);
+        const q = swivel([0, 0, 0], d?.yaw ?? 0, d?.pitch ?? 0, [(p[0] * cb - p[1] * sb) * 1.35 * big, (p[0] * sb + p[1] * cb) * 1.35 * big, p[2] * 1.35 * big]);
+        return d ? [d.p[0] + q[0], d.p[1] + q[1], d.p[2] + q[2]] : bWorld(q[0], q[1] + 4 + 18 * big, q[2], 0);
       },
       false,
       fade,

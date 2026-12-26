@@ -20,7 +20,7 @@ import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
 import { makePu, shootAt } from './combat';
-import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars } from './trainShape';
+import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars, trainFull } from './trainShape';
 import { T } from './trophies';
 
 const muzzle = (c: TrainCar, p: TrainPart, k: number): V3 => {
@@ -280,9 +280,12 @@ export function stepTrain(dt: number, on: boolean) {
     }
   }
   t.q = t.q.filter((q) => !q.done);
-  /* the nearest cars with fight left in them take turns: four of them, or three on one you overtake */
-  const hurry = Math.max(0.42, (t.pass ? 0.9 : 0.82) - G.sector * 0.05);
-  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, t.pass ? 3 : 4)) {
+  /* the nearest cars with fight left in them take turns: four of them, or three on one you overtake; one in sectors 2 and 3, and
+     one more every three sectors */
+  const full = trainFull(G.sector),
+    hurry = Math.max(0.42, (t.pass ? 0.9 : 0.82) - G.sector * 0.05) * (1.9 - 0.9 * full),
+    burst = Math.round(3 + 3 * full);
+  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, Math.min(t.pass ? 3 : 4, 1 + Math.floor((G.sector - 1) / 3)))) {
     if (c.kind === 'flat') {
       launch(c, dt);
       continue;
@@ -291,8 +294,8 @@ export function stepTrain(dt: number, on: boolean) {
     if (c.fireT > 0) continue;
     c.fireT = (c.kind === 'can' ? 3 : c.kind === 'msl' ? 3.6 : c.kind === 'loco' ? 1.9 : 2.8) * hurry * (0.85 + Math.random() * 0.3);
     for (const [j, p] of c.parts.filter((q) => !q.gone && q.kind !== 'eng').entries()) {
-      if (p.kind === 'gat') for (let i = 0; i < 6; i++) t.q.push({ at: t.t + j * 0.5 + i * 0.09, c, p, k: i, sp: (i - 2.5) * 1.8 * (j ? -1 : 1) });
-      else if (p.kind === 'msl') for (let i = 0; i < 3; i++) t.q.push({ at: t.t + j * 0.6 + i * 0.16, c, p, k: i, sp: (Math.random() - 0.5) * 16 });
+      if (p.kind === 'gat') for (let i = 0; i < burst; i++) t.q.push({ at: t.t + j * 0.5 + i * 0.09, c, p, k: i, sp: (i - (burst - 1) / 2) * 1.8 * (j ? -1 : 1) });
+      else if (p.kind === 'msl') for (let i = 0; i < (full < 0.5 ? 2 : 3); i++) t.q.push({ at: t.t + j * 0.6 + i * 0.16, c, p, k: i, sp: (Math.random() - 0.5) * 16 });
       else {
         /* the heavy cannon glows for a second before it fires */
         p.chg = t.t + 1;

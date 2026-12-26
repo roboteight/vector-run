@@ -1,4 +1,5 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { hud } from './hud';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
@@ -134,7 +135,7 @@ function askNew() {
 function newRun() {
   track('run_start', { sector: 1 });
   clearCp();
-  makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, true);
+  makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, true);
   play();
   /* dev only: ?finale=1 goes straight to the ending */
   if (import.meta.env.DEV && devParam('finale')) won();
@@ -264,6 +265,8 @@ function results() {
 export function over() {
   overWon = false;
   setMode('over');
+  /* (the display's last word: no shields) */
+  hud();
   G.live = false;
   /* (a run with cheats earns no best score, as it earns no trophies) */
   const nb = G.score > best && !G.tr?.cheat;
@@ -549,7 +552,7 @@ export function act(a: Action) {
   }
   if (a === 'title') {
     /* (your last checkpoint is kept, so the title screen offers to carry on from it) */
-    makeRun(Math.floor(Math.random() * 1e6), 1, 0, 3, false);
+    makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, false);
     return titleMenu();
   }
   if (a === 'new') askNew();

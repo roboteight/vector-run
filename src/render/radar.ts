@@ -211,6 +211,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     },
     cv = G.cv;
   if (!f && G.orb?.b.z) huge(on(G.orb.b.ox, G.orb.d, 8 * u), 0, false, CARRIER);
+  if (!f && G.kr?.b.z) huge(on(G.kr.b.ox, G.kr.d, 8 * u), 0, false, CARRIER);
   if (cv && cv.ph !== 'gone' && cv.em > 0.2) {
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);
     else huge(on(0, cv.p[2] - G.z, 8 * u), 99, false, CARRIER);

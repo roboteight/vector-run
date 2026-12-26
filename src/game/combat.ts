@@ -166,6 +166,7 @@ export function hurt() {
   }
   if (G.df) return deflect();
   G.shield--;
+  G.hitAt = performance.now();
   T.hit();
   G.inv = 1.3;
   G.hurt = 0.7;
