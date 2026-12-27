@@ -82,13 +82,21 @@ function spawn() {
     /* (the armoured train has the stretch to itself, but for power-ups) */
     if (!c && G.train && G.train.ph !== 'dead' && list[i].type !== 'pu') continue;
     /* (never more than you can deal with: with plenty still about, an ordinary wave stays away) */
-    if (!c && list[i].type !== 'pu' && list[i].type !== 'kami' && list[i].type !== 'eel' && !isSea(list[i].type) && !overFleet(list[i]) && !list[i].mini && crowded()) continue;
-    spawnWave(list[i]);
+    if (!c && list[i].type !== 'pu' && list[i].type !== 'kami' && list[i].type !== 'eel' && !isSea(list[i].type) && !overFleet(list[i]) && !list[i].mini) {
+      const room = crowdMax() - crowd();
+      if (room < 1) continue;
+      spawnWave(fewer(list[i], room));
+    } else spawnWave(list[i]);
   }
 }
-/** how many enemies can be up at once before the next wave is called off: a long creature counts as two */
-const CROWD = 9;
-const crowded = () => {
+/** how many enemies can be up at once (a long creature counts as two): few enough that you can shoot down every one. A wave
+    that would make it more comes smaller, or not at all */
+const crowdMax = () => 5 + Math.floor(G.sector / 4);
+const fewer = (w: Wave, room: number): Wave =>
+  w.offs.length <= room || isGround(w.type)
+    ? w
+    : { ...w, offs: w.offs.slice(0, room), ...(w.dz ? { dz: w.dz.slice(0, room) } : {}), ...(w.to ? { to: w.to.slice(0, room) } : {}) };
+const crowd = () => {
   const seen = new Set<unknown>();
   let k = 0;
   for (const e of G.en) {
@@ -96,7 +104,7 @@ const crowded = () => {
     if (!e.grp) k++;
     else if (!seen.has(e.grp)) seen.add(e.grp), (k += 2);
   }
-  return k >= CROWD;
+  return k;
 };
 /** one wave of enemies arrives (also called by a boss fight for fighters it calls in) */
 export function spawnWave(w: Wave) {
@@ -116,7 +124,7 @@ export function spawnWave(w: Wave) {
       /* one long body: every segment has to be shot down. Dragons are longer and tougher; the giant eel
          is longest and waits under the water until you are close */
       const eel = w.type === 'eel',
-        n = eel ? EEL_N : Math.min(14, (w.type === 'dragon' ? 9 : 8) + G.sector),
+        n = eel ? EEL_N : Math.min(11, (w.type === 'dragon' ? 7 : 6) + Math.ceil(G.sector / 3)),
         grp = { n, left: n },
         t = Math.random() * 6,
         hold = eel ? 50 : 34 + Math.random() * 8,

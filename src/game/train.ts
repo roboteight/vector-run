@@ -19,7 +19,7 @@ import { G } from '../state';
 import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
-import { makePu, shootAt } from './combat';
+import { makePu, maxShots, shootAt } from './combat';
 import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars, trainFull } from './trainShape';
 import { T } from './trophies';
 
@@ -271,6 +271,7 @@ export function stepTrain(dt: number, on: boolean) {
     if (q.p.gone || q.c.wreck != null) continue;
     const w = muzzle(q.c, q.p, q.k);
     if (w[2] < G.z + 14) continue;
+    if (G.bul.length >= maxShots() + 3) continue;
     q.p.mf = 0.12;
     if (q.p.kind === 'gat') shootAt(w, q.sp, 1.5, 1, { tr: true });
     else if (q.p.kind === 'msl') shootAt(w, q.sp, 2.5, 2, { rk: true, arc: 5 });
@@ -280,12 +281,11 @@ export function stepTrain(dt: number, on: boolean) {
     }
   }
   t.q = t.q.filter((q) => !q.done);
-  /* the nearest cars with fight left in them take turns: four of them, or three on one you overtake; one in sectors 2 and 3, and
-     one more every three sectors */
+  /* the nearest cars with fight left in them take turns: one at first, two from sector 5 */
   const full = trainFull(G.sector),
-    hurry = Math.max(0.42, (t.pass ? 0.9 : 0.82) - G.sector * 0.05) * (1.9 - 0.9 * full),
-    burst = Math.round(3 + 3 * full);
-  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, Math.min(t.pass ? 3 : 4, 1 + Math.floor((G.sector - 1) / 3)))) {
+    hurry = Math.max(0.42, (t.pass ? 0.9 : 0.82) - G.sector * 0.05) * (1.9 - 0.5 * full),
+    burst = Math.round(3 + full);
+  for (const c of live.filter((q) => q.z > G.z + 18 && q.z < G.z + 140).sort((a, b) => a.z - b.z).slice(0, Math.min(2, 1 + Math.floor((G.sector - 1) / 4)))) {
     if (c.kind === 'flat') {
       launch(c, dt);
       continue;

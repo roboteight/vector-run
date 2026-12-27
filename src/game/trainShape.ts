@@ -79,7 +79,7 @@ export function makeCars(n: number, pass: boolean, z0: (span: number) => number)
     m = Math.min(5, n),
     /* (lighter armour on one you overtake: you've only moments at each car) */
     full = trainFull(n),
-    k = (pass ? 0.6 : 0.88) * (0.45 + 0.55 * full),
+    k = (pass ? 0.6 : 0.88) * (0.45 + 0.3 * full),
     gun = (18 + m * 4) * k,
     /* a second row of guns between the main ones (not on one you overtake: there isn't time) */
     more = (kind: 'gat' | 'msl', p: V3) => (pass || n < 6 ? [] : [part(kind, p, gun * 0.7)]),
@@ -88,13 +88,13 @@ export function makeCars(n: number, pass: boolean, z0: (span: number) => number)
     bed = (load * BERTH + 5) / 2,
     make: Record<CarKind, () => TrainPart[]> = {
       /* (the hardest car by far: bringing it down finishes the whole train) */
-      loco: () => [part('gat', [0, 9.4, 3], gun), part('msl', [0, 11.2, -7], gun * 0.7), part('eng', [0, 5.6, -10.6], (54 + m * 10) * (pass ? 1.1 : 1.6) * (0.4 + 0.6 * full))],
+      loco: () => [part('gat', [0, 9.4, 3], gun), part('msl', [0, 11.2, -7], gun * 0.7), part('eng', [0, 5.6, -10.6], (54 + m * 10) * (pass ? 1.1 : 1.6) * (0.4 + 0.3 * full))],
       gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun), ...more('msl', [0, 8.6, 0])],
       msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun), ...more('gat', [0, 8.4, 0])],
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
       flat: () => [part('hut', [0, 4.6, bed - 2], (16 + m * 4) * k), ...Array.from({ length: load }, (_, i) => part('drone', [0, PERCH, -bed + 5.8 + i * BERTH], TYPES.drone.hp))],
     },
-    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(9, 2 + Math.floor(n / 2)))],
+    kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(6, 2 + Math.floor(n / 2)))],
     cars = kinds.map((kind, i): TrainCar => ({ kind, z: 0, ...(kind === 'flat' ? { half: bed } : {}), parts: make[kind](), fireT: 1 + (i % 3) * 0.8, launchT: 2 })),
     z = z0(backTo(cars, cars.length - 1));
   cars.forEach((c, i) => (c.z = z - backTo(cars, i)));

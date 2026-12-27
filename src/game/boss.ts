@@ -972,7 +972,7 @@ export function bossStep(dt: number, rdt: number) {
     if (b.kind === 'maw') gunshipHarry(b, dt);
     b.fireT -= dt;
     if (b.fireT <= 0) {
-      b.fireT = Math.max(1.4, 2.6 - G.sector * 0.1) * (0.85 + Math.random() * 0.3);
+      b.fireT = Math.max(2.1, 3.3 - G.sector * 0.09) * (0.85 + Math.random() * 0.3);
       b.fireT *= Math.pow(0.88, b.loop) * (b.kind === 'reaper' ? 0.85 : 1) * (b.back ? 0.72 : b.mid ? 0.9 - 0.4 * (b.rage ?? 0) : 1);
       const rot = b.rot * b.def.spin,
         from = (g: BossSeg) => {

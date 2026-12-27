@@ -49,7 +49,7 @@ const past = (z: number) => G.z > z && G.z < z + 60;
 const SCENES: Scene[] = [
   { id: 'crash-1', name: 'Plane crash', at: 5, has: (L) => L.crash, on: () => G.crash && G.crash.t > FALL_T, t: 1 },
   { id: 'train-1', name: 'Armoured train', at: 2, has: (L) => L.train, on: () => G.train, t: 8 },
-  { id: 'convoy-1', name: 'Supply convoy', at: 10, has: (L) => L.convoy && !L.convoy.br, on: () => G.con, t: 5 },
+  { id: 'convoy-1', name: 'Supply convoy', at: 10, has: (L) => L.convoy && !L.convoy.br, on: () => G.con, t: 2 },
   { id: 'bridge-1', name: 'Bridge escort', at: 9, has: (L) => L.convoy?.br, on: () => G.esc, t: 8 },
   { id: 'ocean-1', name: 'Ocean and the enemy fleet', at: 12, has: (L) => L.sea, on: () => G.sea?.told && G.L.fleet && G.z > G.L.fleet.z && G.z < G.L.fleet.end, t: 10 },
   { id: 'road-1', name: 'Roadblock', at: 5, has: (L) => L.city?.roads.find((r) => !r.br), on: () => G.L.city?.roads.some((r) => !r.br && (r.done || past(r.z - 30))), t: 0.5 },

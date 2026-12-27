@@ -1345,6 +1345,8 @@ export interface Wing {
   t: number;
   mode: 'assist' | 'strike';
   ships: Ally[];
+  /** broken off, and on its way */
+  out?: 1;
 }
 /** a satellite strike in progress: t counts from the call; the beam lands after a second of targeting */
 export interface Sat {

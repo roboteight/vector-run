@@ -62,6 +62,7 @@ export function alliesDue() {
 /** the Gyre is coming in, close: the squadron goes for it (whoever's here already joins in) */
 export function scramble() {
   if (G.dog || G.boss || G.cave || mode !== 'play' || !openAt(G.z) || roofAhead(CLEAR) != null) return;
+  if (G.wing?.out) return;
   if (!G.wing) {
     squadron('assist');
     /* (and off again soon after it's gone) */
@@ -103,7 +104,7 @@ const ARRIVE = 1.5,
   STAY = { assist: 11, strike: 5.5 },
   /** (helping out: they stay on while there's plenty to shoot at, up to this much longer) */
   MORE = 9,
-  LEAVE = 2.5;
+  LEAVE = 4;
 
 export function stepWing(dt: number) {
   const w = G.wing;
@@ -111,11 +112,12 @@ export function stepWing(dt: number) {
   w.t += dt;
   /* (the Gyre rolling by: they stay on its tail till it's gone) */
   const prey = w.mode === 'assist' ? orbMark() : null;
-  if (prey && w.t > ARRIVE) w.ext = (w.ext ?? 0) + dt;
-  if (w.mode === 'assist' && !prey && w.t > ARRIVE + 6 && w.t < ARRIVE + STAY.assist + MORE && G.en.filter((e) => live(e) && e.type !== 'pu' && e.z > G.z).length >= 4) w.ext = Math.max(w.ext ?? 0, w.t - ARRIVE - STAY.assist + 2);
+  if (prey && !w.out && w.t > ARRIVE) w.ext = (w.ext ?? 0) + dt;
+  /* (and once they've broken off they're gone: they never swing back in front of you) */
+  if (w.mode === 'assist' && !w.out && !prey && w.t > ARRIVE + 6 && w.t < ARRIVE + STAY.assist + MORE && G.en.filter((e) => live(e) && e.type !== 'pu' && e.z > G.z).length >= 4) w.ext = Math.max(w.ext ?? 0, w.t - ARRIVE - STAY.assist + 2);
   const stay = STAY[w.mode] + (w.ext ?? 0);
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
-  if (w.mode === 'assist' && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {
+  if (w.mode === 'assist' && !w.out && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {
     w.t = ARRIVE + stay + dt;
     if (mode === 'play') radio('guard', "We can't follow you in there.", 'Climbing over the top. See you in the open.');
   }
@@ -143,7 +145,8 @@ export function stepWing(dt: number) {
       s.x += dt * s.fx * 0.8;
     }
   });
-  if (w.t >= ARRIVE + stay && w.t - dt < ARRIVE + stay) {
+  if (w.t >= ARRIVE + stay && !w.out) {
+    w.out = 1;
     if (strike) radio('guard', 'Strike complete, breaking off.', 'Finish it, Guard Vector One.');
     else announce('Guard squadron breaking off. Good hunting.');
   }

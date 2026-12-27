@@ -95,10 +95,14 @@ export const rate = (e: Enemy) =>
   (0.7 + Math.random() * 0.6);
 
 export function shoot(e: Enemy, spread: number) {
+  /* (only so many shots on their way to you at once: enough to see each one and do something about it) */
+  if (!G.af && G.bul.filter((b) => !b.gone && !b.dec).length >= maxShots()) return;
   shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread);
 }
 /** fire an enemy shot from p at where you'll be in T seconds; a rocket climbs `arc` units above the straight
     line on its way, a tracer is a gun round */
+/** how many enemy shots can be in the air at once on the rail */
+export const maxShots = () => 3 + Math.floor(G.sector / 5);
 export function shootAt(
   p: V3,
   spread: number,
@@ -168,7 +172,8 @@ export function hurt() {
   G.shield--;
   G.hitAt = performance.now();
   T.hit();
-  G.inv = 1.3;
+  /* (a breather after each hit: longer in a boss fight, where shots come thick and fast) */
+  G.inv = G.boss ? 2.6 : 1.9;
   G.hurt = 0.7;
   G.shake = S.calm ? 0 : 0.35;
   G.combo = 0;

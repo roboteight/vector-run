@@ -842,6 +842,8 @@ export const LEV_BAYS = [-34, -10];
 /** the torpedo compartment on its back (boss-local z) */
 export const LEV_TORP_Z = 5;
 
+/** the ones that took an ordinary player, without cheats, far longer than the rest */
+const EASED: Partial<Record<BossKind, number>> = { widow: 0.75, gyre: 0.45, vesper: 0.7, kraken: 0.8, leviathan: 0.5, hydra: 0.85 };
 /** how many hits a boss of sector n takes: each armour piece, and its core. A tough one has more of both, and a boss's
     first, mid-sector attack is half as strong again, since it only has to be driven off. (Nearly every boss has a third
     to a half as much armour again as it first had.) */
@@ -850,6 +852,6 @@ export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [num
     /* (and the War Machine's core, once it's open, is out of reach through every dive) */
     /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
-    tough = (def.tough ?? 1) * (kind === 'gyre' ? 0.55 : 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
+    tough = (def.tough ?? 1) * (EASED[kind] ?? 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
   return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))];
 }
