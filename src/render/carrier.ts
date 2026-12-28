@@ -283,6 +283,15 @@ function puffs(cv: Carrier) {
   ctx.globalAlpha = 1;
 }
 
+/** the one you shot down, seen from the rail */
+export function drawCarrierWreck() {
+  const w = G.wrk,
+    was = G.cv;
+  if (!w) return;
+  G.cv = w.c;
+  drawCarrier();
+  G.cv = was;
+}
 export function drawCarrier() {
   const cv = G.cv;
   if (!cv || cv.ph === 'gone') return;
@@ -294,7 +303,7 @@ export function drawCarrier() {
     al = Math.min(1, cv.em * 1.6);
   polys = [];
   marks = [];
-  dim = cv.ph === 'down' ? 0.3 : cv.ph === 'crash' ? 0.7 : 1;
+  dim = cv.ph === 'down' ? (G.wrk?.c === cv ? 0.8 : 0.3) : cv.ph === 'crash' ? 0.7 : 1;
   /* the hull: lobed rings along its length */
   const N = 16,
     rings = CV_RINGS.map(([z, hw, hh, yc]) => ring([0, yc, z], [1, 0, 0], [0, 1, 0], hw, N, hh));

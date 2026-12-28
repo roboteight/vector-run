@@ -3,6 +3,7 @@
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
 import { tone } from '../audio/sfx';
 import { END } from '../config';
+import { BORDER } from './bossShape';
 import { $, announceTrophy } from '../dom';
 import { G, mode } from '../state';
 import type { BossKind, Enemy, RunTrack, SpecialKind } from '../types';
@@ -56,6 +57,8 @@ export const TROPHIES: Def[] = ([
   { id: 'juggernaut', name: 'Stopped in its tracks', goal: 'Destroy the Juggernaut.', tier: 'silver' },
   { id: 'leviathan', name: 'Sunk for good', goal: 'Destroy the Leviathan.', tier: 'gold' },
   { id: 'warmachine', name: 'Disarmed', goal: 'Destroy the War Machine.', tier: 'gold' },
+  { id: 'nightfall', name: 'Lights out up there', goal: 'Destroy Nightfall.', tier: 'gold' },
+  { id: 'matriarch', name: 'Out of the ark', goal: 'Destroy the Matriarch.', tier: 'gold' },
   { id: 'train', name: 'End of the line', goal: 'Destroy an armoured train before it gets away.', tier: 'silver' },
   { id: 'mk4', name: 'Storm gatling', goal: 'Charge your cannons all the way to Mk IV.', tier: 'silver' },
   { id: 'clean', name: 'Untouchable', goal: 'Clear a sector without losing a shield.', tier: 'silver' },
@@ -70,7 +73,7 @@ export const TROPHIES: Def[] = ([
   },
   { id: 'arsenal', name: 'Full arsenal', goal: 'Fire four different special weapons in one run.', tier: 'silver' },
   { id: 'prime', name: 'Prime suspect', goal: 'Destroy a Prime boss, the second time round.', tier: 'gold' },
-  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 27 onward).', tier: 'gold' },
+  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 31 onward).', tier: 'gold' },
   { id: 'score', name: 'Six figures', goal: 'Score 100,000 points in one run.', tier: 'gold' },
   {
     id: 'iron',
@@ -79,7 +82,7 @@ export const TROPHIES: Def[] = ([
     tier: 'gold',
   },
   { id: 'all', name: 'Vector master', goal: 'Earn every other trophy.', tier: 'platinum' },
-] as Def[]).filter((t) => !(t.id === 'prime' && END < 14) && !(t.id === 'omega' && END < 27));
+] as Def[]).filter((t) => !(t.id === 'prime' && END <= BORDER.length) && !(t.id === 'omega' && END <= BORDER.length * 2));
 
 /* ---------- saved progress ---------- */
 const KEY = 'vector-run-trophies';

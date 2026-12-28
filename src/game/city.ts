@@ -10,7 +10,7 @@ import { biomeAt, BX, hopOff, LOW, openSky, streetsAt, X, Y, zoneAt } from '../l
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimX, G, inp, mode } from '../state';
-import type { Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3, RoadBlock } from '../types';
+import type { Slab, Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3, RoadBlock } from '../types';
 import { hint } from '../ui/hints';
 import { onAir, radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
@@ -31,7 +31,7 @@ const TOUGH: Record<CarKind2, number> = { coupe: 2, muscle: 2, camper: 4, farmtr
 export function cityTargets(): CityBit[] {
   const c = G.L.city,
     up = (o: CityBit) => !o.gone && o.sx != null;
-  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars])] : []), ...(G.traf?.cars ?? [])].filter(up);
+  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars]), ...c.spans.flatMap((s) => s.slabs ?? [])] : []), ...(G.traf?.cars ?? [])].filter(up);
 }
 
 /* ---------- traffic ---------- */
@@ -346,8 +346,8 @@ function siege(on: boolean) {
 export function cityDown(o: CityBit) {
   if (o.gone) return;
   o.gone = 1;
-  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25, light: 40 }[o.kind],
-    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5, light: 2.5 }[o.kind];
+  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25, light: 40, slab: 75 }[o.kind],
+    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5, light: 2.5, slab: 6 }[o.kind];
   G.score += pts;
   popText(o.sx ?? W / 2, (o.sy ?? H / 2) - (o.kind === 'span' ? 10 : (o.sr ?? 8)) - 8, `+${pts}`, '#fff3e6');
   blastAt(BX(o.z) + o.x, Y(o.z) + o.y + 1.2, o.z, size);
@@ -355,6 +355,7 @@ export function cityDown(o: CityBit) {
     (o as Span).fall = 0;
     crunch(0.8, 1.1, 500);
     announce('Bridge down.');
+    hang(o as Span);
   } else if (o.kind === 'light') {
     /* (its mast topples away down the street) */
     o.fall = 0;
@@ -413,6 +414,49 @@ function giveWay(s: Span, dt: number) {
     k = (s.y - 1.2) / 16;
   if (s.sag! > SAG * 0.7 && dz < 1.5 && dz > -s.d && Math.abs(s.y - sagAt(s, x) - (G.lift || 0)) / Math.hypot(1, k) < s.th * 0.7 + 0.9) crash(s);
 }
+/** an overhead bridge shot down: its biggest pieces are left hanging by their bars, and drop as you go under. Shoot them, or swing between them.
+    (Only if you're close enough that they'd still be there when you reach it; and never with a boss about) */
+const HANG = 4,
+  SLAB_R = 2.3,
+  G_FALL = 24;
+function hang(s: Span) {
+  const dz = s.z - G.z;
+  if (s.low || G.boss || G.af || mode !== 'play' || dz < G.v * 0.7 || dz > G.v * HANG) return;
+  /* (one over your head, one either side with room between) */
+  const x = G.off || 0;
+  s.slabs = [-9, 0, 9].map((d, i): Slab => ({ ct: 1, kind: 'slab', foe: 1, x: x + d, y: s.y, z: s.z + s.d / 2, hp: 2, max: 2, hit: 0, t: 0, sx: null, u: x + d, dy: 0, seed: s.seed + 60 + i }));
+  radio('copilot', 'Wreckage hanging over us!', 'Shoot the pieces down or swing between them.');
+}
+function slabsFall(s: Span, dt: number, on: boolean) {
+  if (!s.slabs) return;
+  const dz = s.z + s.d / 2 - G.z,
+    left = dz / Math.max(1, G.v * (G.ease ?? 1)),
+    h = s.y - (G.lift || 0);
+  for (const b of s.slabs) {
+    b.hit = Math.max(0, b.hit - dt);
+    if (b.gone) continue;
+    /* its bars snap just in time for it to be at your height as you get there */
+    if (b.drop == null && on && left < Math.sqrt((2 * Math.max(1, h)) / G_FALL)) {
+      b.drop = 0;
+      tone(900, 200, 0.18, 'sawtooth', 0.04);
+    }
+    if (b.drop != null) {
+      b.drop += dt;
+      b.dy = (G_FALL * b.drop * b.drop) / 2;
+    }
+    b.y = s.y - b.dy;
+    /* (into the street) */
+    if (b.y < LOW.city! - 6) b.gone = 1;
+    if (on && dz < 1.5 && dz > -2.5 && Math.abs(b.x - (G.off || 0)) < SLAB_R + 0.8 && Math.abs(b.y - (G.lift || 0)) < SLAB_R + 1) {
+      b.gone = 1;
+      boom(W / 2, H / 2, 50, '#ffb347', true);
+      crunch(0.9, 0.9, 500);
+      if (!S.calm) G.shake = Math.max(G.shake, 0.4);
+      announce('Falling wreckage hit you.');
+      hurt();
+    }
+  }
+}
 /** you've flown into a bridge */
 function crash(s: Span) {
   s.gone = 1;
@@ -429,6 +473,7 @@ function bridges(dt: number, on: boolean) {
     s.hit = Math.max(0, s.hit - dt);
     if (s.fall != null) s.fall += dt;
     if (on) giveWay(s, dt);
+    slabsFall(s, dt, on);
   }
   const next = on ? bridgeAhead(2.6) : null;
   if (next && G.duck?.s !== next) for (const k of [1, -1] as const) if (aimed(k)) G.duck = { s: next, dir: k };

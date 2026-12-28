@@ -14,7 +14,7 @@ import { G } from '../state';
 import type { Tower, V3 } from '../types';
 import { askHop } from '../game/city';
 import { slideNow } from '../game/slide';
-import { heightOf, LOW_COL, TALL_COL } from '../game/tower';
+import { heightOf, LOW_COL, TALL_COL, turretsOf } from '../game/tower';
 import { C, cs, toScr } from './camera';
 import { queue, type Line, type QItem } from './world';
 
@@ -69,7 +69,7 @@ function draw(t: Tower, now: number) {
     );
   L.push([P3(x0, h, zA), P3(x1, h, zA), 1], [P3(x0, h, zB), P3(x1, h, zB), 0.6], [P3(x0, 0, zA), P3(x1, 0, zA), 1]);
   /* floors and mullions across the front, fainter as they recede */
-  const k = t.tall ? 1 - Math.max(0, t.hp) / t.max : 0;
+  const k = 1 - Math.max(0, t.hp) / t.max;
   for (let y = 3.5; y < h - 0.5; y += 3.5) L.push([P3(x0, y, zA), P3(x1, y, zA), 0.35]);
   for (let x = x0 + 3; x < x1 - 0.5; x += 3) L.push([P3(x, 0, zA), P3(x, h, zA), 0.22]);
   /* windows: lit ones go dark, and fires break out, as a tower is shot up */
@@ -126,9 +126,10 @@ function draw(t: Tower, now: number) {
     }
     queue({ dz: dz - 0.1, quads: [], lines: fq, nodes: [], col: '#ff6a2a' });
   }
+  if (!down) armed(t, dz, P3);
   if (beacons.length) queue({ dz: dz - 0.2, quads: [], lines: beacons, nodes: [], col: '#ff2d3d' });
-  /* a standing tall tower is a target: its front face's outline on screen, for aiming anywhere on it */
-  if (t.tall && !t.gone) {
+  /* a standing one is a target: its front face's outline on screen, for aiming anywhere on it */
+  if (!t.gone) {
     const c = P3(0, h / 2, zA);
     if (c[2] > NEAR * 2) {
       const pts = [P3(x0, 0, zA), P3(x1, h, zA)].map((v) => [
@@ -148,6 +149,74 @@ function draw(t: Tower, now: number) {
   }
 }
 
+/** what marks it as the enemy's: gun turrets that follow you, and a red band across its front with their chevrons */
+const FOE = '#ff3b4a';
+function armed(t: Tower, dz: number, P3: (x: number, y: number, z: number) => V3) {
+  const hit = t.hit > 0 ? HIT : FOE,
+    band: Line[] = [],
+    y0 = t.tall ? t.h * 0.7 : t.h * 0.62,
+    y1 = y0 + (t.tall ? 3.4 : 2),
+    f = t.z - 0.12;
+  band.push([P3(-t.hw, y0, f), P3(t.hw, y0, f), 1], [P3(-t.hw, y1, f), P3(t.hw, y1, f), 1]);
+  for (let x = -t.hw + 1.5; x < t.hw - 1.5; x += 3) band.push([P3(x, y1, f), P3(x + 1.5, y0, f), 1], [P3(x + 1.5, y0, f), P3(x + 3, y1, f), 1]);
+  queue({ dz: dz - 0.12, quads: [], lines: band, nodes: [], col: hit });
+  const wy = Y(t.z) - 5 - (t.dn ?? 0),
+    wx = X(t.z) + t.x;
+  for (const [x, y, z, rockets] of turretsOf(t)) {
+    /* it turns to face where you are */
+    const px = X(C.z) + (G.off || 0) - wx - x,
+      pz = Math.min(-8, C.z - t.z - z),
+      py = Y(C.z) + (G.lift || 0) - wy - y - 1.6,
+      a = Math.atan2(px, -pz),
+      e = Math.max(-0.5, Math.min(0.6, Math.atan2(py, Math.hypot(px, pz)))),
+      ca = Math.cos(a),
+      sa = Math.sin(a),
+      ce = Math.cos(e),
+      se = Math.sin(e),
+      /* (u across, v up, w toward you; up: it tips with the guns) */
+      at = (u: number, v: number, w: number, up = false): V3 => {
+        const [v1, w1] = up ? [v * ce + w * se, w * ce - v * se] : [v, w];
+        return P3(x + u * ca + w1 * sa, y + 1.6 + v1, t.z + z + u * sa - w1 * ca);
+      },
+      q: QItem = { dz: dz + Math.min(0, z) - 0.3, quads: [], lines: [], nodes: [], fill: '#1a060a', col: hit },
+      box = (u0: number, u1: number, v0: number, v1: number, w0: number, w1: number, up = false, taper = 0) => {
+        const p = (u: number, v: number, w: number) => at(v === v1 && taper ? u * (1 - taper) : u, v, v === v1 && taper ? w * (1 - taper) : w, up),
+          F: V3[][] = [
+            [p(u0, v0, w1), p(u1, v0, w1), p(u1, v1, w1), p(u0, v1, w1)],
+            [p(u0, v1, w0), p(u1, v1, w0), p(u1, v1, w1), p(u0, v1, w1)],
+            [p(u0, v0, w0), p(u0, v0, w1), p(u0, v1, w1), p(u0, v1, w0)],
+            [p(u1, v0, w0), p(u1, v0, w1), p(u1, v1, w1), p(u1, v1, w0)],
+          ];
+        for (const g of F) {
+          q.quads.push([g, 1]);
+          g.forEach((v, i) => q.lines.push([v, g[(i + 1) % 4], 1]));
+        }
+      };
+    /* a mount, an armoured housing with sloped sides, and two long barrels with muzzle brakes */
+    box(-1.7, 1.7, -1.6, -0.7, -1.7, 1.7);
+    if (rockets) {
+      /* a missile launcher: a swivelling arm between two boxes of four tubes, a red nose showing in each */
+      box(-0.6, 0.6, -0.7, 1.4, -0.8, 0.8);
+      for (const s of [-1, 1]) {
+        box(s * 1.75 - 1, s * 1.75 + 1, -0.1, 2, -1.7, 1.7, true);
+        for (const u of [-0.48, 0.48])
+          for (const v of [0.45, 1.45]) {
+            const r = [[-0.36, -0.36], [0.36, -0.36], [0.36, 0.36], [-0.36, 0.36]].map(([a, b]) => at(s * 1.75 + u + a, v + b, 1.74, true));
+            r.forEach((c, i) => q.lines.push([c, r[(i + 1) % 4], 1]));
+            q.nodes.push(at(s * 1.75 + u, v, 1.8, true));
+          }
+      }
+      queue(q);
+      continue;
+    }
+    box(-2.1, 2.1, -0.7, 1.3, -1.9, 1.9, false, 0.28);
+    for (const s of [-1, 1]) {
+      box(s * 0.95 - 0.28, s * 0.95 + 0.28, 0, 0.55, 1.4, 5, true);
+      box(s * 0.95 - 0.45, s * 0.95 + 0.45, -0.15, 0.7, 5, 5.8, true);
+    }
+    queue(q);
+  }
+}
 export function queueTowers() {
   const now = performance.now() / 1000;
   for (const t of G.L.towers) draw(t, now);

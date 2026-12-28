@@ -1,5 +1,6 @@
 /* Enemy squadrons still on their way along the rail, for the radar to show before they arrive. Kept apart from the
    game's loop so the drawing can ask without pulling it in. */
+import { isArkIn, isOrbit } from '../level/orbit';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Wave } from '../types';
@@ -15,7 +16,7 @@ const EARLY = 6,
 export const overFleet = (w: Wave) => !!G.L.fleet && w.z >= G.L.fleet.z && w.z <= G.L.fleet.end;
 /** does this raid circle round you, your squadron with you? Only one a sector, and only where no carrier's dogfight is coming
     (one dogfight a sector); any other flies at you along the track */
-export const loops = (w: Wave) => w.type === 'raider' && !w.boss && !G.looped && !G.boss && !overFleet(w) && openAt(w.z) && !(S.dogfight && G.L.carriers.length);
+export const loops = (w: Wave) => w.type === 'raider' && !w.boss && !isOrbit(G.sector) && !isArkIn(G.sector) && !G.looped && !G.boss && !overFleet(w) && openAt(w.z) && !(S.dogfight && G.L.carriers.length);
 /** do these fighters come at you head-on (most raids do), or up from behind? Settled the first time anyone
     asks, so the radar and the raid agree */
 export const headOn = (w: Wave) => (w.hd ??= !!w.boss || Math.random() < 0.75);

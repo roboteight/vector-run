@@ -854,7 +854,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     c.querySelector('.save')!.before(b);
   }
   const q = new URLSearchParams(location.search),
-    ask = q.get('boss') as BossKind | null,
+    /* (Nightfall and the Matriarch were units here once: their old links still find them) */
+    ask = (q.get('boss') ?? q.get('unit')) as BossKind | null,
     one = q.get('unit'),
     of = one && (['civ', 'friend', 'enemy'] as const).find((k) => LISTS[k].some((u) => u.id === one));
   go('boss', ask && BORDER.includes(ask) ? ask : 'bastion');

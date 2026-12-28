@@ -3,6 +3,7 @@
    Two players crossfade, so a track never stops before the next one starts. In a tunnel, hall or cave the music
    echoes and reverberates off the walls (audio/tunnel.ts) until you come out. If a track can't be played
    (offline before it was ever heard, say), the synthesised score in music.ts plays instead. */
+import { adrift } from '../game/flee';
 import { biomeAt } from '../level/track';
 import { S } from '../settings';
 import { G, mode } from '../state';
@@ -17,9 +18,9 @@ export interface Track {
   /** where it plays */
   use: string;
 }
-/** which sector each pair of tracks starts at: two sectors to a pair, and one each for the last three, so all eight pairs are heard in the
-    thirteen sectors (after that, round again) */
-const STARTS = [1, 3, 5, 7, 9, 11, 12, 13];
+/** which sector each pair of tracks starts at: two sectors to a pair, one each for the three before orbit, and the last pair for the
+    last two, so all nine are heard in the fifteen sectors (after that, round again) */
+const STARTS = [1, 3, 5, 7, 9, 11, 12, 13, 14];
 /** each group's level track and boss-rush track: always the two that were made to go together */
 export const SECTOR_TRACKS: [Track, Track][] = [
   ['01-terminal-velocity-breach', 'Terminal Velocity Breach', '01-locked-on-target-boss', 'Locked On Target'],
@@ -30,9 +31,10 @@ export const SECTOR_TRACKS: [Track, Track][] = [
   ['06-iron-wing-ascent', 'Iron Wing Ascent', '06-against-the-iron-wall-boss', 'Against the Iron Wall'],
   ['07-last-coin-standing', 'Last Coin Standing', '07-hard-lock-on-boss', 'Hard Lock On'],
   ['08-beyond-the-final-level', 'Beyond the Final Level', '08-overclocked-steel-boss', 'Overclocked Steel'],
+  ['09-mothership-breach', 'Mothership Breach', '09-the-final-health-bar-boss', 'The Final Health Bar'],
 ].map(([lf, lt, bf, bt], g) => {
   const a = STARTS[g],
-    s = a < 11 ? `sectors ${a} and ${a + 1}` : `sector ${a}`;
+    s = a < 11 || a === 14 ? `sectors ${a} and ${a + 1}` : `sector ${a}`;
   return [
     { file: lf, title: lt, use: `Level, ${s}` },
     { file: bf, title: bt, use: `Boss rush, ${s}` },
@@ -40,17 +42,17 @@ export const SECTOR_TRACKS: [Track, Track][] = [
 });
 /** the pair for a sector */
 export function pairFor(sector: number): [Track, Track] {
-  const n = ((Math.max(1, sector) - 1) % 13) + 1;
+  const n = ((Math.max(1, sector) - 1) % 15) + 1;
   let g = 0;
   while (g < STARTS.length - 1 && STARTS[g + 1] <= n) g++;
   return SECTOR_TRACKS[g];
 }
-/** the ending: the last sector's level track comes back */
+/** the ending: sector 13's level track comes back */
 export const ENDING_TRACK: Track = { ...SECTOR_TRACKS[7][0], use: 'The ending' };
 export const DOGFIGHT_TRACK: Track = { file: 'dogfight-banking-toward-the-sun', title: 'Banking Toward the Sun', use: 'Dogfights' };
 
 /** where the music sounds closed in */
-const INSIDE: Biome[] = ['tube', 'hall', 'cave', 'under', 'bldg'];
+const INSIDE: Biome[] = ['tube', 'hall', 'cave', 'under', 'bldg', 'bay', 'coil', 'works'];
 const FADE = 1.4;
 
 interface Deck {
@@ -69,20 +71,29 @@ let T: {
   failed: Set<string>;
 } | null = null;
 
-/** paused, with the music set to play on (but not once you've left the tab or taken the headset off) */
-export const throughPause = () => mode === 'pause' && !S.musPause && !document.hidden;
+/** paused, with the music set to play on (but not once you've left the tab or the window, or taken the headset off: a game left
+    paused in another window never plays its song over this one) */
+export const throughPause = () => mode === 'pause' && !S.musPause && !document.hidden && document.hasFocus();
 /** what should be playing now, or null for silence */
 export function wantTrack(): Track | null {
   /* (the ending has its own, which plays on behind your results) */
   if (S.music && G?.fin) return ENDING_TRACK;
   if (!S.music || !G?.live) return null;
-  /* (the music carries on over a dogfight offer, and over the Sector clear screen into the next sector) */
-  if (mode !== 'play' && mode !== 'clear' && !throughPause()) return null;
+  /* (the music carries on over a dogfight offer, the film of the satellite, and over the Sector clear screen into the next sector) */
+  if (mode !== 'play' && mode !== 'clear' && !G.cut && !throughPause()) return null;
   const pair = pairFor(G.sector);
   if (G.af && !G.af.bs && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
-  if ((G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
+  /* (clear of the Ark: the ending's song comes in, and carries straight on through the flight home) */
+  if (adrift() > 0.8) return ENDING_TRACK;
+  if (G.flee || (G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
   return pair[0];
 }
+
+/** the name of the song that's on (or held, while you're paused) */
+export const songNow = () => {
+  const f = S.music && T?.ok ? T.decks[T.cur].file : '';
+  return [...SECTOR_TRACKS.flat(), DOGFIGHT_TRACK].find((t) => t.file === f)?.title ?? '';
+};
 
 /** set up the two players and the tunnel effect (on the first click or key, when audio may start) */
 export function tracksInit() {

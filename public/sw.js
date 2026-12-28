@@ -8,7 +8,7 @@
    notices it and offers a reload */
 const CACHE = 'vector-run-__BUILD__';
 /* the game lives at /play; the front page is the landing page */
-const CORE = ['/play', '/', '/bestiary', '/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const CORE = ['/play', '/', '/bestiary', '/instructions', '/site.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 /* the fonts' own cache (kept across deploys), and the Google Fonts stylesheets the pages use */
 const FONTS = 'vector-run-fonts';
 const FONT_CSS = [
@@ -78,8 +78,8 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  /* the soundtrack streams in pieces (range requests, which can't be cached whole here): left to the browser */
-  if (url.origin === self.location.origin && url.pathname.startsWith('/music/')) return;
+  /* the soundtrack and the front page's videos stream in pieces (range requests, which can't be cached whole here): left to the browser */
+  if (url.origin === self.location.origin && /^\/music\/|^\/clips\/.*\.mp4$/.test(url.pathname)) return;
   if (isFont(url)) {
     /* fonts: from their own cache; only fetched (and saved) if they aren't there */
     e.respondWith(

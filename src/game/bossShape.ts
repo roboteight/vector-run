@@ -14,6 +14,7 @@ import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import { BALL, gyreBox, gyreCore, gyreMuzzle, gyrePos, isGLeg, isGPod } from './gyreShape';
 import { WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos, warWorld } from './warShape';
+import { MATRON_CORE, isClaw, isJaw, isRack, matronBox, matronMuzzle, matronPos, NIGHT_CORE, nightBox, nightMuzzle, nightPos, STING } from './arkShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
 /** how high the water is at z: a lagoon on the track, or the one a boss is fought over in the open */
@@ -233,7 +234,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'a super-heavy tank on four tracks you can break to slow it down, with gun turrets on the corners of its deck, mortar pods beside its main turret, two swivelling missile launchers on the turret roof and a twin rail cannon; its reactor sits behind shutters in the turret',
+      'a super-heavy tank on four tracks you can break to slow it down, with gun turrets on the corners of its deck, mortar pods beside its main turret, two swivelling missile launchers on the turret roof and a twin rail cannon; its reactor sits behind shutters in the turret that stay shut until its last gun is gone',
     mil: 'ground',
     sz: 0.85,
     base: 16,
@@ -267,6 +268,45 @@ export const BDEF: Record<BossKind, BossDef> = {
     box: (i) => warBox(i),
     coreAt: () => WAR_CORE,
   },
+  nightfall: {
+    dist: 2.2,
+    name: 'Nightfall',
+    title: 'The Eye Over the World',
+    col: '#ff3358',
+    core: '#ffd23d',
+    n: 12,
+    ang: (i) => i * 30,
+    rs: 1,
+    spin: 0,
+    intro:
+      'a weapon the size of a town, hanging in orbit: a black canopy on eight ribs, with a claw at the tip of each and four gun pods round its reactor; it swings the whole canopy round at you to fire its beam, and then it overheats, and its reactor lies open',
+    mil: 'air',
+    cr: 1.7,
+    tough: 0.52,
+    pos: (i, b) => nightPos(i, b),
+    box: (i) => nightBox(i),
+    coreAt: () => NIGHT_CORE,
+  },
+  matriarch: {
+    dist: 2.2,
+    name: 'The Matriarch',
+    title: 'Mother of the Fleet',
+    col: '#ff2a75',
+    core: '#ffd23d',
+    n: 11,
+    ang: (i) => i * 32.7,
+    rs: 1,
+    spin: 0,
+    intro:
+      'what the whole fleet came out of: a cannon under each wing, four missile racks on her back, a sting in her tail, and a reactor burning in her throat; with those gone, her four jaws can be broken',
+    mil: 'air',
+    cr: 0.75,
+    tough: 0.66,
+    pos: (i, b) => matronPos(i, b),
+    box: (i) => matronBox(i),
+    coreAt: () => MATRON_CORE,
+    hard: (i) => (isJaw(i) ? 1.2 : 1),
+  },
   leviathan: {
     dist: 2.05,
     name: 'Leviathan',
@@ -287,6 +327,9 @@ export const BDEF: Record<BossKind, BossDef> = {
     /* (a carrier: as big beside you as the Widow is) */
     sz: 1.8,
     coreAt: () => [0, 16, -22.6],
+    /* (its turbines are what hold it up: bringing two down is the first half of the fight, not a few shots) */
+    /* (its guns are the heart of the fight after that) */
+    hard: (i) => (LEV_FANS.includes(i) ? 4 : 1.8),
   },
 };
 /* ---------- solids for the military bosses' armour ---------- */
@@ -384,6 +427,14 @@ export function milShot(
   if (b.kind === 'reaper') {
     const p = reaperMuzzle(b, i, k);
     return i === 2 || i === 3 ? { p, how: 'rocket', arc: 5, T: 2.6 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'nightfall') {
+    const p = nightMuzzle(b, i, k);
+    return isClaw(i) ? { p, how: 'rocket', arc: 5, T: 2.6 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'matriarch') {
+    const p = matronMuzzle(b, i, k);
+    return isRack(i) ? { p, how: 'rocket', arc: 9, T: 2.8 } : isJaw(i) ? { p, how: 'rocket', arc: 1.5, T: 2.2 } : i === STING ? { p, how: 'missile' } : { p, how: 'tracer' };
   }
   if (b.kind === 'vesper') {
     const p = vesperMuzzle(b, i, k);
@@ -530,8 +581,9 @@ function jugBox(a: number): Mesh3 {
 }
 
 /** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new, then they all return as
-    Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine */
-export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'kraken', 'leviathan', 'warmachine'];
+    Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine; then
+    out in orbit, Nightfall, and inside the Ark Citadel, the Matriarch */
+export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'kraken', 'leviathan', 'warmachine', 'nightfall', 'matriarch'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
 /** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more, Vespers three, Storm Crows four */
@@ -843,7 +895,11 @@ export const LEV_BAYS = [-34, -10];
 export const LEV_TORP_Z = 5;
 
 /** the ones that took an ordinary player, without cheats, far longer than the rest */
-const EASED: Partial<Record<BossKind, number>> = { widow: 0.75, gyre: 0.45, vesper: 0.7, kraken: 0.8, leviathan: 0.5, hydra: 0.85 };
+const EASED: Partial<Record<BossKind, number>> = { widow: 0.75, gyre: 0.45, vesper: 0.55, kraken: 0.8, leviathan: 0.5, hydra: 0.85, juggernaut: 0.65 };
+/** and all of them stand up to more as the run goes on: a good player with a big gun was going through the later ones in seconds */
+const HARDER = (kind: BossKind, n: number) => (kind === 'stormcrow' ? 0.65 : kind === 'bastion' && n <= BORDER.length ? 1.7 : 1.1 + Math.min(12, n - 1) * 0.02);
+/** and a core that gives way sooner than the usual, once the guns are gone */
+const CORE: Partial<Record<BossKind, number>> = { leviathan: 0.6 };
 /** how many hits a boss of sector n takes: each armour piece, and its core. A tough one has more of both, and a boss's
     first, mid-sector attack is half as strong again, since it only has to be driven off. (Nearly every boss has a third
     to a half as much armour again as it first had.) */
@@ -852,6 +908,6 @@ export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [num
     /* (and the War Machine's core, once it's open, is out of reach through every dive) */
     /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
-    tough = (def.tough ?? 1) * (EASED[kind] ?? 1) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(n)))) * tough), Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))];
+    tough = (def.tough ?? 1) * (EASED[kind] ?? 1) * HARDER(kind, n) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(n)))) * tough), Math.round((Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))) * (CORE[kind] ?? 1))];
 }

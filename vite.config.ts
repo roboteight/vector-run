@@ -3,7 +3,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 /* each page builds into one self-contained HTML file in dist/: the game (play.html, served at /play) first, which
    empties dist/; then the enemy viewer (`--mode bestiary`), the landing page (`--mode site`, index.html, the
-   front page), the soundtrack page (`--mode soundtrack`, served at /soundtrack) and the VR edition of the game (`--mode vr`: play.html built again, written as dist/vr.html, served at
+   front page), the soundtrack page (`--mode soundtrack`, served at /soundtrack), the Game play page (`--mode gameplay`, served at /gameplay), the instruction booklet (`--mode instructions`, served at /instructions) and the VR edition of the game (`--mode vr`: play.html built again, written as dist/vr.html, served at
    /vr) next to it. Only the VR edition carries the VR
    renderer and Three.js, so the ordinary game stays small. The 3D cannons the ordinary game draws (`--mode guns3d`,
    render/guns3d.ts with Three.js) build into dist/guns3d.js, a separate file the game fetches only once the first
@@ -20,11 +20,25 @@ const asVr = (): Plugin => ({
   },
 });
 
+/** on the dev server the pages answer at the same addresses as on the live site (/play, /instructions and so on) */
+const names = (): Plugin => ({
+  name: 'vector-run:names',
+  configureServer(s) {
+    s.middlewares.use((req, _, next) => {
+      const q = req as { url?: string };
+      q.url = q.url?.replace(/^\/(play|bestiary|soundtrack|gameplay|instructions)(?=$|[?#])/, '/$1.html');
+      next();
+    });
+  },
+});
+
 const PAGE: Record<string, string> = {
   production: 'play.html',
   bestiary: 'bestiary.html',
   site: 'index.html',
   soundtrack: 'soundtrack.html',
+  gameplay: 'gameplay.html',
+  instructions: 'instructions.html',
   vr: 'play.html',
 };
 
@@ -43,7 +57,7 @@ export default defineConfig(({ mode }) =>
       }
     : {
         base: './',
-        plugins: [viteSingleFile(), ...(mode === 'vr' ? [asVr()] : [])],
+        plugins: [names(), viteSingleFile(), ...(mode === 'vr' ? [asVr()] : [])],
         /* the VR renderer is in the VR edition and on the dev server only */
         define: { __VR__: JSON.stringify(mode === 'vr' || mode === 'development') },
         build: {

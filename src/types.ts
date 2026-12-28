@@ -27,9 +27,11 @@ export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke'
 export type UpKind = 'plate' | 'cool' | 'aim' | 'racks' | 'mags' | 'cap';
 export type FuseKind = 'storm' | 'fire' | 'spear';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road' | 'bridge';
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road' | 'bridge' | 'space' | 'bay' | 'coil' | 'works';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over' | 'end';
 export type BossKind =
+  | 'nightfall'
+  | 'matriarch'
   | 'bastion'
   | 'maw'
   | 'widow'
@@ -112,6 +114,8 @@ export interface Decoy extends Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** racked in the Ark's docking bay (game/docks.ts): which way it faces; once it sets off, how long ago and from where */
+  dk?: { yaw: number; t?: number; z?: number };
   /** one of the fighters after the airliner: it stays until it's shot down (or for a good while) */
   raid?: 1;
   /** its nerve (game/nerve.ts): its full strength, the strength it runs at (0: never), and once it does, for how long */
@@ -237,6 +241,8 @@ export interface Bullet extends Target {
   big?: 1;
   /** a lift fan thrown at you in the open: when it's due to reach you */
   due?: number;
+  /** (and the curve it's on till then, clear of the boss's hull: where it starts, and the point it swings out and up to) */
+  lob?: [V3, V3];
   /** (the Bastion) a grenade, which seeks you, and a round from its Gatling guns */
   gr?: 1;
   gt?: 1;
@@ -360,7 +366,7 @@ export interface CityBit extends Target {
   /** how many street crossings come before it */
   k?: number;
   ct: 1;
-  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light';
+  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light' | 'slab';
   foe?: 1;
   x: number;
   y: number;
@@ -389,9 +395,18 @@ export interface Span extends Omit<CityBit, 't'> {
   /** (an overhead one, shot about) whether it has been decided if an end gives way; then the side still holding it up,
       how long ago the other end went, and whether you've been told to roll */
   sagged?: 1;
+  /** (one you shot down) the big pieces left hanging by their bars, till they drop on you */
+  slabs?: Slab[];
   hold?: -1 | 1;
   sag?: number;
   told?: 1;
+}
+/** a piece of a broken air bridge: where it is across the bridge, how long it has been dropping, and how far it has come */
+export interface Slab extends CityBit {
+  u: number;
+  drop?: number;
+  dy: number;
+  seed: number;
 }
 /** a car: its model, speed, and which way it goes (along the road, or across on a side street) */
 export interface Car extends CityBit {
@@ -464,8 +479,14 @@ export interface Wav {
 }
 
 export interface Level {
+  /** how long its last stretch is, if longer than usual */
+  tail?: number;
+  /** (and how much of the end is kept quiet for a boss's entrance) */
+  hush?: number;
   /** (while it's being generated) adds a flight of enemy fighters at z */
   flight?: (z: number) => void;
+  /** a stretch where the rail runs dead straight: down the Ark Citadel's trench */
+  str?: { z0: number; z1: number };
   px: Wav[];
   py: Wav[];
   /** the open ocean (level/ocean.ts): where it begins, its fortresses, its ships, and the great bridge across it; and the fleet's battle */
@@ -602,6 +623,8 @@ export interface Train {
     refills your cannons. x is its place across the track. */
 export interface Pack extends Target {
   pk: 1;
+  /** no parachute: it's drifting in, out in orbit */
+  bare?: 1;
   /** (chest: the ARMED cheat's ammo chest, which is yours if you reach it, too) */
   kind: 'aid' | 'ammo' | 'chest';
   t: number;
@@ -634,10 +657,15 @@ export interface Tower extends Target {
   h: number;
   tall: boolean;
   max: number;
+  /** its turrets: when the next one fires, and which */
+  ft?: number;
+  fn?: number;
   /** for its window pattern and cracks */
   seed: number;
   /** seconds since it came down (shot, nuked or crashed into) */
   fall?: number;
+  /** only there for the Ironclad to drive through: it doesn't fire and isn't in your way */
+  prop?: 1;
   /** the radio call or climb cue has been given; it's badly damaged (said once) */
   warned?: 1;
   told?: 1;
@@ -1012,6 +1040,8 @@ export interface Boss {
   dr?: { p: V3; v: V3; yaw: number; pitch: number; bank: number; a: number; t: number; /** which way round it's going, seconds to its next change of mind, and how long and which way it's breaking away */ dir?: number; turn?: number; brk?: number; up?: number; more?: 1 };
   /** the satellite strike the drone is calling down: how long it has been guiding it, the last warning given, and once it fires, for how long */
   /** (off: how far it has been cut off, 0 to 1) */
+  /** (the Kraken) seconds until the film of the satellite charging; the countdown waits for it */
+  film?: number;
   sky?: { t: number; said: number; hit?: number; off?: number };
   /** how long it had been about before the fight (so its arms carry on moving without a jump) */
   t0?: number;
@@ -1052,6 +1082,13 @@ export interface Boss {
   /** (the Widow) how high its middle is; each leg's foot (now, in its own frame; planted in the world; and mid-step, from
       where to where); and the legs shot off, falling, then lying where they fell */
   hgt?: number;
+  /** Nightfall and the Matriarch (game/ark.ts): how far its canopy or her jaws are open, how long the reactor stays open after the beam, how much
+      of her armour is left, and how far her wings are folded */
+  jw?: number;
+  hot?: number;
+  arm?: number;
+  fld?: number;
+  bared?: 1;
 /** the Bastion: which way its hips and legs point, how long it's been bracing, and whether that barrage has gone */
   hips?: number;
   brc?: number;
@@ -1090,6 +1127,8 @@ export interface Boss {
   way?: number;
   ran?: 1;
   lzO?: { p: V3; v: V3 };
+  /** (the Matriarch) her line is locked: she holds still until the beam's burnt out */
+  lzK?: 1 | 0;
   strk?: number;
   segs: BossSeg[];
   core: BossCore;
@@ -1219,6 +1258,11 @@ export interface AirFight {
   /** it's over water; and that water is the open ocean, with nothing on the horizon but ships */
   sea?: boolean;
   open?: boolean;
+  /** it's in orbit, with nothing below; or inside the Ark Citadel, in its reactor hall */
+  space?: boolean;
+  hall?: boolean;
+  /** which way Nightfall was as it died: the Ark Citadel is out there behind it */
+  seen?: number;
   /** (it) your speed while carried round it, and how long the controls have been let go */
   cv?: V3;
   rest?: number;
@@ -1345,6 +1389,8 @@ export interface Wing {
   t: number;
   mode: 'assist' | 'strike';
   ships: Ally[];
+  /** how long they've had nothing to shoot at */
+  idle?: number;
   /** broken off, and on its way */
   out?: 1;
 }
@@ -1363,6 +1409,8 @@ export interface Cave {
 export interface Game {
   /** the ending, while it plays and behind the results after it (game/finale.ts) */
   fin?: import('./game/finale').Fin | null;
+  /** the film of Nightfall charging, while it plays (game/strikeCut.ts) */
+  cut?: import('./game/strikeCut').Cut;
   tr?: RunTrack;
   seed: number;
   sector: number;
@@ -1433,9 +1481,22 @@ export interface Game {
   dhold: number;
   sh: Record<number, number>;
   off: number;
+  /** what off is made of on the rail: the dodge or roll, and how far you've floated toward your aim (across, up) */
+  slip?: number;
+  flo?: [number, number];
   dx: number;
   droll: number;
-  sk?: { f: number; c: number; h: number };
+  sk?: { f: number; c: number; h: number; s?: number; w?: number };
+  /** racing out of the Ark Citadel (game/flee.ts): how long so far, and until the next blast */
+  flee?: { t: number; n: number } | null;
+  /** the empty Guard fighter in the Ark's bay has been pointed out */
+  lost?: 1 | 0;
+  /** your guns have been seen to on the way into the last two sectors */
+  fit?: 1 | 0;
+  /** the Ark's docked fighters: how far down the rail they're out, seconds to the next launch, and whether you've been told */
+  dkz?: number;
+  dkt?: number;
+  dkSaid?: 1 | 0;
   /** set while you are inside a secret tunnel */
   cave?: Cave | null;
   /** satellite strikes left this sector (one per sector), and one in progress */
@@ -1496,6 +1557,10 @@ export interface Game {
   af?: AirFight | null;
   /** the enemy carrier: it comes through a portal and starts a dogfight */
   cv?: Carrier | null;
+  /** you turned a carrier's dogfight down: its fighters come at you on the rail instead (game/update.ts): seconds, how many waves have come, and of how many */
+  stay?: { t: number; n: number; of: number } | null;
+  /** the carrier you shot down in the dogfight, lying wrecked beside the track, and seconds since you came back to it (game/carrierWreck.ts) */
+  wrk?: { c: Carrier; t: number; told?: 1 } | null;
   /** where this sector's carriers come (track z), worked out for each new sector */
   cvAt?: number[];
   cvL?: object;
@@ -1541,6 +1606,9 @@ export interface Game {
     b: Boss; kind: 'shadow' | 'smash' | 'arrive'; t: number; T: number; side: number; d: number; fade: number; shut?: number;
     tips: { base: V3; h: number; tip: V3 }[]; boats: { k: BoatKind; x: number; z: number; at: number; hit?: number; z0?: number }[];
   } | null;
+  /** the Widow on the horizon, walking to where it's fought (game/widowFar.ts): seconds, where you were when it was first seen, and the side it comes from */
+  /** (or the Ironclad driving in: its dust, how far till the next puff, and the gun post it goes through; or the Leviathan: how far through its breach) */
+  wid?: { b: Boss; t: number; z0: number; side: number; dust?: { x: number; y: number; z: number; t: number; r: number }[]; next?: number; wall?: Tower; go?: number } | null;
   /** the side it went off to: it always comes back on the same side */
   orbSide?: number;
   /** the airliner coming down over the city (game/crash.ts): seconds; where you were when it began, and where it hits; the side that burns; its

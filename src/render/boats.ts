@@ -47,7 +47,7 @@ type Station = [number, number, number, number, number];
 interface House { z0: number; z1: number; w: number; y0: number; y1: number; rb?: number; rf?: number; tp?: number }
 type Sides = Parameters<Solid['block']>[6];
 
-export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours' = 'civ', sea: Solid = m) {
+export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours' = 'civ', sea: Solid = m, dip = -99) {
   const trim = pale(col, 0.38),
     fit = side === 'civ' ? (/^#ff[8-d]/i.test(col) ? '#9fe6ff' : AMBER) : FIT,
     warn = side === 'ours' ? '#ffffff' : '#ffd23d',
@@ -716,41 +716,50 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
           b = ring(P[j + 1]);
         for (let i = 0; i < N; i++) {
           const e = (i + 1) % N;
+          const q4 = [a[i], a[e], b[e], b[i]];
+          /* (afloat, only what's above the water shows) */
+          if (q4.every((p) => p[1] <= dip)) continue;
+          if (q4.some((p) => p[1] < dip)) {
+            m.face(over(q4, dip), [0, P[j][2], (P[j][0] + P[j + 1][0]) / 2], col, { dark: 0.07, lit: 0.34, lw: 0.8 });
+            continue;
+          }
           /* (rows of rubber tiles) */
           m.face([a[i], a[e], b[e], b[i]], [0, P[j][2], (P[j][0] + P[j + 1][0]) / 2], col, { dark: 0.07, lit: 0.34, lw: 0.8, det: fine > 1 && j === 3 ? (q) => [0.14, 0.28, 0.42, 0.56, 0.7, 0.84].map((v) => [q(0, v), q(1, v)]) : undefined });
         }
       }
-      /* the sail, its planes, and the masts standing out of it */
+      wake(dip > 0 ? 24 : 29, dip > 0 ? -23 : -30, dip > 0 ? 3.4 : 4.8, 0.9);
+      /* the masts are the first of it to break the surface, then the sail, its planes, and at last its back */
+      rod([0, 10.2, 9.6], [0, 14.6, 9.6], 0.2, FIT, 7);
+      rod([0.4, 10.2, 7.4], [0.4, 13.2, 7.4], 0.14, FIT);
+      if (dip > 10) return;
       const sail: House = { z0: 2, z1: 13.4, w: 1.5, y0: 3.6, y1: 10.4, rf: 1.8, rb: 0.8, tp: 0.72 };
       house(sail, trim, { left: dets(seams(0.25, 0.75), louvres(0.34, 0.66, 0.08, 0.3, 4)), right: dets(seams(0.25, 0.75), louvres(0.34, 0.66, 0.08, 0.3, 4)), top: louvres(0.15, 0.85, 0.1, 0.9, 2) });
       glaze(sail, 0.76, 0.92, 3, 2, 0.72, 0.95);
       both((s) => {
         m.face([[s * 1.2, 7.4, 7], [s * 1.2, 7.4, 10.2], [s * 6.2, 7.2, 8.9], [s * 6.2, 7.2, 7.2]], [0, 7, 8], trim, { two: true, lit: 0.4, bias: 1.2, det: seams(0.3, 0.7) });
         /* torpedo doors in the bow, one ajar and glowing, and a bank of ballast vents */
-        for (const [y, z] of [[0.9, 25.6], [-0.3, 26.4]] as const) {
+        if (dip < 0) for (const [y, z] of [[0.9, 25.6], [-0.3, 26.4]] as const) {
           const x = s * (y > 0 ? 3.2 : 3);
           lines([Array.from({ length: 11 }, (_, i): V3 => [x, y + Math.sin((i / 10) * 6.283) * 0.62, z + Math.cos((i / 10) * 6.283) * 0.72])], warn, 1.8, 1, 2);
           m.glow([x, y, z], 0.9, PORT, 0.35 + 0.35 * Math.sin(now * 2), 1);
         }
-        vents(4.75, 1.3, -4, 1.1, 8, 4);
-        pipe([[s * 1.6, 4.35, 0], [s * 2.1, 4.1, -8], [s * 1.7, 3.6, -17]], 0.18, warn);
+        if (dip < 0) vents(4.75, 1.3, -4, 1.1, 8, 4);
+        if (dip < 3.5) pipe([[s * 1.6, 4.35, 0], [s * 2.1, 4.1, -8], [s * 1.7, 3.6, -17]], 0.18, warn);
         /* fins */
-        m.face([[0, 0.6, -28.6], [0, 0.6, -24], [s * 6.4, 0.6, -27], [s * 6.4, 0.6, -29]], [0, 0, -26], trim, { two: true, lit: 0.4, bias: 0.8, det: seams(0.6) });
+        if (dip < 0) m.face([[0, 0.6, -28.6], [0, 0.6, -24], [s * 6.4, 0.6, -27], [s * 6.4, 0.6, -29]], [0, 0, -26], trim, { two: true, lit: 0.4, bias: 0.8, det: seams(0.6) });
       });
-      m.face([[0.05, 1, -24], [0.05, 1, -29], [0.05, 7.2, -29.8], [0.05, 7.2, -27]], [-1, 3, -27], trim, { two: true, lit: 0.4, bias: 0.8, det: seams(0.6) });
+      if (dip < 6) m.face([[0.05, Math.max(1, dip), -24], [0.05, Math.max(1, dip), -29], [0.05, 7.2, -29.8], [0.05, 7.2, -27]], [-1, 3, -27], trim, { two: true, lit: 0.4, bias: 0.8, det: seams(0.6) });
+      if (dip > 4.6) return;
       /* a flat casing along its back with hatches over the missile tubes */
       m.block([-1.3, 1.3, -17, 2], 4, [-1, 1, -16.4, 2], 4.9, col, { bias: 0.6 }, { left: seams(0.2, 0.4, 0.6, 0.8), right: seams(0.2, 0.4, 0.6, 0.8) });
       for (let i = 0; i < 6; i++) box(0, 5, -14.6 + i * 2.8, 1.7, 0.2, 2.1, trim, { bias: 1.4 }, { top: dets(louvres(0.12, 0.88, 0.12, 0.88, 0), seams(0.5)) });
       m.block([-0.9, 0.9, 13.4, 21], 4.1, [-0.7, 0.7, 13.4, 20], 4.75, col, { bias: 0.6 }, { top: louvres(0.15, 0.85, 0.1, 0.9, 2) });
-      rod([0, 10.2, 9.6], [0, 14.6, 9.6], 0.2, FIT, 7);
       box(0, 14.7, 9.8, 0.6, 0.5, 0.9, trim);
       m.glow([0, 14.7, 10.4], 0.8, PORT, 0.9, 1.5);
-      rod([0.4, 10.2, 7.4], [0.4, 13.2, 7.4], 0.14, FIT);
       radar(-0.3, 12.4, 5.6, 1.9);
       name(side === 'ours' ? 'GV-20' : 'U-13', 1.42, 5.7, 7.4, 1.1, warn, 1.7);
       if (fine > 1) both((s) => lines([Array.from({ length: 9 }, (_, i): V3 => [s * 1.2, 5.9, -16 + i * 2.2]), ...Array.from({ length: 9 }, (_, i): V3[] => [[s * 1.1, 4.8, -16 + i * 2.2], [s * 1.2, 5.9, -16 + i * 2.2]])], FIT, 0.9, 0.8));
       nav(1.6, 9.6, 8, 0.9);
-      wake(29, -30, 4.8, 0.9);
     },
     corvette() {
       const H: Station[] = [[-21, -20.6, 3.8, 3.3, 3], [-12, -12, 4.6, 3.9, 3], [6, 6, 4.5, 3.4, 3.3], [15, 13.8, 2.6, 1.3, 4.1], [23, 19.4, 0, 0, 5]];
@@ -923,10 +932,27 @@ const look2 = (side: string) => (side === 'foe' ? '#ff5a3d' : '#7fe0ff');
 
 /** a boat at sea, k times life size, at at() (which turns and places it): it heaves, pitches and rolls on the water, whose height
     level(x, z) gives in the boat's own metres; its wake lies along the surface */
-export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1, hot = false) {
+/** how deep a surfaced submarine sits: the middle of its hull this far under the water */
+const SUB_LOW = 3.1;
+/** the part of a face that's above a height */
+function over(f: V3[], y: number): V3[] {
+  const out: V3[] = [];
+  f.forEach((a, i) => {
+    const b = f[(i + 1) % f.length];
+    if (a[1] >= y) out.push(a);
+    if (a[1] >= y !== b[1] >= y) {
+      const k = (y - a[1]) / (b[1] - a[1]);
+      out.push([a[0] + (b[0] - a[0]) * k, y, a[2] + (b[2] - a[2]) * k]);
+    }
+  });
+  return out;
+}
+export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1, hot = false, under = 0) {
   const l = BOATS[k].len,
     /* (up on foils or on a cushion of air it hardly feels them) */
     soft = k === 'hydrofoil' || k === 'skimmer' ? 0.25 : k === 'hovercraft' ? 0.6 : 1,
+    /* (a submarine rides low, with little but its sail and its back above the water; under: how much deeper it still is, coming up) */
+    dip = k === 'sub' ? SUB_LOW + under : -99,
     b = level(0, l * 0.36),
     s = level(0, -l * 0.36),
     e = l * 0.12,
@@ -937,14 +963,15 @@ export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, 
     sp = Math.sin(pitch),
     cr = Math.cos(roll),
     sr = Math.sin(roll),
-    m = new Solid(([x, y, z]) => {
-      const u = x * cr - y * sr,
+    m = new Solid(([x, y0, z]) => {
+      const y = dip > 0 ? Math.max(0, y0 - dip) : y0,
+        u = x * cr - y * sr,
         v = x * sr + y * cr;
       return at([u, v * cp + z * sp + up, z * cp - v * sp]);
     }, hot),
     w = new Solid(([x, y, z]) => at([x, y + level(x, z), z]));
   m.size = w.size = size;
-  drawBoat(m, k, col, fine, t, side, w);
+  drawBoat(m, k, col, fine, t, side, w, dip);
   w.paint();
   m.paint();
 }

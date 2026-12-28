@@ -1,5 +1,6 @@
 /* Starting runs and sectors, and checkpoints (three to six gold gates a sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { $ } from '../dom';
 import { artAt } from './artillery';
 import { spdOf } from '../level/rules';
 import { airOff } from './airfight';
@@ -247,6 +248,11 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?widow=1 starts just before the Widow comes into sight (with ?sector=3; ?march=1, the Bastion; ?rise=1, the Leviathan) */
+  if (import.meta.env.DEV && (devParam('widow') || devParam('iron') || devParam('march') || devParam('rise'))) {
+    G.z = Math.max(G.z, G.L.len - G.v * 22);
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
   /* dev only: ?crash=1 starts a few seconds before the airliner comes over */
   if (import.meta.env.DEV && devParam('crash') && G.L.crash) {
     G.z = G.L.crash.z - G.v * 4;
@@ -318,6 +324,7 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   G.cueB = false;
   G.lift = 0;
   G.dy = 0;
+  G.flo = [0, 0];
   if (G.tr) G.tr.hit = false;
   G.ms = [];
   G.lz = 0;
@@ -337,6 +344,18 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   G.esc = null;
   G.orb = null;
   G.kr = null;
+  G.wid = null;
+  G.wrk = null;
+  G.flee = null;
+  $('#hud').style.opacity = '';
+  G.lost = 0;
+  G.ease = 1;
+  G.fit = 0;
+  G.dkz = 0;
+  G.dkt = 1.2;
+  G.dkSaid = 0;
+  G.slip = 0;
+  G.stay = null;
   G.orbSide = undefined;
   G.crash = null;
   /* (cannons, ammo, specials, running power-ups and spare strikes all come with you) */
@@ -385,6 +404,14 @@ export function sectorCp() {
 export const cpName = (c: Checkpoint) =>
   c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
 
+/** a checkpoint without the cheats it was saved with. Unlimited ammo takes its guns and specials with it */
+export const uncheated = (c: Checkpoint): Checkpoint => ({
+  ...c,
+  unstop: false,
+  loaded: false,
+  helped: false,
+  ...(c.loaded ? { tier: 1, ammo: 0, sp: noSpecials(), sats: 1, bombs: Math.min(1, c.bombs ?? 1) } : {}),
+});
 /** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, with every shield */
 export function fromCp(c: Checkpoint) {
   makeRun(c.seed, c.sector, c.score, 5, true, c.bombs ?? 1, c.tier || 1);

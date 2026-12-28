@@ -91,18 +91,19 @@ export const rate = (e: Enemy) =>
     heavy: 99, truck: 9, hound: 99,
     pu: 99,
   })[e.type] *
-  Math.max(0.45, 1 - G.sector * 0.08) *
-  (0.7 + Math.random() * 0.6);
+  Math.max(0.36, 1 - G.sector * 0.1) *
+  (0.6 + Math.random() * 0.5);
 
 export function shoot(e: Enemy, spread: number) {
   /* (only so many shots on their way to you at once: enough to see each one and do something about it) */
   if (!G.af && G.bul.filter((b) => !b.gone && !b.dec).length >= maxShots()) return;
-  shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread);
+  /* (and they come in faster, sector by sector: always time to roll, but not to finish off everything else first) */
+  shootAt([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], spread, Math.max(1.3, 1.9 - Math.max(0, G.sector - 2) * 0.06));
 }
 /** fire an enemy shot from p at where you'll be in T seconds; a rocket climbs `arc` units above the straight
     line on its way, a tracer is a gun round */
 /** how many enemy shots can be in the air at once on the rail */
-export const maxShots = () => 3 + Math.floor(G.sector / 5);
+export const maxShots = () => 4 + Math.floor(G.sector / 2);
 export function shootAt(
   p: V3,
   spread: number,
@@ -120,7 +121,7 @@ export function shootAt(
   const zt = G.z + G.v * (G.ease ?? 1) * T,
     t: V3 = to ?? [
       X(zt) + (G.off || 0) + spread + (Math.random() - 0.5) * 3 * jit,
-      Y(zt) + (G.lift || 0) + (Math.random() - 0.5) * 2 * jit,
+      Y(zt) + (G.lift || 0) + (G.af ? 0 : (G.flo?.[1] ?? 0)) + (Math.random() - 0.5) * 2 * jit,
       zt,
     ];
   G.bul.push({
@@ -169,11 +170,18 @@ export function hurt() {
     return;
   }
   if (G.df) return deflect();
+  /* (on the way out of the Ark your last shield holds: you've already won) */
+  if (G.flee && G.shield <= 1) {
+    G.inv = 1.5;
+    G.hurt = 0.4;
+    tone(180, 50, 0.4, 'sawtooth', 0.15);
+    return;
+  }
   G.shield--;
   G.hitAt = performance.now();
   T.hit();
   /* (a breather after each hit: longer in a boss fight, where shots come thick and fast) */
-  G.inv = G.boss ? 2.6 : 1.9;
+  G.inv = G.boss ? 2.1 : G.sector < 3 ? 1.9 : 1.5;
   G.hurt = 0.7;
   G.shake = S.calm ? 0 : 0.35;
   G.combo = 0;
@@ -181,18 +189,12 @@ export function hurt() {
   tone(180, 50, 0.4, 'sawtooth', 0.2);
   crunch(0.15, 0.25, 600);
   if (G.shield <= 0) return over();
-  let lost = '';
-  if (G.tier > 1) {
-    G.tier--;
-    G.chg = 0;
-    G.ammo = magazine(G.tier);
-    lost = ` Cannons down to ${TIER[G.tier]!.name}.`;
-  }
+  /* (a hit costs a shield, never your cannons: those only step down when their shots run out) */
   if (G.shield === 1) {
     popText(W / 2, H * 0.32, 'Last shield!', '#ff8a8a', 1.8);
     tone(880, 440, 0.35, 'square', 0.05, 0.15);
   }
-  announce(`Hit. ${G.shield === 1 ? 'Last shield' : `Shield ${G.shield} of ${maxShield()}`}.${lost}`);
+  announce(`Hit. ${G.shield === 1 ? 'Last shield' : `Shield ${G.shield} of ${maxShield()}`}.`);
 }
 
 /** on screen this frame and not destroyed */
@@ -204,7 +206,7 @@ export const allT = (): Target[] => [
   ...G.L.deco.filter((d) => d.sx != null && !d.gone),
   ...G.L.pylons.filter((y) => y.sx != null && !y.gone),
   ...G.L.gates.flatMap((g): Target[] => [...g.pyl, g]),
-  ...G.L.towers.filter((t) => t.tall && t.sx != null && !t.gone),
+  ...G.L.towers.filter((t) => !t.prop && t.sx != null && !t.gone),
   ...G.packs.filter((p) => p.sx != null && !p.gone),
   ...(G.boss && G.boss.phase === 'fight' ? [...G.boss.segs, G.boss.core] : []),
   ...carrierTargets(),
@@ -228,10 +230,10 @@ const idle = (o: Target) => {
   return c.kind === 'light' || (c.kind === 'span' && !c.low && !c.hold);
 };
 /** the nearest target under the reticle, or under another aim point */
-export function target(ax = inp.rx, ay = inp.ry): OnScreen | null {
+export function target(ax = inp.rx, ay = inp.ry, wide = 0): OnScreen | null {
   let t: OnScreen | null = null,
     bz = 1e9;
-  const pad = padding();
+  const pad = padding() + wide;
   for (const o of allT()) {
     if (!live(o)) continue;
     /* (a bridge overhead or a traffic light only when nothing else is under the reticle: they never soak up shots
@@ -276,25 +278,10 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
     ) ?? null
   );
 }
-/** shots go exactly where the gun points, with nothing drawing them onto a target: in VR, where your hands aim, and in
-    a dogfight. They hit only what's on that line */
+/** no chain lightning from what you hit to what you didn't aim at: in VR, where your hands aim, and in a dogfight */
 const straight = () => vr.on || (!!G.af && G.af.ph !== 'offer');
-/** (straight shots) with Spread, a fan of three: how far to each side the outer two go */
+/** with Spread, a fan of three: how far to each side the outer two go */
 const FAN = 40;
-/** with Spread, up to two more targets near the reticle */
-function pickTargets(ax: number, ay: number): (OnScreen | null)[] {
-  const first = target(ax, ay);
-  if (!G.pw.spread) return [first];
-  const rest = allT()
-    .filter((o): o is OnScreen => live(o) && o !== first && o.type !== 'pu' && !idle(o))
-    .map((o) => [Math.hypot(o.sx - ax, o.sy - ay), o] as const)
-    .filter((a) => a[0] < 170)
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, first ? 2 : 3)
-    .map((a) => a[1]);
-  return [first, ...rest];
-}
-
 /** an upgraded gun's shot from one cannon on its own costs half a shot: this is the half already spent */
 let half = false;
 /** fire the cannons at the reticle; with only, fire that one cannon (0 left, 1 right) at its own aim point */
@@ -315,9 +302,11 @@ export function fire(only?: number) {
   const guns = one ? [only] : T === 1 ? [(G.side ^= 1)] : [0, 1],
     ax = one ? inp.ax[only] : inp.rx,
     ay = one ? inp.ay[only] : inp.ry,
-    dead = straight(),
-    fan = dead ? (G.pw.spread ? [0, -FAN, FAN] : [0]) : [],
-    ts = dead ? fan.map((d) => target(ax + d, ay)) : pickTargets(ax, ay);
+    /* (every shot flies straight to where the gun points, and never bends toward a target. What it hits is whatever is
+       there, or on desktop within a few pixels of it) */
+    fan = G.pw.spread ? [0, -FAN, FAN] : [0],
+    /* (with Spread the three cover the gaps between them too, so nothing slips through the middle; in VR they're lines) */
+    ts = fan.map((d) => target(ax + d, ay, d && !vr.on ? 16 : 0));
   /* (one shot opens a power-up, so that one's enough; a plane crossing your fire takes three) */
   if (G.af?.fol && ts.some(strays)) G.af.astray = (G.af.astray ?? 0) + (ts.some(prize) ? 4 : 1);
   let n = 0;
@@ -326,37 +315,23 @@ export function fire(only?: number) {
     for (const m of G.mz[i]) {
       G.fx.push({ k: 'star', x: m[0], y: m[1], r: 22 + T * 4, a: Math.random(), col: GUN, t: 0, life: 0.07 });
       for (const [k, o] of ts.entries()) {
-        /* (a shot at a forcefield lands where you aim, cracking it there) */
-        const big = o && (o.ff || o.tw || (o as Partial<CityBit>).kind === 'span'),
-          x = dead ? ax + fan[k] : o && !big ? o.sx : ax,
-          y = !dead && o && !big ? o.sy : ay;
         G.bo.push({
           x0: m[0],
           y0: m[1],
-          x1: x,
-          y1: y,
+          x1: ax + fan[k],
+          y1: ay,
           t: 0,
           dur: 0.09,
           o,
-          dmg: sp.dmg,
+          /* (Spread is for hitting more things, not one thing three times over: where its outer shots land on what the middle one
+             hit, or on another part of the same boss, they do a quarter) */
+          dmg: k && o && (o === ts[0] || ((o.seg || o.core) && ts[0] && (ts[0].seg || ts[0].core))) ? sp.dmg / 4 : sp.dmg,
           tier: T,
           arc: !!o && n++ < sp.arcs,
           g: one ? only : undefined,
           fan: fan[k],
         });
       }
-      if (G.pw.spread && !dead && !ts[0])
-        G.bo.push({
-          x0: m[0],
-          y0: m[1],
-          x1: ax + (i ? 40 : -40),
-          y1: ay - 20,
-          t: 0,
-          dur: 0.08,
-          o: null,
-          tier: T,
-          g: one ? only : undefined,
-        });
     }
   }
   tone(G.side ? 980 : 880, 200, 0.09, 'sawtooth', 0.03 + T * 0.006);
@@ -451,9 +426,10 @@ export function landBolt(b: (typeof G.bo)[number]) {
     if (o.hp <= 0) kill(o);
     else {
       /* (small sparks on a carrier or a boss, or steady fire buries what you're aiming at in light) */
+      /* (where the shot landed, not the middle of what it hit) */
       boom(
-        o.sx!,
-        o.sy!,
+        b.x1,
+        b.y1,
         o.cg || o.seg || o.core ? 6 : o.sr! * 0.6,
         o.seg ? look.col : o.core ? look.core : o.type ? ECOL[o.type] : ECOL.bul,
         false,
@@ -784,7 +760,8 @@ export function nova() {
   if (G.boss && G.boss.phase !== 'die')
     for (const g of G.boss.segs)
       if (!g.gone && g.sx != null) {
-        g.hp -= 6;
+        g.full ??= g.hp;
+        g.hp -= Math.min(6, g.full * 0.2);
         g.hit = 0.2;
         if (g.hp <= 0) kill(g);
       }

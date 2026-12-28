@@ -1,6 +1,7 @@
 /* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
+import { isArkIn } from '../level/orbit';
 import { COL, openness, SEA, seaPoint } from '../game/sea';
 import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
@@ -19,6 +20,8 @@ import { queueGates } from './gate';
 import { queueTowers } from './tower';
 import { queueRails } from './rails';
 import { queueCity } from './city';
+import { flatPen, heavens } from './ark';
+import { rec } from './record';
 
 interface Ring {
   p: V3[];
@@ -36,7 +39,7 @@ export interface QItem {
   col?: string;
   /** a fill of its own instead of the landscape's */
   fill?: string;
-  bulk?: { outer: V3[]; holes: V3[][]; f: Fork };
+  bulk?: { outer: V3[]; holes: V3[][]; f: Fork; web: { quads: V3[][]; lines: Line[] } };
 }
 /** the paint queue for this frame */
 const CQ: QItem[] = [];
@@ -89,23 +92,50 @@ function canyonProf(k: number, z: number): V2[] {
     return [u * w + Math.sign(u) * sh * e + hsh(k, i) * 3.4 * e, v + hsh(i, k) * 2.6 * e + top * hsh(k * 3, i) * 14];
   });
 }
-/** round a crossing between valleys, the walls between neighbours come down to a low ridge they share, half-way from one
-    middle to the next. c is the middle of this valley, home the one you came in by; the outer walls stay up */
+/** round a crossing between valleys, the walls between neighbours come down to a low ridge they share, half-way from one middle to
+    the next. c is the middle of this valley, home the one all three are laid out from; the outer walls stay up. At either end only one of
+    them carries on: its own walls rise again, and the ground of the others climbs with them into solid mountain, so a side valley ends
+    at a great slope and never at the bare edge of a wall */
 function ridged(pr: V2[], k: number, z: number, c: number, home: number): V2[] {
   const h = hopAt(G.L, z);
   if (!h?.valley) return pr;
   const run = h.run ?? HOP_RUN,
-    /* (your own walls sink and rise again at either end, hiding where the neighbours begin and stop) */
-    t = Math.abs(c - home) > 1 ? 1 : ease(Math.max(0, Math.min(1, (z - h.z + run) / 45, (h.z + h.len + run - z) / 45))),
+    /* (0 at either end, 1 where you can cross) */
+    t = ease(Math.max(0, Math.min(1, (z - h.z + run) / 50, (h.z + h.len + run - z) / 50))),
+    on = home + (z < h.z + h.len / 2 ? 0 : h.s * HOP),
+    through = Math.abs(c - on) < 1,
     mid = HOP / 2;
-  return pr.map(([u, v]) => {
+  return pr.map(([u, v], j) => {
     const s = Math.sign(u),
       a = Math.abs(u);
-    if (a < 5 || a > 90 || Math.abs(c + s * HOP - home) > HOP + 1) return [u, v];
-    const crest = -2.2 + hsh(k, 60 + Math.round((c + s * mid) / mid)) * 2.2,
-      low = -5 + (crest + 5) * Math.max(0, Math.min(1, (a - 8) / (mid - 8)));
-    return [u + (s * Math.min(a, mid) - u) * t, v + (low - v) * t];
+    if (j === 8) return [u, v];
+    let x = u,
+      y = v;
+    if (a >= 5 && Math.abs(c + s * HOP - home) < HOP + 1) {
+      const crest = -2.2 + hsh(k, 60 + Math.round((c + s * mid) / mid)) * 2.2,
+        low = -5 + (crest + 5) * Math.max(0, Math.min(1, (a - 8) / (mid - 8))),
+        q = through ? t : 1;
+      x = u + (s * Math.min(a, mid) - u) * q;
+      y = v + (low - v) * q;
+    }
+    if (through || t >= 1) return [x, y];
+    /* (how far this is from the middle of the valley that carries on: under its walls first, then up among the peaks) */
+    const d = Math.abs(c + x - on),
+      top = canY(d) - 3 + Math.max(0, Math.min(1, (d - mid) / 20)) * (8 + hsh(k * 5 + j, 41 + Math.round(c / HOP)) * 26);
+    return [x, y + (Math.max(y, top) - y) * (1 - t)];
   });
+}
+/** how high the crevasse's wall stands this far out from its middle, and level with its crest beyond */
+const CAN_MID = 1.3;
+function canY(d: number) {
+  let last = CAN[7];
+  for (const p of CAN.slice(8)) {
+    const x0 = last[0] * CAN_MID,
+      x = p[0] * CAN_MID;
+    if (d <= x) return last[1] + ((p[1] - last[1]) * Math.max(0, d - x0)) / (x - x0);
+    last = p;
+  }
+  return last[1];
 }
 /* The mountains a crevasse runs through carry on out to either side as far as you can see, so there's never a way round it. From its edges they rise
    out of the open ground in one great face; where it comes out of a tunnel they're at their full height already. */
@@ -131,6 +161,31 @@ function queueRange(a: V3[][], b: V3[][], dz: number, k: number) {
     for (let i = 0; i + 1 < RANGE.length; i++) {
       q.quads.push([[from[i], from[i + 1], to[i + 1], to[i]], 1]);
       q.lines.push([to[i], to[i + 1], 1], [from[i + 1], to[i + 1], 0.75], [(i + k) % 2 ? from[i] : from[i + 1], (i + k) % 2 ? to[i + 1] : to[i], 0.5]);
+    }
+  });
+  CQ.push(q);
+}
+/** a rock face hung down from a line of peaks, so no sky shows between two stretches of mountain that meet there at different heights:
+    broken into facets as rough as the rest. ax are the camera's across, up and along for one unit of each */
+function queueCurtain(tops: V3[][], ax: V3[], dz: number, k: number) {
+  const q: QItem = { dz: dz + 0.3, quads: [], lines: [], nodes: [] },
+    ROWS = [0, -13, -28, -45],
+    out = (p: V3, x: number, y: number, z: number): V3 => [0, 1, 2].map((n) => p[n] + ax[0][n] * x + ax[1][n] * y + ax[2][n] * z) as V3;
+  tops.forEach((l, e) => {
+    /* (long stretches between two peaks get more in between) */
+    const top: V3[] = [];
+    l.forEach((p, i) => {
+      const o = l[i - 1],
+        n = o ? Math.min(6, Math.ceil(Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) / 24)) : 1;
+      for (let m = 1; m <= n; m++) top.push(o && m < n ? out([0, 1, 2].map((a) => o[a] + ((p[a] - o[a]) * m) / n) as V3, 0, (hsh(k + m, i + e * 17) - 0.6) * 9, 0) : p);
+    });
+    const at = ROWS.map((y, r) => top.map((p, i) => (r ? out(p, (hsh(i + r * 31, k + e) - 0.5) * 12, y + (hsh(i, k + r * 7 + e) - 0.5) * 9, -r * 2 - hsh(i + e, k + r) * 4) : p)));
+    for (let i = 0; i + 1 < top.length; i++) {
+      q.lines.push([at[0][i], at[0][i + 1], 1]);
+      for (let r = 0; r + 1 < ROWS.length; r++) {
+        q.quads.push([[at[r][i], at[r][i + 1], at[r + 1][i + 1], at[r + 1][i]], 1]);
+        q.lines.push([at[r + 1][i], at[r + 1][i + 1], 0.75], [at[r][i], at[r + 1][i], 0.75], (i + r) % 2 ? [at[r][i], at[r + 1][i + 1], 0.5] : [at[r][i + 1], at[r + 1][i], 0.5]);
+      }
     }
   });
   CQ.push(q);
@@ -202,7 +257,19 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   bldg: { lv: ONES, fv: ONES, long: [2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 14] },
   /* underground: pipes running along both walls and the floor's edges */
   under: { lv: ONES, fv: ONES, long: [1, 2, 3, 5, 6, 10, 11, 13, 14, 15] },
+  /* orbit: nothing at all. The Ark's docking bays: a vast ribbed hall; its reactor coils; and its engine works */
+  space: { lv: Array(16).fill(0), fv: Array(16).fill(0), long: [] },
+  bay: { lv: ONES, fv: ONES, long: [2, 4, 6, 7, 9, 10, 12, 14, 15, 1] },
+  coil: { lv: ONES, fv: ONES, long: [0, 2, 4, 6, 8, 10, 12, 14] },
+  works: { lv: ONES, fv: ONES, long: [1, 2, 3, 4, 6, 7, 9, 10, 12, 13, 14, 15] },
 };
+const BAY: V2[] = H16.map(([x, y]) => [x * 3.1, y < 0 ? y * 1.9 : y * 2.9]),
+  VOID: V2[] = F16.map(([u, v]) => [u, v === -5 ? -70 : v]);
+/** the reactor coils: a wide round bore */
+const COIL: V2[] = T16.map(([x, y]) => [x * 1.62, y * 1.62]);
+/** the Ark's engine works: a plated machine hall with a flat deck and sloping shoulders, closing in where each bulkhead stands */
+const WORKS: V2[] = H16.map(([x, y], j) => [x * (j === 6 || j === 10 ? 1.25 : 1.75), y < 0 ? y * 1.2 : y * 1.7]);
+const worksProf = (k: number): V2[] => (k % 12 < 2 ? WORKS.map(([x, y]) => [x * 0.86, y > 0 ? y * 0.86 : y]) : WORKS);
 /** inside a building: the hall's box, taller, like an office floor */
 const BLDG: V2[] = H16.map(([x, y]) => [x * 1.05, y < 0 ? y : y * 1.35]);
 /** underground: a lower, narrower concrete service tunnel */
@@ -223,7 +290,7 @@ function lakeProf(k: number): V2[] {
       : [u, v],
   );
 }
-function prof16(b: Biome, k: number, z: number): V2[] {
+export function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'tube') return T16;
   if (b === 'hall') return H16;
   if (b === 'field') return F16;
@@ -241,11 +308,21 @@ function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'cave') return caveProf(k);
   if (b === 'bldg') return BLDG;
   if (b === 'under') return UNDER;
+  if (b === 'space') return VOID;
+  if (b === 'bay') return BAY;
+  if (b === 'coil') return COIL;
+  if (b === 'works') return worksProf(k);
   const c = canyonProf(k, z);
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
 
 const lerpA = <T extends number[]>(a: T, b: T, t: number) => a.map((v, i) => v + (b[i] - v) * t) as T;
+
+/** the Ark's plating, and the seams between its plates: steel, not neon */
+const PLATE = '#6f6276',
+  HULL = '#17131b',
+  SEAM = '#a06a5c',
+  inArk = () => isArkIn(G.sector) && !G.L.sky && !G.fin && S.pal !== 'bone';
 
 /** the line pattern of one landscape style between ring A and ring B, at weight w (cross-fading during a change) */
 function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: number[], q: QItem) {
@@ -254,7 +331,9 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
       if (lv[j] > 0.01) L.push([B[j], B[(j + 1) % 16], w * lv[j]]);
     },
     vis = (j: number) => Math.max(lv[j], lv[(j + 15) % 16]);
+  if (w > 0.5 && st !== 'space' && !q.fill && inArk()) q.fill = HULL;
   if (st === 'tube') {
+    if (inArk() && !q.col && w > 0.5) q.col = k % 2 ? PLATE : SEAM;
     for (let j = 0; j < 16; j++) seg(j);
     if (Math.abs(k - 1) % 2 === 0 && A.in2) {
       for (let j = 0; j < 16; j++) L.push([A.in2[j], A.in2[(j + 1) % 16], w]);
@@ -301,6 +380,35 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     if (k % 4 === 0) {
       L.push([B[7], B[9], w]);
       if (w > 0.5 && q.dz < 110) q.nodes.push(B[8], B[4], B[12]);
+    }
+  } else if (st === 'space') {
+    return;
+  } else if (st === 'bay') {
+    /* the Ark's docking bays: a heavy rib every third ring, racks along both walls, lamps down the middle of the roof and stripes on the deck */
+    if (!q.col && w > 0.5) q.col = S.pal === 'bone' ? undefined : k % 3 ? PLATE : SEAM;
+    if (k % 3 === 0) {
+      for (let j = 0; j < 16; j++) seg(j);
+      L.push([B[3], B[5], w * 0.6], [B[11], B[13], w * 0.6]);
+      if (w > 0.5 && q.dz < 130) q.nodes.push(B[7], B[9], B[4], B[12]);
+    } else {
+      for (const j of [2, 3, 4, 11, 12, 13]) L.push([B[j], B[(j + 1) % 16], w * 0.4]);
+      if (k % 3 === 1) for (const j of [15, 0]) L.push([A.p[j], B[(j + 1) % 16], w * 0.45]);
+    }
+  } else if (st === 'coil') {
+    /* the reactor coils: plate seams, and a cable run between the collars (drawn, with their magnets, in render/inner.ts) */
+    if (!q.col && w > 0.5) q.col = S.pal === 'bone' ? undefined : k % 3 ? PLATE : SEAM;
+    if (k % 3 === 0) for (let j = 0; j < 16; j++) seg(j);
+    else for (let j = k % 2; j < 16; j += 2) L.push([B[j], B[(j + 1) % 16], w * 0.5]);
+  } else if (st === 'works') {
+    /* the engine works: plate seams, a heavy frame every fourth ring, a bulkhead every twelfth, pipe clamps on the walls and grating on the deck */
+    const bulk = k % 12 < 2;
+    if (!q.col && w > 0.5) q.col = S.pal === 'bone' ? undefined : bulk ? '#e0913a' : k % 4 === 0 ? SEAM : PLATE;
+    if (bulk || k % 4 === 0) {
+      for (let j = 0; j < 16; j++) seg(j);
+      if (w > 0.5 && q.dz < 130 && !bulk) q.nodes.push(B[6], B[10]);
+    } else {
+      for (const j of [14, 15, 0, 1]) L.push([B[j], B[(j + 1) % 16], w * 0.6]);
+      for (const j of [3, 11]) L.push([B[j], B[j + 1], w * 0.6]);
     }
   } else if (st === 'lake' && G.L.sea && k * SP >= G.L.sea.z0) {
     /* the open sea: deep blue, brighter up the face of each wave, with foam breaking along the crests */
@@ -364,6 +472,73 @@ export const aimSide = (f: Fork): -1 | 1 => {
   return f.v ? (inp.ry < H / 2 ? 1 : -1) : inp.rx < W / 2 ? -1 : 1;
 };
 
+/** the wall's ribs and plates, far to near */
+function drawWeb(w: NonNullable<QItem['bulk']>['web']) {
+  for (const q of [...w.quads].sort((a, b) => b.reduce((t, v) => t + v[2], 0) - a.reduce((t, v) => t + v[2], 0))) {
+    const c = clipN(q);
+    if (c.length < 3) continue;
+    ctx.beginPath();
+    tracePoly(c);
+    ctx.fill();
+  }
+  ctx.strokeStyle = P()[w.quads[0][0][2] < 85 ? 1 : 2];
+  ctx.lineWidth = 1.2;
+  for (const l of w.lines) {
+    ctx.globalAlpha = l[2] ?? 1;
+    ctx.beginPath();
+    seg2(l[0], l[1]);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+/** the wall where a tunnel splits is no flat sheet: round each mouth it funnels in from the chamber's sides in ribbed plates, and between the two
+    a wedge like a ship's bow stands out toward you. at puts a place on it (along the split, across it, and out toward you) in view; a and b are how
+    far the chamber is stretched each way */
+function webOf(at: (p: number, q: number, out: number) => V3, a: number, b: number, v: 0 | 1) {
+  const quads: V3[][] = [],
+    lines: Line[] = [],
+    P2 = T16.map(([x, y]) => (v ? [y, x] : [x, y])),
+    O = P2.map(([p, q]) => [p * a, q * b]),
+    tall = Math.max(...O.map((o) => Math.abs(o[1])));
+  for (const sd of [-1, 1]) {
+    /* from the middle of the mouth out through each of its corners: to the chamber's side, or to the wedge */
+    const far = P2.map(([p, q]) => {
+        let t = 9;
+        if (p * sd < 0) t = Math.min(t, 12 / Math.abs(p));
+        for (let i = 0; i < 16; i++) {
+          const [x0, y0] = O[i],
+            [x1, y1] = O[(i + 1) % 16],
+            ex = x1 - x0,
+            ey = y1 - y0,
+            d = p * ey - q * ex;
+          if (Math.abs(d) < 1e-6) continue;
+          const u = ((x0 - sd * 12) * ey - y0 * ex) / d,
+            w = ((x0 - sd * 12) * q - y0 * p) / d;
+          if (u > 0 && w >= -1e-6 && w <= 1 + 1e-6) t = Math.min(t, u);
+        }
+        return Math.max(1, t);
+      }),
+      R = [0, 0.4, 0.75, 1].map((k) =>
+        P2.map(([p, q], i) => {
+          const t = 1 + (far[i] - 1) * k,
+            x = sd * 12 + p * t,
+            y = q * t,
+            /* (the wedge: furthest out in the middle, nothing at the roof and the floor) */
+            bow = Math.max(0, 1 - Math.abs(x) / 7) * 13 * Math.max(0, 1 - (y / tall) ** 2);
+          return at(x, y, bow + (k === 0.4 ? 1.6 : k === 0.75 ? 0.5 : 0) * Math.min(1, far[i] - 1));
+        }),
+      );
+    for (let r = 0; r < 3; r++)
+      for (let i = 0; i < 16; i++) {
+        const j = (i + 1) % 16;
+        if (far[i] < 1.02 && far[j] < 1.02) continue;
+        quads.push([R[r][i], R[r][j], R[r + 1][j], R[r + 1][i]]);
+        lines.push([R[r][i], R[r + 1][i], 0.75]);
+        if (r < 2 || Math.abs(P2[i][0] * far[i] + sd * 12) < 0.1) lines.push([R[r + 1][i], R[r + 1][j], r ? 0.5 : 0.8]);
+      }
+  }
+  return { quads, lines };
+}
 /** the fork bulkhead: a wall with two tunnel mouths, the chosen one outlined and the bonus one glowing gold */
 function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {
   const all = [B2.outer, ...B2.holes];
@@ -372,6 +547,7 @@ function drawBulkhead(B2: NonNullable<QItem['bulk']>, fill: string) {
   for (const pl of all) tracePoly(pl);
   ctx.fillStyle = fill;
   ctx.fill('evenodd');
+  drawWeb(B2.web);
   const f = B2.f,
     sel = f.s || aimSide(f);
   B2.holes.forEach((h, i) => {
@@ -498,6 +674,10 @@ export function drawSolid(among: [number, () => void][] = []) {
 const ring = (pts: V3[], lv?: number[], fv?: number[]): Ring => ({ p: pts, lv: lv || ONES, fv: fv || ONES });
 function tubeQ(a: Ring, b: Ring, z: number): QItem {
   const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
+  if (inArk()) {
+    q.col = SEAM;
+    q.fill = HULL;
+  }
   for (let i = 0; i < 16; i++) {
     const j = (i + 1) % 16;
     q.quads.push([[a.p[i], a.p[j], b.p[j], b.p[i]], 1]);
@@ -529,7 +709,7 @@ function forkRing(k: number, f: Fork, prev: Ring | null, PB: Record<number, Ring
       const holes = [-1, 1].map((sd) => T16.map(([a, c]) => cs(xn + sd * 12 * ox + a, cy + sd * 12 * oy + c, z))),
         lines: Line[] = [];
       for (const pl of [R.p, ...holes]) for (let i = 0; i < 16; i++) lines.push([pl[i], pl[(i + 1) % 16], 1]);
-      CQ.push({ dz: z - C.z - 0.01, quads: [], lines, nodes: [], bulk: { outer: R.p, holes, f } });
+      CQ.push({ dz: z - C.z - 0.01, quads: [], lines, nodes: [], bulk: { outer: R.p, holes, f, web: webOf((p, q, o) => cs(xn + (f.v ? q : p), cy + (f.v ? p : q), z - o), f.v ? sy : sx, f.v ? sx : sy, f.v) } });
       PB[-1] = ring(holes[0]);
       PB[1] = ring(holes[1]);
     }
@@ -552,14 +732,16 @@ function queueTrack() {
     next: (Ring | null)[] = [],
     main: number | null = null,
     side: number[] = [],
-    range: V3[][] | null = null;
+    range: V3[][] | null = null,
+    /* (the last ring of a crossing between valleys: the mountains as they'd be round one valley alone, and what closes the join) */
+    crossing: { lone: V3[][]; seal: () => void } | null = null;
   for (let k = k0; k <= k1; k++) {
     const z = k * SP;
     {
       const fz = biomeAt(z) === 'tube' ? forkAt(z) : null;
       if (fz) {
         prev = forkRing(k, fz, prev, PB);
-        range = null;
+        range = crossing = null;
         continue;
       }
     }
@@ -590,13 +772,41 @@ function queueTrack() {
       lv,
       fv,
     );
+    /* (the cross-section of each valley beside yours at a crossing) */
+    const beside = (c: number) => (vale ? ridged(prof16('canyon', k + 500 * (c < home ? 1 : 2), z), k, z, c, home) : pr);
     if (rock > 0) {
       const c = vale ? sts : [0],
         x0 = vale ? BX(z) : X(z),
-        here = rangeAt(m, rock, k, z, pr[9], pr[7], x0 + Math.min(...c), x0 + Math.max(...c), cy);
-      if (range) queueRange(range, here, z - SP / 2 - C.z, k);
+        /* (from the crests of the outermost valleys, wherever they are) */
+        far = (q: number) => (!vale ? pr : q === sts[0] ? ridged(pr, k, z, q, home) : beside(q)),
+        l = Math.min(...c),
+        r = Math.max(...c),
+        here = rangeAt(m, rock, k, z, far(l)[9], far(r)[7], x0 + l, x0 + r, cy);
+      /* (where a crossing begins or ends, the mountains join on to the one valley that carries on) */
+      const own = far(sts ? sts[0] : 0),
+        lone = vale ? rangeAt(m, rock, k, z, own[9], own[7], x0 + sts[0], x0 + sts[0], cy) : null;
+      const seal = () => {
+        const o = cs(x0, cy, z),
+          unit = (x: number, y: number, d: number): V3 => {
+            const w = cs(x0 + x, cy + y, z + d);
+            return [w[0] - o[0], w[1] - o[1], w[2] - o[2]];
+          },
+          round = sts!.slice(1).map((q) => {
+            const b = beside(q);
+            return [9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7].map((j) => cs(x0 + q + b[j][0], cy + b[j][1], z));
+          });
+        queueCurtain([...lone!, ...here, ...round], [unit(1, 0, 0), unit(0, 1, 0), unit(0, 0, 1)], z - C.z, k);
+      };
+      if (range && vale && !crossing) {
+        queueRange(range, lone!, z - SP / 2 - C.z, k);
+        seal();
+      } else if (range && !vale && crossing) {
+        queueRange(crossing.lone, here, z - SP / 2 - C.z, k);
+        crossing.seal();
+      } else if (range) queueRange(range, here, z - SP / 2 - C.z, k);
       range = here;
-    } else range = null;
+      crossing = vale ? { lone: lone!, seal } : null;
+    } else range = crossing = null;
     /* (each street joined to its own: the rail's, then the others, left to right) */
     if (sts && main != null && sts[0] !== main) {
       const all = [main, ...side],
@@ -607,7 +817,7 @@ function queueTrack() {
     main = sts ? sts[0] : null;
     side = sts ? sts.slice(1) : [];
     next = side.map((c, i) => {
-      const to: Ring = ring((vale ? ridged(prof16('canyon', k + 500 * (c < home ? 1 : 2), z), k, z, c, home) : pr).map(([u, v]) => cs(BX(z) + c + u, cy + v, z)), lv, fv),
+      const to: Ring = ring(beside(c).map(([u, v]) => cs(BX(z) + c + u, cy + v, z)), lv, fv),
         was = next[i];
       if (was) {
         const q: QItem = { dz: z - SP / 2 - C.z, quads: [], lines: [], nodes: [] };
@@ -1033,6 +1243,20 @@ export function backdrop() {
     open = (b: Biome) => OPEN_SKY.includes(b),
     th = 1 - ((open(mh.b0) ? 1 - mh.t : 0) + (open(mh.b1) ? mh.t : 0));
   const k = G.sk || (G.sk = { f: tf, c: tc, h: th });
+  /* (out in orbit there are only stars) */
+  const out = (b: Biome) => (b === 'space' ? 1 : 0),
+    st = out(mh.b0) * (1 - mh.t) + out(mh.b1) * mh.t;
+  k.s = (k.s ?? st) + (st - (k.s ?? st)) * 0.05;
+  const wd = (mh.b0 === 'space' ? 1 - mh.t : 0) + (mh.b1 === 'space' ? mh.t : 0);
+  k.w = (k.w ?? wd) + (wd - (k.w ?? wd)) * 0.05;
+  if (k.s < 0.005) k.s = 0;
+  if (k.s && !rec.on) {
+    ctx.fillStyle = '#010208';
+    ctx.globalAlpha = k.s;
+    ctx.fillRect(-W, -H, W * 3, H * 3);
+    ctx.globalAlpha = 1;
+    heavens(flatPen(), k.s, k.w);
+  }
   k.f += (tf - k.f) * 0.05;
   k.c += (tc - k.c) * 0.05;
   k.h += (th - k.h) * 0.06;

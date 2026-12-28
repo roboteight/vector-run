@@ -21,7 +21,7 @@ const bolts: Det = (q) => [0.08, 0.36, 0.64, 0.92].flatMap((u) => [0.1, 0.9].map
 /** a boat on the water at (u, z) in track terms, heading h, base units over the surface, k times life size */
 function afloat(kind: keyof typeof BOATS, col: string, side: 'civ' | 'foe', u: number, z: number, h: number, k: number, up: number, fine: 0 | 1 | 2, hot = false, ground: number | null = null) {
   const x0 = X(z) + u,
-    y0 = Y(z) + (ground ?? SEA) + up,
+    y0 = Y(z) + (ground ?? SEA) + (kind === 'sub' ? 0 : up),
     /* (a point in the boat's own metres, out in the world) */
     at = (p: V3): V3 => {
       const q = rotY([p[0] * k, 0, p[2] * k], h);
@@ -31,7 +31,7 @@ function afloat(kind: keyof typeof BOATS, col: string, side: 'civ' | 'foe', u: n
     if (ground != null) return 0;
     const p = at([x, 0, w]);
     return (seaAt(p[0] - X(p[2]), p[2]) + Y(p[2]) - Y(z) - SEA) / k;
-  }, k, hot);
+  }, k, hot, kind === 'sub' ? -up / k : 0);
 }
 export function drawSeaFoe(e: Enemy) {
   if (e.type === 'mount') return drawMount(e);

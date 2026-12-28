@@ -212,5 +212,5 @@ export function vesperFire(b: Boss, alive: BossSeg[], bare: boolean) {
     [...new Set(p)].forEach((i, j) => burst(i, b.t + 0.5 + j * 0.25, 22, b.loop ? 18 : 24));
   }
   /* (the fewer weapons it has left, the faster it works them) */
-  b.fireT *= (b.loop ? 0.6 : 0.55) * (0.6 + 0.4 * (alive.length / b.segs.length));
+  b.fireT *= (b.loop ? 0.6 : 0.8) * (0.6 + 0.4 * (alive.length / b.segs.length));
 }

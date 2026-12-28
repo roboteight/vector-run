@@ -124,6 +124,10 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
 };
 export const BIOME: Record<Biome, string> = {
   tube: 'Neon bore',
+  space: 'Orbit',
+  bay: 'Docking bay',
+  coil: 'Reactor coils',
+  works: 'Engine works',
   hall: 'Grid hall',
   field: 'Open range',
   canyon: 'Crevasse',
@@ -145,7 +149,7 @@ export const KINDS: PowerKind[] = ['spread', 'rapid', 'shield', 'nova', 'spread'
 /** cannon Marks: cooldown, damage, chain-lightning jumps, and shots per Mark (Mk I is unlimited) */
 export const TIER = [
   null,
-  { cd: 0.13, dmg: 1, arcs: 0, name: 'Mk I twin cannon' },
+  { cd: 0.2, dmg: 1.5, arcs: 0, name: 'Mk I twin cannon' },
   { cd: 0.12, dmg: 1, arcs: 0, name: 'Mk II rotary cannon' },
   { cd: 0.14, dmg: 1.5, arcs: 1, name: 'Mk III plasma core' },
   { cd: 0.12, dmg: 1, arcs: 2, name: 'Mk IV storm gatling' },
@@ -161,9 +165,9 @@ export const ALLY = '#c9fbff';
 export const AID_COL = '#ff2d3d',
   CHEST_FALL = 1.4;
 
-/** the last sector: beat its boss and you've won. 13 is each boss once (Chris, 2026-12-25, while the difficulty settles). The harder
-    rounds are all still here, the Prime bosses in 14 to 26 and Omega from 27: set this to Infinity to have them back */
-export const END: number = 13;
+/** the last sector: beat its boss and you've won. 15 is each boss once (Chris: the thirteen, then Nightfall and the
+    Matriarch). The harder rounds are all still here, the Prime bosses in 16 to 30 and Omega from 31: set this to Infinity to have them back */
+export const END: number = 15;
 
 /** the game is in beta: chosen testers' links turn on test help (game/help.ts), and ?cheat= links work on the live site. Set this to
     false when the beta label comes off */

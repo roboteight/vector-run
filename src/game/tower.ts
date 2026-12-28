@@ -3,21 +3,21 @@
    A building is climbed over by aiming up: with one coming, put the reticle (mouse, arrow keys, a tap, or a VR
    controller) in the top third of the view and the mech rises above the rail, as high as that building needs,
    staying up until it is past. Until you're up, a flashing arrow shows. Aiming high at other times doesn't climb,
-   so the mech never bobs about while you shoot. A tall tower can also be shot down, though it's
+   so the mech never bobs about while you shoot. Each is an enemy strongpoint with gun turrets. A low one gives way to a couple of seconds' fire; a tall tower can be shot down too, though it's
    armoured and takes sustained heavy fire, so climbing is usually better (it collapses into rubble low
    enough to fly over, for points). Crashing into either costs shield and smashes the building. */
 import { krakenHigh } from './krakenPass';
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { crossing, hopping, openSky } from '../level/track';
+import { crossing, hopping, openSky, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimY, G, inp, mode } from '../state';
-import type { Tower } from '../types';
+import type { Tower, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { hint } from '../ui/hints';
-import { hurt } from './combat';
+import { hurt, maxShots, shootAt } from './combat';
 import { duckLift } from './city';
 
 /** how high you climb to cross over the armoured train (its tallest gun is about 8 above your rail) */
@@ -44,6 +44,31 @@ export function heightOf(t: Tower) {
 /** how high above the rail you must be to pass over it (the rail is 5 above the ground), with a little room */
 const need = (t: Tower) => heightOf(t) - 5 + 1.2;
 
+/** every building in the way is an enemy strongpoint, with gun turrets on its roof (and, on a tall one, on its front where you'll see them): where they
+    are, across from its middle, up from its foot, and in from its front. They go one by one as it's shot up */
+/** (a fourth number: it's a missile launcher. A low wall has one in the middle, and it's the last to go) */
+export type Mount = [number, number, number, 1?];
+export function turretsOf(t: Tower): Mount[] {
+  const all: Mount[] = [...(t.tall ? [] : ([[0, t.h, 3, 1]] as Mount[])), [-t.hw + 3, t.h, 3], [t.hw - 3, t.h, 3], ...(t.tall ? ([[-t.hw * 0.55, 9, -1.2], [t.hw * 0.55, 9, -1.2]] as Mount[]) : [])];
+  return all.slice(0, Math.ceil(all.length * Math.max(0, t.hp / t.max)));
+}
+/** a place on it, in the world */
+export const onTower = (t: Tower, p: V3): V3 => [X(t.z) + t.x + p[0], Y(t.z) - 5 - (t.dn ?? 0) + p[1], t.z + p[2]];
+/** its turrets fire at you as you come, one at a time: slow shots you can shoot down or dodge */
+function fireTurrets(t: Tower, dt: number) {
+  const dz = t.z - G.z;
+  if (t.gone || t.prop || dz < 45 || dz > 190 || G.boss) return;
+  t.ft = (t.ft ?? 0.4) - dt;
+  if (t.ft > 0) return;
+  t.ft = t.tall ? 1.7 : 2.4;
+  const q = turretsOf(t),
+    p = q[(t.fn = (t.fn ?? 0) + 1) % q.length];
+  if (!p || G.bul.filter((b) => !b.gone && !b.dec).length >= maxShots()) return;
+  /* a rocket: slower, curving up and over, and you can shoot it down */
+  if (p[3]) shootAt(onTower(t, [p[0] + (t.fn % 2 ? 0.8 : -0.8), p[1] + 2.4, p[2] - 1.5]), (Math.random() - 0.5) * 6, 2.3, 1, { rk: true, arc: 4 });
+  else shootAt(onTower(t, [p[0], p[1] + 1.6, p[2] - 3]), (Math.random() - 0.5) * 4);
+}
+
 /** room to climb: open sky here and a little ahead (never in a tunnel, a hall or underground) */
 const room = () => openSky(G.z) && openSky(G.z + 25);
 
@@ -54,7 +79,7 @@ const aimUp = () => aimY() < H / 3 || (inp.dual && (inp.ay[0] < H / 3 || inp.ay[
 function lowAhead(s: number) {
   for (const t of G.L.towers) {
     const dz = t.z - G.z;
-    if (dz > -t.d && dz < G.v * s && need(t) > 0) return t;
+    if (!t.prop && dz > -t.d && dz < G.v * s && need(t) > 0) return t;
   }
   return null;
 }
@@ -94,18 +119,19 @@ export function stepTowers(dt: number, rdt: number, on: boolean) {
     t.hit = Math.max(0, t.hit - dt);
     if (t.fall != null) t.fall += dt;
     const dz = t.z - G.z;
-    if (mode !== 'play' || dz < -t.d - 2) continue;
+    if (on) fireTurrets(t, dt);
+    if (t.prop || mode !== 'play' || dz < -t.d - 2) continue;
     if (!t.warned && dz < (t.tall ? Math.max(260, G.v * SEE) : G.v * SEE) && dz > 0) {
       t.warned = 1;
       if (t.tall && t.fall == null) {
         radio(
           'copilot',
-          'Tower blocking the track ahead!',
+          'Enemy gun tower across the track!',
           'Aim up to climb over it! It\'s armoured: only heavy fire brings it down.',
         );
         tone(300, 200, 0.3, 'square', 0.05);
       } else if (!t.tall) {
-        announce('Building ahead. Aim up to climb over it.');
+        announce('Enemy gun post ahead. Shoot it down, or aim up to climb over it.');
         hint(
           'climb',
           'Aim up (mouse, arrow keys or W) to climb over buildings',
@@ -134,13 +160,13 @@ export function hitTower(t: Tower, sx: number, sy: number, dmg: number) {
   tone(180 - k * 60, 90, 0.08, 'square', 0.05);
   if (!t.told && t.hp < t.max / 2) {
     t.told = 1;
-    announce('The tower is crumbling.');
+    announce(t.tall ? 'The tower is crumbling.' : 'The gun post is crumbling.');
   }
   if (t.hp <= 0) topple(t, false);
 }
 
 /** a building comes down: crashed is true when you flew into it (ball: the Gyre rolled through it) */
-export function topple(t: Tower, crashed: boolean, ball = false) {
+export function topple(t: Tower, crashed: boolean, ball: boolean | 'iron' | 'foot' = false) {
   if (t.gone) return;
   t.gone = 1;
   t.fall = 0;
@@ -168,10 +194,11 @@ export function topple(t: Tower, crashed: boolean, ball = false) {
   if (!S.calm) G.shake = Math.max(G.shake, crashed ? 0.45 : 0.3);
   crunch(1, 1.4, 500);
   tone(90, 30, 0.9, 'sawtooth', 0.12);
-  if (ball) return announce('The giant ball smashed straight through a building.');
-  if (!crashed && t.tall) {
-    G.score += 300;
-    popText(x, y - 40, 'Tower down +300', '#fff3e6', 1.6);
+  if (ball) return announce(ball === 'iron' ? 'The giant truck smashed straight through a gun post.' : ball === 'foot' ? 'The walking fortress trod its own gun post flat.' : 'The giant ball smashed straight through a building.');
+  if (!crashed) {
+    const got = t.tall ? 300 : 150;
+    G.score += got;
+    popText(x, y - 40, `${t.tall ? 'Tower' : 'Gun post'} down +${got}`, '#fff3e6', 1.6);
   }
-  announce(crashed ? 'You crashed into the building.' : 'Tower down.');
+  announce(crashed ? 'You crashed into the building.' : t.tall ? 'Tower down.' : 'Gun post down.');
 }

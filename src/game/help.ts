@@ -9,6 +9,8 @@ import { maxShield } from './upgrades';
 
 /** a link that names its own cheats (?cheat=..., or ?cheat=none) has its way instead */
 const linked = new URLSearchParams(location.search.replace(/\?/g, '&')).has('cheat');
+/** a link that says no cheats at all */
+export const noCheats = () => new URLSearchParams(location.search.replace(/\?/g, '&')).get('cheat')?.toLowerCase() === 'none';
 export const helpNow = () => (BETA && !linked && S.help !== 'none' ? S.help : 'off');
 /** whether this browser belongs to one of those testers */
 export const tester = () => BETA && !linked && S.help !== 'none';

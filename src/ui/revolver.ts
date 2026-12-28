@@ -1,6 +1,7 @@
 /* The special-weapon revolver: on a swap, a six-chamber cylinder pops up above the special buttons and
    turns, always the same way, until the chosen weapon sits at the top, then fades. Every chamber shows its
-   ammunition, so you can see what's in the box. Visual only: the swap is already announced. */
+   ammunition, so you can see what's in the box, and each is a button: pick the one you want instead of going round. It stays
+   up while you're pointing at it. (Swap and Q still go round one at a time.) */
 import { SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { S } from '../settings';
@@ -23,16 +24,21 @@ let el: HTMLElement | null = null,
   turn = 0,
   at = -1,
   timer: number | undefined;
-const chambers: Record<string, { box: HTMLElement; n: HTMLElement }> = {};
+const chambers: Record<string, { box: HTMLButtonElement; n: HTMLElement }> = {};
+let pick: (k: SpecialKind) => void = () => {};
+/** what picking a chamber does */
+export const onPick = (f: typeof pick) => (pick = f);
 
 function build() {
   el = $('#h-rev');
   cyl = document.createElement('div');
   cyl.className = 'cyl';
   SPECIALS.forEach((k, i) => {
-    const box = document.createElement('div'),
+    const box = document.createElement('button'),
       n = document.createElement('b');
+    box.type = 'button';
     box.className = 'ch';
+    box.addEventListener('click', () => pick(k));
     box.style.setProperty('--a', `${i * STEP}deg`);
     box.innerHTML = `<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><i>${SPEC[k].name}</i></span>`;
     box.firstElementChild!.append(n);
@@ -40,11 +46,30 @@ function build() {
     chambers[k] = { box, n };
   });
   el.append(cyl);
+  for (const e of ['pointerover', 'focusin']) el.addEventListener(e, () => clearTimeout(timer));
+  for (const e of ['pointerout', 'focusout']) el.addEventListener(e, () => !el!.hidden && fadeIn(1400));
+}
+/** put it away after a while */
+function fadeIn(ms: number) {
+  el!.classList.remove('out');
+  clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    el!.classList.add('out');
+    timer = window.setTimeout(() => (el!.hidden = true), 350);
+  }, ms);
 }
 
 /** for the headset, which draws its own (vr/vr.ts): how far round the cylinder is to turn, and when it was last shown (0: put away) */
 export const rev = { turn: 0, at: 0 };
-export const REV_T = 2200;
+export const REV_T = 3500;
+/** which chamber is at a place on the headset's wheel, from its middle (y down), as parts of its radius; -1 for none */
+export function chamberAt(x: number, y: number, turned: number): number {
+  const i = SPECIALS.findIndex((_, n) => {
+    const t = ((n * STEP + turned - 90) * Math.PI) / 180;
+    return Math.hypot(x - Math.cos(t) * 0.67, y - Math.sin(t) * 0.67) < 0.32;
+  });
+  return i;
+}
 /** show the cylinder turning to the selected special */
 export function showRevolver() {
   if (!G.ssel) return;
@@ -64,14 +89,12 @@ export function showRevolver() {
     c.n.textContent = G.sp[k] ? `×${G.sp[k]}` : 'empty';
     c.box.classList.toggle('empty', !G.sp[k]);
     c.box.classList.toggle('on', k === G.ssel);
+    c.box.disabled = !G.sp[k];
+    c.box.setAttribute('aria-pressed', String(k === G.ssel));
+    c.box.setAttribute('aria-label', `${SPEC[k].name}, ${G.sp[k] || 'none'} left`);
   }
   el!.hidden = false;
-  el!.classList.remove('out');
-  clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    el!.classList.add('out');
-    timer = window.setTimeout(() => (el!.hidden = true), 350);
-  }, REV_T);
+  fadeIn(REV_T);
 }
 /** hide it straight away (new run, pause) */
 export function hideRevolver() {

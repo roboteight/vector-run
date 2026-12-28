@@ -2,10 +2,10 @@
    again with a fresh layout whenever one breaks a rule; `npm run check:levels` tests them over hundreds of layouts.
    Everything is in seconds of flight at full game speed, so a sector lasts as long as intended however fast it is.
 
-   1. Length: 60 s for sector 1, 80 s plain, 120 s with a big battle (180 s for the War Machine's, which has two).
+   1. Length: 60 s for sector 1, 80 s plain, 120 s with a big battle, or in a besieged city.
       (10 s more in the Kraken's.) The boss at the end, dogfights and hidden paths come on top.
    2. One big battle a sector: the armoured train or a boss's mid-sector attack, never both, and no more than half of
-      it. The War Machine's sector is the exception: it always has both. (A train you overtake isn't a big battle.)
+      it. (A train you overtake isn't a big battle.)
    3. The same shape every time: a light warm-up, a build-up, the big battle, a breather, then the run to the boss.
    4. A checkpoint at least every 30 s, and one just before and just after a big battle (never during it).
    5. From sector 3, at least one each of: fork, forcefield, ground units, care package, enemy carrier, hidden path.
@@ -19,6 +19,7 @@
   10. Trains stay on the ground: open range all along the railway, and no city in sight of it.
   11. The Leviathan's sector is an ocean: land for its first part, then open water all the way to the boss, with the fleet's battle on it.
   12. The Kraken is seen at least twice on its way under the lagoons of its sector, and it's fought over one. */
+import { isArkIn, isOrbit } from './orbit';
 import { BDEF, BORDER } from '../game/bossShape';
 import type { Biome, EnemyType, Extra, Level } from '../types';
 import { crashSectors } from './crash';
@@ -53,12 +54,14 @@ export const RULES = {
   atLeast: { forks: 1, gates: 1, ground: 1, drops: 1, carriers: 1, secrets: 1 },
 };
 
+/** how many seconds of open ground lead up to the Ironclad, for its entrance */
+export const IRON_VIEW = 19;
 /** your speed in sector n */
 export const spdOf = (n: number) => 30 * Math.min(2.2, 1 + (n - 1) * 0.1);
 /** the Gyre's sectors: it's a rolling ball, so there's never any water in them, neither lagoon nor sea */
 export const isDry = (n: number) => BORDER[(n - 1) % BORDER.length] === 'gyre';
 export const SKY = OPEN_SKY;
-const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
+const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under', 'bay', 'coil', 'works'];
 /** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
 export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
 export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy', 'hound'];
@@ -67,7 +70,7 @@ export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy', 'hound
 export const CITY_OFF = 220;
 export type Battle = 'fleet' | 'train' | 'mid' | 'both' | 'pass' | 'crash' | null;
 /** what a sector is built round: the train in every second sector of the first eight, a train to overtake in those
-    between; then a boss's mid-sector attack or, about as often, the train in its place; both for the War Machine */
+    between; then a boss's mid-sector attack or, about as often, the train in its place; always the train before the War Machine */
 export function battleOf(seed: number, n: number): Battle {
   if (n === 1) return null;
   const k = ((n - 1) % BORDER.length) + 1,
@@ -119,6 +122,8 @@ export function carrierRoom(L: Level, z: number, v: number) {
   if (L.hops?.some((h) => h.valley && z + v * 4 > h.z - v * 3 && z - 20 < h.z + h.len + 30)) return false;
   /* (nor with the great bridge in its way) */
   if (L.sea && z + on > L.sea.br - 60 && z - 40 < L.sea.br) return false;
+  /* (nor across the Leviathan coming up) */
+  if (L.sea && L.hush && z + v * CARRIER_T > L.len - L.hush) return false;
   if (L.convoy && z + v * 4 > L.convoy.z - 20 && z - 20 < L.convoy.end + 110) return false;
   for (let d = -20; d <= on; d += 20) if (!SKY.includes(zoneAt(L, z + d))) return false;
   return true;
@@ -134,6 +139,8 @@ export function broken(L: Level, n: number): string[] {
     s = (u: number) => (u / v).toFixed(1) + ' s',
     secs = L.len / v,
     want = (n === 1 ? RULES.first : war ? RULES.war : big.length || besieged(n) ? RULES.big : RULES.plain) + (isKraken(n) && big.length ? KRAKEN_ON : 0);
+  /* (orbit and the Ark Citadel are laid out by hand, to a shape of their own: what they keep to is no empty stretches and checkpoints near enough) */
+  const own = isOrbit(n) || isArkIn(n);
   if (Math.abs(secs - want) > 1) out.push(`1: ${secs.toFixed(0)} s long, not ${want}`);
   if (war) out.push('2: wrong number of big battles');
   if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
@@ -164,7 +171,7 @@ export function broken(L: Level, n: number): string[] {
       out.push(`4: ${s(flags[i] - flags[i - 1])} between checkpoints${over ? ' round the battle' : ''}`);
   }
   if (b.some((q) => L.flags.some((f) => f.z > q.z && f.z < q.end))) out.push('4: checkpoint in a battle');
-  if (n >= RULES.from) {
+  if (n >= RULES.from && !own) {
     const have = {
       forks: L.forks.length,
       gates: L.gates.length,
@@ -215,7 +222,7 @@ export function broken(L: Level, n: number): string[] {
   if (!L.reward) out.push('8: nothing after the main event');
   const worst = lulls(L, v)[0];
   if (worst && worst.b - worst.a > v * RULES.lull) out.push(`7: ${s(worst.b - worst.a)} with no enemies`);
-  return out;
+  return own ? out.filter((o) => /^[47]:/.test(o)) : out;
 }
 /** the stretches between one enemy and the next, outside battles and breathers, longest first */
 export function lulls(L: Level, v: number) {

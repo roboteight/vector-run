@@ -1,6 +1,7 @@
 /* The solid parts of the bosses drawn as one solid model, as simple shapes: what you bounce off, and what hides a weapon on the far
    side from you. Boss frame. Used by the game (open.ts) and the drawing (render/boss.ts). */
 import type { Boss, V3 } from '../types';
+import { MK, NK, ribAng } from './arkShape';
 import { bLegAt, lower } from './bastionShape';
 import { headAt, neckAt } from './hydraShape';
 import { BALL, gLegAt, legsOut } from './gyreShape';
@@ -17,6 +18,25 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[-21, -1.5, 0], [21, -1.5, 0], 6.5],
       ...(b.loop ? ([[[-17, 4, 23], [17, 4, 23], 5.5]] as [V3, V3, number][]) : []),
     ];
+  if (b.kind === 'nightfall')
+    return [
+      [[0, -15 * NK, 0], [0, 17 * NK, 0], 14],
+      [[0, 1.5 * NK, 0], [0, 3.6 * NK, 0], 27],
+      ...Array.from({ length: 8 }, (_, i): [V3, V3, number] => {
+        const a = ribAng(i, b.t),
+          f = (1 - (b.jw ?? 1)) * 1.18,
+          p = (r: number, y: number): V3 => [Math.sin(a) * (22 + (r * Math.cos(f) + y * Math.sin(f)) * NK), (2.8 + y * Math.cos(f) - r * Math.sin(f)) * NK, Math.cos(a) * (22 + (r * Math.cos(f) + y * Math.sin(f)) * NK)];
+        return [p(0, 0), p(14.8, -1.6), 6];
+      }),
+    ];
+  if (b.kind === 'matriarch') {
+    const f = 1 - (b.fld ?? 0) * 0.7;
+    return [
+      [[0, 1, -30], [0, 1, 40], 15],
+      [[0, 3, 40], [0, 6, 88], 5],
+      ...[-1, 1].map((s): [V3, V3, number] => [[s * 12, 7, -8], [s * 21 * MK * f, 12, 4 + (1 - f) * 60], 6]),
+    ];
+  }
   if (b.kind === 'stormcrow')
     return [
       [[0, -1, -52], [0, 0, -20], 7],
@@ -113,6 +133,7 @@ export function solids(b: Boss): [V3, V3, number][] {
 const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
   stormcrow: [[0, 0, 0], [9, 5.6, 40]],
   vesper: [[0, -0.6, -4], [10, 6.4, 30]],
+  matriarch: [[0, 0, 8], [13, 9, 30]],
   maw: [[0, -0.5, 0], [5.8, 6.6, 24]],
   bastion: [[0, 2.5, 0], [12.5, 11.5, 10]],
   ironclad: [[0, -13.5, 8], [28, 6, 38]],

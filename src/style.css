@@ -254,6 +254,29 @@ canvas.play {
   border: 2px solid #2ee8ff;
   background: #000d;
   transform: rotate(var(--a)) translateY(calc(var(--r) * -1));
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 1;
+  clip-path: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#h-rev.out .ch {
+  pointer-events: none;
+}
+#h-rev .ch:disabled {
+  cursor: default;
+}
+#h-rev .ch:not(:disabled):hover {
+  background: #0a5a6a;
+}
+#h-rev .ch:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
 }
 #h-rev .ch span {
   /* keep each chamber's label upright while the cylinder turns */
@@ -296,6 +319,28 @@ canvas.play {
 }
 #h-rev .ch.empty span {
   color: #8fb8bf;
+}
+@media (max-width: 600px) {
+  /* (a small wheel, clear of the top of the view) */
+  #h-rev {
+    --r: 50px;
+    width: 156px;
+    bottom: 26px;
+    right: 6px;
+  }
+  #h-rev .ch {
+    width: 50px;
+    height: 50px;
+    margin: -25px;
+  }
+  #h-rev i,
+  #h-rev b {
+    font-size: 11px;
+  }
+  #h-rev svg {
+    width: 15px;
+    height: 15px;
+  }
 }
 @media (forced-colors: active) {
   #h-rev .ch,
@@ -1560,6 +1605,36 @@ select {
   text-shadow: 0 0 4px #000, 0 0 26px #ff9a3d;
   pointer-events: none;
 }
+/* the credits, one after another over the flight home */
+#fin-c {
+  position: absolute;
+  inset: 9% 0 auto;
+  z-index: 2;
+  padding: 0 16px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 8px #000, 0 0 20px #000;
+  pointer-events: none;
+}
+#fin-c p {
+  margin: 0;
+}
+#fin-c .as {
+  font-size: clamp(14px, 2cqw, 22px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+#fin-c .who {
+  margin: 0.12em 0;
+  font-size: clamp(30px, 6.4cqw, 72px);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--gold);
+}
+#fin-c .more {
+  font-size: clamp(15px, 2.2cqw, 24px);
+}
+#fin-c[hidden],
 #fin-t[hidden] {
   display: none;
 }
@@ -1571,6 +1646,7 @@ select {
   min-width: 88px;
   min-height: 44px;
   background: #000000c0;
+  color: #fff;
 }
 #fin-skip[hidden] {
   display: none;
@@ -1861,4 +1937,139 @@ select {
 }
 .o-beta[hidden] {
   display: none;
+}
+
+/* the play page is exactly as big as the window, so it can't be scrolled by accident in the middle of a run: the visor takes whatever room the
+   header and footer leave. Only a tiny or very zoomed-in window, where it wouldn't fit, may scroll */
+.play .hd {
+  grid-column: auto;
+  margin: 0 18px 0 auto;
+}
+.play .how {
+  display: inline-block;
+  padding: 10px 0;
+  color: #2ee8ff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.play button.how {
+  min-height: 44px;
+  margin: 0 18px 0 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.play .how[hidden] {
+  display: none;
+}
+.play .how:focus-visible {
+  outline: 3px solid #2ee8ff;
+  outline-offset: 4px;
+}
+@media (max-width: 480px) {
+  .play .hd {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-right: 12px;
+    font-size: 0.82em;
+    white-space: nowrap;
+  }
+  .play button.how {
+    margin: 0;
+    padding-inline: 0;
+  }
+}
+.play .how:hover {
+  text-shadow: 0 0 10px #2ee8ff99;
+}
+.play header {
+  grid-template-columns: auto 1fr auto;
+  width: 100%;
+  padding-block: 8px;
+}
+.play .band h1,
+.play #vr-top {
+  margin: 0;
+}
+.play .foot {
+  padding-block: 8px;
+}
+.play .foot p {
+  justify-content: center;
+}
+@media (min-height: 360px) {
+  html:has(.play) {
+    overscroll-behavior: none;
+  }
+  .play {
+    --tray: 0px;
+    --rim: clamp(10px, 1.6vw, 20px);
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .play > :is(#how-sum, #update, dialog) {
+    grid-area: auto;
+  }
+  .play > header {
+    grid-area: 1 / 1;
+  }
+  .play > main {
+    grid-area: 2 / 1;
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+  .play > .foot {
+    grid-area: 3 / 1;
+  }
+  .play .visor:not(:fullscreen) {
+    width: min(100cqw, 1500px, (100cqh - var(--tray) - 2 * var(--rim)) * 12 / 7 + 2 * var(--rim));
+    max-width: none;
+    padding: var(--rim);
+  }
+}
+@media (min-height: 360px) and (max-width: 950px) {
+  .play {
+    --tray: 56px;
+  }
+}
+@media (min-height: 360px) and (max-width: 600px) {
+  .play {
+    --tray: 106px;
+    --rim: 6px;
+  }
+  .play > main {
+    padding-inline: 8px;
+  }
+  /* (held upright there's plenty of room above and below the picture: the menus use all of it) */
+  .play .visor:not(:fullscreen) #menu {
+    position: fixed;
+    border-radius: 12px;
+    background: #0b0203f2;
+  }
+}
+@media (min-height: 360px) and (max-width: 380px) {
+  .play {
+    --tray: 156px;
+  }
+}
+/* (a phone held sideways: the game first, the links beside the logo) */
+@media (min-height: 360px) and (max-height: 520px) {
+  .play > .foot {
+    display: none;
+  }
+  .play header {
+    padding-block: 2px;
+  }
+}
+@media (max-width: 950px) and (min-width: 601px) and (max-height: 560px) {
+  .play .screen {
+    width: 100%;
+  }
 }

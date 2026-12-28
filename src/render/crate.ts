@@ -154,7 +154,8 @@ export function crate(dh: [number, number], t: number, across: number, kind: Pac
     return;
   }
   /* the parachute: a domed canopy on lines to the chest's top corners, folding away once it lands */
-  const fold = Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
+  /* (out in orbit there's no air to hold one open: it just drifts in) */
+  const fold = tgt?.bare ? 1 : Math.max(0, Math.min(1, (c.t - CHEST_FALL) / 0.6));
   if (fold < 1) {
     /* twelve gores in the Guard's cyan and white, scalloped round the hem, with a vent at the top, on lines down to the four corners */
     const top = B + 6.5 - fold * 4,

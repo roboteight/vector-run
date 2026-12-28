@@ -31,6 +31,7 @@ import type { AirAlly, AirFight, AirPilot, CarrierGun, Enemy, V3 } from '../type
 import { radio } from '../ui/radio';
 import { vr } from '../vr/flag';
 import { hurt, kill, makePu, rate, target } from './combat';
+import { leaveWreck } from './carrierWreck';
 import { maxShield } from './upgrades';
 import { carrierFoeDown, carrierTargets, carrierPush, carrierStay, foeHp, openAhead } from './carrier';
 import { look } from './bossShape';
@@ -244,6 +245,11 @@ function enter() {
     f.sea = true;
     f.ground = Y(z0) + (wet === 'bridge' ? -50 : WATER);
   }
+  /* (up in orbit there's nothing below you at all, and in the Ark it's the floor of the reactor hall) */
+  f.space = wet === 'space';
+  f.hall = wet === 'bay';
+  if (f.space) f.ground = Y(z0) - 150;
+  if (f.hall) f.ground = Y(z0) - 80;
   f.floor = f.ground + FLOOR;
   f.ceil = f.ground + CEIL;
   f.c = [X(z0) + Math.sin(yaw) * 170, f.ground + 70, z0 + Math.cos(yaw) * 170];
@@ -264,7 +270,9 @@ function enter() {
     const k = G.boss.kind,
       away = k === 'leviathan' ? 320 : 250;
     f.ceil = f.ground + (k === 'leviathan' ? 260 : k === 'hydra' ? 240 : 190);
-    f.R = k === 'leviathan' ? R_LEV : k === 'hydra' ? R_HYDRA : R_BOSS;
+    if (k === 'nightfall') f.ceil = f.ground + 330;
+    if (k === 'matriarch') f.ceil = f.ground + 230;
+    f.R = k === 'nightfall' ? 720 : k === 'leviathan' ? R_LEV : k === 'hydra' ? R_HYDRA : R_BOSS;
     f.c = [X(z0) + Math.sin(yaw) * away, f.ground + 40, z0 + Math.cos(yaw) * away];
     /* (one that's come in on its own is fought where it stands) */
     const b = G.boss;
@@ -310,7 +318,8 @@ function enter() {
   /* (now and then a transport has come with them, well back) */
   if (!f.bs && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
   /* your Guard squadron comes with you */
-  for (const s of [...(G.dog?.ships ?? []), ...(G.wing?.ships ?? []).map((w, i) => ({ ...w, seed: i * 2.3 + 1, down: undefined }))].slice(0, SQUAD))
+  /* (all but in the Ark Citadel: they're holding outside) */
+  for (const s of f.hall ? [] : [...(G.dog?.ships ?? []), ...(G.wing?.ships ?? []).map((w, i) => ({ ...w, seed: i * 2.3 + 1, down: undefined }))].slice(0, SQUAD))
     if (s.down == null) {
       const z = G.z + s.dz;
       f.allies.push({
@@ -321,7 +330,7 @@ function enter() {
       });
     }
   /* (with no squadron already up, three Guard fighters scramble and climb out with you) */
-  if (!f.allies.length)
+  if (!f.allies.length && !f.hall)
     for (let i = 0; i < 3; i++)
       f.allies.push({
         a: {
@@ -340,10 +349,12 @@ function enter() {
   G.dog = G.wing = null;
   G.afk = 1;
   /* vehicles on the ground below, wherever there is any */
-  if (!f.bs && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
+  if (!f.bs && !f.space && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
   if (f.bs && G.boss?.kind === 'leviathan') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Its guns are armoured. Take out two of its turbines first!');
   else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its legs, bottom joint first. Take out four and it comes down!');
   else if (f.bs && G.boss?.kind === 'bastion') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Break one of its knees to bring it down, then hit the reactor in its chest. If it squats, get ready to roll!');
+  else if (f.bs && G.boss?.kind === 'nightfall') radio('guard', 'That’s Nightfall. It’s even uglier up close.', 'Break its guns and claws. When it turns on you, move, then hit the reactor!');
+  else if (f.bs && G.boss?.kind === 'matriarch') radio('copilot', 'Oh, that is alive. That is definitely alive.', 'Take her weapons off first. When she opens her mouth, get out of the way!');
   else if (f.bs && G.boss?.kind === 'gyre') radio('guard', `Guard Vector One, there’s ${look.name}!`, 'Shoot those guns off its sides first. When it opens up, go for its knees!');
   else if (f.bs && G.boss?.kind === 'maw') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Stay off its nose. Strip its guns, then hit the reactor behind the rotor.');
   else if (f.bs && G.boss?.kind === 'stormcrow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Get on its tail, but watch the gun back there. It can stop on a dime!');
@@ -352,7 +363,7 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'kraken') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Shoot off its arms, and roll when it reaches for you!');
   else if (f.bs && G.boss?.kind === 'hydra') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Three heads, and they strike in turn. Take them off one at a time.');
   else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
-  else if (f.bs && G.boss?.kind === 'juggernaut') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the rails on that cannon. When they light up, move!');
+  else if (f.bs && G.boss?.kind === 'juggernaut') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Strip every gun and its core opens. When the cannon’s rails light up, move!');
   else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, look up! ${look.name}!`, 'Four arms, four weapons. Take them off it one at a time!');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
   else radio(
@@ -878,7 +889,7 @@ function glide(dt: number) {
   f.spd = (f.spd ?? YOU_SPD) + (clamp(far * 0.8, -20, YOU_SPD) - (f.spd ?? YOU_SPD)) * Math.min(1, dt * 2);
   f.p[0] += Math.sin(f.yaw) * f.spd * dt;
   f.p[2] += Math.cos(f.yaw) * f.spd * dt;
-  f.p[1] += clamp((f.ground + 28 - f.p[1]) * 0.5, -7, 7) * dt;
+  f.p[1] += clamp((f.ground + (f.space || f.hall ? ringFor(G.boss).y : 28) - f.p[1]) * 0.5, -7, 7) * dt;
   if (b) f.yaw = wrap(f.yaw + clamp(wrap(Math.atan2(b[0] - f.p[0], b[1] - f.p[2]) - f.yaw), -0.5 * dt, 0.5 * dt));
   f.pitch -= f.pitch * Math.min(1, dt * 3);
   f.bank -= f.bank * Math.min(1, dt * 3);
@@ -1456,6 +1467,8 @@ function leave() {
   G.en = [...G.en.filter((e) => !e.ap && !e.wp && e.gw == null), ...f.stash];
   G.bul = [];
   G.af = null;
+  /* (a carrier you brought down is still there, burning beside the track) */
+  leaveWreck();
   G.cv = null;
   /* (Dogfight mode: the next carrier is tougher) */
   if (G.dfOnly) {

@@ -14,7 +14,7 @@ import type { Boss, Target, V2 } from '../types';
 import { cs, toScr } from '../render/camera';
 import { F, H, W } from '../config';
 import { radio } from '../ui/radio';
-import { BDEF, bWorld, levAim } from './bossShape';
+import { BDEF, BORDER, bWorld, levAim } from './bossShape';
 import { shootAt } from './combat';
 import { shatter } from './gate';
 import { topple } from './tower';
@@ -102,7 +102,7 @@ export function arrive() {
     z = side ? G.z + 430 : end[1] + 270,
     from: V2 = [X(z) + (side ? across(z, side * 560) : 30), z],
     where = side < 0 ? 'on the left' : side > 0 ? 'on the right' : 'dead ahead';
-  G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / 13))), kind: 'arrive', t: 0, T: IN + SIT, side, d: z - G.z, fire: 99, q: [], x: 0, to: 0, way: [from, end] };
+  G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / BORDER.length))), kind: 'arrive', t: 0, T: IN + SIT, side, d: z - G.z, fire: 99, q: [], x: 0, to: 0, way: [from, end] };
   radio('copilot', `Here it comes, ${where}!`, 'It’s not running this time. Get ready!');
   announce(`The giant armoured ball is rolling in ${where} to face you.`);
   tone(44, 66, IN, 'sawtooth', 0.1);
@@ -125,7 +125,7 @@ export function stepOrb(dt: number, on: boolean) {
       where = side < 0 ? 'left' : 'right';
     /* (in on one side, off on the other) */
     G.orbSide = last ? 0 : -side;
-    G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / 13))), kind: at.kind, t: 0, T: orbTime(at.kind), side, d: far ? 420 : chase ? FROM : 260, fire: chase ? 2.2 : 1.3, q: [], x: 0, last, to: last ? 0 : -side };
+    G.orb = { b: ballOf(Math.min(2, Math.floor((G.sector - 1) / BORDER.length))), kind: at.kind, t: 0, T: orbTime(at.kind), side, d: far ? 420 : chase ? FROM : 260, fire: chase ? 2.2 : 1.3, q: [], x: 0, last, to: last ? 0 : -side };
     if (far) {
       const seen = list.filter((q) => q !== at && q.done && q.kind === 'far').length;
       /* (said once each, in order; these are for the story: it isn't after you yet) */

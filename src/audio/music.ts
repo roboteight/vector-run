@@ -120,7 +120,7 @@ interface Mu {
 export let MU: Mu | null = null;
 
 /* (the synthesised score only plays when the recorded soundtrack can't: offline before a track was heard) */
-const musicOn = () => S.music && (mode === 'play' || throughPause()) && G && G.live && tracksFallback();
+const musicOn = () => S.music && (mode === 'play' || !!G?.cut || throughPause()) && G && G.live && tracksFallback();
 export const muVol = () => S.mvol * 0.55;
 
 const driveCurve = (k: number) => {

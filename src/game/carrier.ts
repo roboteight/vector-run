@@ -346,13 +346,13 @@ export function carrierGunDown(g: CarrierGun) {
 }
 
 /** a puff of smoke (or, hot, of fire) off a place on it, in its own frame */
-function puff(c: Carrier, l: V3, r: number, life: number, hot = false) {
+export function puff(c: Carrier, l: V3, r: number, life: number, hot = false) {
   const q = (c.puffs ??= []);
   if (q.length > 90) q.shift();
   q.push({ p: cvWorld(c, l), v: [(Math.random() - 0.5) * 5, 9 + Math.random() * 8, (Math.random() - 0.5) * 5], r, t: 0, life, ...(hot ? { hot: 1 as const } : {}) });
 }
 /** somewhere on its skin */
-function onSkin(): V3 {
+export function onSkin(): V3 {
   const z = -50 + Math.random() * 100,
     a = Math.random() * 6.283,
     [hw, hh, yc] = cvAt(z);
@@ -423,6 +423,8 @@ export function carrierStay() {
   c.stay = 1;
   c.ph = 'leave';
   c.t = 0;
+  /* (and more after them, from ahead: stepStay in update.ts) */
+  G.stay = { t: 0, n: 0, of: 3 + Math.min(2, Math.floor(c.lvl / 3)) };
   const n = 3 + Math.min(3, Math.floor(c.lvl / 2));
   spawnWave({ z: G.z, type: 'raider', offs: Array.from({ length: n }, (_, i): [number, number] => [(i - (n - 1) / 2) * 7, 3 + (i % 2) * 1.5]) });
 }

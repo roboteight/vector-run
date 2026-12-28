@@ -6,6 +6,6 @@ import { TYPES } from '../config';
 import { G } from '../state';
 import type { EnemyType } from '../types';
 
-export const toughness = (n: number) => (n < 3 ? 1 + (n - 1) * 0.25 : Math.min(1.6, 1.5 + (n - 3) * 0.015));
+export const toughness = (n: number) => (n < 3 ? 1 + (n - 1) * 0.25 : Math.min(1.9, 1.5 + (n - 3) * 0.04));
 export const flierHp = (t: EnemyType, n = G.sector) => Math.round(TYPES[t].hp * toughness(n));
-export const groundHp = (t: EnemyType, n = G.sector) => Math.round(TYPES[t].hp * Math.min(1.5, 1 + (n - 1) * 0.05));
+export const groundHp = (t: EnemyType, n = G.sector) => Math.round(TYPES[t].hp * Math.min(1.7, 1 + (n - 1) * 0.06));

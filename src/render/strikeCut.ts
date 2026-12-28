@@ -1,0 +1,44 @@
+/* The film of Nightfall charging (game/strikeCut.ts): the whole height of the beam, and the satellite at the top of it */
+import { NK } from '../game/arkShape';
+import { BDEF } from '../game/bossShape';
+import { cutCam, cutCharge, cutSpace, HIGH } from '../game/strikeCut';
+import { S } from '../settings';
+import { G } from '../state';
+import type { V3 } from '../types';
+import { setCam } from './camera';
+import { drawNightfall } from './nightfall';
+import { Solid } from './solid';
+
+/** the film's camera, in place of yours */
+export function filmCam() {
+  const { x, y, z, yaw, pitch } = cutCam(G.cut!);
+  setCam({ x, y, z, cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), yaw, pitch });
+}
+export function drawFilm() {
+  const c = G.cut!,
+    ch = cutCharge(c),
+    sp = cutSpace(c),
+    t = S.calm ? 0 : c.t,
+    K = BDEF.kraken.core,
+    LENS = HIGH - 15.4 * NK,
+    beam = new Solid((p) => [c.at[0] + p[0], c.at[1] + p[1], c.at[2] + p[2]]),
+    N = 8,
+    ring = (y: number, r: number): V3[] => Array.from({ length: N + 1 }, (_, i) => [Math.cos((i / N) * 6.2832) * r, y, Math.sin((i / N) * 6.2832) * r]),
+    /* (in short lengths, so what's behind you drops out cleanly) */
+    up = (x: number, z: number): V3[][] => Array.from({ length: 40 }, (_, i) => [[x, (i / 40) * LENS, z], [x, ((i + 1) / 40) * LENS, z]]),
+    r = 4 + ch * 4;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * 6.2832;
+    beam.lines(up(Math.cos(a) * r, Math.sin(a) * r), K, 1.4 + ch, 0.45 + ch * 0.3);
+  }
+  for (const [w, a] of [[16, 0.12], [7, 0.24]]) beam.lines(up(0, 0), K, w * (0.8 + ch * 0.8), a);
+  /* pulses climbing it, as the call goes up */
+  for (let i = 0; i < 26; i++) beam.lines([ring(((i / 26 + t * 0.1) % 1) * LENS, r * 1.25)], K, 1.6, 0.7);
+  beam.glow([0, 3, 0], 11, K, 0.5 * (1 - sp));
+  beam.paint();
+  if (sp < 0.35) return;
+  const m = new Solid((p) => [c.at[0] + p[0] * NK, c.at[1] + HIGH + p[1] * NK, c.at[2] + p[2] * NK], false, Math.min(1, (sp - 0.35) / 0.4));
+  m.size = NK;
+  drawNightfall(m, t, { open: S.calm ? 1 : Math.min(1, 0.55 + ch * 0.6), charge: ch, fine: 1 });
+  m.paint();
+}

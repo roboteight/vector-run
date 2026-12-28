@@ -1,7 +1,9 @@
-/* Your shields, large and in front of you for a moment each time you lose one: the cell you lost breaks off, and the number left
-   is written out. The flat view draws it over the screen; the headset on a panel ahead of you (vr/vr.ts). The small row in
-   the corner is always there (ui/hud.ts). */
+/* Your shields, shown low down for a moment each time you lose one, clear of where you aim: the cell you lost breaks off, and
+   the number left is written out. The flat view draws it just above the bottom left buttons; the headset just above the radar
+   (vr/vr.ts). The small row in the corner is always there (ui/hud.ts). */
 import { maxShield } from '../game/upgrades';
+import { H, W } from '../config';
+import { cv } from '../dom';
 import { S } from '../settings';
 import { G } from '../state';
 import { meterCol } from './meters';
@@ -53,9 +55,21 @@ export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, 
       /* the one just lost: it drops away as it fades (with Reduce motion, only fades) */
       x.globalAlpha = a0 * (1 - t / 0.9);
       x.fillStyle = '#ff5a5a';
-      x.fillRect(bx, by + (S.calm ? 0 : t * t * 46 * u), w, h);
+      x.fillRect(bx, by + (S.calm ? 0 : t * t * 22 * u), w, h);
       x.globalAlpha = a0;
     }
   }
   x.restore();
+}
+
+/** the flat view's: the same size on any screen, just above the left buttons (or at the foot of the picture, where they sit below it) */
+export function drawShieldsLow(x: CanvasRenderingContext2D) {
+  if (shieldShown() == null) return;
+  const b = cv.getBoundingClientRect(),
+    top = document.querySelector('.btns.l')?.getBoundingClientRect().top ?? b.bottom,
+    k = W / Math.max(1, b.width),
+    u = 0.62 * k,
+    n = maxShield(),
+    foot = Math.min(H, (top - b.top) * k) - 10 * k;
+  drawShields(x, 12 * k + ((n * 46 + (n - 1) * 8 + 32) * u) / 2, foot - 78 * u, u);
 }

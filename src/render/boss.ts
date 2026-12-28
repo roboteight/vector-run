@@ -1,5 +1,6 @@
 /* Drawing the boss. The parts you can shoot (armour blocks, the open core) are solid fluorescent;
    everything else is outline. */
+import { drawMatronBoss, drawNightBoss } from './ark';
 import { drawBastion } from './bossBastion';
 import { levBeam, levFar, levHides, levStands } from './bossLev';
 import { drawGunship } from './bossGunship';
@@ -87,7 +88,9 @@ function bossExtras(b: Boss, fade: number) {
   if (b.kind === 'vesper') {
     drawVesper(b, fade);
     levBeam(b, fade, vesperLens(b), V_LASER);
-  } else if (b.kind === 'stormcrow') drawCrow(b, fade);
+  } else if (b.kind === 'nightfall') drawNightBoss(b, fade);
+  else if (b.kind === 'matriarch') drawMatronBoss(b, fade);
+  else if (b.kind === 'stormcrow') drawCrow(b, fade);
   else if (milExtras(b, fade)) {
     /* (the military bosses draw themselves: bossMil.ts) */
   } else if (b.kind === 'bastion') drawBastion(b, fade);
@@ -149,7 +152,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad' || b.kind === 'warmachine';
+const solid = (b: Boss) => b.kind === 'nightfall' || b.kind === 'matriarch' || b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad' || b.kind === 'warmachine';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);

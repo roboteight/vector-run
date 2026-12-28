@@ -21,8 +21,9 @@ npm run format     # Prettier
 | Folder | What's in it |
 |---|---|
 | `index.html` | The landing page (front page); its script and styles are in `src/site/` |
-| `worker/music.js` | Runs on Cloudflare for `/music/*` only: sends songs in pieces when a player asks (Safari needs it) |
+| `worker/music.js` | Runs on Cloudflare for `/music/*` and `/clips/*` only: sends songs and videos in pieces when a player asks (Safari needs it) |
 | `soundtrack.html` | The soundtrack page, served at /soundtrack: every song with a player; its script and styles are in `src/site/` |
+| `gameplay.html` | The Game play page, served at /gameplay: seven short scenes filmed in the game (`public/clips/`); its script and styles are in `src/site/` |
 | `play.html` | The game page, served at /play: the game screen, HUD, menus, how-to-play and options |
 | `src/main.ts` | Entry point and frame loop |
 | `src/config.ts`, `src/types.ts` | Constants, palettes and shared types |
@@ -30,6 +31,7 @@ npm run format     # Prettier
 | `src/level/` | Seeded random numbers, the track curve and forks, and the sector generator |
 | `src/game/` | Per-frame update, combat, bosses, and runs and checkpoints |
 | `src/render/` | Camera, landscape, enemies, bosses, mech cannons, effects and the frame renderer |
+| `instructions.html` | The instruction booklet, served at /instructions, with line drawings; its styles are in `src/site/instructions.css` |
 | `src/audio/` | Synthesised sound effects and the glory-metal soundtrack |
 | `src/ui/` | Menus, HUD and the options form |
 | `src/input.ts` | Keyboard, mouse and touch |
@@ -63,20 +65,21 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Four cannon Marks (Mk II 20 shots, Mk III 30, Mk IV 40), charged by shooting crystals.
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
 - Barrel rolls (Z / X, or flick a VR thumbstick): a dragon's or giant eel's body slips past you while you spin.
-- Decoy flares: when four or more shots are closing in, the mech fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
+- Decoy flares: when you're down to your last two shields and four or more shots are closing in, the mech fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
 - Ground units (gun jeeps, troop carriers, light and heavy tanks, robot dogs that turn and pounce) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
 - VR dogfights and boss fights (src/vr/arena.ts, vr.ts): choices on a panel, left-stick steering, level horizon, eased turns and darkened edges.
 - The Gyre's sector: in place of a train it rolls by again and again, shut tight: first far off (for the story: it doesn't attack), then coming at you from ahead, more often as the fight gets near. Whichever side it leaves on, it comes back on that side. The Guard and the Sledges open fire on it (src/level/orbs.ts, src/game/orb.ts).
 - Model viewer (bestiary.html; src/bestiary/hangar.ts, fights.ts): bosses, enemies, friendly units and civilians in 3D, with the bosses' versions, states and attacks.
 - Train crossings: your track bends over the railway (level/track.ts `crossOff`), two or three times in a battle and once when overtaking.
 - What's new: release notes in a modal, shown once per release (text and `data-release` in play.html, src/ui/news.ts).
-- Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. `npm run check:levels` tests them over thousands of layouts.
+- Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. While you play, `fillIn` (src/game/update.ts) sends in a small, easy group whenever you've nearly cleared the sky. `npm run check:levels` tests them over thousands of layouts.
 - Care packages: before heavy fighting, a first-aid kit (white with a red cross: +2 shield) or an ammo crate (Mk I becomes Mk II, otherwise 1.5 loads) parachutes in, or in a tunnel rises out of a floor hatch on a scissor lift. Shoot it open or fly into it to collect it (one hit while it's still falling on its parachute bursts it open in mid-air, for a 150-point bonus); miss it and it goes past. In a dogfight or an open boss fight, health and ammo float ahead of you as small spinning coins: shoot one, or fly into it.
 - A deflector shield you switch on and off to ride out heavy fire; it drains while on and recharges while off.
 - Special weapons collected along the track: seeker missiles, swarm missiles, a laser cannon and a nuke, plus the Furnace and the Cryo lance, taken from bosses you beat (`src/game/jets.ts`). Missiles go for enemies first, then what's in your way.
 - Cannons overheat after ten seconds without a break (`src/game/heat.ts`, an option); two pickups that go together fuse (`src/game/fusion.ts`); one of three upgrades after each boss (`src/game/upgrades.ts`).
 - Power-ups: spread, rapid, shield and nova bomb. A nova or nuke collects every power-up in view. Novas also recharge, one every 25 seconds up to 3.
-- Thirteen bosses, one a sector, that retreat along the rail ahead of you (the Kraken comes late, in sector 11, for the story; the Storm Crow also attacks part-way through its sector). All are now fought in the open instead (`src/game/open.ts`): fly free, or stay on the rail and circle them. They return as Prime from sector 14 and Omega from sector 27.
+- The Widow is seen from far off at the end of its sector, walking in to where it's fought (`src/game/widowFar.ts`); so are the Ironclad (`ironFar.ts`) and the Bastion (`bastionFar.ts`). A carrier shot down in a dogfight lies burning beside the track afterwards where there's room (`src/game/carrierWreck.ts`).
+- Fifteen bosses, one a sector, that retreat along the rail ahead of you (the Kraken comes late, in sector 11, for the story; the Storm Crow also attacks part-way through its sector). All are now fought in the open instead (`src/game/open.ts`): fly free, or stay on the rail and circle them. They return as Prime from sector 14 and Omega from sector 27.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate with full shields.
 - Test help while the game is in beta (`src/game/help.ts`): off for everyone except testers sent `/play?test=1`, which turns it on in that browser: they can't die and have every weapon. `BETA` in `src/config.ts` turns it off for good, along with `?cheat=` links on the live site.
 - Four voices on the radio, each with its own kind of news (`src/ui/radio.ts`): the copilot (what's ahead and what's on your tail), Base (the mission), the Guard Leader (dogfights and friendlies) and the computer (your mech).
@@ -115,6 +118,8 @@ The code is MIT. The music and artwork aren't: they're all rights reserved. [LIC
 
 The controller picture in `public/controls/` is Meta's controller line art, used under Meta's own terms to show the VR controls (see `public/controls/NOTICE.txt`).
 
-The game ends at sector 13 (`END` in `src/config.ts`), once each boss has been fought. The Prime (14 to 26) and Omega (27 on) rounds are still in the code: set `END` to `Infinity` to bring them back, with the rows and lines about them in `index.html`, `bestiary.html`, `play.html` and `levels.html` (last there in commit e440467).
+The game ends at sector 15 (`END` in `src/config.ts`), once each boss has been fought. The Prime (16 to 30) and Omega (31 on) rounds are still in the code: set `END` to `Infinity` to bring them back, with the rows and lines about them in `index.html`, `bestiary.html`, `play.html` and `levels.html` (last there in commit e440467).
 
 The ocean (`src/level/ocean.ts`, `src/game/navy.ts`, `src/render/navy.ts`): the second half of the Leviathan's sector. It uses the `lake` landscape, with `L.sea` saying where the open sea begins; the water's height is `src/game/sea.ts`, which the drawing and everything afloat share.
+
+Orbit and the Ark Citadel (sectors 14 and 15) are laid out by hand in `src/level/orbit.ts`, not from the seed: the `space`, `bay`, `coil` and `works` landscapes are theirs. Their bosses, Nightfall and the Matriarch, are in `src/game/ark.ts` (shapes in `arkShape.ts`, models in `src/render/nightfall.ts` and `matriarch.ts`), the places they're fought and everything seen on the way in `src/render/ark.ts`, and the race out in `src/game/flee.ts`.

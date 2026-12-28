@@ -38,7 +38,7 @@ function edgeAt(b: Block, u: number) {
 }
 /** how wide a side street is */
 export const STREET = 18;
-/** the sectors (of each 13) that are city nearly all the way, and how run down each is. A city is in one state all
+/** the sectors (of each round of bosses) that are city nearly all the way, and how run down each is. A city is in one state all
     through: pristine, worn or in ruins, never a mix (Chris) */
 const CITY: Record<number, number> = { 5: 0, 7: 0.42, 10: 0.95 };
 /** the other sectors sure to have a small city somewhere along the way (more of them may) */

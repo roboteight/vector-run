@@ -15,7 +15,9 @@ export function drawArtillery() {
   if (!a) return;
   for (const g of a.guns) {
     if (g.z < G.z + 1) continue;
-    drawSledge(gunAt(g), Math.atan(dX(g.z)), g, S.calm ? 0 : a.t * 3);
+    /* (nose down on a slope: the ground a little way behind it and ahead) */
+    const slope = (gunAt({ ...g, z: g.z + 4 })[1] - gunAt({ ...g, z: g.z - 4 })[1]) / 8;
+    drawSledge(gunAt(g), Math.atan(dX(g.z)), g, S.calm ? 0 : a.t * 3, slope);
   }
   for (const s of a.shells) {
     if (s.t < 0 || s.done) continue;

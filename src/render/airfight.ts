@@ -2,6 +2,7 @@
    edge of the combat area (the beacons blink; steady with Reduce motion), a ring of mountains beyond, and your
    Guard squadron. The track isn't drawn out here: you can face any way. */
 import { isUnit } from '../game/fliers';
+import { bossDepth } from './objects';
 import { drawUnit } from './units';
 import { F, FAR, H, W } from '../config';
 import { ctx } from '../dom';
@@ -13,6 +14,8 @@ import { AWAY_T, isGun } from '../game/airfight';
 import { isBoss, leadAt } from '../game/follow';
 import { C, clipN, cs, seg2 } from './camera';
 import { airBlock } from './city';
+import { cutSpace } from '../game/strikeCut';
+import { chamber, flatPen, heavens, reveal, type Pen } from './ark';
 import { drawDrone, SCREAMER } from './drone';
 import { drawGuard } from './fighter';
 import { drawRaider } from './raider';
@@ -335,8 +338,42 @@ function edge() {
   ctx.globalAlpha = 1;
 }
 
+/** out in orbit the edge is a ring of beacons, hanging in nothing. Shared with the headset */
+export function fence(p: Pen) {
+  const f = G.af!,
+    n = Math.min(72, Math.round(f.R / 11)),
+    at = (i: number, h: number) => cs(f.c[0] + Math.sin((i / n) * 6.2832) * f.R, h, f.c[2] + Math.cos((i / n) * 6.2832) * f.R),
+    mid = f.ground + 150;
+  for (let i = 0; i < n; i++) {
+    p.glow(at(i, mid), 12, i % 2 ? '#ff5a3d' : '#ffd23d', 0.7);
+    p.line(at(i, mid), at(i + 1, mid), '#ffd23d', 0.12 + 0.5 * f.warn);
+  }
+}
+
+/** (the film of the satellite) the sky giving way to space as the view climbs */
+export function skyFades(k: number) {
+  if (k <= 0) return;
+  ctx.globalAlpha = k;
+  ctx.fillStyle = '#010208';
+  ctx.fillRect(-W, -H, W * 3, H * 3);
+  ctx.globalAlpha = 1;
+  heavens(flatPen(), k);
+}
 /** the arena behind everything else */
 export function airScene() {
+  const f = G.af!;
+  if (G.cut && cutSpace(G.cut) >= 1) return skyFades(1);
+  if (f.space || f.hall) {
+    ctx.fillStyle = f.hall ? '#0c060e' : '#010208';
+    ctx.fillRect(-W, -H, W * 3, H * 3);
+    if (f.hall) chamber(flatPen());
+    else {
+      heavens(flatPen());
+      reveal();
+      fence(flatPen());
+    }
+    return;
+  }
   sky();
   if (G.af!.sea) sea();
   else grid();
@@ -379,10 +416,14 @@ function drawLock() {
 }
 
 /** your Guard squadron in the arena */
-export function drawAirAllies() {
+/** (behind: only those further off than the boss, before it's painted; or, after it, the rest) */
+export function drawAirAllies(behind = false) {
   const f = G.af;
   if (!f) return;
+  const at0 = G.boss && f.bs && !rec.on ? bossDepth() : Infinity,
+    mine = (a: { x: number; y: number; z: number }) => cs(a.x, a.y, a.z)[2] > at0 === behind;
   for (const s of f.allies) {
+    if (!mine(s.a)) continue;
     /* (away for repairs, or a nuclear strike has landed) */
     if ((s.down != null && s.down > AWAY_T) || (G.nk && G.nk.t > 0.2)) {
       s.sx = null;
@@ -396,9 +437,10 @@ export function drawAirAllies() {
   /* shot-down bandits, spinning down in flames */
   for (const w of f.wrecks ?? []) {
     const a = w.a;
+    if (!mine(a)) continue;
     if (isUnit(w.type)) drawUnit(w.type, at(a), a.bank, w.t, false, a.yaw, a.pitch);
     else if (w.type === 'drone') drawDrone(a.x, a.y, a.z, a.bank, w.t, false, SCREAMER, a.yaw, a.pitch);
     else drawRaider(at(a), a.bank, w.t, w.seed, false, a.yaw, a.pitch);
   }
-  drawLock();
+  if (!behind) drawLock();
 }

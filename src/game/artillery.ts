@@ -2,11 +2,12 @@
    road. Keep your aim on something (an enemy, a gun, a roadblock, a tower in the way) for a moment and they shell it.
    There's nothing else to press. Once a sector, from sector 2, on open ground or city streets, and where a roadblock
    is coming up if there is one. (Drawing: render/artillery.ts.) */
+import { isArkIn, isOrbit } from '../level/orbit';
 import { F, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { covered } from '../level/city';
-import { biomeAt, floorOf, X, Y } from '../level/track';
+import { biomeAt, blend, floorOf, X, Y } from '../level/track';
 import { wsOf } from '../render/camera';
 import { boom, popText } from '../render/fx';
 import { G } from '../state';
@@ -45,7 +46,7 @@ export function artAt(L: Level, n: number, v: number): number | null {
     };
   let best: number | null = null;
   const orb = L.orbs?.filter((o) => o.kind === 'chase') ?? [];
-  if (n >= 2 && !L.sky)
+  if (n >= 2 && !L.sky && !isOrbit(n) && !isArkIn(n))
     for (let z = L.len * 0.15; z < L.len - len - 150; z += 30) {
       let ok = true;
       for (let d = 0; d <= len + AHEAD && ok; d += 20) if (!FREE.includes(zone(z + d)) || covered(L, z + d)) ok = false;
@@ -98,7 +99,7 @@ export function stepArtillery(dt: number, on: boolean) {
   }
   a.t += dt;
   /* (a roof, water, a crossing or the train coming up: they can't follow you there) */
-  const end = G.z + AHEAD + G.v * LEAVE,
+  const end = G.z + Math.max(AHEAD, a.d) + G.v * LEAVE,
     out = !FREE.includes(biomeAt(end)) || covered(G.L, end) || !!G.train || !!G.L.hops?.some((q) => q.z < end && q.z + q.len > G.z) || G.L.forks.some((q) => q.zc - 40 < end && q.zc + 120 > G.z);
   const go = (a.t > STAY - LEAVE && !G.orb) || out || !!G.boss || !!G.cave || !!G.af;
   if (go && !a.bye) {
@@ -161,7 +162,8 @@ export function stepArtillery(dt: number, on: boolean) {
 type Gun = NonNullable<typeof G.art>['guns'][number];
 type Shell = NonNullable<typeof G.art>['shells'][number];
 /** the ground under one, and the end of its barrel */
-export const gunAt = (g: Gun): V3 => [X(g.z) + g.s * (biomeAt(g.z) === 'city' ? 8 : LANE), Y(g.z) + floorOf(biomeAt(g.z)), g.z];
+/** (its height follows the ground as it's drawn, down every slope, so it's never left driving on air) */
+export const gunAt = (g: Gun): V3 => [X(g.z) + g.s * blend(g.z, (b) => (b === 'city' ? 8 : LANE)), Y(g.z) + blend(g.z, floorOf), g.z];
 export function muzzle(g: Gun): V3 {
   const p = gunAt(g),
     l = 9;

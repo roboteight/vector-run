@@ -419,7 +419,7 @@ function aim(b: Boss, again: boolean) {
 function dive(b: Boss, dt: number, d: number, x: number, z: number): [number, number] {
   const y = b.yaw ?? 0;
   b.ramT = (b.ramT ?? 0) + dt;
-  b.fireT = Math.max(b.fireT, 0.7);
+  b.fireT = Math.max(b.fireT, 0.9);
   if (b.ram === 'aim') {
     if (b.ramT > (b.again ? AGAIN : AIM)) {
       b.ram = 'go';

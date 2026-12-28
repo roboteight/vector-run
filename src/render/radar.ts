@@ -25,7 +25,7 @@ const YOU = '#2ee8ff',
   PAL = '#5dff8f',
   EDGE = '#ffd23d';
 
-const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under'];
+const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under', 'bay', 'coil', 'works'];
 /** what's next on the track, in words, when there are no fighters about */
 function routeText(): string {
   if (G.boss || G.cave || G.L.len - G.z < 60) return '';
@@ -54,7 +54,7 @@ export function radarText(): string {
     }
   };
   for (const e of G.en) {
-    if (e.gone || !isPlane(e.type)) continue;
+    if (e.gone || !isPlane(e.type) || (e.dk && e.dk.t == null)) continue;
     if (f && e.ap) {
       const dx = e.ap.x - f.p[0],
         dz = e.ap.z - f.p[2];
@@ -211,6 +211,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     },
     cv = G.cv;
   if (!f && G.orb?.b.z) huge(on(G.orb.b.ox, G.orb.d, 8 * u), 0, false, CARRIER);
+  if (!f && G.wid?.b.z) huge(on(G.wid.b.ox, G.wid.b.d, 8 * u), 0, false, CARRIER);
   if (!f && G.kr?.b.z) huge(on(G.kr.b.ox, G.kr.d, 8 * u), 0, false, CARRIER);
   if (cv && cv.ph !== 'gone' && cv.em > 0.2) {
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);
@@ -228,7 +229,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     x.globalAlpha = 1;
   }
   for (const e of G.en) {
-    if (e.gone || e.type === 'pu' || (f ? !e.ap : e.z - G.z < -90)) continue;
+    if (e.gone || e.type === 'pu' || (e.dk && e.dk.t == null) || (f ? !e.ap : e.z - G.z < -90)) continue;
     const p = f ? at(e.ap!.x, e.ap!.z, 4 * u) : on(e.ox, e.z - G.z, 4 * u),
       /* (on the rail, fighters stand out from everything else) */
       small = !f && !isPlane(e.type);

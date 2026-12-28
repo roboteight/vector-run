@@ -13,6 +13,9 @@ export const FLARE_COL = '#ffe9b0',
   FLARE_T = 2.4,
   /** how many shots closing in at once set them off */
   FLARE_TRIGGER = 4,
+  /** they only go when you're down to this many shields: a rescue when you're in trouble. (Fired whenever there was enough
+      coming in, they burned up most of it, and there was no need to dodge at all) */
+  FLARE_SHIELD = 2,
   /** seconds before another salvo can go */
   FLARE_COOL = 3;
 
@@ -67,7 +70,7 @@ export function stepFlares(dt: number, on: boolean) {
     f.vy -= 3.2 * dt;
   }
   G.fl = (G.fl ?? []).filter((f) => f.t < FLARE_T);
-  if (on && mode === 'play' && !G.fl.length && !G.flCool && (G.flares ?? 0) > 0 && threats() >= FLARE_TRIGGER) deploy();
+  if (on && mode === 'play' && !G.fl.length && !G.flCool && (G.flares ?? 0) > 0 && G.shield <= FLARE_SHIELD && threats() >= FLARE_TRIGGER) deploy();
   if (!G.fl.length) return;
   /* each shot coming in picks a flare and swerves after it, burning out when it gets there */
   G.bul.forEach((b, i) => {

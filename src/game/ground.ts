@@ -52,7 +52,7 @@ export function spawnGround(w: Wave) {
     const lane = room ? Math.sign(x || 1) * Math.min(room, Math.abs(x)) : x;
     let z = from - (from > w.z + dz ? dz : -dz);
     /* (never inside a building: this side of it) */
-    for (const t of G.L.towers) if (!t.gone && z > t.z - s.w - 2 && z < t.z + t.d + s.w && Math.abs(lane - t.x) < t.hw + s.w + 1) z = t.z - s.w - 3;
+    for (const t of G.L.towers) if (z > t.z - s.w - 2 && z < t.z + t.d + s.w && Math.abs(lane - t.x) < t.hw + s.w + 1) z = t.z - s.w - 3;
     G.en.push({
       type,
       z,
@@ -91,7 +91,8 @@ function wall(e: Enemy): number | null {
     const a = z - e.z - s.w - 1.5;
     if (end > e.z && a < 6) to = Math.min(to ?? Infinity, a);
   };
-  for (const t of G.L.towers) if (!t.gone && Math.abs(e.ox - t.x) < t.hw + s.w + 0.5) at(t.z, t.z + t.d);
+  /* (down as well as up: nothing on wheels gets over a heap of rubble) */
+  for (const t of G.L.towers) if (Math.abs(e.ox - t.x) < t.hw + s.w + 0.5) at(t.z, t.z + t.d);
   for (const q of G.L.gates) if (!q.gone && Math.abs(e.ox) < q.hw + s.w) at(q.z, q.z + 1);
   return to;
 }
@@ -170,8 +171,8 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     let lane = e.bx + Math.sin(e.t * (e.type === 'jeep' ? 1.1 : 0.5) + e.ph) * (e.type === 'jeep' ? (hall ? 1.2 : 5) : hall ? 0.4 : 1.2);
     for (const t of G.L.towers) {
       const ah = t.z - e.z;
-      if (t.gone) continue;
-      if (ah < 60 && ah > -t.d - 6) {
+      /* (it swings out well before it, and comes back once it's clear past the end) */
+      if (ah < 90 && ah > -t.d - s.w - 6) {
         const sd = Math.sign(e.ox - t.x) || 1;
         lane = t.x + sd * Math.max(t.hw + s.w + 3, Math.abs(lane - t.x));
       }

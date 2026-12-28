@@ -15,10 +15,10 @@ const COL = '#5fd9f2',
   WHEELS = [[4.35, 1.3, 0.5], [-4.35, 1.3, 0.5], ...[-3, -1.5, 0, 1.5, 3].map((z) => [z, 0.75, 0.62])];
 
 /** one of them, standing at base and heading h, its gun turned and raised and mf seconds of flash left */
-export function drawSledge(base: V3, h: number, g: { yaw: number; up: number; mf: number }, run: number) {
+export function drawSledge(base: V3, h: number, g: { yaw: number; up: number; mf: number }, run: number, slope = 0) {
   const m = new Solid((p) => {
       const q = rotY(p, h);
-      return [base[0] + q[0], base[1] + q[1], base[2] + q[2]];
+      return [base[0] + q[0], base[1] + q[1] + slope * q[2], base[2] + q[2]];
     }, false, 1, undefined, 0.3),
     fine = rec.full || Math.hypot(...cs(...base)) < 95,
     A = { dark: 0.1, lit: 0.34 };

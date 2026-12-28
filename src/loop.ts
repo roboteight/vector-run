@@ -1,6 +1,7 @@
 /* One step of the game: move everything on, draw it and refresh the HUD. The page's frame loop runs it, or the
    headset's while the game is in VR. */
 import { stepFinale } from './game/finale';
+import { stepBack, stepCut } from './game/strikeCut';
 import { update } from './game/update';
 import { render } from './render/render';
 import { stepFx } from './render/fx';
@@ -13,7 +14,9 @@ export function step(now: number) {
   const rdt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0,
     dt = rdt * (+S.speed || 1);
   last = now;
-  if (mode === 'end') stepFinale(rdt);
+  stepBack(rdt);
+  if (G.cut) stepCut(rdt);
+  else if (mode === 'end') stepFinale(rdt);
   else if (mode === 'play' || mode === 'title') update(dt, rdt);
   else {
     G.bo = [];
@@ -23,5 +26,5 @@ export function step(now: number) {
     G.shx = G.shy = 0;
   }
   render();
-  if (G.live) hud();
+  if (G.live && !G.cut) hud();
 }

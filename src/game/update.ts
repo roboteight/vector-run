@@ -1,9 +1,13 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { bayAt, DASH, doorsAt, isArkIn } from '../level/orbit';
 import { isFlier, isPlane, pickPlane } from './fliers';
 import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
 import { arrive, arrived, stepOrb } from './orb';
 import { krakenReady, stepKrak } from './krakenPass';
+import { stepWidow, widowReady } from './widowFar';
+import { stepWreck } from './carrierWreck';
+import { rush, stepFlee } from './flee';
 import { BORDER } from './bossShape';
 import { keysFly } from './fly';
 import { chaseYou } from './open';
@@ -11,8 +15,8 @@ import { diveRoom, ENTER_T, startDive, stepDive } from './dive';
 import { flierHp, toughness } from './tough';
 import { vr } from '../vr/flag';
 import { BETA, BIOME, ECOL, F, GUN, H, pickSpecial, PU, W } from '../config';
-import type { Enemy, Secret, Wave } from '../types';
-import { announce } from '../dom';
+import type { Enemy, Secret, V2, Wave } from '../types';
+import { $, announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { seaAt } from './sea';
 import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, hopAt, LC, X, Y } from '../level/track';
@@ -20,13 +24,13 @@ import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { aimX, aimY, G, inp, mode } from '../state';
-import { bossStep, startBoss } from './boss';
+import { bossStep, sectorWon, startBoss } from './boss';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
 import { devParam, saveCp, gear } from './run';
 import { CODES } from './cheats';
 import { stepHelp } from './help';
 import { stepTour } from './tour';
-import { radio, radioOff } from '../ui/radio';
+import { hush, onAir, radio, radioOff } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
 import { headOn, loops, SPAWN, overFleet } from './inbound';
 import { airLoot, airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
@@ -35,6 +39,7 @@ import { spawnGround, stepGround } from './ground';
 import { isGround } from './groundShape';
 import { isSea } from './navyShape';
 import { atSea } from '../level/ocean';
+import { lostShip, stepDocked, stepDocks } from './docks';
 import { spawnBoat, stepBoat, stepNavy } from './navy';
 import { stepArmour } from './armour';
 import { startTrain, stepTrain } from './train';
@@ -91,7 +96,7 @@ function spawn() {
 }
 /** how many enemies can be up at once (a long creature counts as two): few enough that you can shoot down every one. A wave
     that would make it more comes smaller, or not at all */
-const crowdMax = () => 5 + Math.floor(G.sector / 4);
+const crowdMax = () => 5 + Math.floor(G.sector / 3);
 const fewer = (w: Wave, room: number): Wave =>
   w.offs.length <= room || isGround(w.type)
     ? w
@@ -100,13 +105,85 @@ const crowd = () => {
   const seen = new Set<unknown>();
   let k = 0;
   for (const e of G.en) {
-    if (e.gone || e.type === 'pu' || e.gv?.con != null || e.z < G.z + 6) continue;
+    if (e.gone || e.type === 'pu' || e.gv?.con != null || (e.dk && e.dk.t == null) || e.z < G.z + 6) continue;
     if (!e.grp) k++;
     else if (!seen.has(e.grp)) seen.add(e.grp), (k += 2);
   }
   return k;
 };
 /** one wave of enemies arrives (also called by a boss fight for fighters it calls in) */
+/** never a stretch with nobody to shoot (Chris): when you've nearly cleared the sky and the level's next wave isn't on its way
+    yet, a small, easy group comes in, of a kind that belongs where you are. Not while something bigger is happening */
+let fillT = 0,
+  fillN = 0;
+/** in the Ark's first bay, one craft that isn't theirs */
+function lost() {
+  const z = lostShip();
+  if (!z || G.lost || G.z < z - G.v * 3.2 || G.z > z) return;
+  /* (it waits for a call that's still on, unless there's no time left; and nothing talks over it) */
+  if (onAir() && G.z < z - G.v * 1.5) return;
+  G.lost = 1;
+  radio('copilot', 'Wait. On the right. That’s one of ours!', 'The canopy’s open. There’s nobody in it.');
+  hush(true);
+  setTimeout(() => hush(false), 4200);
+}
+function fillIn(dt: number) {
+  const c = G.cave,
+    end = c ? c.s.c0 + c.s.len - 25 : G.L.len - 60,
+    list = c ? c.s.waves : G.L.waves;
+  if ((fillT -= dt) > 0) return;
+  if (G.boss || G.flee || G.cv || G.orb || G.kr || G.enter || G.rise || G.dive || (G.train && G.train.ph !== 'dead') || overFleet({ z: G.z, type: 'grub', offs: [] })) return;
+  if (crowd() > 1 || G.en.some((e) => !e.gone && !e.dk && e.type === 'raider' && e.z < G.z + 6)) return;
+  for (let i = c ? c.wi : G.wi; i < list.length && list[i].z < G.z + SPAWN + G.v * 0.8; i++) if (list[i].type !== 'pu') return;
+  /* (clear of buildings, forcefields and forks, as the level's own waves are) */
+  const ok = (z: number) =>
+      z < end &&
+      (!!c ||
+        (!G.L.towers.some((t) => !t.gone && z > t.z - 10 && z < t.z + t.d + 8) &&
+          !G.L.gates.some((g) => !g.gone && z > g.z - 20 && z < g.z + 20) &&
+          !G.L.forks.some((f) => z > f.zc - 20 && z < f.zc + LC + 20))),
+    z = [0, 15, 30, 45, 60, 80, 100, 120].map((d) => G.z + SPAWN - d).find(ok);
+  if (z == null) return;
+  const k = fillN++,
+    r = Math.random,
+    b = c ? 'tube' : biomeAt(z),
+    n = G.sector,
+    cx = (r() - 0.5) * 7,
+    cy = (r() - 0.5) * 3,
+    row = (m: number, gap: number, up = 1): Wave['offs'] => Array.from({ length: m }, (_, i) => [cx + (i - (m - 1) / 2) * gap, cy + (i % 2) * 2 * up - up]);
+  spawnWave(
+    b === 'lake' && k % 2
+      ? { z, type: 'jelly', offs: row(2, 6) }
+      : n > 1 && openSky(z) && k % 3 === 2 && G.wid?.b.kind !== 'leviathan'
+        ? { z, type: 'raider', offs: [[-4, 2.5], [4, 3.5]], hd: true, boss: 1 }
+        : k % 3 === 1
+          ? { z, type: 'wisp', offs: row(2, 6) }
+          : { z, type: 'grub', offs: row(3, 4.5) },
+  );
+  fillT = 1.2;
+}
+/** you stayed on the rail when a carrier came: the fighters you'd have met out there come at you here instead, a squadron every few seconds from
+    ahead, fighters and Screamers in turn. No more than you can shoot down, and never under a roof or into something bigger */
+const STAY_GAP = 5.5;
+function stepStay(dt: number) {
+  const s = G.stay;
+  if (!s) return;
+  if (G.boss || G.af || (G.train && G.train.ph !== 'dead') || G.z > G.L.len - G.v * 5) {
+    G.stay = null;
+    return;
+  }
+  s.t += dt;
+  const z = G.z + SPAWN;
+  if (s.t < STAY_GAP || G.cave || G.enter || G.rise || G.dive || !openSky(G.z) || !openSky(z) || !openSky(z + 40)) return;
+  const room = crowdMax() + 1 - crowd();
+  if (room < 2) return;
+  s.t = 0;
+  s.n++;
+  const n = Math.min(room, 3 + Math.min(2, Math.floor(G.sector / 5)));
+  spawnWave({ z, type: s.n % 2 ? 'raider' : 'drone', offs: Array.from({ length: n }, (_, i): [number, number] => [(i - (n - 1) / 2) * 6, 2 + (i % 2) * 2]), hd: true, boss: 1 });
+  if (s.n === 1) radio('copilot', 'More of them, dead ahead!', 'That carrier’s fighters are coming to us.');
+  if (s.n >= s.of) G.stay = null;
+}
 export function spawnWave(w: Wave) {
   {
     if (isGround(w.type)) return spawnGround(w);
@@ -174,7 +251,7 @@ export function spawnWave(w: Wave) {
         t: w.to ? st : Math.random() * 6,
         ph: i * 1.3,
         /* crystals wait a little before their first shot (fierce fighters hardly wait at all) */
-        fire: w.fierce ? 0.4 + Math.random() * 0.8 : (w.type === 'grub' ? 3 : 1) + Math.random() * 2.5,
+        fire: w.fierce ? 0.4 + Math.random() * 0.8 : ((w.type === 'grub' ? 3 : 1) + Math.random() * 2.5) * Math.max(0.4, 1.1 - G.sector * 0.08),
         ...(w.fierce ? { fierce: 1 as const } : {}),
         /* yellow mines, violet hulks and lantern jellies hover ahead of you for a while; glider rays sweep
            across at a steady distance */
@@ -261,6 +338,16 @@ function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
 function stepEscape(e: Enemy, dt: number, roof: number | null) {
   const q = e.esc!;
   q.t += dt;
+  if (isArkIn(G.sector) && G.z > doorsAt(G.sector) - 200) {
+    /* (no way up in here: it opens its throttle and runs on down the ship) */
+    const f = Math.min(1, dt * 2);
+    e.ang = (e.ang ?? 0) * (1 - f);
+    e.ox += (Math.sign(e.ox) * 3 - e.ox) * f;
+    e.oy += (1.5 - e.oy) * f;
+    e.z += (G.v * (G.ease ?? 1) + 30 + q.t * 90) * dt;
+    if (e.z - G.z > 290 || q.t > 4) e.gone = 1;
+    return;
+  }
   if (q.hit === 'wall') {
     /* banked hard over, straight out into the crevasse wall */
     const s = Math.sign(e.ox) || 1;
@@ -316,7 +403,11 @@ function moveEnemies(dt0: number, on: boolean) {
   /* (a shot rock flashes for a moment) */
   for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt0);
   closeUp(dt0);
-  const roof = roofAhead(200);
+  /* (inside the Ark, fighters come through the bays and halls with you, and leave before a shaft) */
+  const inside = isArkIn(G.sector),
+    roof = inside ? null : roofAhead(200),
+    shaft = inside && G.L.zones.some((q) => q.b === 'tube' && q.z0 > G.z - 5 && q.z0 < G.z + 200);
+  stepDocks(dt0, on, crowd() >= crowdMax() - 1);
   stepArmour(dt0, on);
   for (const e of G.en) {
     /* a chilled enemy lives in slow time, and a frozen one hardly moves at all; one alight burns down by itself */
@@ -329,10 +420,17 @@ function moveEnemies(dt0: number, on: boolean) {
       else e.hp = Math.max(e.hp, 0.01);
       if (e.gone) continue;
     }
+    if (e.dk) {
+      e.t += dt;
+      e.hit = Math.max(0, e.hit - dt);
+      stepDocked(e, dt);
+      continue;
+    }
     if (isPlane(e.type) && !e.ap && !e.gone) {
       /* a tunnel or a hall ahead: enemy fighters never follow you under a roof. They break off and climb over it,
          but about one in three leaves it too late and hits the rock round the mouth */
-      if (!e.esc && roof != null) breakOff(e, Math.random() < 0.35 && e.z - G.z > 10 ? 'mouth' : undefined);
+      if (!e.esc && shaft) breakOff(e);
+      else if (!e.esc && roof != null) breakOff(e, Math.random() < 0.35 && e.z - G.z > 10 ? 'mouth' : undefined);
       /* and between mountains, now and then one misjudges its turn and flies into the wall */
       else if (!e.esc && isFlier(e.type) && e.life > 3 && Math.abs(e.ox) > 8 && e.oy < 22 && e.z - G.z > 25 && e.z - G.z < 130 && biomeAt(e.z) === 'canyon' && !hopAt(G.L, e.z + 60) && Math.random() < dt * 0.12)
         breakOff(e, 'wall');
@@ -494,7 +592,8 @@ function moveEnemies(dt0: number, on: boolean) {
       e.oy = e.by + Math.cos(e.t * 0.8 + e.ph) * 1.5;
       e.ang = -Math.cos(e.t * 1.25 + e.ph) * 0.5;
       if (biomeAt(e.z) === 'canyon') e.oy = clearY(e.ox, e.oy);
-      if (e.life > stay(e)) {
+      if (e.life > stay(e) && inside) breakOff(e);
+      else if (e.life > stay(e)) {
         e.by += dt * 18;
         e.ang = (e.bx < 0 ? 1 : -1) * 0.7;
         e.bx += (e.bx < 0 ? -1 : 1) * dt * 12;
@@ -750,6 +849,17 @@ function steerSide(vertical = false) {
   return aimX() > W * 0.62 ? 1 : aimX() < W * 0.38 ? -1 : 0;
 }
 
+/** on the rail your craft floats a little toward wherever you aim, and eases back as your aim comes back to the middle: how far, across
+    and up (half that in a headset, and slower; not at all with Reduce motion). It never adds to a dodge, a roll or a drift you're steering */
+const FLOAT: V2 = [2.8, 1.3];
+function floatWant(): V2 {
+  if (S.calm || mode !== 'play' || G.brl || G.dhold || G.dodge > 0 || G.af || G.fin || Math.abs(G.lean || 0) > 0.05 || Math.abs(G.fk || 0) > 0.2) return [0, 0];
+  const k = vr.on ? 0.5 : 1,
+    /* (nothing in the middle third, so small corrections don't move you) */
+    past = (v: number) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - 0.2) / 0.6);
+  return [past((aimX() / W) * 2 - 1) * FLOAT[0] * k, -past((aimY() / H) * 2 - 1) * FLOAT[1] * k];
+}
+
 /** how far the mech drifts toward a fork's branch before the split (at most this far) */
 const FORK_PULL = 4.5;
 /** the drift toward a fork's branch, as [across, up]: steering eases you toward a branch as the fork comes up (the
@@ -952,11 +1062,29 @@ export function update(dt: number, rdt: number) {
   if (G.dive) {
     const s = G.dive.s;
     if (stepDive(dt)) enterCave(s);
-  } else if (!air) G.z += G.v * (G.ease ?? 1) * dt;
+  } else if (!air) {
+    /* (the run into the Ark Citadel) */
+    if (isArkIn(G.sector) && !G.fin) {
+      const to = !G.flee && G.z < bayAt(G.sector) ? DASH : 1;
+      G.ease = (G.ease ?? 1) + (to - (G.ease ?? 1)) * Math.min(1, dt * 1.4);
+    }
+    G.z += G.v * (G.ease ?? 1) * rush() * dt;
+  }
+  if (G.flee && stepFlee(rdt)) {
+    G.flee = null;
+    sectorWon();
+    /* (no flight home this time: straight on, so the lights come back up) */
+    if (!G.fin) G.afk = 0;
+    $('#hud').style.opacity = '';
+    return;
+  }
+  if (!air && !G.boss) lost();
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
   if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
   if (!air) spawn();
+  if (!air && on) stepStay(dt);
+  if (!air && on) fillIn(dt);
   moveEnemies(dt, on);
   if (!air) stepTrain(dt, on);
   if (!air) stepNavy(dt, on);
@@ -988,17 +1116,14 @@ export function update(dt: number, rdt: number) {
       /* in a dogfight a shot can come from any side: it hits you if it passes close, wherever you are */
       if (airHit(b, on)) b.gone = 1;
     } else if (b.z <= G.z + 0.6) {
-      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0)) < (b.fan ? 5.5 : 3.2)) hurt();
+      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0) - (G.flo?.[1] ?? 0)) < (b.fan ? 5.5 : 3.2)) hurt();
       b.gone = 1;
     }
   }
   stepRollWarn(dt);
   for (const b of G.bo) {
     b.t += rdt;
-    if (b.o && live(b.o) && !b.o.ff) {
-      b.x1 = b.o.sx;
-      b.y1 = b.o.sy;
-    }
+    /* (a shot keeps to the line it was fired on: it never turns to follow what it's going to hit) */
     if (b.t >= b.dur) {
       b.done = 1;
       if (on) landBolt(b);
@@ -1045,13 +1170,17 @@ export function update(dt: number, rdt: number) {
         : G.dodge > 0
           ? G.tdir * 4.5
           : 0;
-    G.off = (G.off || 0) + (tgt - (G.off || 0)) * Math.min(1, rdt * (G.brl ? 10 : 16));
+    G.slip = (G.slip || 0) + (tgt - (G.slip || 0)) * Math.min(1, rdt * (G.brl ? 10 : 16));
+    const flo = (G.flo ??= [0, 0]),
+      fw = floatWant();
+    for (const i of [0, 1] as const) flo[i] += (fw[i] - flo[i]) * Math.min(1, rdt * (vr.on ? 1.4 : 2.4));
+    G.off = G.slip + flo[0];
     /* with a hidden path coming up, the craft drifts the way you steer, further the closer the wall gets */
     const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 4));
     /* and with a fork coming up, toward the branch you're steering for */
     const fd = forkDrift(rdt);
     G.dx = G.off + ln * 4 + fd[0];
-    G.dy = fd[1];
+    G.dy = fd[1] + flo[1];
     /* a true barrel roll spins the view once round (not with Reduce motion; in VR, vr/vr.ts turns you instead) */
     if (G.brl) {
       G.brl.t += rdt;
@@ -1059,7 +1188,7 @@ export function update(dt: number, rdt: number) {
     }
     G.brlCool = Math.max(0, (G.brlCool ?? 0) - rdt);
     const spin = G.brl && !S.calm && !vr.on && S.rolls === 'true' ? -G.brl.dir * Math.PI * 2 * ease(G.brl.t / ROLL_T) : 0;
-    G.droll = (S.calm ? 0 : (-G.off / 4.5) * 0.45 - ln * 0.14) + spin;
+    G.droll = (S.calm ? 0 : (-G.slip / 4.5) * 0.45 - flo[0] * 0.025 - ln * 0.14) + spin;
   }
   G.inv = Math.max(0, G.inv - dt);
   G.hurt = Math.max(0, G.hurt - rdt);
@@ -1088,6 +1217,8 @@ export function update(dt: number, rdt: number) {
   if (!air) stepEscort(dt, on);
   if (G.orb || !air) stepOrb(dt, on);
   stepKrak(dt, on);
+  stepWidow(dt, on);
+  if (!air) stepWreck(dt);
   if (!air) stepArtillery(dt, on);
   stepTowers(dt, rdt, on);
   stepPacks(dt, on);
@@ -1120,7 +1251,7 @@ export function update(dt: number, rdt: number) {
       const zb = biomeAt(G.z + 20);
       if (zb !== G.zb) {
         if (G.zb && !G.boss) {
-          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : BIOME[zb];
+          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : zb === 'tube' && isArkIn(G.sector) ? 'Service shaft' : BIOME[zb];
           popText(W / 2, 96, place, P()[0]);
           announce(`Entering ${place}.`);
         }
@@ -1135,12 +1266,12 @@ export function update(dt: number, rdt: number) {
     const clear = !air && !G.clFor && Math.abs(G.lift || 0) < 1 && !obstacleNear();
     if (clear && !G.boss && !G.cave && !G.dfOnly && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
     if (G.dfOnly && !air && G.z >= G.L.len) railAgain();
-    if (clear && !G.boss && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
+    if (clear && !G.boss && !G.flee && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;
       /* (the Gyre rolls in first, and is fought from where it stops) */
       /* (and the Kraken is there already, closing up as you reach it) */
       const kind = BORDER[(G.sector - 1) % BORDER.length],
-        ball = kind === 'kraken' ? krakenReady() : arrived();
+        ball = kind === 'kraken' ? krakenReady() : kind === 'widow' || kind === 'ironclad' || kind === 'bastion' || kind === 'leviathan' ? widowReady() : arrived();
       if (kind === 'kraken') ball && startBoss(false, ball);
       else if (kind !== 'gyre' || ball) startBoss(false, ball);
       else if (!G.orb) arrive();

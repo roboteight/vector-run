@@ -28,6 +28,7 @@ import { BOATS, drawBoat, FOE_BOATS, OUR_BOATS, OUR_COL } from '../render/boats'
 import { Solid } from '../render/solid';
 import { drawTurret, FORT_COL, fortress } from '../render/navy';
 import { FORT_GUNS } from '../game/navyShape';
+import { drawMothership, MS } from '../render/mothership';
 import { startHangar } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
@@ -63,7 +64,7 @@ function from(at: V3, dist: number, yaw: number, tilt: number, draw: () => void)
 /** the pose every still picture is drawn at */
 const STILL_T = 0.6;
 /** the cards that take a wide strip instead of a square */
-const WIDE = new Set(['worm', 'dragon', 'eel', 'warden', 'train', 'carrier']);
+const WIDE = new Set(['worm', 'dragon', 'eel', 'warden', 'train', 'carrier', 'mothership']);
 /** a still's file name, shared by the generator and the page */
 const stillName = (id: string, loop = 0, open = false, reach = false) =>
   `${id}${id in BDEF ? '-' + ['base', 'prime', 'omega'][loop] : ''}${open ? '-open' : ''}${reach ? '-reach' : ''}`;
@@ -317,6 +318,27 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
     G.cv = null;
   };
 }
+/** something far too big for the cards' usual distance: life size and level in the big viewer (its bow your way), scaled down on its card */
+const giant = (k: number, card: number, r: number, yaw: number, tilt: number, up: number, draw: (m: Solid, t: number) => void) => (t: number, col?: string) => {
+  /* (only the big viewer says what colour it's showing) */
+  const life = !!col,
+    s = life ? k : card,
+    z = life ? 600 : 60,
+    m = new Solid((p) => [-p[0] * s, p[1] * s, z - p[2] * s]);
+  m.size = s;
+  const go = () => {
+    draw(m, t);
+    m.paint();
+  };
+  if (life) go();
+  else from([0, up, 60], reach(r), yaw + Math.sin(t * 0.3) * 0.25, tilt, go);
+};
+/** 0 to 1 and back over T seconds, resting at each end */
+const swing = (t: number, T: number) => Math.max(0, Math.min(1, 0.5 - 0.9 * Math.cos(((t + T * 0.32) / T) * 6.2832)));
+/* the mothership, its bow doors sliding open and shut */
+ENEMY.mothership = giant(MS, 0.42, 8, -0.8, 0.26, 0, (m, t) => drawMothership(m, t, { door: swing(t, 16) }));
+/* what lives inside it: her armour comes away, she opens her jaws and fires, then she folds her wings and it all begins again */
+/* the satellite: it opens, charges, fires and folds away again */
 {
   const b: Bullet = { x: 0, y: 0, z: 2.2, vx: -3, vy: 1.5, vz: -16, t: 0, hp: 1, hit: 0 };
   ENEMY.bul = (t) => {
@@ -345,6 +367,8 @@ const FRAME: Record<BossKind, [number, number]> = {
   juggernaut: [42, 0],
   leviathan: [50, -4],
   warmachine: [66, 0],
+  nightfall: [150, 0],
+  matriarch: [112, 4],
 };
 /** a boss in the given version (0 base, 1 Prime, 2 Omega) */
 function makeBoss(kind: BossKind, loop: number): Boss {
@@ -401,6 +425,7 @@ function drawBoss(c: BossCard, t: number) {
   B.rot = t * 0.35;
   B.rot2 = -t * 0.5;
   B.open = c.open ? 1 : 0;
+  if (c.kind === 'matriarch') B.jw = c.open ? 1 : 0.35;
   if (c.kind === 'kraken') {
     B.cleft = B.open;
     B.crip = c.open ? 'down' : undefined;

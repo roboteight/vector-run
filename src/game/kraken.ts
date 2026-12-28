@@ -19,6 +19,7 @@ import { guideFor, BEAK, FRONT, armRoot, grabbers, HOVER, isArm, krakenPos, spar
 import { levSplash } from './boss';
 import { flyIn } from './open';
 import { detonate } from './nuke';
+import { startCut } from './strikeCut';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -83,6 +84,11 @@ export function krakenMove(b: Boss, f: AirFight, dt: number): number {
     b.ram = b.grb = undefined;
     b.gr = 0;
     if (b.phase === 'die') return b.hgt ?? 3;
+  }
+  /* dev only: ?film=1 takes its arms off as the fight starts */
+  if (import.meta.env.DEV && !b.crip && b.phase === 'fight' && b.t > 2 && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film')) {
+    for (const g of b.segs) if (isArm(g.i)) g.gone = 1;
+    armOff(b);
   }
   if (b.crip) return wreck(b, f, dt);
   if (b.ram) return ramming(b, f, dt);
@@ -310,19 +316,26 @@ function wreck(b: Boss, f: AirFight, dt: number): number {
   if (was < 1 && b.cleft >= 1) release(b);
   if (b.dr && b.phase === 'fight') {
     drone(b, f, dt);
-    guide(b, dt);
+    /* (a beat to see it get out; then the film, with the countdown waiting) */
+    if (b.film != null) {
+      if ((b.film -= dt) <= 0) {
+        b.film = undefined;
+        startCut(b.at![0], f.ground, b.at![1]);
+      }
+    } else guide(b, dt);
   }
   return b.hgt;
 }
 function release(b: Boss) {
   const p = bWorld(0, 22, 0, 0),
     /* (it's lightly built: just over a quarter of what the reactor would have taken, or an eighth of a Prime's) */
-    less = b.core.hp * (b.loop ? 0.88 : 0.72);
+    less = b.loop ? b.core.hp * 0.88 : Math.max(0, b.core.hp - 30);
   b.core.hp -= less;
   b.core.max -= less;
   b.total -= less;
   b.dr = { p, v: [0, 14, 0], yaw: b.yaw ?? 0, pitch: 0, bank: 0, a: b.yaw ?? 0, t: 0 };
   b.sky = { t: 0, said: guideFor(b) };
+  b.film = 1.3;
   flyIn(b.loop ? 4 : 3);
   popText(W / 2, H * 0.2, 'Shoot down the drone!', look.core, 2.8);
   announce(`It has split open and launched a drone, which is guiding a satellite strike onto this spot. Shoot the drone down within ${guideFor(b)} seconds.`);
@@ -377,13 +390,13 @@ function guide(b: Boss, dt: number) {
   if (s.hit == null) {
     s.t += dt;
     const left = guideFor(b) - s.t;
-    for (const n of [15, 10, 5])
+    for (const n of [5, 3])
       if (left <= n && s.said > n) {
         s.said = n;
         popText(W / 2, H * 0.2, `Satellite strike in ${n}!`, look.core, 1.6);
         announce(`Satellite strike in ${n} seconds. Shoot the drone.`);
         tone(520, 780, 0.35, 'square', 0.05);
-        if (n === 10) radio('copilot', 'Ten seconds!', 'Take out that drone!');
+        if (n === 5) radio('copilot', 'Five seconds!', 'Take out that drone!');
       }
     if (left > 0) return;
     s.hit = 0;

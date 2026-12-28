@@ -9,6 +9,7 @@ import { boom, popText } from '../render/fx';
 import { S as PS } from '../settings';
 import { G } from '../state';
 import { H, W } from '../config';
+import { BORDER } from './bossShape';
 import type { Enemy, V3 } from '../types';
 import { hush, radio, type Who } from '../ui/radio';
 import { CRACK_T, TOPPLE_T } from './cityShape';
@@ -120,7 +121,7 @@ function topple(dt: number) {
   }
 }
 function fighters() {
-  const n = 4 + Math.min(2, Math.floor((G.sector - 1) / 13));
+  const n = 4 + Math.min(2, Math.floor((G.sector - 1) / BORDER.length));
   return Array.from({ length: n }, (_, i): Enemy => {
     /* (out to either side, so you can see what they've done) */
     const x = (i % 2 ? 1 : -1) * (13 + Math.floor(i / 2) * 6),

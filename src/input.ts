@@ -6,7 +6,8 @@ import { CODE_MAX, CODES } from './game/cheats';
 import { boost, thrust } from './game/airfight';
 import { pressFollow } from './game/follow';
 import { barrelRoll, dodge, nova } from './game/combat';
-import { cycleSpecial, fireSpecial, toggleDeflector } from './game/special';
+import { cycleSpecial, fireSpecial, pickSpecial, toggleDeflector } from './game/special';
+import { onPick } from './ui/revolver';
 import { S, save } from './settings';
 import { G, inp, mode } from './state';
 import { callAirstrike, callSatellite } from './game/support';
@@ -248,6 +249,10 @@ export function initInput() {
   });
   $('#spsw').addEventListener('click', () => {
     cycleSpecial();
+    scr.focus({ preventScroll: true });
+  });
+  onPick((k) => {
+    pickSpecial(k);
     scr.focus({ preventScroll: true });
   });
   $('#dodge').addEventListener('click', () => {

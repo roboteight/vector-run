@@ -413,6 +413,6 @@ export function spiderFire(b: Boss, alive: BossSeg[], bare: boolean) {
     } else for (let k = 0; k < 5; k++) rip.push({ at: b.t + 0.2 + k * 0.24, i, k: k % 4, sp: (Math.random() - 0.5) * 24 });
   });
   /* (on the ground it fires faster, not slower) */
-  b.fireT *= b.crip === 'down' ? 0.65 : 0.9;
+  b.fireT *= b.crip === 'down' ? 0.8 : 1.1;
 }
 export const spiderTall = (b: Boss) => heightOf(b) * (b.S || 1);

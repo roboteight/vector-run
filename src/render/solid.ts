@@ -114,7 +114,7 @@ export class Solid {
       edge = this.hot ? HIT : (o.edge ?? col),
       lw = o.lw ?? 1,
       a = (o.a ?? 1) * this.al,
-      far = cm[2] > 170 && !rec.full,
+      far = cm[2] > 170 * Math.max(1, this.size * 0.6) && !rec.full,
       P = (u: number, v: number): V3 => {
         const l = (i: number, e: number, t: number) => pts[i].map((x, j) => x + (pts[e][j] - x) * t) as V3,
           b = l(0, 1, u),
@@ -126,7 +126,7 @@ export class Solid {
       const e: number[] = [];
       for (let i = 0; i < cam.length; i++) e.push(i, (i + 1) % cam.length);
       /* (hundreds of short edges close together: no glow, and dimmer with distance, or a column of trucks burns out to white) */
-      const k = Math.max(rec.all ? 0.3 : this.low, Math.min(0.75, 24 / Math.max(1, rec.all ? Math.hypot(...cm) : cm[2])));
+      const k = Math.max(rec.all ? 0.3 : this.low, Math.min(0.75, (24 * Math.max(1, this.size * 0.25)) / Math.max(1, rec.all ? Math.hypot(...cm) : cm[2])));
       rec.parts.push({ v: cam, e, col: edge, lw: lw / 2, k, quiet: 1, solid: false, ...(a > 0.7 ? { faces: [cam.map((_, i) => i)], fill } : {}) });
       for (const l of det) if (rec.all || l.every((c) => c[2] > NEAR)) rec.parts.push(polyPart(l, edge, o.dw ? o.dw / 2 : 0.25, { k: o.dw ? k : k * 0.5, quiet: 1 }));
       return;

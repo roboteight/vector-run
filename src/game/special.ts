@@ -247,6 +247,17 @@ export function fireSpecial() {
   }
 }
 
+/** select this special weapon, from the wheel */
+export function pickSpecial(k: SpecialKind): boolean {
+  if (mode !== 'play' || !G.sp[k]) return false;
+  G.ssel = k;
+  /* a hand swap spins the revolver and clicks a chamber into place */
+  showRevolver();
+  tone(1800, 1200, 0.04, 'square', 0.05);
+  tone(900, 700, 0.05, 'square', 0.04, 0.05);
+  announce(`${SPEC[k].name} selected, ${G.sp[k]} left.`);
+  return true;
+}
 /** select the next special weapon that has ammunition; quiet skips the announcement */
 export function cycleSpecial(quiet = false): boolean {
   if (mode !== 'play') return false;
@@ -255,15 +266,10 @@ export function cycleSpecial(quiet = false): boolean {
     const k = SPECIALS[(start + i) % SPECIALS.length];
     if (G.sp[k] > 0) {
       if (k !== G.ssel || !quiet) {
-        G.ssel = k;
-        if (quiet) popText(W / 2, H - 120, `${SPEC[k].name} ×${G.sp[k]}`, GUN, 1);
-        else {
-          /* a hand swap spins the revolver and clicks a chamber into place */
-          showRevolver();
-          tone(1800, 1200, 0.04, 'square', 0.05);
-          tone(900, 700, 0.05, 'square', 0.04, 0.05);
-          announce(`${SPEC[k].name} selected, ${G.sp[k]} left.`);
-        }
+        if (quiet) {
+          G.ssel = k;
+          popText(W / 2, H - 120, `${SPEC[k].name} ×${G.sp[k]}`, GUN, 1);
+        } else pickSpecial(k);
       }
       return true;
     }
@@ -320,7 +326,7 @@ export function deflect() {
 /** how much of a forcefield's strength a nuke takes: all of it through sector 5, then 8% less a sector, down to 60% */
 const NUKE_GATE = () => (G.sector <= 5 ? 1 : Math.max(0.6, 1 - (G.sector - 5) * 0.08));
 
-function detonate() {
+export function detonate() {
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
   for (const b of G.bul) b.gone = 1;
   /* the blast clears the whole field: rocks break open (dropping anything hidden in them), and any forcefield in
@@ -344,7 +350,7 @@ function detonate() {
     }
   /* towers in sight take the same share of their strength as a forcefield */
   for (const t of G.L.towers)
-    if (t.tall && live(t)) {
+    if (live(t)) {
       t.hp -= t.max * pow;
       t.hit = 0.25;
       if (t.hp <= 0.01) kill(t);
@@ -359,7 +365,9 @@ function detonate() {
     G.boss.fireT = Math.max(G.boss.fireT, 2);
     for (const g of G.boss.segs)
       if (!g.gone) {
-        g.hp -= 14;
+        /* (never more than two fifths of what any part of it started with: a nuke weakens a boss, it doesn't take it apart) */
+        g.full ??= g.hp;
+        g.hp -= Math.min(14, g.full * 0.4);
         g.hit = 0.25;
         if (g.hp <= 0 && g.sx != null) kill(g);
       }

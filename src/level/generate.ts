@@ -6,13 +6,14 @@ import { rng } from './rng';
 import { crossing, FL, LC, OPEN_SKY, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
-import { type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { IRON_VIEW, type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { orbsIn } from './orbs';
 import { isKraken, krakGood, placeKraks } from './kraks';
 import { crashAt } from './crash';
 import { bridgeIn, convoyIn, onConvoy, reserveConvoy, settleConvoy } from './convoy';
 import { inValley, reserveValleys, settleValleys, valleyRoom } from './valley';
 import { CITY_OFF } from './rules';
+import { isArkIn, isOrbit, orbital } from './orbit';
 import { besieged, buildCity, districts, isCity, roadSide, smallCity } from './city';
 
 /** how far the railway runs on after the train's battle, and after a train you overtake */
@@ -22,6 +23,7 @@ const TRAIN_ON = 500,
 /** a sector's layout, always the same for a seed: the first one tried that keeps to every rule in rules.ts (or, should
     none of them, the one that comes closest) */
 export function level(seed: number, n: number, sky = false): Level {
+  if (!sky && (isOrbit(n) || isArkIn(n))) return orbital(build(seed, 3, null, [], true), seed, n);
   const L = pickLevel(seed, n, sky);
   if (!sky) {
     L.orbs = orbsIn(L, n);
@@ -30,10 +32,19 @@ export function level(seed: number, n: number, sky = false): Level {
   }
   return L;
 }
+/** (the Ironclad's sector, and the Bastion's) is its last stretch really open: no city, tunnel, fork, hidden path or carrier to hide it coming in? */
+const viewGood = (L: Level) => {
+  if (!L.tail) return true;
+  for (let z = tail(L) + 40; z < L.len; z += 20) if (zoneAt(L, z) !== 'field') return false;
+  return !L.forks.some((f) => f.zc + FL > tail(L)) && !L.secrets.some((q) => q.to > tail(L) - 40) && !L.carriers.some((c) => c > tail(L) - spdOf(9) * 6);
+};
 /** the shortest a landscape can be. Battles, trains and convoys cut the land up, and what's left over between them can be a scrap a few
     units long: ground that dropped away and came straight back up for no reason */
 const SCRAP = 200;
-const lengthOf = (L: Level, i: number) => (L.zones[i].z0 < L.len - 200 ? Math.min(L.len - 200, L.zones[i + 1]?.z0 ?? Infinity) : (L.zones[i + 1]?.z0 ?? Infinity)) - L.zones[i].z0;
+/** where the last stretch begins, that leads up to the boss: open ground, with nothing else built on it. (The Ironclad comes racing in from the horizon, and the Bastion marching, so
+    theirs needs a good long view) */
+const tail = (L: Level) => L.len - (L.tail ?? 200);
+const lengthOf = (L: Level, i: number) => (L.zones[i].z0 < tail(L) ? Math.min(tail(L), L.zones[i + 1]?.z0 ?? Infinity) : (L.zones[i + 1]?.z0 ?? Infinity)) - L.zones[i].z0;
 /** of these stretches, the ones with room for a landscape of their own (or all of them, if none has) */
 const roomy = (L: Level, ok: number[]) => {
   const big = ok.filter((i) => lengthOf(L, i) >= SCRAP);
@@ -49,12 +60,12 @@ function tidy(L: Level) {
       p = L.zones[i - 1],
       x = L.zones[i + 1];
     /* (where the boss comes in, everything is ground it can fight over: a scrap there goes with what follows it) */
-    const last = q.z0 >= L.len - 200;
+    const last = q.z0 >= tail(L);
     if (lengthOf(L, i) >= SCRAP || q.z0 > L.len + 4000 || (!p && !x) || L.forks.some((f) => f.zc + FL > q.z0 && f.zc < (x?.z0 ?? Infinity))) {
       i++;
       continue;
     }
-    q.b = p && !last && (open(p.b) === open(q.b) || !x || x.z0 >= L.len - 200 || open(x.b) !== open(q.b)) ? p.b : x!.b;
+    q.b = p && !last && (open(p.b) === open(q.b) || !x || x.z0 >= tail(L) || open(x.b) !== open(q.b)) ? p.b : x!.b;
     join();
     i = Math.max(0, i - 1);
   }
@@ -82,8 +93,8 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
   let best: Level | null = null,
     least = Infinity;
   const ex = extrasOf(seed, n),
-    /* (the Kraken's sector has enough going on without a convoy) */
-    con = !sky && !isKraken(n) && convoyIn(seed, n);
+    /* (the Kraken's sector has enough going on without a convoy, and one would hide the Ironclad coming in) */
+    con = !sky && !isKraken(n) && BORDER[(n - 1) % BORDER.length] !== 'ironclad' && convoyIn(seed, n);
   /** good, but its convoy lost its road to something else: kept in case no other layout has room */
   let spare: Level | null = null;
   const wantBr = con && bridgeIn(seed, n);
@@ -99,10 +110,10 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
       districts(L, s, n);
       L.city = buildCity(L, s, n);
       bad = broken(L, n).length;
-      if (!bad && (!con || (L.convoy && (!wantBr || L.convoy.br)))) return L;
-      if (!bad) spare ??= L;
+      if (!bad && viewGood(L) && (!con || (L.convoy && (!wantBr || L.convoy.br)))) return L;
+      if (!bad && (!spare || (!viewGood(spare) && viewGood(L)))) spare = L;
     }
-    if (spare && a >= 70) return spare;
+    if (spare && a >= 70 && viewGood(spare)) return spare;
     if (bad < least) {
       best = L;
       least = bad;
@@ -156,6 +167,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     carriers: [],
     extras,
     ...(sky ? { sky: 1 as const } : {}),
+    ...(!sky && BORDER[(n - 1) % BORDER.length] === 'ironclad' ? { tail: Math.round(v * IRON_VIEW) } : {}),
+    ...(!sky && BORDER[(n - 1) % BORDER.length] === 'bastion' ? { tail: Math.round(v * 13) } : {}),
   };
   const extra = (e: Extra) => extras.includes(e),
     town = isCity(n);
@@ -216,7 +229,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       OPEN: Biome[] = town ? ['city'] : bd.sea ? ['lake'] : ground ? ['field'] : ['field', 'canyon', 'lake'],
       shut = (b: Biome) => !OPEN.includes(b),
       or = rng(seed + n * 7919 + 808),
-      start = L.len - 200;
+      start = tail(L);
     let at = L.zones.findIndex((q) => q.z0 >= start);
     if (at < 0) at = L.zones.length;
     if (shut(L.zones[at - 1].b) && L.zones[at]?.z0 !== start) L.zones.splice(at, 0, { z0: start, b: L.zones[at - 1].b });
@@ -296,7 +309,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
       z0 = z - 130;
     L.fleet = { z, end, open: end + 120 };
     L.sea = { z0, forts: [], ships: [], br: Math.round(end + v * (9 + br() * 2)) };
-    L.zones = L.zones.filter((q) => q.z0 < z0 || q.z0 > L.len - 200);
+    L.zones = L.zones.filter((q) => q.z0 < z0 || q.z0 > tail(L));
     L.zones.push({ z0, b: 'lake' });
     L.zones.sort((p, q) => p.z0 - q.z0);
     L.forks = L.forks.filter((f) => f.zc + FL + 30 < z0);
@@ -311,7 +324,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   /* the Gyre rolls about in the open all through its sector, so that's mostly open ground: no crevasses on the way to its battle, and hardly
      anything but open ground after it */
   if (!town && L.train && !L.train.pass && isDry(n)) {
-    for (const q of L.zones) if (q.z0 > 0 && q.z0 < L.len - 200 && (q.b === 'canyon' || (q.z0 >= L.train.open && q.b !== 'tube'))) q.b = 'field';
+    for (const q of L.zones) if (q.z0 > 0 && q.z0 < tail(L) && (q.b === 'canyon' || (q.z0 >= L.train.open && q.b !== 'tube'))) q.b = 'field';
   }
   /* the Kraken goes by under the water on its way to where it's fought: a long lagoon before the train, and water most of the way after it */
   if (isKraken(n) && L.train) {
@@ -335,17 +348,17 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     /* (its forks come before the train) */
     if (L.forks.some((f) => f.zc < a)) L.forks = L.forks.filter((f) => f.zc + FL + 30 <= on);
     if (!L.forks.some((f) => f.zc + FL + 30 > on)) {
-      L.zones = L.zones.filter((q) => q.z0 < on || q.z0 > L.len - 200);
+      L.zones = L.zones.filter((q) => q.z0 < on || q.z0 > tail(L));
       L.zones.push({ z0: on, b: 'lake' });
       L.zones.sort((p, q) => p.z0 - q.z0);
     }
-    for (const q of L.zones) if (q.z0 >= L.len - 200) q.b = 'lake';
+    for (const q of L.zones) if (q.z0 >= tail(L)) q.b = 'lake';
   }
   /* every sector (but the Gyre's) has at least one lagoon for its giant eel: if none came up, an open stretch floods. This runs
      after the forks, which lengthen their tunnels and push later stretches along, and never touches a tunnel.
      Next to another lagoon it simply makes one long lagoon */
   {
-    const inSector = (i: number) => L.zones[i].z0 < L.len - 200 && !(L.mid && L.zones[i].z0 >= L.mid.z - 150 && L.zones[i].z0 < L.mid.open) && !(L.train && L.zones[i].z0 >= L.train.z - 170 && L.zones[i].z0 < L.train.open);
+    const inSector = (i: number) => L.zones[i].z0 < tail(L) && !(L.mid && L.zones[i].z0 >= L.mid.z - 150 && L.zones[i].z0 < L.mid.open) && !(L.train && L.zones[i].z0 >= L.train.z - 170 && L.zones[i].z0 < L.train.open);
     if (!town && !isDry(n) && !L.zones.some((q, i) => q.b === 'lake' && inSector(i))) {
       const lr = rng(seed + n * 7919 + 303),
         ok = L.zones.map((_, i) => i).filter((i) => i > 0 && inSector(i) && L.zones[i].b !== 'tube');
@@ -382,7 +395,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
   }
   /* in most sectors a crevasse runs on through the open ground next to it, long enough to cross into the next valley */
   if (!town && rng(seed + n * 7919 + 2424)() < 0.85) {
-    const end = (i: number) => Math.min(L.len - 200, L.zones[i + 1]?.z0 ?? L.len),
+    const end = (i: number) => Math.min(tail(L), L.zones[i + 1]?.z0 ?? L.len),
       busy = (i: number) => battles(L).some((q) => end(i) > q.z - 170 && L.zones[i].z0 < q.open);
     for (let i = 0; i < L.zones.length; i++) {
       if (L.zones[i].b !== 'canyon' || L.zones[i].z0 > L.len - 500 || busy(i)) continue;
@@ -814,6 +827,30 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     delete L.flight;
   }
   shape(L, n, v, hard);
+  L.hush = L.tail ?? (L.sea ? Math.round(v * 14) : undefined);
+  if (L.hush) {
+    /* (and nothing else going on while it does: just a few light enemies) */
+    const z0 = L.len - L.hush,
+      by = (z: number) => z < z0;
+    /* (a few light ones, so there's always something to shoot, but never a crowd in front of it) */
+    let last = -Infinity;
+    L.waves = L.waves.filter((w) => {
+      if (w.type === 'pu' || w.z < z0) return true;
+      if (w.z - last < v * 3.2 || !['orb', 'grub', 'imp', 'wisp', 'raider'].includes(w.type)) return false;
+      last = w.z;
+      w.offs = w.offs.slice(0, 3);
+      return true;
+    });
+    /* (nothing big, and no fighters, still in front of you as the Leviathan comes up: a few small things instead) */
+    if (L.sea)
+      for (const [i, w] of L.waves.entries())
+        if (w.z > z0 - v * 9 && !['pu', 'orb', 'grub', 'imp', 'wisp'].includes(w.type)) L.waves[i] = { z: w.z, type: i % 2 ? 'wisp' : 'grub', offs: [[-6, 1], [0, 3], [6, 1]] };
+    L.gates = L.gates.filter((g) => by(g.z));
+    L.towers = L.towers.filter((t) => by(t.z));
+    L.allies = L.allies.filter((z) => by(z + v * 12));
+    /* (and no ships where the Leviathan comes up) */
+    if (L.sea) L.sea.ships = L.sea.ships.filter((q) => q.z < L.len - 60);
+  }
   placeCarriers(L, seed, n, v);
   /* the reward after the main event: a weaving run of crystals with power-ups along it, and nothing in your way */
   const b0 = battles(L)[0],
@@ -873,7 +910,7 @@ function placeFlags(L: Level, v: number) {
     bs = battles(L),
     ok = (z: number) =>
       z > 150 &&
-      z < L.len - 200 &&
+      z < tail(L) &&
       !L.forks.some((f) => z > f.zc - 50 && z < f.zc + FL + 20) &&
       !L.gates.some((g) => z > g.z - gap && z < g.z + 40) &&
       !bs.some((b) => z > b.z - 10 && z < b.end + 10),
@@ -1075,7 +1112,8 @@ function placeTowers(L: Level, seed: number, n: number) {
       x = (tr() - 0.5) * 4,
       h = tall ? 20 + tr() * 8 : 6 + tr() * 3,
       /* (very tough, so climbing over is the better answer: bringing one down takes sustained heavy fire) */
-      max = tall ? 60 + n * 6 : 0,
+      /* (a low one is an enemy gun post: a couple of seconds' fire, or climb it) */
+      max = tall ? 60 + n * 6 : Math.round(12 + n * 1.5),
       t: Tower = { tw: 1, z, d, x, hw, h, tall, max, hp: max, hit: 0, seed: Math.floor(tr() * 1e6) };
     L.towers.push(t);
     if (tall) {

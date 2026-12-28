@@ -10,11 +10,11 @@ import { G } from '../state';
 import type { Enemy } from '../types';
 
 /** the last sector with its own setting: any after it are as bold */
-export const LAST = 27;
+export const LAST = 29;
 /** aggression by sector, 0 (all run) to 1 (none do). Sector 1 first: tune any of them by hand */
 export const AGGRESSION = [
-  /* the 13 bosses' first round */
-  0.35, 0.38, 0.41, 0.44, 0.47, 0.5, 0.52, 0.55, 0.58, 0.6, 0.63, 0.65, 0.68,
+  /* the 15 bosses' first round */
+  0.35, 0.38, 0.41, 0.44, 0.47, 0.5, 0.52, 0.55, 0.58, 0.6, 0.63, 0.65, 0.68, 0.8, 0.85,
   /* their second */
   0.7, 0.72, 0.74, 0.77, 0.79, 0.81, 0.84, 0.86, 0.88, 0.9, 0.92, 0.94, 0.96,
   /* and the last sector of all */
@@ -23,7 +23,7 @@ export const AGGRESSION = [
 export const aggression = (n = G.sector) => AGGRESSION[Math.max(1, Math.min(LAST, n)) - 1];
 
 /* (nobody runs while a boss is still fighting) */
-const steady = (e: Enemy) => (!!G.af?.bs && G.boss?.phase === 'fight') || e.type === 'pu' || e.gv?.con != null || e.gw != null || !!e.wd || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
+const steady = (e: Enemy) => (!!G.af?.bs && G.boss?.phase === 'fight') || e.type === 'pu' || e.gv?.con != null || e.gw != null || !!e.dk || !!e.wd || !!e.grp || !!e.drop || !!e.sub || !!e.esc || !!e.fierce || e.type === 'kami' || e.type === 'manta' || !!e.gone;
 let toldAt = -1e9;
 
 function run(e: Enemy) {

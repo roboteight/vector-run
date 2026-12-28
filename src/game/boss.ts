@@ -6,6 +6,9 @@ import { stepList } from './list';
 import { isCBox, isCGat } from './crowShape';
 import { isKneeGun } from './warShape';
 import { vesperAim, vesperFire } from './vesper';
+import { arkChase, arkGat, isArk, matronAim, matronFire, nightAim, nightFire } from './ark';
+import { ARK_AT, NIGHT_AT } from './arkShape';
+import { startFlee } from './flee';
 import { isVGun, isVPod } from './vesperShape';
 import { CLOUD_T } from './bastionShape';
 import { bastionAim, bastionAllies, bastionBrace, bastionDead, bastionFall, bastionFire } from './bastion';
@@ -41,7 +44,7 @@ import { isHead } from './hydraShape';
 import { reaperAim, reaperFire } from './reaper';
 import { jointOff, kneesLeft, legCheck, legOff, spiderAim, spiderFire } from './spider';
 import { isLeg } from './spiderShape';
-import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe } from './open';
+import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe, lobAt } from './open';
 import { warAim, warDoing, warFire } from './warOpen';
 import { T } from './trophies';
 
@@ -60,9 +63,11 @@ export function startBoss(mid = false, from: Boss | null = null) {
   look.col = def.col;
   look.core = def.core;
   look.name = def.name + (loop === 1 ? ' Prime' : loop > 1 ? ' Omega' : '');
+  /* (the Storm Crow, back after you drove it off, has the guns fitted that its Prime carries) */
+  const rearmed = kind === 'stormcrow' && !mid;
   /* (tougher if you turn up with the big cannons and a chest full of shots for them) */
   const [shp, chp] = bossHits(kind, n, mid, G.tier > 2 && G.ammo > 60 ? 1.6 : 1);
-  const segs: BossSeg[] = Array.from({ length: armsOf(kind, loop) }, (_, i) => ({
+  const segs: BossSeg[] = Array.from({ length: armsOf(kind, rearmed ? Math.max(1, loop) : loop) }, (_, i) => ({
     seg: 1,
     i,
     a: (def.ang(i) * Math.PI) / 180,
@@ -99,12 +104,31 @@ export function startBoss(mid = false, from: Boss | null = null) {
     core,
     total: segs.reduce((s, g) => s + g.hp + (g.more ?? 0), 0) + core.max,
   };
+  /* (Nightfall has been in sight all the way up, and the Matriarch is waiting at the end of the hall: they're fought where they hang) */
+  const hang = kind === 'nightfall' ? NIGHT_AT : ARK_AT;
+  if (isArk(b)) Object.assign(b, { z: G.L.len + hang, d: G.L.len + hang - G.z, oy: Y(G.L.len) - Y(G.L.len + hang), yaw: 0, jw: kind === 'nightfall' ? 1 : 0, fld: 1, here: 1 });
   if (mid) b.mid = 1;
   else if (def.mid) b.back = 1;
   if (from?.kind === 'kraken') {
     /* (the Kraken, just closed up under its beam) */
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, t0: from.t, spl: from.spl, here: 1 });
     G.kr = null;
+  } else if (from?.kind === 'widow') {
+    /* (the Widow, walked in from the horizon) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, legs: from.legs, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'bastion') {
+    /* (the Bastion, marched in and planted) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hips: from.hips, ty: from.ty, hgt: from.hgt, at: from.at, legs: from.legs, mv: [0, from.mv![1]], gait: from.gait, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'leviathan') {
+    /* (the Leviathan, just up out of the sea) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, dv: 'up', dvT: from.dvT, spl: from.spl, msE: 1, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'ironclad') {
+    /* (the Ironclad, just pulled up with its missile rising) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, at: from.at, mv: [0, from.mv![1]], msl: from.msl, here: 1 });
+    G.wid = null;
   } else if (from) {
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, rla: from.rla, orb: 1, orbP: 'roll', orbT: 0, hgt: BALL, here: 1 });
     for (const i of [8, 9]) b.segs[i].yw = from.segs[i].yw;
@@ -123,7 +147,7 @@ export function startBoss(mid = false, from: Boss | null = null) {
   popText(W / 2, H * 0.16 + 24, def.title, look.core, 2.4);
   announce(
     b.back
-      ? `Warning. ${look.name}, ${def.title}, is back, rearmed and fiercer. Shoot off its armour blocks, then hit the core whenever it opens.`
+      ? `Warning. ${look.name}, ${def.title}, is back, with every gun replaced and four more fitted. Shoot off its armour blocks, then hit the core whenever it opens.`
       : `Warning. ${look.name}, ${def.title}, is ahead: ${def.intro}. ${OPEN.includes(kind) ? 'Shoot off its weapons' : 'Shoot off its armour blocks'}, then hit the core whenever it opens.`,
   );
   radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`);
@@ -511,7 +535,29 @@ function levDrones(b: Boss, wave: number) {
   crunch(0.2, 0.5, 1500);
   howl();
 }
-/** a lift fan torn off and hurled at you: it spins down at you on a low arc, and takes a few hits to shoot down */
+/** (in the boss's own size) the room a turbine needs round the hull, and round the tower standing on it */
+const LOB_HULL: V3 = [19, 21, 68],
+  LOB_TOWER: V3 = [14, 42, 32];
+/** where a turbine torn off at p swings out to on its way to you: away from the hull and up, as high as it takes to pass over the ship rather than
+    through it */
+function lobOver(p: V3, you: V3): V3 {
+  const l = bLocal(p),
+    s = Math.sign(l[0]) || 1,
+    S = G.boss!.S || 1;
+  let c: V3 = p;
+  for (let up = 30; up <= 190; up += 20) {
+    const out = bWorld(l[0] + s * 16, l[1], l[2], 0);
+    c = [out[0], p[1] + up * S, out[2]];
+    let hit = false;
+    for (let u = 0.08; u < 0.95 && !hit; u += 0.03) {
+      const q = bLocal(lobAt(p, c, you, u));
+      hit = [LOB_HULL, LOB_TOWER].some((r) => Math.abs(q[0]) < r[0] && q[1] < r[1] && Math.abs(q[2]) < r[2]);
+    }
+    if (!hit) break;
+  }
+  return c;
+}
+/** a lift fan torn off and hurled at you: it flies out and up off its pylon, arcs over and spins down at you, and takes a few hits to shoot down */
 function levFling(g: BossSeg) {
   const p = levPos(g.i),
     at = bWorld(p[0], p[1], p[2], 0);
@@ -521,7 +567,11 @@ function levFling(g: BossSeg) {
   shootAt(at, (Math.random() - 0.5) * 6, inOpen() ? T : 2.6, 0.6, { rk: true, arc: 3 });
   const f = G.bul[G.bul.length - 1];
   f.fan = 1;
-  if (inOpen()) f.due = aimYou(at, 0, T, 0).T;
+  const o = inOpen();
+  if (o) {
+    f.due = Math.max(3.2, aimYou(at, 0, T, 0).T);
+    f.lob = [at, lobOver(at, o.p)];
+  }
   f.hp = 3;
   crunch(0.3, 0.6, 900);
 }
@@ -696,12 +746,18 @@ export function bossLeft() {
 }
 /** it's gone: the sector is clear */
 function won() {
+  const last = G.boss?.kind === 'matriarch';
   G.boss = null;
   planesFall(0, true);
+  /* (the Matriarch's reactor takes the Ark Citadel with it: you've still to get out) */
+  if (last && !G.dfOnly) {
+    airOff();
+    return startFlee();
+  }
   sectorWon();
 }
 /** nothing left at all */
-function sectorWon() {
+export function sectorWon() {
   /* (won in the open: the next sector starts back on the rail) */
   if (G.af) {
     G.en = [];
@@ -821,6 +877,8 @@ export function bossStep(dt: number, rdt: number) {
     if (b.phase === 'fight' && b.kind === 'maw') gunshipAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'gyre') gyreAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'vesper') vesperAim(b, open, dt);
+    if (b.phase === 'fight' && b.kind === 'nightfall') nightAim(b, open, dt);
+    if (b.phase === 'fight' && b.kind === 'matriarch') matronAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'stormcrow') crowAim(b, open, dt);
     if (b.kind === 'stormcrow') crowFlares(b, dt);
     if (b.phase === 'fight' && b.kind === 'widow') spiderAim(b, open, dt);
@@ -960,7 +1018,7 @@ export function bossStep(dt: number, rdt: number) {
       bare = !alive.length,
       /* (with no weapons left its core stays open for good, whatever it's doing) */
       /* (its core stays open for less of the time from the fourth sector) */
-      w = (bare || (b.kind !== 'kraken' && b.kind !== 'warmachine' && b.t % 5.5 > (G.sector > 3 ? 3 : 2.5))) && !(b.kind === 'kraken' && !b.dr) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !b.crip)) && !((b.kind === 'widow' || b.kind === 'gyre') && b.crip !== 'down') && !(b.kind === 'hydra' && splitLeft()) && (bare || (!b.ret && b.ram !== 'go')) && !(b.kind === 'bastion' && (b.downT == null || b.core.gone)) ? 1 : 0;
+      w = (bare || (isArk(b) ? !!b.hot : b.kind !== 'kraken' && b.kind !== 'warmachine' && b.t % 5.5 > (G.sector > 3 ? 3 : 2.5))) && !(b.kind === 'kraken' && !b.dr) && !(b.kind === 'juggernaut' && !bare) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !b.crip)) && !((b.kind === 'widow' || b.kind === 'gyre') && b.crip !== 'down') && !(b.kind === 'hydra' && splitLeft()) && (bare || (!b.ret && b.ram !== 'go')) && !(b.kind === 'bastion' && (b.downT == null || b.core.gone)) ? 1 : 0;
     b.open += (w - b.open) * Math.min(1, dt * 5);
     if (w && !b.wasOpen && b.core.sx != null) {
       popText(b.core.sx, b.core.sy! - b.core.sr! - 14, 'Core exposed', look.core);
@@ -972,7 +1030,7 @@ export function bossStep(dt: number, rdt: number) {
     if (b.kind === 'maw') gunshipHarry(b, dt);
     b.fireT -= dt;
     if (b.fireT <= 0) {
-      b.fireT = Math.max(2.1, 3.3 - G.sector * 0.09) * (0.85 + Math.random() * 0.3);
+      b.fireT = Math.max(1.5, 3 - G.sector * 0.13) * (0.85 + Math.random() * 0.3);
       b.fireT *= Math.pow(0.88, b.loop) * (b.kind === 'reaper' ? 0.85 : 1) * (b.back ? 0.72 : b.mid ? 0.9 - 0.4 * (b.rage ?? 0) : 1);
       const rot = b.rot * b.def.spin,
         from = (g: BossSeg) => {
@@ -1030,15 +1088,16 @@ export function bossStep(dt: number, rdt: number) {
           bat.forEach((i, j) => {
             const at = b.t + 0.5 + j * 0.35;
             b.segs[i].lock = at + 0.9;
-            for (let k = 0; k < 9; k++) b.rip!.push({ at: at + k * 0.08, i, k: k % 3 });
+            for (let k = 0; k < 12; k++) b.rip!.push({ at: at + k * 0.08, i, k: k % 3 });
           });
           if (!bat.length) b.fireT *= 0.3;
         } else if (step === 1 && (has(4) || has(5)))
           [4, 5].filter(has).forEach((i, j) => {
-            for (let k = 0; k < 6; k++) b.rip!.push({ at: b.t + j * 0.5 + k * 0.14, i, k, sp: (Math.random() - 0.5) * 24 });
+            for (let k = 0; k < 8; k++) b.rip!.push({ at: b.t + j * 0.5 + k * 0.14, i, k, sp: (Math.random() - 0.5) * 20 });
           });
         else if (step === 2 && (has(6) || has(7)))
-          [6, 7].filter(has).forEach((i, j) => b.rip!.push({ at: b.t + j * 0.45, i, k: 0, sp: (i === 6 ? -1 : 1) * 4 }));
+          /* (two salvos, the second closer in) */
+          for (const r of [0, 1]) [6, 7].filter(has).forEach((i, j) => b.rip!.push({ at: b.t + r * 1.3 + j * 0.45, i, k: r, sp: (i === 6 ? -1 : 1) * (4 - r * 2.5) }));
         else if (step === 3 && (b.msE ?? 1) >= 1 && LEV_MSL.some((i) => has(i) && levMslCan(i, levAim(b, levPos(i))))) {
           LEV_MSL.filter((i) => has(i) && levMslCan(i, levAim(b, levPos(i)))).forEach((i, j) => {
             const at = b.t + 1 + j * 0.7;
@@ -1052,7 +1111,7 @@ export function bossStep(dt: number, rdt: number) {
             b.rip!.push({ at: b.t + 0.9 + j * 0.6, i, k: 0 });
           });
         else b.fireT *= 0.3;
-        b.fireT *= 0.85;
+        b.fireT *= 0.65;
       } else if (b.kind === 'warmachine') warFire(b, alive);
       else if (b.kind === 'juggernaut') {
         /* in turn: the corner turrets turn on you and fire tracer bursts; the mortar pods lob shells high over
@@ -1096,6 +1155,8 @@ export function bossStep(dt: number, rdt: number) {
       else if (b.kind === 'maw') gunshipFire(b, alive, bare);
       else if (b.kind === 'gyre') gyreFire(b, alive, bare);
       else if (b.kind === 'vesper') vesperFire(b, alive, bare);
+      else if (b.kind === 'nightfall') nightFire(b, alive, bare);
+      else if (b.kind === 'matriarch') matronFire(b, alive, bare);
       else if (b.kind === 'reaper') reaperFire(b, alive, bare);
       else if (b.kind === 'hydra') hydraFire(b, alive, bare);
       else if (b.kind === 'kraken') krakenFire(b, alive);
@@ -1137,8 +1198,8 @@ export function bossStep(dt: number, rdt: number) {
           }
         }
         /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
-        const chase = (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
-          gat = (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
+        const chase = (isArk(b) && arkChase(b, q.i, q.k)) || (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
+          gat = (isArk(b) && arkGat(b, q.i)) || (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
           w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')
@@ -1198,7 +1259,7 @@ export function bossStep(dt: number, rdt: number) {
     /* dart ships launch once half the armour is gone */
     /* (in the open, planes come from the start and keep coming until it's destroyed) */
     /* (none once the Kraken is down: its drone is the one to go after) */
-    if ((open || alive.length <= Math.ceil((b.def.n * 2) / 3)) && !(b.kind === 'kraken' && b.crip)) b.minT -= dt;
+    if ((open || alive.length <= Math.ceil((b.def.n * 2) / 3)) && !(b.kind === 'kraken' && b.crip) && b.kind !== 'matriarch') b.minT -= dt;
     if (b.minT <= 0) {
       b.minT = Math.max(6.5, 11 - G.sector * 0.45);
       if (open) {
@@ -1409,9 +1470,11 @@ function beaten(b: Boss) {
   b.phase = 'die';
   T.boss(b.kind, b.loop);
   T.score();
-  b.dieT = b.kind === 'bastion' ? 1 : founders(b) ? SINKS : 2.2;
+  b.dieT = b.kind === 'bastion' ? 1 : b.kind === 'nightfall' ? 7 : founders(b) ? SINKS : 2.2;
   b.nextBoom = 0;
   G.bul = [];
+  if (b.kind === 'warmachine') radio('base', 'It got a signal out. Straight up.', 'Nightfall is charging again. You’ll have to go up there and finish it.');
+  if (b.kind === 'nightfall') radio('guard', 'Direct hit! It’s breaking up! Wait. What is that behind it?', 'That’s no wreck. That’s a ship.');
   /* some bosses' weapons are yours once they're beaten */
   const won = PRIZE[b.kind];
   if (won) {

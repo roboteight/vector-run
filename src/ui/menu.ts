@@ -3,12 +3,14 @@ import { hud } from './hud';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
+import { songNow } from '../audio/tracks';
 import { BIOME, END, GUN, H, W } from '../config';
-import { helpNow, tester } from '../game/help';
+import { helpNow, noCheats, tester } from '../game/help';
 import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
-import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, saveCp, sectorCp } from '../game/run';
+import { startFlee } from '../game/flee';
+import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, saveCp, sectorCp, uncheated } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { look } from '../game/bossShape';
 import { tourClear, tourLeft, tourSector, tourSeed } from '../game/tour';
@@ -126,7 +128,7 @@ export function play() {
 /** a new run replaces your saved checkpoint: past the first sector, ask first */
 function askNew() {
   const c = loadCp();
-  if (!c || !(c.sector > 1) || (import.meta.env.DEV && devParam('boss'))) return newRun();
+  if (!c || !(c.sector > 1) || (import.meta.env.DEV && (devParam('boss') || devParam('flee')))) return newRun();
   show('Start a new run?', `It replaces your saved checkpoint: ${cpName(c)}${c.start ? '' : ` in sector ${c.sector}`}.`, [
     ['Keep my checkpoint', 'back'],
     ['Start a new run', 'new!'],
@@ -139,6 +141,14 @@ function newRun() {
   play();
   /* dev only: ?finale=1 goes straight to the ending */
   if (import.meta.env.DEV && devParam('finale')) won();
+  /* dev only: ?flee=1 starts part-way through the escape from the Ark, a few seconds before you're out, then on into the ending */
+  if (import.meta.env.DEV && devParam('flee')) {
+    makeRun(Math.floor(Math.random() * 1e6), END, 0, 5, true);
+    play();
+    startFlee();
+    G.flee!.t = 13;
+    G.z = G.L.len + G.v * 18;
+  }
 }
 
 /** Dogfight mode (beta): carrier after carrier, each tougher, joined straight away; the rest of the mode is still
@@ -153,7 +163,7 @@ function newDogfight() {
 }
 
 const titleText = () =>
-  `Ride the rail, keep the reticle hot and blow every neon pest apart before it reaches you.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}`;
+  `Fifteen sectors, fifteen bosses, one pilot. Keep the reticle hot.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}`;
 export function titleMenu() {
   setMode('title');
   hudEl.hidden = true;
@@ -198,8 +208,9 @@ export function openOptions() {
 export function pause() {
   if (mode !== 'play') return;
   fromGear = false;
+  const song = songNow();
   setMode('pause');
-  show('Paused', `Sector ${G.sector} · score ${G.score}.${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
+  show('Paused', `Sector ${G.sector} · score ${G.score}.${song ? ` Song: ${song}.` : ''}${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
     ['Resume', 'resume'],
     [G.dfOnly ? 'Restart dogfight mode' : 'Restart run', G.dfOnly ? 'dfm' : 'new'],
     ['Main menu', 'title'],
@@ -231,7 +242,7 @@ export function clear() {
   const ups = offerUps();
   show(
     `Sector ${G.sector} clear`,
-    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${to}: it lasts the whole run.`}` : `Sector ${to} is faster, longer and meaner.`}`,
+    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') && !devParam('on') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${to}: it lasts the whole run.`}` : `Sector ${to} is faster, longer and meaner.`}`,
     [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${to}`, 'next'] as [string, Action]])],
   );
   announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
@@ -251,12 +262,20 @@ function won() {
   if (nb) setBest(G.score);
   overNb = nb;
   overWon = true;
+  /* dev only: a link that starts at some sector or boss has done its job, so Play again is a new run from sector 1, as it is for everyone */
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search.replace(/\?/g, '&').slice(1)),
+      keep = ['cheat', 'opts', 'test', 'free'].flatMap((k) => (q.has(k) ? [[k, q.get(k)!]] : []));
+    history.replaceState(null, '', location.pathname + (keep.length ? '?' + new URLSearchParams(keep) : ''));
+  }
   track('run_won', { sector: G.sector, score: G.score });
   /* you fly home first, seen from outside; then the results */
   if (import.meta.env.DEV) localStorage.setItem('played-finale', '1');
+  trTop.hidden = true;
   startFinale(results);
 }
 function results() {
+  trTop.hidden = false;
   setMode('over');
   overMenu();
   announce(`You win! ${look.name} was the last of them. Score ${G.score}.`);
@@ -326,6 +345,22 @@ function toggleVR() {
 const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
 
 /** the trophy room: every trophy, earned or not, with how to get the locked ones */
+/** the Trophies button at the top of the page: over whatever you were doing, which closing them goes back to */
+const trTop = $<HTMLButtonElement>('#tr-top');
+let trBack: (() => void) | null = null;
+trTop.hidden = false;
+trTop.addEventListener('click', () => {
+  if (MT.textContent === 'Trophies' && !menu.hidden) return act('back');
+  if (mode === 'play') {
+    pause();
+    trBack = () => act('resume');
+  } else {
+    const m = { ...menuNow };
+    /* (from the instructions or the options, back to the menu those came from) */
+    trBack = sub() || mode === 'title' || mode === 'pause' || mode === 'over' ? null : () => show(m.title, m.text, m.btns);
+  }
+  trophyRoom();
+});
 function trophyRoom() {
   const n = earned(),
     box = document.createElement('div');
@@ -434,7 +469,7 @@ function guide() {
       ['Climb', 'Aim into the top third of the view as a building comes up'],
       ['Steer into a fork or hidden path', 'Steer or aim toward it as it comes up'],
       ['Deflector', 'E, on and off'],
-      ['Special weapon', 'F fires it, Q switches'],
+      ['Special weapon', 'F fires it; Q switches, or click one on the wheel'],
       ['Nova bomb', 'B'],
       ['Satellite strike', 'V'],
       ['Boss airstrike', 'C'],
@@ -476,7 +511,7 @@ function guide() {
   const th = document.createElement('h3');
   th.textContent = 'How a run works';
   box.append(th);
-  const tips = document.querySelector('#how')?.parentElement?.querySelector('dl');
+  const tips = document.querySelector<HTMLTemplateElement>('#how')?.content.querySelector('dl');
   if (tips) {
     const c = tips.cloneNode(true) as HTMLElement;
     c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
@@ -537,7 +572,10 @@ export function act(a: Action) {
   }
   if (a === 'trophies') return trophyRoom();
   if (a === 'back') {
-    const from = menuNow.title;
+    const from = menuNow.title,
+      go = from === 'Trophies' ? trBack : null;
+    trBack = null;
+    if (go) return go();
     if (from === OPTIONS && fromGear && mode === 'pause') {
       fromGear = false;
       homeOptions();
@@ -579,7 +617,8 @@ export function act(a: Action) {
   } else if (a === 'cpl') {
     const c = loadCp();
     if (c) {
-      fromCp(c);
+      /* (?cheat=none means none: a checkpoint saved with cheats on leaves them behind, and what they gave you) */
+      fromCp(noCheats() ? uncheated(c) : c);
       play();
     } else newRun();
   } else if (a === 'next' || a.startsWith('up-')) {
@@ -589,8 +628,8 @@ export function act(a: Action) {
       sectorCp();
       popText(W / 2, H * 0.3, `${UPS[k].name} fitted`, GUN, 2);
     }
-    /* (dev only: a ?boss= link stays on its boss, so testing one never runs on into the next) */
-    const again = import.meta.env.DEV && devParam('boss') && G.sector < 27;
+    /* (dev only: a ?boss= link stays on its boss, so testing one never runs on into the next; unless it says &on=1) */
+    const again = import.meta.env.DEV && devParam('boss') && !devParam('on') && G.sector < 27;
     if (!again) G.sector = nextSector();
     if (import.meta.env.DEV && devParam('free')) {
       G.seed = tourSeed(G.seed + 1, G.sector);

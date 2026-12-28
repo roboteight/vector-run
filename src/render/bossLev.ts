@@ -981,7 +981,7 @@ function bar(p: V3, q: V3, r: number, col: string, a: number) {
   ctx.restore();
 }
 /** the laser's beam, while it fires: from the lens across the track, sweeping, white hot in the middle */
-export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 10) {
+export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 10, thick = 1.1) {
   if (b.lz !== 'fire' || b.segs[gun]?.gone) return;
   const land = (z: number) => (b.def.sea ? wy(z) : (G.af?.ground ?? 0)),
     from = bWorld(tip[0], tip[1], tip[2], 0),
@@ -992,9 +992,9 @@ export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 1
     to: V3 = far ? [from[0] + (far[0] - from[0]) * k0, from[1] + (far[1] - from[1]) * k0, from[2] + (far[2] - from[2]) * k0] : [X(zt) + (b.lzB ?? 0) + (b.lzD ?? 1) * (b.lzS ?? 0), Y(zt) + (G.lift || 0) - 1.5, zt],
     k = Math.min(1, (b.lzT ?? 0) / 0.15) * Math.min(1, (1.8 - (b.lzT ?? 0)) / 0.25),
     fl = S.calm ? 1 : 0.85 + Math.random() * 0.15;
-  bar(from, to, 1.1 * k * fl, look.core, k * fade);
-  wGlow(from, 9, '#ffffff', k * fade);
-  wGlow(from, 16, look.core, 0.6 * k * fade);
+  bar(from, to, thick * k * fl, look.core, k * fade);
+  wGlow(from, 8 + thick, '#ffffff', k * fade);
+  wGlow(from, 12 + thick * 4, look.core, 0.6 * k * fade);
   /* where it strikes the water: a burst of steam */
   if (far && k0 >= 4) return;
   const hit: V3 = [to[0], land(to[2]) + 0.5, to[2]];
@@ -1083,9 +1083,9 @@ function levWake(b: Boss, fade: number, k: number) {
     P.push(onWater(Math.sin(a) * 10, Math.cos(a) * 56));
   }
   wPatch(P, 0.45 * k * fade);
-  /* a V of foam spreading from the bow, and bubbles boiling up along its back */
+  /* a V of foam trailing back from the bow, either side of it, and bubbles boiling up along its back */
   const bow = onWater(0, -58),
-    V: V3[][] = [-1, 1].map((s): V3[] => [bow, onWater(s * 18, -90), onWater(s * 30, -125)]);
+    V: V3[][] = [-1, 1].map((s): V3[] => [bow, onWater(s * 13, -34), onWater(s * 24, 4), onWater(s * 36, 48), onWater(s * 47, 92)]);
   wLines(V, '#cfffff', 1.3, 0.4, 0.6 * k * fade);
   for (let i = 0; i < 10; i++) {
     const ph = S.calm ? i / 10 : (b.t * 0.8 + rnd(i, 9)) % 1,

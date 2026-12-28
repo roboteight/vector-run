@@ -1,5 +1,8 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { cutSpace } from '../game/strikeCut';
+import { drawFilm, filmCam } from './strikeCut';
+import { adrift, blaze } from '../game/flee';
 import { krakenHigh } from '../game/krakenPass';
 import { drawBurn, placeBaits } from './burn';
 import { flashNow } from './nuke';
@@ -13,6 +16,8 @@ import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { drawOrb } from './orb';
 import { drawKrak, krakDepth } from './krakenPass';
+import { arkScenery, reveal } from './ark';
+import { drawWidowFar } from './widowFar';
 import { C, setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
@@ -20,17 +25,17 @@ import { SC, sm, sm2, sm2x, smx } from './canvas';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawBits, drawFireworks, drawSquad } from './finale';
 import { drawFx } from './fx';
-import { drawShields } from './shields';
-import { drawObjects, drawOne } from './objects';
+import { drawShieldsLow } from './shields';
+import { drawBehindBoss, drawObjects, drawOne } from './objects';
 import { drawBelly, drawDeflector, drawJet, drawLaser, drawMissiles } from './special';
 import { drawArtillery } from './artillery';
 import { drawEscort } from './bridge';
 import { drawChest, drawDog, drawSat, drawWing, guardAmong } from './support';
 import { early, inAir, screened } from './sight';
-import { arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
+import { prof16, arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
-import { airScene, drawAirAllies, swell } from './airfight';
-import { drawCarrier } from './carrier';
+import { airScene, drawAirAllies, swell, skyFades } from './airfight';
+import { drawCarrier, drawCarrierWreck } from './carrier';
 import { drawTrain } from './train';
 import { drawArenaShips, drawFarShips, drawSeaVR, seaScenery } from './navy';
 import { drawMeters } from './meters';
@@ -100,6 +105,7 @@ export function render() {
       pitch: pc,
     });
   }
+  if (G.cut) filmCam();
   early.clear();
   if (vr.on) return renderVR();
   /* in the flat view a flying boss in a crevasse parts the walls round its outline too, so none of it ever sinks
@@ -113,14 +119,27 @@ export function render() {
   ctx.fillRect(0, 0, W, H);
   ctx.save();
   ctx.translate(W / 2 + G.shx, H / 2 + G.shy);
-  ctx.rotate(G.roll + (G.droll || 0) + diveView().roll);
+  ctx.rotate(G.cut ? 0 : G.roll + (G.droll || 0) + diveView().roll);
   ctx.translate(-W / 2, -H / 2);
-  if (af) {
+  if (G.cut) {
+    /* the film of the satellite: the wreck and the water falling away below, then space */
+    const up = cutSpace(G.cut);
+    airScene();
+    if (up < 1) {
+      if (G.boss) bossDraw();
+      skyFades(up);
+    }
+    drawFilm();
+  } else if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
     airScene();
     drawArenaShips(swell);
     /* (circling the War Machine: it's out there with you) */
-    if (G.boss && af.bs) bossDraw();
+    if (G.boss && af.bs) {
+      drawBehindBoss();
+      drawAirAllies(true);
+      bossDraw();
+    }
     drawBurn(true);
     drawBurn(false);
     drawCarrier();
@@ -149,12 +168,18 @@ export function render() {
     const orb: [number, () => void][] = G.orb?.b.z ? [[G.orb.b.z - C.z, drawOrb]] : [];
     /* (and the Kraken on its way under the lagoon) */
     const krak: [number, () => void][] = G.kr?.b.z ? [[krakDepth(), drawKrak]] : [];
-    drawSolid([...planesAmong(), ...low, ...orb, ...krak, ...seaScenery()]);
+    /* (and the carrier you brought down, burning beside the track) */
+    const wrk: [number, () => void][] = G.wrk ? [[Math.max(8, G.wrk.c.p[2] - C.z), drawCarrierWreck]] : [];
+    /* (and the Widow, walking in from the horizon) */
+    const wid: [number, () => void][] = G.wid?.b.z ? [[G.wid.b.z - C.z, drawWidowFar]] : [];
+    drawSolid([...planesAmong(), ...low, ...orb, ...krak, ...wid, ...wrk, ...arkScenery(prof16), ...seaScenery()]);
     if (heli && !low.length) drawAir();
     drawCity();
     dust();
     /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
        than it, and its solid armour must not hide them */
+    /* (but not the planes beyond it) */
+    drawBehindBoss();
     if (G.boss) bossDraw();
     drawBurn(true);
     drawBurn(false);
@@ -170,6 +195,17 @@ export function render() {
     drawBits();
   }
   ctx.restore();
+  /* the Ark going up behind you: its light, warm, round the edges of your view */
+  const lit = blaze();
+  if (lit) {
+    const g = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.2, W / 2, H * 0.45, W * 0.7);
+    g.addColorStop(0, 'rgba(255,190,110,0.1)');
+    g.addColorStop(1, 'rgba(255,150,60,0.75)');
+    ctx.globalAlpha = lit * 0.75;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
   /* the dip to dark as you leave the rail for a dogfight, or rejoin it, or go through the wall into a hidden path */
   if (G.afk) {
     ctx.globalAlpha = Math.min(1, G.afk);
@@ -177,16 +213,23 @@ export function render() {
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
-  drawFx();
-  if (mode !== 'title' && !G.fin) {
+  if (!G.cut) drawFx();
+  if (mode !== 'title' && !G.fin && !G.cut) {
     cockpit();
     drawBolts();
     drawLaser();
     drawJet();
     drawBelly();
     drawMissiles();
+    /* (drifting clear of the Ark, your own guns fade with everything else) */
+    if (adrift() && G.afk) {
+      ctx.globalAlpha = Math.min(1, G.afk);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
   }
-  drawDeflector();
+  if (!G.cut) drawDeflector();
   /* dodge and damage edge flashes */
   if (G.dodge > 0) {
     ctx.globalAlpha = (G.dodge / 0.3) * 0.5;
@@ -196,7 +239,7 @@ export function render() {
     ctx.globalAlpha = 1;
   }
   /* invincible: a gold frame round the view that flickers as it runs out */
-  if (G.pw.inv > 0) {
+  if (G.pw.inv > 0 && !G.cut) {
     const end = G.pw.inv < 2 && !S.calm ? (Math.sin(performance.now() / 60) > 0 ? 1 : 0.35) : 1;
     ctx.globalAlpha = (S.calm ? 0.5 : 0.45 + 0.15 * Math.sin(performance.now() / 180)) * end;
     ctx.strokeStyle = ECOL.pu;
@@ -206,7 +249,7 @@ export function render() {
   }
   /* a hit: red floods in from the edges and fades (once a hit, and hits are over a second apart). On your last shield the
      edges stay red, breathing slowly; steady with Reduce motion */
-  const last = lastShield() ? (S.calm ? 0.4 : 0.36 + 0.14 * Math.sin(performance.now() / 420)) : 0,
+  const last = lastShield() && !G.cut ? (S.calm ? 0.4 : 0.36 + 0.14 * Math.sin(performance.now() / 420)) : 0,
     red = Math.max(last, Math.min(1, G.hurt / 0.7) * (S.calm ? 0.6 : 0.95));
   if (red > 0.01) {
     const col = S.pal === 'bone' ? PAL.bone[0] : PAL.red[0],
@@ -222,7 +265,6 @@ export function render() {
     ctx.strokeRect(6, 6, W - 12, H - 12);
     ctx.globalAlpha = 1;
   }
-  if (!G.fin) drawShields(ctx, W / 2, H * 0.2);
   /* bloom: downsample the frame twice and add it back */
   smx.clearRect(0, 0, sm.width, sm.height);
   smx.drawImage(cv, 0, 0, sm.width, sm.height);
@@ -236,7 +278,7 @@ export function render() {
   ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  if (mode !== 'title' && !G.fin) {
+  if (mode !== 'title' && !G.fin && !G.cut) {
     drawMeters();
     artCockpit();
     if (S.radar) {
@@ -259,6 +301,7 @@ export function render() {
     reticle(!!target());
     drawClimbCue();
   }
+  if (!G.fin && !G.cut) drawShieldsLow(ctx);
   /* a nuclear flash, over everything */
   const nuke = flashNow();
   if (nuke) {
@@ -299,7 +342,14 @@ function renderVR() {
   if (G.af && G.af.ph !== 'offer') {
     /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
     startRecording();
+    if (G.cut) {
+      if (G.boss && cutSpace(G.cut) < 0.5) bossDraw();
+      drawFilm();
+      vr.parts = stopRecording();
+      return;
+    }
     drawArenaShips(swell);
+    reveal();
     if (G.boss && G.af.bs) bossDraw();
     placeBaits();
     drawCarrier();
@@ -321,6 +371,9 @@ function renderVR() {
   drawCity();
   drawOrb();
   drawKrak();
+  drawWidowFar();
+  for (const [, f] of arkScenery(prof16).sort((p, q) => q[0] - p[0])) f();
+  drawCarrierWreck();
   drawCarrier();
   drawTrain();
   drawEscort();

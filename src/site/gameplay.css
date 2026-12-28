@@ -1,0 +1,39 @@
+/* The Game play page: the scenes in two columns, the first across both */
+.nav .brand {
+  margin-right: auto;
+}
+.reel {
+  width: min(1180px, 100% - 2 * clamp(16px, 5vw, 64px));
+  margin: 0 auto;
+  padding: clamp(110px, 16vh, 160px) 0 80px;
+}
+.reel .big {
+  font-size: clamp(2.3rem, 1.2rem + 5.4vw, 5.6rem);
+}
+.reel .blurb a {
+  color: var(--cyan);
+}
+.scenes {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(32px, 4vw, 52px) clamp(24px, 3vw, 40px);
+  margin: 3rem 0;
+  padding: 0;
+}
+.scenes li:first-child {
+  grid-column: 1 / -1;
+}
+.scenes h2 {
+  margin: 0 0 0.3rem;
+  font: 700 1.35rem/1.25 'Chakra Petch', sans-serif;
+}
+.scenes figcaption p {
+  margin: 0;
+  color: var(--dim);
+}
+@media (max-width: 700px) {
+  .scenes {
+    grid-template-columns: 1fr;
+  }
+}

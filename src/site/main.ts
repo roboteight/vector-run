@@ -49,6 +49,45 @@ for (const el of document.querySelectorAll('[data-reveal], [data-split]')) io.ob
 /* the title assembles straight away */
 requestAnimationFrame(() => document.querySelector('.title')?.classList.add('in'));
 
+/* ---------- the cannons, filmed in the game: each plays while you can see it. Pause one and it stays paused; with reduced motion or data saving
+   on, nothing plays until you press play ---------- */
+const saver = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+  clips = [...document.querySelectorAll<HTMLVideoElement>('.marks video')],
+  seen = new Set<HTMLVideoElement>(),
+  held = new Set<HTMLVideoElement>(),
+  ours = new Set<HTMLVideoElement>();
+const clipsGo = () => {
+  for (const v of clips) {
+    const go = seen.has(v) && !document.hidden && !held.has(v) && !calm.matches && !saver;
+    if (go && v.paused) v.play().catch(() => {});
+    else if (!v.paused && (!seen.has(v) || document.hidden)) {
+      ours.add(v);
+      v.pause();
+    }
+  }
+};
+for (const v of clips) {
+  v.addEventListener('pause', () => {
+    /* (paused by you, not by scrolling away) */
+    if (!ours.delete(v)) held.add(v);
+  });
+  v.addEventListener('play', () => held.delete(v));
+}
+const clipIo = new IntersectionObserver(
+  (es) => {
+    for (const e of es) e.isIntersecting ? seen.add(e.target as HTMLVideoElement) : seen.delete(e.target as HTMLVideoElement);
+    clipsGo();
+  },
+  { threshold: 0.6 },
+);
+for (const v of clips) clipIo.observe(v);
+document.addEventListener('visibilitychange', clipsGo);
+calm.addEventListener('change', () => {
+  if (calm.matches)
+    for (const v of clips)
+      if (!v.paused) v.pause();
+});
+
 /* ---------- boss versions: one switch swaps every boss picture between Base, Prime and Omega, core shut or open ---------- */
 const vers = document.querySelector<HTMLFieldSetElement>('.vers');
 if (vers) {

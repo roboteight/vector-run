@@ -29,12 +29,13 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { ECOL, F, GUN, H, HIT, isSpecial, PAL, SPEC, SPECIALS, W } from '../config';
 import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
 import { barrelRoll, dodge, lastShield, nova, ROLL_T, target } from '../game/combat';
-import { cycleSpecial, fireSpecial, toggleDeflector } from '../game/special';
-import { ICON, rev, REV_T } from '../ui/revolver';
+import { cycleSpecial, fireSpecial, pickSpecial, toggleDeflector } from '../game/special';
+import { chamberAt, ICON, rev, REV_T } from '../ui/revolver';
 import { callAirstrike, callSatellite } from '../game/support';
 import { X, Y } from '../level/track';
 import { step } from '../loop';
-import { endFinale, TITLE } from '../game/finale';
+import { cutWords, endCut } from '../game/strikeCut';
+import { creditNow, endFinale, TITLE } from '../game/finale';
 import { leanable } from '../game/update';
 import { C, cs, fromScr, toScr } from '../render/camera';
 import { aimSide, FILLB, paintQueue } from '../render/world';
@@ -56,7 +57,8 @@ import { maxShield } from '../game/upgrades';
 import { act, CALLOUTS, GUIDE, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
-import { buildArena, type Brush } from './arena';
+import { buildArena, penOf, type Brush } from './arena';
+import { heavens } from '../render/ark';
 import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
 
 /* ---------- colours ---------- */
@@ -649,7 +651,8 @@ function drawHud() {
 /** the special-weapon revolver, as on the flat screen: it fades in over the weapons display when you change weapon, turns the one you've picked to
     the top, and fades away */
 let revTurn = 0,
-  drawnRev = 0;
+  drawnRev = 0,
+  revHover = -1;
 function drawRev(play: boolean) {
   const now = performance.now(),
     age = now - rev.at,
@@ -657,6 +660,11 @@ function drawRev(play: boolean) {
     a = !play || !rev.at ? 0 : Math.max(0, Math.min(1, age / 140, (REV_T + 350 - age) / 350));
   revP.mesh.visible = a > 0;
   if (!a || !G.ssel) return;
+  /* (it stays up while you point at it) */
+  const p = pickRev(hands[aimH]),
+    q = p.at ? p : pickRev(hands[1 - aimH]);
+  revHover = q.i;
+  if (q.at) rev.at = Math.max(rev.at, now - REV_T + 1400);
   const dt = Math.min(0.1, (now - drawnRev) / 1000);
   /* (put away since, or Reduce motion: straight there) */
   revTurn = calm || now - drawnRev > 400 ? rev.turn : revTurn + (rev.turn - revTurn) * Math.min(1, dt * 12);
@@ -687,10 +695,11 @@ function drawRev(play: boolean) {
       px = c + Math.cos(t) * R,
       py = c + Math.sin(t) * R,
       on = k === G.ssel,
+      over = i === revHover,
       left = G.sp[k];
     x.beginPath();
     x.arc(px, py, r, 0, 7);
-    x.fillStyle = on ? '#00343e' : '#000000';
+    x.fillStyle = over && left ? '#0a5a6a' : on ? '#00343e' : '#000000';
     x.fill();
     x.strokeStyle = on ? '#ffffff' : GUN;
     x.lineWidth = on ? 6 : 2.5;
@@ -715,7 +724,8 @@ function drawRev(play: boolean) {
   x.fillText(SPEC[G.ssel].name, c, c + 2);
   x.font = `600 25px ${FONT}`;
   x.fillStyle = GUN;
-  x.fillText('▲ next', c, c + 32);
+  x.fillText('▲ next, or', c, c + 32);
+  x.fillText('point + trigger', c, c + 60);
   x.textAlign = 'left';
   revP.tex.needsUpdate = true;
 }
@@ -732,6 +742,8 @@ interface Ask {
   offer?: { beta: boolean };
   /** just the word, huge and gold, with no panel behind it (the ending's "Victory") */
   big?: boolean;
+  /** the ending's credits: what for above the name, a line under it, and how strongly it shows */
+  credit?: { as: string; more: string; k: number };
 }
 const shownEl = (id: string) => {
   const el = document.getElementById(id);
@@ -739,7 +751,15 @@ const shownEl = (id: string) => {
 };
 /** the choice up now, if any: the same ones as the flat game's, which stay in charge of what each does */
 function askNow(): Ask | null {
+  if (G.cut) {
+    const w = cutWords();
+    return w ? { title: w.who, btns: [], big: true, credit: w } : G.cut.t > 0.5 && G.cut.t < 3 ? { title: 'Press A to skip', btns: [] } : null;
+  }
   if (mode === 'end' && G.fin && G.fin.t < 9) return G.fin.t < TITLE ? { title: 'VICTORY', btns: [], big: true } : { title: 'Press A to skip', btns: [] };
+  if (mode === 'end' && G.fin) {
+    const c = creditNow(G.fin.t);
+    return c && { title: c.who, btns: [], big: true, credit: c };
+  }
   if (mode !== 'play') return null;
   const of = shownEl('h-dfo');
   if (of)
@@ -787,6 +807,22 @@ function pickAsk(h: Hand | undefined, a: Ask): { i: number; at: V3 | null } {
     at: p.at,
   };
 }
+/** which chamber of the weapon wheel a hand points at (-1 none), and where */
+function pickRev(h: Hand | undefined): { i: number; at: V3 | null } {
+  const r = h && revP.mesh.visible && mode === 'play' ? inRig(ray(h)) : null;
+  if (!r) return { i: -1, at: null };
+  /* (it's turned a little toward you, so into its own flat first) */
+  const m = revP.mesh,
+    inv = new THREE.Matrix4().compose(m.position, m.quaternion, m.scale).invert(),
+    o = new THREE.Vector3(r.o[0], r.o[1], -r.o[2]).applyMatrix4(inv),
+    d = new THREE.Vector3(r.d[0], r.d[1], -r.d[2]).transformDirection(inv),
+    t = -o.z / d.z,
+    x = o.x + d.x * t,
+    y = o.y + d.y * t;
+  if (!(t > 0) || Math.hypot(x, y) > revP.w / 2) return { i: -1, at: null };
+  const at = new THREE.Vector3(x, y, 0.01).applyMatrix4(new THREE.Matrix4().compose(m.position, m.quaternion, m.scale));
+  return { i: chamberAt((x / revP.w) * 2, (-y / revP.w) * 2, revTurn), at: [at.x, at.y, at.z] };
+}
 /** make a choice, by pressing the page's own button for it */
 function answer(a: Ask, i: number) {
   const b = a.btns[i];
@@ -796,7 +832,7 @@ function answer(a: Ask, i: number) {
   return true;
 }
 function drawAsk(a: Ask) {
-  const key = `${a.title}|${a.btns.map((b) => b[0]).join()}|${askHover}|${a.k == null ? '' : Math.ceil(a.k * 40)}`;
+  const key = `${a.title}|${a.btns.map((b) => b[0]).join()}|${askHover}|${a.k == null ? '' : Math.ceil(a.k * 40)}|${a.credit ? a.credit.as + Math.ceil(a.credit.k * 20) : ''}`;
   if (key === drawnAsk) return;
   drawnAsk = key;
   const { x, cv } = askP,
@@ -804,7 +840,14 @@ function drawAsk(a: Ask) {
   x.clearRect(0, 0, w, cv.height);
   if (a.big) {
     x.textAlign = 'center';
-    let px = 260;
+    const c = a.credit,
+      word = (t: string, y: number, col: string) => {
+        x.strokeText(t, w / 2, y);
+        x.fillStyle = col;
+        x.fillText(t, w / 2, y);
+      };
+    x.globalAlpha = c ? c.k : 1;
+    let px = c ? 150 : 260;
     do x.font = `700 ${(px -= 6)}px ${FONT}`;
     while (px > 60 && x.measureText(a.title).width > w - 90);
     x.lineWidth = 14;
@@ -816,6 +859,13 @@ function drawAsk(a: Ask) {
     x.fillStyle = OFFER;
     x.fillText(a.title, w / 2, 230);
     x.shadowBlur = 0;
+    if (c) {
+      x.lineWidth = 9;
+      x.font = `600 66px ${FONT}`;
+      word(c.as, 78, '#ffffff');
+      word(c.more, 324, '#ffffff');
+      x.globalAlpha = 1;
+    }
     askP.tex.needsUpdate = true;
     return;
   }
@@ -1212,6 +1262,9 @@ function buildWorld() {
         fc = rgb(fl[k]);
       for (const [a, b, c] of tris) fills.tri(all[a], all[b], all[c], fc, 1);
       core.poly(B.outer, lc, al, true);
+      /* (its ribbed plates, and the wedge between the mouths) */
+      for (const w of B.web.quads) fills.poly(w, fc, 1);
+      for (const l of B.web.lines) core.add(l[0], l[1], lc, al * (l[2] ?? 1) * 0.7);
       const sel = B.f.s || aimSide(B.f);
       B.holes.forEach((h, i) => {
         const sd = i ? 1 : -1,
@@ -1246,6 +1299,7 @@ function buildWorld() {
 /** distant hills and the horizon all the way round, over the open range */
 function buildSky() {
   const sk = G.sk;
+  if (sk?.s) heavens(penOf(brush), sk.s, sk.w);
   if (!sk || sk.f < 0.01) return;
   const p = P(),
     h = G.L.hills,
@@ -1707,6 +1761,12 @@ function setupHands(r: THREE.WebGLRenderer) {
         aimH = i;
         if (answer(a, pickAsk(h, a).i) || held()) return;
       }
+      /* the weapon wheel is up: the trigger picks the chamber this hand points at, and doesn't fire */
+      const w = pickRev(h).i;
+      if (w >= 0) {
+        if (pickSpecial(SPECIALS[w])) buzz(0.4, 40);
+        return;
+      }
       h.trig = true;
       if (mode === 'play') {
         aimH = i;
@@ -1892,7 +1952,7 @@ function pollInput(): V3 {
       if (press(4) && !((!right || hands.filter((x) => x.src?.gamepad).length < 2) && pressFollow())) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
     } else if (mode === 'end') {
-      if (press(4) || press(5)) endFinale();
+      if (press(4) || press(5)) G.cut ? endCut() : endFinale();
     } else {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
@@ -2109,7 +2169,7 @@ function frame(t: number) {
   const ask = askNow();
   askP.mesh.visible = !!ask;
   /* (the big word stands well back, over the ships, not in your face) */
-  askP.mesh.position.set(0, ask?.big ? 1.9 : 0.3, ask?.big ? -6 : -2.3);
+  askP.mesh.position.set(0, ask?.big ? (G.cut ? 3 : 1.9) : 0.3, ask?.big ? -6 : -2.3);
   askP.mesh.scale.setScalar(ask?.big ? 3.4 : 1);
   drawCues(mode === 'play' && !ask);
   guideP.mesh.visible = noteP.mesh.visible = false;
@@ -2200,9 +2260,9 @@ function setup() {
     rig.add(p.mesh);
     return p;
   });
-  /* your shields as you lose one: above where you aim, below a choice */
-  hitP = panel(0.9, 0.24, 640, 170);
-  hitP.mesh.position.set(0, 0.42, -2.2);
+  /* your shields as you lose one: low down, just above the radar, clear of where you aim */
+  hitP = panel(0.34, 0.09, 640, 170);
+  hitP.mesh.position.set(0, -0.325, -1.2);
   hitP.mesh.visible = false;
   rig.add(hitP.mesh);
   noteP = panel(0.9, 0.36, 640, 256);

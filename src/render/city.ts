@@ -386,6 +386,24 @@ function slabs(s: Span) {
         chunk([X(s.z) + u + (r2 - 0.5) * 5 * q.out, Y(s.z) + y0 - q.drop, s.z + s.d * (0.25 + 0.5 * k) + (r3 - 0.5) * 9 * q.out], 1.78 - 0.5 * r3 * q.out, s.th / 2, s.d / 4, q.turn * (S.calm ? 0.4 : 1), (r2 - 0.5) * q.turn, 1 - 0.18 * q.out, s.seed + n, col, slabFill());
       }
 }
+/** the big pieces of one you shot down: hazard amber, swinging from their bars, then dropping */
+function hanging(s: Span) {
+  const rods: Line[] = [];
+  for (const b of s.slabs!) {
+    b.sx = null;
+    if (b.gone) continue;
+    const sway = S.calm || b.drop != null ? 0 : Math.sin(performance.now() / 260 + b.seed) * 0.12,
+      p: V3 = [X(b.z) + b.x + sway * 4, Y(b.z) + b.y, b.z];
+    chunk(p, 2.5, 1.5, 1.8, sway + (S.calm ? 0.2 : b.dy * 0.09), b.dy * 0.06, 0.92, b.seed, b.hit > 0 ? HIT : AMBER, slabFill());
+    if (b.drop == null) for (const k of [-1, 1]) rods.push([cs(p[0] + k * 1.6, p[1] + 1.1, p[2]), cs(X(b.z) + (b.x > 0 ? 16 : -16), Y(b.z) + s.y + 1.4 + k * 0.5, b.z), 0.8]);
+    const c = cs(...p);
+    if (c[2] < NEAR * 2) continue;
+    [b.sx, b.sy] = toScr(W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F);
+    b.sr = Math.max(9, (2.6 * F) / c[2]);
+    b.cz = c[2];
+  }
+  if (rods.length) queue({ dz: s.z - C.z, quads: [], lines: rods, nodes: [], col: AMBER });
+}
 /** one that has given way at one end: it cracks apart from the loose end back, and hangs there in slabs, held together by its reinforcing bars, while bits
     of it go on down into the street */
 function broken(s: Span) {
@@ -609,7 +627,10 @@ export function queueCity() {
     if (b.z > C.z + FAR) break;
     if (b.z + b.d > C.z - 4) block(b);
   }
-  for (const s of G.L.city.spans) bridge(s);
+  for (const s of G.L.city.spans) {
+    bridge(s);
+    if (s.slabs) hanging(s);
+  }
   for (const h of G.L.hops ?? []) if (h.fall) faller(h);
   if (G.L.city.blocks.length) street();
   expressway();

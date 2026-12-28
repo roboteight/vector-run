@@ -12,6 +12,7 @@ import { LIES, restAt, spiderLens, STAND } from '../game/spiderShape';
 import { BALL, G_LIES, G_STAND, gRest, gyreArc, gyrePos, isGat, isGLeg, isGPod, podSearch } from '../game/gyreShape';
 import { crowArc, CROW_POS, isCGat } from '../game/crowShape';
 import { isVGun, TILT, V_LASER, vesperArc, VESPER_POS } from '../game/vesperShape';
+import { nightLens, STING, throat } from '../game/arkShape';
 import type { Boss, BossKind, V3 } from '../types';
 
 /** what the viewer keeps about the boss it's showing */
@@ -126,6 +127,70 @@ const swing = (name: string, k: WarAct, arm: number): Attack => ({
 const CORE: State[] = [{ name: 'Core sealed' }, { name: 'Core open', open: 1 }];
 
 export const FIGHTS: Record<BossKind, Fight> = {
+  nightfall: {
+    air: 1,
+    states: [
+      { name: 'Open, fully armed', pose: ({ b }) => ((b.jw = 1), (b.pitch = 0.34)) },
+      { name: 'Turned on you', pose: ({ b }) => ((b.jw = 1), (b.pitch = 1.45)) },
+      { name: 'Overheated, reactor open', open: 1, pose: ({ b }) => ((b.jw = 0.82), (b.pitch = 0.95), (b.hot = 3)) },
+      { name: 'Claws broken off', gone: range(8, 4), pose: ({ b }) => ((b.jw = 1), (b.pitch = 0.34)) },
+      { name: 'Stripped, reactor open', open: 1, gone: range(12), pose: ({ b }) => ((b.jw = 1), (b.pitch = 0.34)) },
+      { name: 'Folded', pose: ({ b }) => ((b.jw = 0), (b.pitch = 0)) },
+    ],
+    live: ({ b }) => {
+      b.lz = undefined;
+      b.hot = 0;
+    },
+    attacks: [
+      { name: 'Gun pods', T: 3.4, w: [{ i: [0, 1, 2, 3], n: 20, every: 0.065, at: 0.4, gap: 0.3, sweep: 24 }] },
+      { name: 'Claws', T: 3.4, w: [{ i: range(8, 4), n: 1, every: 1, at: 0.5, gap: 0.16 }] },
+      {
+        name: 'Beam',
+        T: 5,
+        pose: (s) => {
+          s.b.pitch = 1.45;
+          beam(s, nightLens());
+        },
+      },
+    ],
+  },
+  matriarch: {
+    air: 1,
+    states: [
+      { name: 'Prowling, fully armed', pose: ({ b }) => ((b.jw = 0.35), (b.fld = 0), (b.arm = 1)) },
+      { name: 'Jaws open, reactor lit', open: 1, pose: ({ b }) => ((b.jw = 1), (b.fld = 0), (b.arm = 1), (b.hot = 3)) },
+      { name: 'Weapons gone', gone: range(7), pose: ({ b }) => ((b.jw = 0.75), (b.fld = 0), (b.arm = 0)) },
+      { name: 'Jaws broken', open: 1, gone: range(11), pose: ({ b }) => ((b.jw = 1), (b.fld = 0), (b.arm = 0)) },
+      { name: 'Wings folded', pose: ({ b }) => ((b.jw = 0.35), (b.fld = 0.9), (b.arm = 1)) },
+    ],
+    live: ({ b }) => {
+      b.lz = undefined;
+      b.hot = 0;
+    },
+    attacks: [
+      { name: 'Wing cannons', T: 3.4, w: [{ i: [0, 1], n: 22, every: 0.06, at: 0.35, gap: 0.25, sweep: 26 }] },
+      { name: 'Missile racks', T: 3.4, w: [{ i: [2, 3, 4, 5], n: 5, every: 0.14, at: 0.4, gap: 0.2, sweep: 18 }] },
+      { name: 'Sting', T: 3, w: [{ i: [STING], n: 3, every: 0.5, at: 0.5 }] },
+      { name: 'Spit', T: 2.6, w: [{ i: range(4, 7), n: 2, every: 0.4, at: 0.3, gap: 0.1 }] },
+      {
+        name: 'Throat beam',
+        T: 5,
+        pose: (s) => {
+          s.b.jw = 1;
+          beam(s, throat());
+        },
+      },
+      {
+        ...charge(),
+        name: 'Lunge',
+        pose: (s) => {
+          charge().pose!(s);
+          s.b.fld = s.a > 1 && s.a < 2.6 ? 0.75 : 0;
+          s.b.jw = 0.9;
+        },
+      },
+    ],
+  },
   bastion: {
     high: BASTION_H,
     states: [

@@ -11,6 +11,7 @@ import { boom } from '../render/fx';
 import { toScr, cs } from '../render/camera';
 import { F, H, W } from '../config';
 import { S as PS } from '../settings';
+import { shootAt } from './combat';
 import { G } from '../state';
 import type { Boss, V3 } from '../types';
 import { radio } from '../ui/radio';
@@ -147,6 +148,7 @@ export function stepKrak(dt: number, on: boolean) {
       w = Math.atan2(Math.sin(face - (b.yaw ?? 0)), Math.cos(face - (b.yaw ?? 0)));
     b.yaw = (b.yaw ?? 0) + clamp(w, -1.2 * dt, 1.2 * dt);
   } else b.yaw = Math.PI;
+  if (on) torpedoes(dt);
   o.tips = [];
   if (o.kind === 'shadow')
     for (const [a, r, t, T] of TIPS) {
@@ -159,6 +161,26 @@ export function stepKrak(dt: number, on: boolean) {
       o.tips.push({ base, h: up * 17, tip: [base[0] - way * (3 + up * 5), base[1] + up * 13 - (1 - up) * 3, base[2] - 3] });
     }
   else boats(dt, on);
+}
+/** it doesn't stop for you, but it doesn't leave you alone either: as it goes by, pairs of torpedoes burst up out of the water over its back and
+    come at you. Shoot them down or roll as they close in */
+const SALVOES = { shadow: [2.4, 5], smash: [4.6, 7.2] };
+function torpedoes(dt: number) {
+  const o = G.kr!,
+    b = o.b,
+    due = SALVOES[o.kind as 'shadow' | 'smash'].findIndex((t) => o.t >= t && o.t - dt < t);
+  if (due < 0 || o.d < 70) return;
+  for (const s of [-1, 1]) {
+    const w = wet(b.ox + s * 9, b.z - 6);
+    w[1] += 0.4;
+    splash(b, [...w], 0.8);
+    shootAt(w, s * 4 + (Math.random() - 0.5) * 4, 2.8, 0.8, { rk: true, arc: 7 });
+    G.bul[G.bul.length - 1].trp = 1;
+  }
+  tone(220, 90, 0.5, 'sawtooth', 0.05);
+  if (due) return announce('More torpedoes.');
+  announce('Torpedoes breaking the surface. Shoot them down, or roll as they reach you.');
+  radio('copilot', 'It’s firing on us! Torpedoes!', 'Shoot them down or roll clear.');
 }
 /** the boats run; an arm rears up over each, and comes down */
 function boats(dt: number, on: boolean) {

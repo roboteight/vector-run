@@ -2,6 +2,7 @@
    play, whichever link you came in by: a scene once it has played out a while, a boss and its sector once the sector is clear.
    And Free play (?free=1): one sector after another, passing over the ones already ticked, each laid out to hold as many of
    the scenes you haven't met as it can. */
+import { isArkIn, isOrbit } from '../level/orbit';
 import { END, H, W } from '../config';
 import { spdOf } from '../level/rules';
 import { FALL_T } from '../level/crash';
@@ -60,6 +61,13 @@ const SCENES: Scene[] = [
   { id: 'orb-1', name: 'Gyre rolls past, close', at: 8, has: (L) => L.orbs?.some((o) => o.kind === 'chase'), on: () => G.orb?.kind === 'chase', t: 4 },
   { id: 'orb-far', name: 'Gyre rolls past, far off', at: 8, has: (L) => L.orbs?.some((o) => o.kind === 'far'), on: () => G.orb?.kind === 'far', t: 4 },
   { id: 'krak-1', name: 'Kraken’s shadow', at: 11, has: (L) => L.kraks?.some((o) => o.kind === 'shadow'), on: () => G.kr?.kind === 'shadow', t: 4 },
+  { id: 'widow-far', name: 'Widow on the horizon', at: 3, has: (_, n) => n === 3, on: () => G.wid?.b.kind === 'widow' && G.wid.t > 0, t: 6 },
+  { id: 'lev-far', name: 'Leviathan’s entrance', at: 12, has: (_, n) => n === 12, on: () => G.wid?.b.kind === 'leviathan', t: 5 },
+  { id: 'bastion-far', name: 'Bastion’s entrance', at: 1, has: (_, n) => n === 1, on: () => G.wid?.b.kind === 'bastion', t: 5 },
+  { id: 'kraken-film', name: 'Kraken’s satellite scene', at: 11, has: (_, n) => n === 11, on: () => !!G.cut, t: 4 },
+  { id: 'iron-far', name: 'Ironclad’s entrance', at: 9, has: (_, n) => n === 9, on: () => G.wid?.b.kind === 'ironclad', t: 5 },
+  { id: 'slabs-1', name: 'Falling skybridge pieces', at: 5, has: (L) => L.city?.spans.length, on: () => G.L.city?.spans.some((s) => s.slabs), t: 1 },
+  { id: 'carrier-wreck', name: 'Wrecked carrier beside the track', at: 7, has: (L) => L.carriers.length, on: () => G.wrk, t: 4 },
   { id: 'krak-smash', name: 'Kraken smashes the boats', at: 11, has: (L) => L.kraks?.some((o) => o.kind === 'smash'), on: () => G.kr?.kind === 'smash', t: 6 },
   { id: 'boss-stormcrow-mid-1', name: 'Storm Crow mid-sector attack', at: 10, has: (L, n) => L.mid && BORDER[(n - 1) % BORDER.length] === 'stormcrow', on: () => G.boss?.mid && G.boss.kind === 'stormcrow', t: 8 },
   ...(
@@ -75,6 +83,11 @@ const SCENES: Scene[] = [
     ] as const
   ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),
   { id: 'war-shape', name: 'War Machine: second shape', at: 13, has: () => false, on: () => G.boss?.kind === 'warmachine' && (G.boss.xf ?? 0) >= 1, t: 3 },
+  { id: 'orbit-1', name: 'Into orbit', at: 14, has: (_, n) => isOrbit(n), on: () => isOrbit(G.sector) && !G.boss && G.z > 600, t: 10 },
+  { id: 'ark-1', name: 'Into the Ark Citadel', at: 15, has: (_, n) => isArkIn(n), on: () => isArkIn(G.sector) && !G.boss && !G.flee && G.z > 700, t: 15 },
+  { id: 'dock-1', name: 'Fighters launching off their racks', at: 15, has: (_, n) => isArkIn(n), on: () => G.dkSaid && !G.boss, t: 6 },
+  { id: 'flee-1', name: 'Escape from the Ark', at: 15, has: (_, n) => isArkIn(n), on: () => G.flee, t: 15 },
+  { id: 'post-1', name: 'Gun posts with missiles', at: 3, has: (L) => L.towers.some((t) => !t.tall), on: () => G.L.towers.some((t) => !t.tall && past(t.z - 30)), t: 0.5 },
   { id: 'dogfight', name: 'Dogfight with a carrier', at: 3, has: () => false, on: () => G.af && !G.af.bs && G.af.ph !== 'offer', t: 8 },
 ];
 

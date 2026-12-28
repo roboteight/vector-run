@@ -101,7 +101,8 @@ const line = (ws: Wav[], z: number) => {
     const k = ease(Math.min(1, (z - s.z0 + 160) / 160));
     return sum(ws, z) * (1 - k) + sum(ws, s.z0) * k;
   }
-  const b = G.L.convoy?.br,
+  /* (and dead straight down the Ark Citadel's trench) */
+  const b = G.L.convoy?.br ?? G.L.str,
     E = 130;
   if (!b || z < b.z0 - E || z > b.z1 + E) return sum(ws, z);
   const k = ease(Math.max(0, Math.min(1, (z - b.z0 + E) / E, (b.z1 + E - z) / E))),
@@ -146,7 +147,7 @@ export function zoneAt(L: Level, z: number): Biome {
 export const biomeAt = (z: number) => zoneAt(G.L, z);
 /** how far below the rail the floor is (a tunnel's is lower, a grid hall's a little) */
 /** where the ground is much further down, with a street or an expressway to look down on */
-export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14, bridge: -14 };
+export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14, bridge: -14, space: -70 };
 /** how far below the rail vehicles drive on each kind of ground */
 export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, city: -20, road: -14, bridge: -14 })[b as 'hall'] ?? -5;
 const hover = (b: Biome) => LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);
@@ -188,7 +189,7 @@ export function blend(z: number, h: (b: Biome) => number) {
   return m.t ? h(m.b0) + (h(m.b1) - h(m.b0)) * m.t : h(m.b0);
 }
 /** whether the sky is open over the track here (no tunnel, hall or underground roof) */
-export const OPEN_SKY: Biome[] = ['field', 'lake', 'canyon', 'city', 'road', 'bridge'];
+export const OPEN_SKY: Biome[] = ['field', 'lake', 'canyon', 'city', 'road', 'bridge', 'space'];
 export const openSky = (z: number) => OPEN_SKY.includes(biomeAt(z));
 
 /* crevasse: jagged faceted rock walls rising to peaks either side of a narrow floor */

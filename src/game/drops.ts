@@ -22,6 +22,7 @@ import { boom, popText } from '../render/fx';
 import { G, mode } from '../state';
 import type { Pack, V3 } from '../types';
 import { radio } from '../ui/radio';
+import { isArkIn, isOrbit } from '../level/orbit';
 import { biomeAt, groundAt, openSky } from '../level/track';
 import { crateAt, openChest, riseAt } from './special';
 
@@ -117,12 +118,26 @@ const CATCH = 4.4;
 const PACK_HP = 3;
 const AMMO_COL = '#ffd23d';
 
+/** the last two sectors are flown with proper guns, however you got there: a refit on the way in, and again if you start from a checkpoint */
+const FIT = { tier: 3, ammo: 90 };
+const lastLeg = () => isOrbit(G.sector) || isArkIn(G.sector);
+function refit() {
+  G.fit = 1;
+  if (!lastLeg() || G.fin || (G.tier >= FIT.tier && G.ammo >= FIT.ammo)) return;
+  G.tier = Math.max(FIT.tier, G.tier);
+  G.ammo = Math.max(FIT.ammo, G.ammo);
+  popText(W / 2, H * 0.3, `Refitted: ${TIER[G.tier]!.name}`, AMMO_COL, 2.4);
+  radio('base', 'We’ve refitted your guns.', `${TIER[G.tier]!.name}, ${G.ammo} shots. You’ll need them up there.`);
+}
+
 function dropPack() {
-  const aidP = G.shield <= 2 ? 0.75 : G.shield >= maxShield() ? 0.15 : 0.5,
+  const dry = lastLeg() && (G.tier < FIT.tier || G.ammo < 20),
+    aidP = G.shield <= 2 ? 0.75 : dry || G.shield >= maxShield() ? 0.15 : 0.5,
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     p: Pack = { pk: 1, kind, t: 0, x: (Math.random() - 0.5) * 5, hp: PACK_HP, hit: 0 };
   /* under a roof, it comes up through the floor instead */
   p.zw = riseAt();
+  if (biomeAt(G.z + 60) === 'space') p.bare = 1;
   const sky = p.zw == null;
   G.packs.push(p);
   const what = kind === 'aid' ? 'first-aid kit' : 'ammo crate';
@@ -138,6 +153,7 @@ function dropPack() {
 export function stepPacks(dt: number, on: boolean) {
   const L = G.L,
     out = !!flying();
+  if (on && !G.fit) refit();
   if (out) stepOpen(dt, on);
   while (on && !out && (G.pi ?? 0) < L.drops.length && L.drops[G.pi ?? 0] <= G.z) {
     G.pi = (G.pi ?? 0) + 1;
@@ -147,7 +163,7 @@ export function stepPacks(dt: number, on: boolean) {
   if (on && !out && !G.boss && !G.cave) {
     G.sideZ = G.sideZ ?? 300;
     if (G.z + SIDE_AHEAD >= G.sideZ) {
-      if (G.sideZ < L.len - 60 && openSky(G.sideZ)) sideCrate(G.sideZ, false);
+      if (G.sideZ < L.len - 60 && openSky(G.sideZ) && biomeAt(G.sideZ) !== 'space') sideCrate(G.sideZ, false);
       G.sideZ += 230 + Math.random() * 300;
     }
   }
@@ -206,7 +222,11 @@ export function openPack(p: Pack) {
     tone(440, 880, 0.3, 'triangle', 0.07);
     tone(660, 1320, 0.3, 'triangle', 0.05, 0.12);
   } else {
-    if (G.tier === 1) {
+    if (lastLeg() && G.tier < FIT.tier) {
+      G.tier = FIT.tier;
+      G.ammo = magazine(G.tier) * 2;
+      msg = `Ammo: ${TIER[G.tier]!.name}, ${G.ammo} shots`;
+    } else if (G.tier === 1) {
       G.tier = 2;
       G.chg = 0;
       G.ammo = magazine(2);

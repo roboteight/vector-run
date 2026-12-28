@@ -86,6 +86,37 @@ function title(t: number) {
   e.style.transform = S.calm ? '' : `scale(${(0.8 + 0.2 * ease(Math.max(0, Math.min(1, (t - 0.3) / 0.9))) + t * 0.012).toFixed(3)})`;
   if (t > TITLE) e.hidden = true;
 }
+/** the credits, one after another once "Victory" has gone: when each comes up, what for, who, and a line under it */
+const CREDITS: [number, string, string, string][] = [
+  [10, 'Created and directed by', 'Chris Simari', 'chrissimari.com'],
+  [18.5, 'Designed and built with', 'Claude', 'by Anthropic'],
+  [27, 'Original soundtrack by', 'Chris Simari', 'produced with Google Gemini'],
+  [36, 'Thank you for flying', 'Vector Run', 'chrissimari.com'],
+];
+/** how long each stays up */
+const CREDIT_T = 7;
+/** the one up now, if any, and how strongly it shows */
+export function creditNow(t: number) {
+  const c = CREDITS.find(([a]) => t >= a && t < a + CREDIT_T);
+  return c ? { as: c[1], who: c[2], more: c[3], k: Math.min(1, (t - c[0]) / 0.9, (c[0] + CREDIT_T - t) / 0.9) } : null;
+}
+let shown = '';
+function credits(t: number) {
+  const e = $<HTMLElement>('#fin-c'),
+    c = creditNow(t),
+    id = c ? c.as : '';
+  if (id !== shown) {
+    shown = id;
+    e.hidden = !c;
+    if (c) {
+      e.querySelector('.as')!.textContent = c.as;
+      e.querySelector('.who')!.textContent = c.who;
+      e.querySelector('.more')!.textContent = c.more;
+      announce(`${c.as} ${c.who}, ${c.more}.`);
+    }
+  }
+  if (c) e.style.opacity = String(c.k);
+}
 const still = (): Flier => ({ x: 0, y: 0, dz: 30, roll: 0, pitch: 0, yaw: 0 });
 /** start it. done runs when it's over, or skipped */
 export function startFinale(done: () => void) {
@@ -95,6 +126,7 @@ export function startFinale(done: () => void) {
   G.z = 0;
   G.v = V;
   G.roll = G.droll = G.off = G.dhold = 0;
+  G.flo = [0, 0];
   G.shx = G.shy = 0;
   G.live = false;
   G.fin = { t: 0, fw: [], next: 0.8, bits: Array.from({ length: S.calm ? 26 : 110 }, () => bit(4 + Math.random() * 50)), you: still(), guard: [still(), still(), still()], done, side: 1 };
@@ -110,7 +142,8 @@ export function startFinale(done: () => void) {
 }
 export function endFinale() {
   if (mode !== 'end' || !G.fin) return;
-  $('#fin-skip').hidden = $('#fin-t').hidden = true;
+  $('#fin-skip').hidden = $('#fin-t').hidden = $('#fin-c').hidden = true;
+  shown = '';
   G.afk = 0;
   G.fin.done();
 }
@@ -144,8 +177,10 @@ export function stepFinale(rdt: number) {
     calm = S.calm,
     k = Math.min(1, rdt * 1.5);
   G.z += V * rdt;
-  G.afk = Math.max(0, 1 - t / 1.2);
+  /* (up out of the dark, slowly) */
+  G.afk = 1 - ease(Math.min(1, t / 2.6));
   title(t);
+  credits(t);
   stepCity(rdt, false);
   stepNavy(rdt, false);
   stepFx(rdt);

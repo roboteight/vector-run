@@ -91,7 +91,7 @@ export function drawKraken(b: Boss, fade: number) {
     shadowOf(b, fade);
     return splashes(b, fade * 0.55);
   }
-  if (b.sky) drawSky(b, fade * (1 - (b.sky.off ?? 0)));
+  if (b.sky && !G.cut) drawSky(b, fade * (1 - (b.sky.off ?? 0)));
   const C = look.col,
     K = look.core,
     sea = !!G.af?.bs || !!G.kr || !!b.here,

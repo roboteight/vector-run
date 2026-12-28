@@ -1,6 +1,6 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
-import { isUnit } from '../game/fliers';
+import { isPlane, isUnit } from '../game/fliers';
 import { drawUnit } from './units';
 import { drawSplit } from './bossHydra';
 import { drawDrone, SCREAMER, FAN_THROWN, fanShape } from './drone';
@@ -292,7 +292,7 @@ export function drawObj(o: Enemy | Bullet) {
     return;
   }
   if (o.type === 'raider') {
-    drawRaider(w, o.ang ?? 0, o.t, o.ph, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0);
+    drawRaider(w, o.ang ?? 0, o.t, o.ph, o.hit > 0, o.ap?.yaw ?? o.dk?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0);
     return;
   }
   /* dart ships bank in at a three-quarter angle and roll */
@@ -377,6 +377,22 @@ export function drawObjects() {
   ctx.globalAlpha = 1;
   drawFlares();
 }
+
+/** a boss fight: enemy planes further off than the boss are painted before it, so it covers them (its shots, flares and power-ups always show in
+    front, so you can see what's coming at you). The headset sorts this out by itself */
+export function drawBehindBoss() {
+  const b = G.boss;
+  if (!b || rec.on) return;
+  const d = (e: Enemy) => cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z)[2],
+    at = bossDepth();
+  for (const e of G.en.filter((q) => isPlane(q.type) && !q.gone && !early.has(q) && d(q) > at).sort((u, v) => d(v) - d(u))) {
+    drawOne(e);
+    early.add(e);
+  }
+  ctx.globalAlpha = 1;
+}
+/** how far off the boss's middle is */
+export const bossDepth = () => (G.boss ? cs(X(G.boss.z) + G.boss.ox, Y(G.boss.z) + G.boss.oy, G.boss.z)[2] : Infinity);
 
 /** decoy flares: white-hot sparks with a smoky trail, fading as they burn out (steady with Reduce motion) */
 function drawFlares() {

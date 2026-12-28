@@ -41,6 +41,12 @@ function squadron(mode: 'assist' | 'strike') {
   G.wing = { t: 0, mode, ships };
 }
 
+/** how many enemies they come for, how long (in seconds) they'll wait for that many, and how long they stay with nothing left to shoot at */
+const CROWD = 5,
+  WAIT = 16,
+  IDLE = 1.6;
+/** the enemies ahead of you that they could take on: in the air, on the ground and (in a city) on the roofs and at the roadblocks */
+const busy = () => G.en.filter((e) => live(e) && e.type !== 'pu' && e.z > G.z).length + cityTargets().filter((t) => t.foe).length;
 /** is a squadron due here? called every frame along the main track */
 export function alliesDue() {
   /* (never more than three of them: one already in a dogfight here is all of them, and the visit waits) */
@@ -49,9 +55,16 @@ export function alliesDue() {
   /* (nor on the suspension bridge: there's no room between its ropes for a squadron) */
   if (!openAt(G.z) || roofAhead(CLEAR + 60) != null || spanNear(G.z, 700)) return;
   const L = G.L;
+  /* (nor across a boss's entrance, for as long as they'd be here) */
+  if (G.wid || (L.hush && G.z > L.len - L.hush - G.v * 10)) return;
   /* (nor across your view of the Kraken) */
   if (G.kr || L.kraks?.some((q) => !q.done && q.z > G.z - 20 && q.z < G.z + G.v * 13)) return;
   if (!L.allies.length || L.allies[0] > G.z) return;
+  /* (only for a real fight: they hold off till there's a crowd of enemies ahead of you, and don't come at all if there never is) */
+  if (busy() < CROWD) {
+    if (G.z > L.allies[0] + G.v * WAIT) L.allies.shift();
+    return;
+  }
   /* (after a secret tunnel more than one may have gone by: they come as one squadron) */
   while (L.allies.length && L.allies[0] <= G.z) L.allies.shift();
   squadron('assist');
@@ -116,6 +129,14 @@ export function stepWing(dt: number) {
   /* (and once they've broken off they're gone: they never swing back in front of you) */
   if (w.mode === 'assist' && !w.out && !prey && w.t > ARRIVE + 6 && w.t < ARRIVE + STAY.assist + MORE && G.en.filter((e) => live(e) && e.type !== 'pu' && e.z > G.z).length >= 4) w.ext = Math.max(w.ext ?? 0, w.t - ARRIVE - STAY.assist + 2);
   const stay = STAY[w.mode] + (w.ext ?? 0);
+  /* nothing left to do: they don't just fly along with you */
+  if (w.mode === 'assist' && !w.out && !prey && w.t > ARRIVE + 2) {
+    w.idle = busy() ? 0 : (w.idle ?? 0) + dt;
+    if (w.idle > IDLE) {
+      w.t = ARRIVE + stay + dt;
+      if (mode === 'play') radio('guard', 'That’s the last of them. Breaking off.', 'Call if it gets heavy again.');
+    }
+  }
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
   if (w.mode === 'assist' && !w.out && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {
     w.t = ARRIVE + stay + dt;
@@ -174,12 +195,14 @@ function fireAlly(s: Ally, strike: boolean) {
   if (!t && !strike) {
     let best = Infinity;
     for (const e of G.en)
-      if (live(e) && e.type !== 'pu' && !e.sub && e.z - G.z > 8 && e.z - G.z < best) {
+      if (live(e) && e.type !== 'pu' && !e.sub && !e.dk && e.z - G.z > 8 && e.z - G.z < best) {
         best = e.z - G.z;
         t = e;
       }
+    /* (or whatever's firing at you from the roofs and roadblocks) */
+    if (!t || Math.random() < 0.3) t = cityTargets().find((q) => q.foe && q.z - G.z > 8) ?? t;
   }
-  s.cool = strike ? 0.32 + Math.random() * 0.15 : 0.55 + Math.random() * 0.35;
+  s.cool = strike ? 0.32 + Math.random() * 0.15 : 0.42 + Math.random() * 0.3;
   if (!t || t.sx == null) return;
   G.fx.push({ k: 'tracer', x: s.sx, y: s.sy!, x2: t.sx, y2: t.sy!, col: ALLY, t: 0, life: 0.14 });
   tone(1700, 900, 0.05, 'square', 0.015);

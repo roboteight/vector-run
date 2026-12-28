@@ -612,3 +612,76 @@ input[type='radio'] {
     display: none;
   }
 }
+
+/* the site's pages, at the foot of this one as on the others */
+.foot {
+  border-top: 1px solid #ffffff2e;
+  margin-top: 48px;
+  padding: 32px 0 56px;
+  text-align: center;
+}
+.foot p {
+  max-width: none;
+}
+.foot a {
+  color: #2ee8ff;
+}
+
+/* the site's menu, at the top as well: it wraps on a narrow screen, so nothing is hidden */
+.site {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-block: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  border-bottom: 1px solid #ffffff2e;
+}
+.site a {
+  color: var(--ink);
+  text-decoration: none;
+  padding-block: 4px;
+}
+.site a:hover,
+.site a[aria-current] {
+  color: var(--gun);
+}
+.site a[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.site .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+.site svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--gun);
+  stroke-width: 1.6;
+}
+.site ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.site .go {
+  margin-left: auto;
+  padding: 6px 16px;
+  background: var(--gun);
+  color: #000;
+  font-weight: 700;
+}
+.site .go:hover {
+  color: #000;
+  background: #9af3ff;
+}

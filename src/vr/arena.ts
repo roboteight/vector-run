@@ -2,13 +2,15 @@
    yellow fence and beacon pylons round the edge of the combat area, and mountains beyond. Here it goes all the way
    round you, since you can turn your head, with solid ground and hills, and stars overhead. The level horizon and
    the stars are also something steady to look at while you turn, for comfort. */
+import { cutSpace } from '../game/strikeCut';
 import type * as THREE from 'three';
 import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
 import { C, cs } from '../render/camera';
 import { airBlock } from '../render/city';
-import { seaCol, waterMesh } from '../render/airfight';
+import { fence, seaCol, waterMesh } from '../render/airfight';
+import { chamber, heavens, type Pen } from '../render/ark';
 
 /** what it draws with: the VR scene's batches of lines, faces and glows (vr/vr.ts) */
 export interface Brush {
@@ -27,7 +29,19 @@ const STARS = Array.from({ length: 180 }, (_, i) => {
   return [r(12.9898) * Math.PI * 2, 0.16 + r(78.233) * 1.25, 0.35 + r(39.425) * 0.6] as const;
 });
 
+/** the scene's batches, as the pen the heavens and the reactor hall are drawn with */
+export const penOf = (b: Brush): Pen => ({
+  line: (p, q, c, k) => b.line(p, q, b.rgb(c), k),
+  poly: (p, c, k) => b.poly(p, b.rgb(c), k),
+  glow: (v, s, c, k) => b.glow(v, s, b.rgb(c), k),
+});
 export function buildArena(b: Brush) {
+  if (G.af!.hall) return chamber(penOf(b));
+  if (G.cut && cutSpace(G.cut) > 0.5) return heavens(penOf(b), cutSpace(G.cut) * 2 - 1);
+  if (G.af!.space) {
+    heavens(penOf(b));
+    return fence(penOf(b));
+  }
   const f = G.af!,
     y = f.ground,
     pal = P(),
