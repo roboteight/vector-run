@@ -40,8 +40,8 @@ export const POOL = 26,
 let run: unknown = null,
   land: unknown = null,
   live = false;
-/** what bleeds. The rest are vehicles, aircraft and mines, and still go up in a fireball */
-const LIVING = new Set<EnemyType>(['stalker', 'crestguard', 'spitter', 'lamprey', 'brood', 'creeper', 'sandwasp', 'carrion', 'frostmoth', 'jelly', 'manta', 'worm', 'dragon', 'eel']);
+/** what bleeds (from Chris: the carrion ray, neon worm, lantern jelly and glider ray are machines, and don't). The rest are vehicles, aircraft and mines, and still go up in a fireball */
+const LIVING = new Set<EnemyType>(['stalker', 'crestguard', 'spitter', 'lamprey', 'brood', 'creeper', 'sandwasp', 'frostmoth', 'dragon', 'eel']);
 export const bleeds = (e: { type?: EnemyType; nest?: number; ap?: unknown }) => !!e.type && !e.ap && (LIVING.has(e.type) || (e.type === 'wisp' && e.nest != null));
 /** (not the Whiteout: it's built like an animal, but it's a mech, from Chris) */
 export const bossBleeds = (b: Boss | null) => b?.kind === 'hivequeen' || b?.kind === 'matriarch';

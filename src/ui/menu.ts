@@ -134,7 +134,11 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
           d.className = `row ${cls}`;
           d.setAttribute('role', 'group');
           d.setAttribute('aria-label', name);
-          d.append(...bs.map((b) => make(b, cls === 'modes' ? ABOUT[b[1]] : undefined)));
+          d.append(...bs.map((b) => {
+            /* (an upgrade: its name, with what it does under it) */
+            const [n, does] = cls === 'picks' ? b[0].split(': ') : [];
+            return does ? make([n, b[1]], does[0].toUpperCase() + does.slice(1)) : make(b, cls === 'modes' ? ABOUT[b[1]] : undefined);
+          }));
           return d;
         })
       : btns.map((b) => make(b))),
@@ -292,12 +296,14 @@ export function pause() {
 const nextSector = () => (import.meta.env.DEV && devParam('free') ? tourSector(G.sector) : G.sector + 1);
 /** the results after a sector: only the percentage and the stars (Chris: less text between levels), with everything else, what got past you
     included, behind a button */
-let res: { title: string; text: string; full: string; btns: [string, Action][] } | null = null;
+let res: { title: string; text: string; full: string; rows: Row[] } | null = null;
 const brief = () => `${tallyShort()}${starsShort()}`;
-function showResults(title: string, more: string, full: string, btns: [string, Action][]) {
-  res = { title, text: `${brief()}${more}`, full, btns: [...btns, ['See details', 'more']] };
-  show(title, res.text, res.btns);
+/** in rows, like the pause menu (from Chris): what comes next (or the upgrades to pick from) on one line, and everything else under it */
+function showResults(title: string, more: string, full: string, next: Row, rest: [string, Action][] = []) {
+  res = { title, text: `${brief()}${more}`, full, rows: [next, ['leave', 'More', [...rest, ['See details', 'more']]]] };
+  showRows(title, res.text, res.rows);
 }
+const showRows = (title: string, text: string, rows: Row[]) => show(title, text, rows.flatMap((r) => r[2]), undefined, rows);
 export const DETAILS = 'Details';
 /** the boss is down: bank a shield and offer the next sector */
 export function clear() {
@@ -320,7 +326,9 @@ export function clear() {
     `${sectorName()} clear`,
     `${ups.length ? `${import.meta.env.DEV && devParam('boss') && !devParam('on') ? 'Test link: pick an upgrade to fight this boss again.' : 'Pick an upgrade. It lasts the whole run.'}` : G.endless ? 'On to the next one.' : `Sector ${to} is faster, longer and meaner.`}`,
     `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}.\n` : ''}${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}.`,
-    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter ${G.endless ? `Endless ${G.endless + 1}` : `sector ${to}`}`, 'next'] as [string, Action]])],
+    ups.length
+      ? ['picks', 'Upgrades', ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`])]
+      : ['main', 'What next', [[`Enter ${G.endless ? `Endless ${G.endless + 1}` : `sector ${to}`}`, 'next']]],
   );
   announce(`${sectorName()} clear. ${brief()}${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
   track('sector_clear', { sector: G.sector, score: G.score, ...(G.endless ? { mode: 'endless', depth: G.endless } : {}) });
@@ -331,8 +339,13 @@ export function clear() {
 function soloClear() {
   const n = G.sector;
   showResults(`Sector ${n} clear`, `Score ${G.score}.`, `${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}.`, [
-    [`Play sector ${n + 1}`, `lv-${n + 1}`],
-    ['Play it again', `lv-${n}`],
+    'main',
+    'What next',
+    [
+      [`Play sector ${n + 1}`, `lv-${n + 1}`],
+      ['Play it again', `lv-${n}`],
+    ],
+  ], [
     ['Level select', 'levels'],
     ['Main menu', 'title'],
   ]);
@@ -419,15 +432,19 @@ function overMenu() {
       'You win!',
       `Score ${G.score}${nb ? ', a new best' : ''}.`,
       `All ${END} bosses are down, and ${look.name} was the last of them.\n${tallyText()}${goalText()}Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}.${note} Harder rounds are on the way.`,
-      [['Play again', G.solo ? `lv-${G.sector}` : 'new'], ...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], [trophyLabel(), 'trophies'], ...vrBtn()],
+      ['main', 'What next', [['Play again', G.solo ? `lv-${G.sector}` : 'new'], ...(G.solo ? [['Level select', 'levels'] as [string, Action]] : [])]],
+      [['Main menu', 'title'], [trophyLabel(), 'trophies'], ...vrBtn()],
     );
-  show(
+  showRows(
     overWhy ? 'Mission failed' : 'Run over',
     (overWhy ? `${overWhy}\n` : '') + (G.endless
       ? `You reached ${sectorName()}, with ${G.endless - 1} sector${G.endless === 2 ? '' : 's'} cleared.\nScore ${G.score}${nb ? ', your best endless run yet' : endlessBest() ? ` · best run: ${furthest()}` : ''}.${note}`
       : G.solo ? `You were playing sector ${G.sector} from Level select. Score ${G.score}.${note}`
       : G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`),
-    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), [G.solo ? 'Restart sector' : 'Run it again', G.dfOnly ? 'dfm' : G.endless ? 'endless' : G.solo ? `lv-${G.sector}` : 'new'], ...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], ...vrBtn()],
+    [
+      ['main', 'Try again', [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), [G.solo ? 'Restart sector' : 'Run it again', G.dfOnly ? 'dfm' : G.endless ? 'endless' : G.solo ? `lv-${G.sector}` : 'new']]],
+      ['leave', 'More', [...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], ...vrBtn()]],
+    ],
   );
 }
 
@@ -688,7 +705,7 @@ export function act(a: Action) {
     return announce(res.full);
   }
   if (a === 'less' && res) {
-    show(res.title, res.text, res.btns);
+    showRows(res.title, res.text, res.rows);
     /* (back on the button that opened it) */
     return MB.querySelector<HTMLElement>('[data-a="more"]')?.focus({ preventScroll: true });
   }

@@ -601,6 +601,9 @@ button {
   flex-direction: column;
   align-items: center;
 }
+.home #mp {
+  max-width: 42rem;
+}
 /* (the title and the rows sit in the middle: as much room above them as below, less the corner buttons' own height) */
 .home .card::before {
   content: '';
@@ -627,6 +630,7 @@ button {
 .row.main,
 .row.leave,
 .row.modes,
+.row.picks,
 .row.quiet {
   grid-column: 1 / -1;
 }
@@ -697,6 +701,32 @@ button {
   background: #0b0203d9;
   color: var(--ink);
 }
+/* a sector cleared: the upgrades to pick from, side by side and all the same size */
+.row.picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 14px;
+  width: min(100%, 50rem);
+  margin-inline: auto;
+}
+.row.picks button {
+  padding: 0.7em 0.8em;
+  font-size: 18px;
+}
+/* (none is the one to press: all three are filled) */
+#mb .row.picks button {
+  background: var(--red);
+  color: #140203;
+}
+.row.picks small {
+  display: block;
+  margin-top: 2px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+}
 @media (max-width: 900px) {
   .row.modes {
     grid-template-columns: 1fr 1fr;
@@ -712,6 +742,10 @@ button {
   }
   .home:has(.leave) .row:is(.main, .leave) button {
     width: 100%;
+  }
+  .row.picks {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
   .row.modes {
     grid-template-columns: 1fr 1fr;
