@@ -1,4 +1,5 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { buzz } from '../ui/buzz';
 import { bleeds, bloodyDeath, bossBleeds, nick, splatter } from './gore';
 import { crackle } from '../render/cracks';
 import { mark, markHit } from './goals';
@@ -175,10 +176,14 @@ export function hurt() {
     G.inv = 0.4;
     /* (a fainter red than a real hit, so you can still tell what's reaching you) */
     G.hurt = Math.max(G.hurt, 0.3);
+    buzz('glance');
     tone(1200, 700, 0.12, 'triangle', 0.05);
     return;
   }
-  if (G.df) return deflect();
+  if (G.df) {
+    buzz('glance');
+    return deflect();
+  }
   /* (on the way out of the Ark your last shield holds: you've already won) */
   if (G.flee && G.shield <= 1) {
     G.inv = 1.5;
@@ -187,6 +192,7 @@ export function hurt() {
     return;
   }
   G.shield--;
+  buzz('hit');
   G.hitAt = performance.now();
   T.hit();
   markHit();
@@ -789,6 +795,7 @@ export function claimAll() {
 export function nova() {
   if (mode !== 'play' || G.bombs < 1 || G.af?.ph === 'offer') return;
   G.bombs--;
+  buzz('nova');
   T.nova();
   for (const o of [...G.en, ...G.bul]) if (live(o) && o.type !== 'pu') kill(o);
   if (G.boss && G.boss.phase !== 'die')

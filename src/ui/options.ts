@@ -1,14 +1,16 @@
 /* The Options form under the game: applied straight away and remembered. */
-import { $, scr } from '../dom';
+import { hushVoice, teachAgain, voicesInit } from '../audio/voice';
+import { $, announce, scr } from '../dom';
 import { muInit, muSetVolume } from '../audio/music';
 import { tester } from '../game/help';
+import { musicNews, musicOffline } from '../pwa';
 import { S, save, type Settings } from '../settings';
 
 const onOff = (v: boolean) => (v ? 'on' : 'off'),
   cycle = <T,>(all: readonly T[], now: T) => all[(all.indexOf(now) + 1) % all.length],
   tick = (k: Ticks, name: string) => ({ label: () => `${name}: ${onOff(S[k])}`, next: () => void (S[k] = !S[k]) });
 type Ticks = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
-export type OptKey = keyof Settings;
+export type OptKey = Exclude<keyof Settings, 'thumbs'>;
 /** every option as a button that steps to its next choice, for the headset, which can't show the page's own form */
 const HELPS = { full: "can't die, every weapon", life: "can't die", off: 'off', none: 'off' };
 export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
@@ -32,6 +34,7 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
   assist: tick('assist', 'Aim assist'),
   auto: tick('auto', 'Auto-fire at enemies'),
   autoPu: tick('autoPu', 'Auto-fire at power-ups'),
+  autoRoll: tick('autoRoll', 'Auto-roll'),
   letters: tick('letters', 'Letter shortcuts'),
   heat: tick('heat', 'Cannons overheat'),
   radar: tick('radar', 'Radar'),
@@ -40,17 +43,52 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
   marks: tick('marks', 'Bright target markers'),
   rollFlash: tick('rollFlash', 'Flash roll button'),
   edgeGlow: tick('edgeGlow', 'Glow edge for shots'),
+  pic: {
+    label: () => `Picture: ${{ auto: 'Automatic', sharp: 'Sharpest', smooth: 'Smoothest' }[S.pic]}`,
+    next: () => (S.pic = cycle(['auto', 'sharp', 'smooth'] as const, S.pic)),
+  },
+  wide: tick('wide', 'Phones go full screen'),
+  buzz: tick('buzz', 'Vibration'),
   sound: tick('sound', 'Sound effects'),
+  announcer: {
+    label: () => `Announcer: ${S.announcer}`,
+    next: () => (S.announcer = cycle(['on', 'polite', 'off'] as const, S.announcer)),
+  },
+  voices: tick('voices', 'Radio voices'),
   music: tick('music', 'Music'),
   musPause: tick('musPause', 'Pause music in menu'),
+  musSave: tick('musSave', 'Music offline'),
   mvol: { label: () => `Music volume: ${Math.round(S.mvol * 100)}%`, next: () => (S.mvol = S.mvol >= 0.995 ? 0 : Math.min(1, (Math.floor(S.mvol * 5 + 0.001) + 1) / 5)) },
   pal: { label: () => `Track: ${S.pal === 'red' ? 'Sector colours' : 'Bone white'}`, next: () => (S.pal = S.pal === 'red' ? 'bone' : 'red') },
 };
+function voicesChanged() {
+  hushVoice();
+  voicesInit();
+}
+/** how the music download is going, under its box (only the end of it is read out, not every song) */
+function tellMusic(t: string, done = false) {
+  const n = $('#o-musSave-s');
+  if (n.textContent === t) return;
+  n.textContent = t;
+  if (done) announce(t);
+}
+export const RESET = 'Reset announcements';
+/** hear every announcement and how-to tip again, as if you'd never played */
+export function resetHeard() {
+  teachAgain();
+  const l = 'Announcements reset',
+    b = $('#o-heard');
+  b.textContent = l;
+  setTimeout(() => (b.textContent = RESET), 2500);
+  announce(`${l}. You'll hear them all again.`);
+  return l;
+}
 /** step an option to its next choice, remember it, and have the form say the same */
 export function stepOption(k: OptKey) {
   OPTS[k].next();
   save();
   if (k === 'music' && S.music) muInit();
+  if (k === 'announcer' || k === 'voices' || k === 'sound') voicesChanged();
   if (k === 'mvol') muSetVolume();
   if (k === 'pal') {
     scr.dataset.pal = S.pal;
@@ -91,6 +129,7 @@ export function homeOptions() {
 export function initOptions() {
   /* the form only holds live settings; it is never submitted */
   $('#opts').addEventListener('submit', (e) => e.preventDefault());
+  musicNews(tellMusic);
   const os = $<HTMLSelectElement>('#o-speed');
   os.value = S.speed;
   os.addEventListener('change', () => {
@@ -119,6 +158,20 @@ export function initOptions() {
     S.fly = st.value as Settings['fly'];
     save();
   });
+  const pi = $<HTMLSelectElement>('#o-pic');
+  pi.value = S.pic;
+  pi.addEventListener('change', () => {
+    S.pic = pi.value as Settings['pic'];
+    save();
+  });
+  $('#o-heard').addEventListener('click', resetHeard);
+  const an = $<HTMLSelectElement>('#o-announcer');
+  an.value = S.announcer;
+  an.addEventListener('change', () => {
+    S.announcer = an.value as Settings['announcer'];
+    save();
+    voicesChanged();
+  });
   const ro = $<HTMLSelectElement>('#o-rolls');
   ro.value = S.rolls;
   ro.addEventListener('change', () => {
@@ -129,6 +182,7 @@ export function initOptions() {
     'assist',
     'auto',
     'autoPu',
+    'autoRoll',
     'calm',
     'letters',
     'heat',
@@ -140,15 +194,21 @@ export function initOptions() {
     'marks',
     'dogfight',
     'vig',
+    'wide',
+    'buzz',
     'sound',
+    'voices',
     'music',
     'musPause',
+    'musSave',
   ] as const satisfies readonly (keyof Settings)[]) {
     const el = $<HTMLInputElement>('#o-' + k);
     el.checked = !!S[k];
     el.addEventListener('change', () => {
       S[k] = el.checked;
       save();
+      if (k === 'voices' || k === 'sound') voicesChanged();
+      if (k === 'musSave') void musicOffline(S.musSave, tellMusic);
       if (k === 'music') {
         if (S.music) muInit();
         /* (the menu's Music button says the same) */

@@ -81,7 +81,7 @@ export function stepPassage(dt: number, on: boolean) {
     while (k + 1 < WHEN.length && G.z > WHEN[k + 1]) k++;
     P.said = k + 1;
     const [a, b, say] = LINES[P.to][k];
-    radio('copilot', a, b);
+    radio('copilot', a, b, true);
     announce(say);
     if (k === 1) popText(W / 2, H * 0.22, 'Asteroid belt', '#ffd23d', 2.2);
   }

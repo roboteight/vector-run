@@ -1,7 +1,7 @@
 /* The enemy viewer (bestiary.html): draws every enemy and boss with the game's own renderer.
    A minimal straight-track run is set up so the renderer has a world to draw in; each subject is drawn into
    the shared hidden game canvas, bloomed like the game does it, and the middle square copied into its card. */
-import { WAR_BASE, WAR_LOW } from '../game/warShape';
+import { WAR_BASE } from '../game/warShape';
 import './style.css';
 import { F, H, TYPES, W } from '../config';
 import { armsOf, BDEF, BORDER, look } from '../game/bossShape';
@@ -482,12 +482,14 @@ function drawBoss(c: BossCard, t: number) {
     for (const g of B.segs) g.gone = c.open ? 1 : undefined;
   }
   if (c.kind === 'warmachine') {
-    /* (its core only opens in its second shape, on its legs) */
-    B.xf = B.open;
-    B.hgt = c.open ? WAR_LOW : WAR_BASE;
+    /* (its core is under the tower: open, that's gone) */
+    B.twr = 1;
+    B.hgt = WAR_BASE;
+    B.lzY = Math.sin(t * 0.5) * 0.2;
+    B.stp = [0, 0];
     for (const g of B.segs) {
-      g.gone = c.open && g.i < 12 ? 1 : undefined;
-      g.hide = !c.open && g.i > 11 ? 1 : 0;
+      g.gone = c.open && g.i > 10 ? 1 : undefined;
+      g.hide = 0;
     }
   }
   if (c.kind === 'gyre') {

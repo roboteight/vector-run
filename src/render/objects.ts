@@ -5,7 +5,7 @@ import { towerDust, towersFlat, towersNear } from './towers';
 import { biomeAt } from '../level/track';
 import { isPlane, isUnit } from '../game/fliers';
 import { drawUnit } from './units';
-import { drawSplit } from './bossHydra';
+import { drawHull, drawSplit } from './bossHydra';
 import { drawOldDrone } from './oldDrone';
 import { drawDrone, SCREAMER, FAN_THROWN, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
@@ -282,6 +282,7 @@ export function drawObj(o: Enemy | Bullet) {
     /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
     if (o.old) drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
+    else if (o.split === 2) drawHull(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
     else if (isUnit(o.type)) drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch, wound(o));
     else if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, SCREAMER, o.ap.yaw, o.ap.pitch);
@@ -297,6 +298,7 @@ export function drawObj(o: Enemy | Bullet) {
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
   if (o.old) return drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? (o.head ? undefined : 0), o.ap?.pitch ?? o.pit ?? 0);
+  if (o.split === 2 && o.ap) return drawHull(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (isUnit(o.type)) return drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0, wound(o));
   if (o.type === 'drone') {

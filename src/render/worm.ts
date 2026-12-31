@@ -73,8 +73,15 @@ function body(w: Worm, t: number, off: (i: number) => boolean, live: (i: number)
   });
   m.paint();
 }
-/** the hump of sand it pushes along when it's just under */
+/** the hump of sand it pushes along: only once the whole of it is under. (While any of its body still shows, a ridge running off on its own looks
+    like a second worm.) It rises over half a second */
 function ridge(w: Worm, t: number, fade = 1) {
+  const now = performance.now() / 1000,
+    dt = Math.min(0.1, now - (w.upT ?? now));
+  w.upT = now;
+  w.up = buried(w) ? Math.min(1, (w.up ?? 0) + dt * 2) : 0;
+  const rise = w.up;
+  if (rise <= 0) return;
   const m = new Solid((p) => p, false, fade),
     N = 9,
     cut = (i: number): V3[] => {
@@ -84,8 +91,8 @@ function ridge(w: Worm, t: number, fade = 1) {
         dz = p[2] - q[2],
         n = Math.hypot(dx, dz) || 1,
         k = Math.sin(((i + 0.6) / (N + 0.6)) * Math.PI) ** 0.7,
-        r = 17 * k,
-        h = 9 * k * (1 + (PS.calm ? 0 : 0.12 * Math.sin(t * 7 + i * 1.7)));
+        r = 17 * k * (0.5 + 0.5 * rise),
+        h = 9 * k * rise * (1 + (PS.calm ? 0 : 0.12 * Math.sin(t * 7 + i * 1.7)));
       return [-1, -0.45, 0.1, 0.55, 1].map((u, j): V3 => {
         const x = p[0] + (dz / n) * u * r,
           z = p[2] - (dx / n) * u * r;
@@ -98,7 +105,7 @@ function ridge(w: Worm, t: number, fade = 1) {
     const b = cut(i),
       mid = a[2];
     for (let j = 0; j < 4; j++) m.face([a[j], a[j + 1], b[j + 1], b[j]], [mid[0], mid[1] - 12, mid[2]], SAND, { dark: 0.08, lit: 0.3, two: true, det: (q) => [[q(0, 0.5), q(1, 0.4)]] });
-    if (!PS.calm && i < 6) m.glow([b[2][0], b[2][1] + 3 + ((t * 9 + i * 3) % 7), b[2][2]], 9, DUSTY, 0.28);
+    if (!PS.calm && i < 6) m.glow([b[2][0], b[2][1] + 3 + ((t * 9 + i * 3) % 7), b[2][2]], 9, DUSTY, 0.28 * rise);
     a = b;
   }
   m.paint();
@@ -136,7 +143,7 @@ export function drawWorm() {
   look.col = SAND;
   look.core = '#ff5a2e';
   for (const g of o.tg as (Target & { i: number })[]) g.i < 0 ? spot(g, mouth(w), 15, w.jaw > 0.5 && o.go === 1) : spot(g, along(w, (RINGS[g.i] + 0.5) / SEGS), wide(RINGS[g.i]) * 1.1, shows(w, RINGS[g.i], 0.2));
-  if (w.sp[0][1] < w.g(w.sp[0][0], w.sp[0][2])) ridge(w, t);
+  ridge(w, t);
   if (!buried(w)) body(w, t, (i) => off.includes(i), (i) => !!find(i) && !find(i)!.gone, (i) => (find(i)?.hit ?? 0) > 0);
   if (o.barge) {
     const b = o.barge,
@@ -169,7 +176,7 @@ export function drawWormBoss(b: Boss, fade: number) {
     rear(w, [X(b.z) + b.ox, y, b.z + 30], Math.PI + 0.95, 1, 104, 74, PS.calm ? 0 : Math.sin(b.t * 0.9) * 8);
     w.jaw = b.open ? 1 : 0.15;
   }
-  if (w.sp[0][1] < w.g(w.sp[0][0], w.sp[0][2])) ridge(w, b.t, fade);
+  ridge(w, b.t, fade);
   if (!buried(w)) body(w, b.t, (i) => !!b.segs[i]?.gone, () => true, (i) => (b.segs[i]?.hit ?? 0) > 0, fade);
   spray(b.puffs ?? []);
 }

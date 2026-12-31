@@ -8,6 +8,7 @@ import type { V3 } from '../types';
 import { throughAll } from './bore';
 import { clipN, cs } from './camera';
 import { glow } from './canvas';
+import { lighter } from './pace';
 import { polyPart, rec } from './record';
 
 const LIGHT: V3 = [0.35, 0.85, -0.4];
@@ -27,7 +28,55 @@ export interface Look {
   /** seen from both sides (a wing) */
   two?: boolean;
 }
-type Item = { d: number; draw: () => void };
+/** tiny: a face so small on the screen that its outline covers it, waiting to be painted in one go with its neighbours */
+type Item = { d: number; draw: () => void; tiny?: { p: number[]; col: string; a: number; lw: number } };
+/** faces smaller than this across and up together, in virtual units, are tiny: more of them once the device has shown it can't keep up (pace.ts) */
+const tinyAt = () => (lighter() ? 7 : 4);
+/** neighbours in depth that are tiny and the same colour become one: thousands of separate fills and outlines a second, too small to see, are what
+    slow a phone down most */
+function together(items: Item[]): Item[] {
+  const out: Item[] = [],
+    /* (on a device that can't keep up, every tiny one between two bigger faces goes in with its own colour, not only its neighbours) */
+    loose = lighter(),
+    sets = new Map<string, NonNullable<Item['tiny']>[]>();
+  let run: NonNullable<Item['tiny']>[] = [];
+  for (const it of items) {
+    const t = it.tiny;
+    if (loose) {
+      if (!t) sets.clear();
+      else run = sets.get(t.col) ?? [];
+    }
+    const now = run[0];
+    if (t && now && now.col === t.col && (loose || (now.a === t.a && now.lw === t.lw))) {
+      run.push(t);
+      continue;
+    }
+    run = t ? [t] : [];
+    if (!t) {
+      out.push(it);
+      continue;
+    }
+    const mine = run;
+    if (loose) sets.set(t.col, run);
+    out.push({
+      d: it.d,
+      draw: () => {
+        ctx.beginPath();
+        for (const { p } of mine) {
+          ctx.moveTo(p[0], p[1]);
+          for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+          ctx.closePath();
+        }
+        ctx.globalAlpha = t.a;
+        ctx.fillStyle = ctx.strokeStyle = t.col;
+        ctx.fill();
+        ctx.lineWidth = t.lw;
+        ctx.stroke();
+      },
+    });
+  }
+  return out;
+}
 /** across x0 to x1 and along z0 to z1 */
 export type Rect = [number, number, number, number];
 
@@ -139,6 +188,27 @@ export class Solid {
       return;
     }
     const body = this.body;
+    {
+      const p: number[] = [];
+      let x0 = 1e9,
+        x1 = -1e9,
+        y0 = 1e9,
+        y1 = -1e9;
+      for (const c of cam) {
+        const x = W / 2 + (c[0] / c[2]) * F,
+          y = H / 2 - (c[1] / c[2]) * F;
+        p.push(x, y);
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+      if (x1 - x0 + y1 - y0 < tinyAt()) {
+        /* (its outline, on both sides of its edge, covered nearly all of it: so it's all in the outline's colour) */
+        this.items.push({ d: cm[2] - (o.bias ?? 0), draw: () => {}, tiny: { p, col: edge, a: Math.min(1, a * 1.5 * (0.55 + 0.45 * Math.min(1, body))) * 0.9, lw: lw * 0.8 } });
+        return;
+      }
+    }
     this.items.push({
       d: cm[2] - (o.bias ?? 0),
       draw: () => {
@@ -214,6 +284,20 @@ export class Solid {
   }
   /** a tube from p to q, with its ends closed */
   tube(p: V3, q: V3, r0: number, r1: number, n: number, col: string, o: Look = {}) {
+    let ends = true;
+    if (!rec.on) {
+      /* (a tube a few units thick on the screen looks the same with fewer sides, and one thinner than that without its ends) */
+      const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2] as V3,
+        c = this.cam(m),
+        w = this.cam([m[0], m[1] + Math.max(r0, r1), m[2]]),
+        thick = c[2] > NEAR ? (Math.hypot(w[0] - c[0], w[1] - c[1], w[2] - c[2]) * F) / c[2] : 99,
+        easy = lighter() ? 1.8 : 1;
+      if (thick < 1.3 * easy) {
+        n = Math.min(n, 3);
+        ends = false;
+      } else if (thick < 2.6 * easy) n = Math.min(n, 4);
+      else if (thick < 4.5 * easy) n = Math.min(n, 5);
+    }
     const dm = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1,
       dir: V3 = [(q[0] - p[0]) / dm, (q[1] - p[1]) / dm, (q[2] - p[2]) / dm],
       up: V3 = Math.abs(dir[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0],
@@ -235,6 +319,7 @@ export class Solid {
       const j = (i + 1) % n;
       this.face([A[i], A[j], B[j], B[i]], mid, col, o);
     }
+    if (!ends) return;
     this.face(A, mid, col, o);
     this.face(B, mid, col, o);
   }
@@ -246,8 +331,9 @@ export class Solid {
   /** paint it, far to near (nothing to do in VR, where each face is already recorded) */
   paint() {
     this.items.sort((u, v) => v.d - u.d);
+    ctx.lineJoin = 'bevel';
+    throughAll(together(this.items));
     ctx.lineJoin = 'round';
-    throughAll(this.items);
     ctx.globalAlpha = 1;
     this.items.length = 0;
   }

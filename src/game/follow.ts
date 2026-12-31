@@ -10,7 +10,7 @@ import { popText } from '../render/fx';
 import { S } from '../settings';
 import { G, inp, mode } from '../state';
 import type { AirFight, Boss, Enemy, Decoy, V3 } from '../types';
-import { byTouch } from '../ui/hints';
+import { byPad, byTouch } from '../ui/hints';
 import { vr } from '../vr/flag';
 import { bWorld, look } from './bossShape';
 import { target } from './combat';
@@ -135,7 +135,7 @@ export function pressFollow(): boolean {
   return true;
 }
 /** how to press it, on what you're playing with */
-const prompt = () => (vr.on ? 'Press X to follow' : byTouch() ? 'Tap to follow' : S.letters ? 'Press H to follow' : 'Click to follow');
+const prompt = () => (vr.on || byPad() ? 'Press X to follow' : byTouch() ? 'Tap to follow' : S.letters ? 'Press H to follow' : 'Click to follow');
 /** what the toast says: also drawn in the headset */
 export function followText(): string {
   const f = G.af;

@@ -1,6 +1,8 @@
 /* Overheating: the cannons heat up while they fire and cool when they stop. Fire without a break for about forty-five seconds (ten,
    then twenty, were too easy to reach, from Chris) and they lock for two. The Coolant upgrade slows it; the Bullet storm fusion and the Cannons overheat option stop it.
    Auto-fire lets go well before the limit, so it never locks them. */
+import { speak } from '../audio/voice';
+import { buzz } from '../ui/buzz';
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -35,9 +37,11 @@ export function heatUp(secs: number) {
   if (cold()) return;
   G.heat = (G.heat ?? 0) + secs / (HEAT_T * (1 + 0.35 * has('cool')));
   G.since = 0;
+  if (G.heat > 0.85) speak('ann-22', 2, 20);
   if (G.heat < 1) return;
   G.heat = 1;
   G.lock = LOCK_T;
+  buzz('hot');
   popText(W / 2, H * 0.3, 'Cannons overheated', '#ff6a3d', LOCK_T);
   announce('Cannons overheated. Two seconds to cool.');
   crunch(0.4, 1.2, 5200);
@@ -53,7 +57,10 @@ export function stepHeat(dt: number) {
     G.lock = Math.max(0, G.lock! - dt);
     /* (cooling visibly all the while, cold again as they unlock) */
     G.heat = G.lock! / LOCK_T;
-    if (!G.lock) tone(400, 900, 0.14, 'triangle', 0.06);
+    if (!G.lock) {
+      tone(400, 900, 0.14, 'triangle', 0.06);
+      speak('ann-24', 1);
+    }
     return;
   }
   G.since = (G.since ?? 0) + dt;

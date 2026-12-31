@@ -32,7 +32,7 @@ npm run format     # Prettier
 | `src/game/` | Per-frame update, combat, bosses, and runs and checkpoints |
 | `src/render/` | Camera, landscape, enemies, bosses, the cannons, effects and the frame renderer |
 | `instructions.html` | The instruction booklet, served at /instructions, with line drawings; its styles are in `src/site/instructions.css` |
-| `src/audio/` | Synthesised sound effects and the glory-metal soundtrack |
+| `src/audio/` | Synthesised sound effects, the glory-metal soundtrack and the voices |
 | `src/ui/` | Menus, HUD and the options form |
 | `src/input.ts` | Keyboard, mouse and touch |
 
@@ -40,10 +40,11 @@ npm run format     # Prettier
 
 | Action | Keyboard | Mouse / touch |
 |---|---|---|
-| Aim | Arrow keys or WASD | Move the mouse, or tap where you want to hit |
-| Fly in a dogfight | WASD (the arrow keys and mouse only aim) | On a touch screen, aim out toward an edge |
+| Aim | Arrow keys or WASD | Move the mouse, slide your thumb on the round pad (it works like a trackpad), or tap where you want to hit |
+| Game controller | | Sticks aim, right trigger fires, left trigger fires the special, bumpers roll, D-pad dodges, switches special and raises the deflector, A nova, X satellite or follow, Y airstrike, B or Menu pauses (`src/gamepad.ts`) |
+| Fly in a dogfight | WASD (the arrow keys and mouse only aim) | On a touch screen, slide your thumb on the round pad; tap its middle to level out |
 | Options | Escape, then Options | The gear, top right |
-| Fire | Space or J | Click or tap |
+| Fire | Space or J | Click, hold Fire on a touch screen, or tap the picture |
 | Dodge left / right | Left Shift / Right Shift (hold to stay on that side) | Dodge button |
 | Dodge the way you're steering | K | Dodge button |
 | Barrel roll left / right | Z / X | Roll ⟲ / Roll ⟳ buttons |
@@ -80,7 +81,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Cannons overheat after forty-five seconds without a break (`src/game/heat.ts`, an option); two pickups that go together fuse (`src/game/fusion.ts`); one of three upgrades after each boss (`src/game/upgrades.ts`); the percentage of enemies shot down in a sector (`src/game/tally.ts`).
 - Power-ups: spread, rapid, shield and nova bomb. A nova or nuke collects every power-up in view. Novas also recharge, one every 25 seconds up to 3.
 - The Widow is seen from far off at the end of its sector, walking in to where it's fought (`src/game/widowFar.ts`); so are the Ironclad (`ironFar.ts`) and the Bastion (`bastionFar.ts`). A carrier shot down in a dogfight lies burning beside the track afterwards where there's room (`src/game/carrierWreck.ts`).
-- Nineteen bosses, one a sector, that retreat along the rail ahead of you (the Kraken comes late, in sector 15, for the story; the Storm Crow also attacks part-way through its sector). All are now fought in the open instead (`src/game/open.ts`): fly free, or stay on the rail and circle them. They return as Prime from sector 19 and Omega from sector 33.
+- Nineteen bosses, one a sector, that retreat along the rail ahead of you (the Kraken comes late, in sector 15, for the story; the Storm Crow also attacks part-way through its sector). All are now fought in the open instead (`src/game/open.ts`): fly free, or stay on the rail and circle them. In Endless mode they return as Prime, then Omega.
 - Checkpoint gates in every sector, including one just before the boss. If you die, you can retry from the last gate with full shields.
 - Test help while the game is in beta (`src/game/help.ts`): off for everyone except testers sent `/play?test=1`, which turns it on in that browser: they can't die and have every weapon. `BETA` in `src/config.ts` turns it off for good, along with `?cheat=` links on the live site.
 - Four voices on the radio, each with its own kind of news (`src/ui/radio.ts`): the copilot (what's ahead and what's on your tail), Base (the mission), the Guard Leader (dogfights and friendlies) and the computer (your craft).
@@ -88,7 +89,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Endless mode (beta, `src/game/endless.ts`): one life and no checkpoints, with sectors made up fresh by the generator in a shuffled order: the early bosses, the later ones, then all of them as Primes and Omegas. It keeps its own best run and leaves the story's checkpoint alone.
 - Dogfights (beta): from sector 3 an enemy carrier comes through a portal; the game pauses to offer a dogfight round it (it launches fighters and Screamers, with gatling turrets and a heat-seeker turret to shoot off) or staying on the rail. Guidance arrows, a Dogfight mode on the title screen, and options to turn the offer off and to choose how you fly. Nothing follows an enemy for you: hold the reticle on a plane to lock on, then press H (X in VR) to follow it (`src/game/follow.ts`). Shoot off every gun and its hull can be shot down before it escapes; the area is clear once every fighter is down. Bigger planes turn up from sector 3 (`src/game/fliers.ts`, `src/render/units.ts`): Stingers, Broodlifters, Vortexes and Rooks, in dogfights and on the rail, never in a boss fight. Fighters drop power-ups that fly to you. Near the edge of the arena your craft follows its curve.
 - A radar (`src/render/radar.ts`, an option): on the rail it shows enemies and squadrons on their way a few seconds early (`src/game/inbound.ts`); in a dogfight, everyone in the arena. Also in VR.
-- The War Machine (`src/game/warOpen.ts`, shape in `warShape.ts`, model in `src/render/bossWar.ts`): a floating four-armed colossus, fought in four acts: its arms (hammer, blade, lance, storm gun), its halo (six blades, Vortexes, a dive), its second shape (`xf`: the spike splits into four legs, with claws, knee guns and two cannons that can't be shot off), then its core (double pounces, a stamp and an eye beam).
+- The War Machine (`src/game/warOpen.ts`, shape in `warShape.ts`, model in `src/render/bossWar.ts`): a four-legged iron beast, fought in three acts: its own weapons (trunk, tusks, missile turrets on the top joints of its back legs, knee Gatling guns), the tower that rises out of its back (`twr`: missile boxes, a gun, and bays that launch Vortexes), then the core under it, when it charges in twos. At half health it sits up on its hind legs and calls Nightfall with the dish on its head (`nightfall()`): a short film the first time, the satellite's beam sweeping at you while it calls, and a strike that sends you back to the checkpoint, like the Kraken's, unless you shoot off both the dish (target 14) and the aerials (15) in time. `npm run check:arms` checks none of its parts pass through each other. In development, `?boss=warmachine&act=2` starts with the tower up and `act=3` with only its core.
 - Crevasses (`src/level/valley.ts`, `src/game/slide.ts`): crossings over a low ridge into the next valley (they share `hops` with the city streets), and rockslides you lean away from or shoot apart. Dev links: `?sector=2&slide=1`, `?sector=11&valley=1`.
 - Supply convoys (`src/level/convoy.ts` picks the road before anything else is laid out, `src/game/convoy.ts` runs it). Any sector can have one; over open ground it swings in from the side, along a winding dirt road. Dev link: `?convoy=1` (every dev link picks a layout that has what it asks for).
 - Suspension bridge and convoy escort: the zone and its clear run are laid out in `src/level/convoy.ts`, the blockades in `src/level/city.ts`, the mission in `src/game/escort.ts`, the drawing in `src/render/bridge.ts`. Sector 4 on, but never in the Gyre's sectors, which have no water (`isDry`). Dev link: `?bridge=1`. To meet one enemy: `?meet=warden` (or grub, wisp, orb, worm, dragon, eel), with `&sector=`.
@@ -103,13 +104,16 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 ## Accessibility
 
 - Fully playable by keyboard, with visible focus and real button names.
-- Separate on/off switches for sound effects and music, with a music volume slider.
-- Options for game speed (55% to 200%), aim assist, auto-fire (at enemies, power-ups or both), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
+- Voices: an announcer's warnings, and radio calls from the copilot, Base, the Guard squadron and the airliner's captain, recorded clean and made to sound like a headset as they play (`src/audio/voice.ts`). `node scripts/voices.mjs "<folder>"` brings new recordings in. Nobody says the same thing twice running, most lines are said once a sector, and how-to lines once ever (remembered in the browser; Reset announcements in Options starts them over). The announcer can be On, Polite (only important warnings, each once a level) or Off.
+- Installable, and plays offline (`public/sw.js`): the game, its 3D cannons and, once installed, every voice are saved, and an update only fetches the clips that changed. The music (~80MB) is saved if you tick it in Options; VR needs a connection.
+- Separate switches for sound effects, the announcer, radio voices and music, with a music volume slider.
+- Phones: full screen and sideways as you play (`src/ui/phone.ts`), a screen that stays awake, vibration (`src/ui/buzz.ts`) and automatic picture quality on any device that can't keep up (`src/render/pace.ts`); all but the wake lock have an option.
+- Options for game speed (55% to 200%), aim assist (on by default on touch screens), auto-fire (at enemies, power-ups or both), auto-roll (off by default), reduced motion (on automatically if your system asks for less motion) and a "Bone white" colour scheme.
 - Support for Windows high-contrast (forced colours) mode.
 - Screen-reader announcements for sector changes, hits, ammo and game over.
 - A page that still explains the game when JavaScript is off.
 
-Tested by keyboard in Chrome. Screen readers, zoom and reflow, touch devices and other browsers haven't been verified yet.
+Tested by keyboard in Chrome. Touch controls tried on a Pixel phone. Screen readers, zoom and reflow, and other browsers (Safari above all) haven't been verified yet.
 
 ## Art
 
@@ -133,7 +137,7 @@ The Frozen moon (sector 12, `src/level/moon.ts`) is laid out by hand too: the Ic
 
 The Ice caves (sector 13, `src/level/caves.ts`) are laid out by hand too: the ice that falls, blocks your way and buries enemies is `src/game/caveIce.ts` (drawn in `src/render/caves.ts`), and the Whiteout is `src/game/whiteout.ts` (its shape `whiteoutShape.ts`; its fight's cavern `src/render/whiteout.ts`; its model `src/render/yeti.ts`). In development, `?sector=13&cave=first|two|fall|end` starts at the first cavern, the second, the cave-in, or its entrance.
 
-The Hive city (sector 14, `src/level/hive.ts`) is laid out by hand as well: its towers, walls and iris doors are drawn in `src/render/hive.ts` (the doors are gates with `iris` set, `src/game/gate.ts`; its bridges fall like the moon's, `src/game/iceArch.ts`), the carrier with the key is `src/game/hiveCity.ts`, and the Hive Queen is `src/game/hiveQueen.ts` (her shape `hiveQueenShape.ts`; her model is in `src/render/xeno.ts`). In development, `?sector=14&hive=ribs|door|street|chase|door3|end` starts just before each part.
+The Hive city (sector 14, `src/level/hive.ts`) is laid out by hand as well: its towers, walls and iris doors are drawn in `src/render/hive.ts` (the doors are gates with `iris` set, `src/game/gate.ts`; its bridges fall like the moon's, `src/game/iceArch.ts`), the carrier with the key is `src/game/hiveCity.ts`, and the Hive Queen is `src/game/hiveQueen.ts` (her shape `hiveQueenShape.ts`; her model is `src/render/brood.ts`). In development, `?sector=14&hive=ribs|door|street|chase|door3|end` starts just before each part.
 
 Orbit and the Ark Citadel (sectors 18 and 19) are laid out by hand in `src/level/orbit.ts`, not from the seed: the `space`, `bay`, `coil` and `works` landscapes are theirs. Their bosses, Nightfall and the Matriarch, are in `src/game/ark.ts` (shapes in `arkShape.ts`, models in `src/render/nightfall.ts` and `matriarch.ts`), the places they're fought and everything seen on the way in `src/render/ark.ts`, and the race out in `src/game/flee.ts`.
 

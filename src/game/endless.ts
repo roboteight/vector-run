@@ -1,6 +1,7 @@
 /* Endless mode: one life, and sector after sector made up fresh by the generator, in an order that's different every run. First the early bosses, shuffled,
    then the later ones, then all of them again as Primes, then Omegas, for as long as you last. The sectors laid out by hand (the hive's worlds, orbit and the
    Ark Citadel) belong to the story, and aren't in it; nor are the story's films, or checkpoints. Your saved run is left alone. */
+import { voicesAfresh } from '../audio/voice';
 import { rng } from '../level/rng';
 import { G } from '../state';
 import type { BossKind } from '../types';
@@ -31,6 +32,7 @@ export function endlessSector(seed: number, d: number): number {
 
 export function startEndless() {
   const seed = Math.floor(Math.random() * 1e6);
+  voicesAfresh();
   makeRun(seed, endlessSector(seed, 1), 0, 5, true, 1, 1, false, 1);
 }
 /** what to call the sector you're in */

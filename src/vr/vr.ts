@@ -453,7 +453,9 @@ function drawMenu() {
     bh = Math.min(many ? 66 : 84, (cv.height - 66 - y) / Math.ceil(btns.length / menuCols) - gap);
   btns.forEach(([label, a], i) => {
     const c = i % menuCols,
-      r = { a, x: pad + c * (bw + 20), y, w: bw, h: bh };
+      /* (one left over on the last line takes the whole of it, as on the flat menus) */
+      wide = menuCols > 1 && !c && i === btns.length - 1,
+      r = { a, x: pad + c * (bw + 20), y, w: wide ? inner : bw, h: bh };
     menuRects.push(r);
     /* (a long name in smaller type, so it stays inside its button) */
     for (let px = menuCols > 1 ? 32 : 40; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - (menuCols > 1 ? 44 : 64)); px--);
@@ -2241,7 +2243,7 @@ function frame(t: number) {
   hitP.mesh.visible = play && !G.fin && !G.cut && !askP.mesh.visible;
   if (hitP.mesh.visible) {
     hitP.x.clearRect(0, 0, 640, 170);
-    drawShields(hitP.x, 320, 6, 1.9);
+    drawShields(hitP.x, 320, 24, 1.35);
     hitP.tex.needsUpdate = true;
   }
   skipSign(dt);

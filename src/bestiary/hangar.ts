@@ -10,7 +10,7 @@ import { batch, crisp, softDot } from './batch';
 import { NEAR } from '../config';
 import { BDEF, BORDER, bLocal, bWorld, levAim, look, milShot } from '../game/bossShape';
 import { bossDraw } from '../render/boss';
-import { drawSplit } from '../render/bossHydra';
+import { drawHull, drawSplit } from '../render/bossHydra';
 import { clip, cs, setCam, wsOf } from '../render/camera';
 import { polyPart, rec, startRecording, stopRecording, type Part } from '../render/record';
 import { makeStage, type Stage } from '../render3d/stage';
@@ -587,7 +587,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       for (let i = 0; i < 4; i++) {
         const a = show.t * 0.7 + i * 1.571,
           r = R * 0.95;
-        drawSplit([Math.sin(a) * r, mid[1] + Math.sin(a * 2 + i) * R * 0.22, Z0 + Math.cos(a) * r], 0.4, show.t, false, a + Math.PI / 2, 0);
+        (i % 2 ? drawSplit : drawHull)([Math.sin(a) * r, mid[1] + Math.sin(a * 2 + i) * R * 0.22, Z0 + Math.cos(a) * r], 0.4, show.t, false, a + Math.PI / 2, 0);
       }
   }
 

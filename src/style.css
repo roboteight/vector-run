@@ -590,9 +590,9 @@ button {
 #menu.home {
   place-items: stretch;
 }
-/* (paused: the game's own buttons and readouts don't show through behind the menu's) */
-.screen:has(#menu.home:not([hidden])) #hud,
-.screen:has(#menu.home:not([hidden])) ~ #hud {
+/* (behind any menu: the game's own buttons and readouts don't show through the menu's) */
+.screen:has(#menu:not([hidden])) #hud,
+.screen:has(#menu:not([hidden])) ~ #hud {
   visibility: hidden;
 }
 .home .card {
@@ -641,14 +641,21 @@ button {
   font-size: 19px;
   padding: 0.6em 1.5em;
 }
+/* (a question with two answers: both the same size) */
+#mb:not(.levels) > button:first-child:nth-last-child(2),
+#mb:not(.levels) > button:first-child:nth-last-child(2) + button {
+  width: min(100%, 15rem);
+  min-height: 50px;
+}
 /* (where a row wraps, its lines aren't squeezed together) */
 #mb .row:not(.main, .leave) {
   row-gap: 14px;
 }
 .row.modes {
   display: grid;
-  /* (all four the same size, on one line or two by two) */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* (all the same size, and however many there are, they share the whole line; in a narrower window they go two by two) */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-rows: 1fr;
   width: min(100%, 56rem);
   margin-inline: auto;
@@ -704,7 +711,8 @@ button {
 /* a sector cleared: the upgrades to pick from, side by side and all the same size */
 .row.picks {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-rows: 1fr;
   gap: 14px;
   width: min(100%, 50rem);
@@ -729,7 +737,12 @@ button {
 }
 @media (max-width: 900px) {
   .row.modes {
+    grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
+  }
+  /* (one left over on the last line takes the whole of it) */
+  .row.modes button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 640px) {
@@ -744,11 +757,9 @@ button {
     width: 100%;
   }
   .row.picks {
+    grid-auto-flow: row;
     grid-template-columns: 1fr;
     gap: 10px;
-  }
-  .row.modes {
-    grid-template-columns: 1fr 1fr;
   }
   .row.foot-l,
   .row.foot-r {
@@ -758,21 +769,61 @@ button {
   .row.foot-r {
     grid-row: 5;
   }
+  /* (the lower buttons line up with the ones above: two to a line, sharing its width, and one on its own takes the whole of it) */
+  .home .row:is(.modes, .quiet, .foot-l, .foot-r) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .home .row:is(.quiet, .foot-l, .foot-r) button {
+    width: 100%;
+    padding-inline: 0.4em;
+  }
+  .home .row:is(.quiet, .foot-l, .foot-r) button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
-/* Level select: the sectors in columns, in order */
+/* (on a narrow screen the close button has the title's line to itself, clear of the words under it) */
+@media (max-width: 700px) {
+  .card:has(#mx:not([hidden])) #mt {
+    display: grid;
+    place-content: center;
+    min-height: 44px;
+    margin-bottom: 0.5rem;
+  }
+}
+/* Level select: the sectors in columns, in order. Any left over on the last line share its whole width, and Back sits under them as it does on
+   the other screens */
 #mb.levels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
   gap: 8px;
 }
 #mb.levels button {
+  flex: 1 1 min(100%, 14.5rem);
   text-align: left;
   padding-inline: 0.9em;
   font-size: 15px;
 }
+#mb.levels::after {
+  content: '';
+  order: 1;
+  flex-basis: 100%;
+}
 #mb.levels button:last-child {
-  grid-column: 1 / -1;
-  text-align: center;
+  order: 2;
+  flex: 0 0 auto;
+  font-size: 17px;
+  padding-inline: 1.3em;
+}
+/* (a lesser button among the options: an outline, no wider than its words) */
+#o-heard {
+  justify-self: start;
+  align-self: flex-start;
+  width: auto;
+  min-width: 15.5em;
+  background: transparent;
+  color: var(--ink, #fff);
+  border: 2px solid var(--red, #ff3b3b);
 }
 #mb button + button {
   background: transparent;
@@ -783,13 +834,13 @@ button:hover {
 }
 /* on the menus, the button you're over lights up (from Chris): an outlined one fills with red, a filled one brightens, and both glow */
 @media (prefers-reduced-motion: no-preference) {
-  #menu :is(#mb button, #mx) {
+  :is(#menu :is(#mb button, #mx), #o-heard) {
     /* (a gradual fade, in and out) */
     transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
   }
 }
 @media (hover: hover) {
-  #menu #mb button:hover {
+  :is(#menu #mb button, #o-heard):hover {
     background: var(--red);
     border-color: #ffb0a8;
     color: #140203;
@@ -2326,6 +2377,349 @@ select {
   }
 }
 
+/* touch screens: an aiming pad for your left thumb and Fire for your right, both clear of the picture. Upright, the picture goes across the top with
+   everything else under it; sideways, it sits in the middle with the controls down either side */
+#pad,
+#fire {
+  display: none;
+}
+.touch .play {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch .play > header {
+  grid-area: 1 / 1;
+  padding-block: 4px;
+}
+.touch .play > .foot {
+  display: none;
+}
+.touch .play > main {
+  grid-area: 2 / 1;
+  container-type: size;
+  display: block;
+  padding: 0;
+}
+.touch .play .visor {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.touch .play .screen {
+  --cw: 100cqw;
+  --ch: 100cqh;
+  --ph: calc(var(--pw) * 7 / 12);
+  --left: calc((var(--cw) - var(--pw)) / 2);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.touch .play .visor:fullscreen .screen {
+  --cw: 100vw;
+  --ch: 100dvh;
+  width: 100vw;
+  height: 100dvh;
+}
+.touch .play .screen > canvas,
+.touch .play .screen::before,
+.touch .play .screen::after,
+.touch .play #hud {
+  position: absolute;
+  inset: auto;
+  left: var(--left);
+  top: var(--top);
+  width: var(--pw);
+  height: var(--ph);
+}
+.touch .play .screen #menu {
+  position: fixed;
+  border-radius: 0;
+  background: #0b0203f2;
+}
+.touch #pad {
+  position: absolute;
+  display: block;
+  width: var(--ps);
+  height: var(--ps);
+  border: 2px solid #2ee8ff;
+  border-radius: 50%;
+  background: radial-gradient(circle, #2ee8ff2e 0 21%, #03131a 22% 61%, #0a2c38 100%);
+  box-shadow: 0 0 14px #2ee8ff40;
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch #pad.on {
+  box-shadow: 0 0 22px #2ee8ff99;
+}
+#pad .nub {
+  position: absolute;
+  inset: 31%;
+  border: 2px solid #2ee8ff;
+  border-radius: 50%;
+  background: #0c3a48;
+  transform: translate(calc(var(--x, 0) * 75%), calc(var(--y, 0) * 75%));
+  z-index: 1;
+  pointer-events: none;
+}
+#pad.on .nub {
+  background: #2ee8ff;
+}
+#pad button {
+  position: absolute;
+  width: 36%;
+  height: 32%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2ee8ff;
+  touch-action: none;
+}
+#pad svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  fill: currentColor;
+}
+#pad-u {
+  left: 32%;
+  top: 0;
+}
+#pad-d {
+  left: 32%;
+  bottom: 0;
+}
+#pad-l {
+  left: -2%;
+  top: 34%;
+}
+#pad-r {
+  right: -2%;
+  top: 34%;
+}
+#pad-r svg {
+  transform: rotate(90deg);
+}
+#pad-d svg {
+  transform: rotate(180deg);
+}
+#pad-l svg {
+  transform: rotate(-90deg);
+}
+.touch #fire {
+  position: absolute;
+  display: block;
+  width: var(--fs);
+  height: var(--fs);
+  padding: 0;
+  border: 3px solid #ff7a1a;
+  border-radius: 50%;
+  color: #fff3e6;
+  background: radial-gradient(circle, #7a2a08, #2a0d04);
+  font-size: 20px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch #fire.on {
+  color: #1a0700;
+  background: #ff9a3d;
+}
+/* (the dogfight offer sits inside the foot of the picture, its two buttons side by side, clear of the edge and your thumbs) */
+.touch #h-dfo {
+  top: auto;
+  bottom: 8px;
+  width: min(336px, 100% - 8px);
+  gap: 4px 8px;
+  padding: 5px 8px;
+  z-index: 3;
+}
+.touch #h-dfo button {
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.touch #h-rev {
+  right: 72px;
+}
+/* (each control's focus ring, the same as everywhere else) */
+#pad button:focus-visible,
+#fire:focus-visible {
+  outline: 3px solid var(--hi);
+  outline-offset: 2px;
+}
+.touch .play #hud .btns button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.touch .roll-side {
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  padding: 8px;
+  transform: none;
+  touch-action: manipulation;
+}
+@media (orientation: portrait) {
+  .touch .play .screen {
+    --top: 0px;
+    --pw: min(var(--cw), (var(--ch) - 330px) * 12 / 7);
+    /* the pad, and Fire with the roll buttons over it, are the same height */
+    --ps: clamp(168px, min(47cqw, var(--ch) - var(--ph) - 216px), 260px);
+    --fs: max(110px, var(--ps) - 64px);
+  }
+  .touch .play .btns {
+    left: calc(8px - var(--left));
+    right: calc(8px - var(--left));
+    width: auto;
+    top: calc(100% + 8px);
+    bottom: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .touch .play .btns.r {
+    top: calc(100% + 58px);
+  }
+  .touch .play #hud .btns button {
+    flex: 1 1 auto;
+    font-size: clamp(12px, 3.4vw, 16px);
+  }
+  /* the radio and messages: under the buttons, off the picture */
+  .touch .play #h-left {
+    top: calc(100% + 110px);
+    left: calc(8px - var(--left));
+    width: calc(var(--cw) - 16px);
+    max-width: none;
+    max-height: calc(var(--ch) - var(--ph) - var(--ps) - 132px);
+    overflow: hidden;
+  }
+  /* (under the shield count, not over it) */
+  .touch .play #h-bossw {
+    top: 54px;
+  }
+  .touch #pad {
+    left: calc(12px - var(--left));
+    top: calc(var(--ch) - var(--ps) - 12px);
+  }
+  .touch #fire {
+    right: calc(16px - var(--left));
+    top: calc(var(--ch) - var(--fs) - 12px);
+  }
+  .touch .roll-side {
+    top: calc(var(--ch) - var(--ps) - 12px);
+  }
+  .touch #roll-l {
+    left: auto;
+    right: calc(16px - var(--left) + var(--fs) - 52px);
+  }
+  .touch #roll-r {
+    right: calc(16px - var(--left));
+  }
+  .touch .play :is(#fin-t, #fin-c) {
+    top: calc(var(--ph) / 2);
+    bottom: auto;
+  }
+}
+@media (orientation: landscape) {
+  .touch .play > header {
+    display: none;
+  }
+  /* (one line of readouts, however small the screen, with the messages under it) */
+  .touch .play #hud {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 6px 10px;
+    white-space: nowrap;
+    font-size: clamp(10.5px, var(--pw) * 0.023, 18px);
+  }
+  .touch .play #h-chg {
+    width: clamp(20px, var(--pw) * 0.07, 60px);
+  }
+  .touch .play .pips {
+    gap: 2px;
+  }
+  .touch .play .pips i {
+    width: clamp(7px, var(--pw) * 0.016, 16px);
+    height: 11px;
+  }
+  .touch .play #h-bossw {
+    top: 28px;
+  }
+  .touch .play #h-left {
+    top: 48px;
+  }
+  .touch .play .screen {
+    --gut: clamp(116px, 15.5cqw, 176px);
+    --pw: min(var(--cw) - 2 * var(--gut), var(--ch) * 12 / 7);
+    --top: calc((var(--ch) - var(--ph)) / 2);
+    --ps: min(var(--gut) - 6px, var(--ch) - 196px);
+    --fs: min(var(--gut) - 12px, var(--ch) - 212px);
+  }
+  .touch .play .btns {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 3px;
+    width: calc(var(--gut) - 12px);
+    top: calc(4px - var(--top));
+    bottom: auto;
+  }
+  .touch .play .btns.l {
+    left: calc(6px - var(--left));
+    right: auto;
+  }
+  .touch .play .btns.r {
+    left: auto;
+    right: calc(6px - var(--left));
+  }
+  .touch .play #hud .btns button {
+    flex: none;
+    width: 100%;
+    font-size: 14px;
+  }
+  .touch #pad {
+    left: calc((var(--gut) - var(--ps)) / 2 - var(--left));
+    bottom: calc(4px - var(--top));
+  }
+  .touch #fire {
+    right: calc((var(--gut) - var(--fs)) / 2 - var(--left));
+    bottom: calc(4px - var(--top));
+  }
+  .touch .roll-side {
+    top: auto;
+    bottom: calc(8px + var(--fs) - var(--top));
+  }
+  .touch #roll-l {
+    left: auto;
+    right: calc(var(--gut) / 2 + 3px - var(--left));
+  }
+  .touch #roll-r {
+    right: calc(var(--gut) / 2 - 55px - var(--left));
+  }
+}
+@media (forced-colors: active) {
+  .touch :is(#pad, #fire) {
+    border-color: ButtonText;
+  }
+  #pad .nub {
+    border-color: ButtonText;
+    background: Highlight;
+  }
+}
+
 a[href],
 summary,
 select,
@@ -2337,5 +2731,22 @@ label:has(input) {
   :root {
     --reticle: crosshair;
     --hand: pointer;
+  }
+}
+
+/* playing with a game controller: a ring always shows what's picked (the browser doesn't know the controller moved it) */
+.pads :is(#menu, #h-dfo, dialog) :is(button, select, input, a, [tabindex]):focus {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+/* (a phone on its side with the browser's bars showing: a little off the menu's title, so its buttons clear the foot of the screen) */
+@media (max-height: 380px) {
+  .touch #menu:not(.home) #mt {
+    margin-top: 0;
+    font-size: 30px;
+    line-height: 1.1;
+  }
+  .touch #menu #mp {
+    margin-block: 4px;
   }
 }

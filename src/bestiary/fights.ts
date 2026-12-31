@@ -2,12 +2,12 @@
    same fields the game sets in a fight, so the game's own drawing does the rest. */
 import { S } from '../settings';
 import { heft, turnWheels, UP } from '../game/whiteoutShape';
-import { queenAim } from '../game/hiveQueenShape';
+import { queenAim, queenArc } from '../game/hiveQueenShape';
 import { newWorm, rear, throatPos } from '../game/wormShape';
 import { X } from '../level/track';
 import { BASTION_H, bastionArc, CHAMBER, footRest, isKnee } from '../game/bastionShape';
 import { bLocal, levAim } from '../game/bossShape';
-import { ACT, WAR_BASE, WAR_LOW, warLens, type WarAct } from '../game/warShape';
+import { ACT, CALL, isKneeGun, NECK, nightAt, rearing, SIT, SIT_LOW, sitting, STRIKE, WALK, WAR_BASE, warArc, warAt, warLens, warStage } from '../game/warShape';
 import { gunshipArc, swivels } from '../game/gunshipShape';
 import { hydraArc } from '../game/hydraShape';
 import { ironArc } from '../game/ironShape';
@@ -121,14 +121,6 @@ function beam(s: Show, tip: V3) {
   if (b.lz === 'fire') b.lzY += (-45 + b.lzS) / 170;
 }
 
-/** one of the War Machine's big moves, with the arm that makes it */
-const swing = (name: string, k: WarAct, arm: number): Attack => ({
-  name,
-  T: ACT[k].T + 0.6,
-  pose: ({ b, a }) => {
-    if (!b.segs[arm].gone && a < ACT[k].T) b.wa = { k, t: a };
-  },
-});
 /** the Devourer, reared up out of the sand in the viewer and leaning at you, its jaws this wide */
 function rearUp({ b, ground, t }: Show, jaw: number) {
   const h: V3 = [X(b.z) + b.ox, ground, b.z + 30];
@@ -388,14 +380,14 @@ export const FIGHTS: Record<BossKind, Fight> = {
   hydra: {
     air: 1,
     states: [
-      { name: 'Three heads' },
-      { name: 'Side heads severed, drones out', gone: [0, 2], tag: 'drones' },
-      { name: 'Chest open, reactor out', open: 1, gone: [0, 1, 2] },
+      { name: 'Three hulls' },
+      { name: 'Side hulls broken away', gone: [0, 2], tag: 'drones' },
+      { name: 'Reactor out', open: 1, gone: [0, 1, 2] },
     ],
     arc: (_, i) => (i > 7 && i < 10 ? null : hydraArc(i)),
     attacks: [
       {
-        name: 'Head barrage',
+        name: 'Great guns',
         T: 4.2,
         pose: (s) => {
           for (const i of [0, 1, 2]) {
@@ -707,7 +699,8 @@ export const FIGHTS: Record<BossKind, Fight> = {
     ],
   },
   hivequeen: {
-    states: [{ name: 'Fully armed' }, { name: 'Ribs drawn back, sac open', open: 1 }, { name: 'Arms gone', gone: range(4) }, { name: 'Stripped, sac bare', open: 1, gone: range(8) }],
+    states: [{ name: 'Fully armed' }, { name: 'Plates parted, sac open', open: 1 }, { name: 'Pincers and guns gone', gone: [0, 1, 2, 3, 10, 11] }, { name: 'Stripped, sac bare', open: 1, gone: range(12) }],
+    arc: (_, i) => queenArc(i),
     live: ({ b, dt }) => {
       b.wake = 1;
       queenAim(b, dt);
@@ -721,9 +714,15 @@ export const FIGHTS: Record<BossKind, Fight> = {
           for (let k = 0; k < 3; k++) if (s.when(1.05 + i * 0.7 + k * 0.07)) s.fire(i, k);
         }
       } },
-      { name: 'Spitting arms', T: 3.4, w: [{ i: [2, 3], n: 12, every: 0.08, at: 0.4, gap: 0.04, sweep: 22 }] },
-      { name: 'Petal volley', T: 3.8, w: [{ i: [4, 5, 6], n: 3, every: 0.1, at: 0.4, gap: 0.28, sweep: 22 }] },
+      { name: 'Shoulder guns', T: 3.4, w: [{ i: [2, 3], n: 12, every: 0.08, at: 0.4, gap: 0.04, sweep: 22 }] },
+      { name: 'Egg launchers', T: 4.4, w: [{ i: [8, 9], n: 5, every: 0.16, at: 0.4, gap: 0.35, sweep: 40 }] },
+      { name: 'Spine guns', T: 3.6, w: [{ i: [10, 11], n: 11, every: 0.1, at: 0.4, gap: 0.05, sweep: 26 }] },
+      { name: 'Crown volley', T: 3.8, w: [{ i: [4, 5, 6], n: 3, every: 0.1, at: 0.4, gap: 0.28, sweep: 22 }] },
       { name: 'Lamp seekers', T: 4, w: [{ i: [7], n: 2, every: 0.5, at: 0.5, gap: 0 }] },
+      { name: 'Back flaps', T: 4.6, pose: (s) => {
+        if (s.when(0.2)) s.b.flpT = s.b.t + 2.4;
+        for (let k = 0; k < 8; k++) if (s.when(0.8 + k * 0.13)) s.fire(-3, k);
+      } },
       { name: 'Eggs from the sac', T: 4.4, w: [{ i: [-2], n: 7, every: 0.17, at: 0.4, gap: 0, sweep: 44 }] },
     ],
   },
@@ -791,65 +790,69 @@ export const FIGHTS: Record<BossKind, Fight> = {
   warmachine: {
     high: WAR_BASE,
     states: [
-      { name: 'Four arms, halo asleep' },
-      { name: 'Hammer and lance gone', gone: [1, 2] },
-      { name: 'Disarmed, halo awake', gone: range(6), tag: 'halo' },
-      { name: 'Changed: legs, claws and cannons', gone: range(12), tag: 'legs' },
-      { name: 'Core open', open: 1, gone: range(20), tag: 'core' },
+      { name: 'Fully armed, tower down' },
+      { name: 'Trunk and tusks gone', gone: [0, 1, 2] },
+      { name: 'Tower up', gone: range(9), tag: 'tower' },
+      { name: 'Tower gone, core open', open: 1, gone: range(14), tag: 'core' },
     ],
-    arc: (_, i) => (i < 2 || i === 4 || i === 5 || (i > 11 && i < 18) ? [0, 1.3] : null),
+    arc: (_, i) => warArc(i),
     live: (s) => {
       const b = s.b,
-        st = !b.segs.some((g) => g.i < 6 && !g.gone) ? 1 : 0;
-      /* (its second shape, once its halo has gone) */
-      const legs = !b.segs.some((g) => g.i < 12 && !g.gone);
-      for (const g of b.segs) if (g.i > 5) g.hide = (g.i > 11 ? legs : st) ? 0 : 1;
-      b.xf = legs ? 1 : 0;
+        st = warStage(b);
+      for (const g of b.segs) {
+        if (g.i > 8) g.hide = st ? 0 : 1;
+        if (g.i > 11) g.door = 0;
+        if ((!g.i || isKneeGun(g.i)) && (g.lock ?? 0) > b.t) g.spn = (g.spn ?? 0) + s.dt * 26;
+      }
+      b.twr = clamp((b.twr ?? 0) + (st ? s.dt : -s.dt) * 2, 0, 1);
       b.stp = [0, -1];
-      b.gt = legs ? (s.t * 0.55) % 1 : 0;
-      b.leap = 0;
-      b.cnY = clamp(levAim(b, [0, 29, 3]), -1, 1);
-      b.cnE = 0;
-      b.cnF = [0, 0];
-      b.halo = st;
-      b.hsp = s.t * (st ? 0.55 : 0.2);
-      b.segs[0].spn = s.t * 5;
-      b.hgt = legs ? WAR_LOW : WAR_BASE + Math.sin(s.t * 1.3) * 1.2;
+      b.gt = (s.t * 0.42) % 1;
+      b.pitch = 0;
+      b.nod = 0;
+      b.sit = 0;
+      b.bob = -Math.abs(Math.sin(b.gt * 6.283)) * 1.1;
+      b.hgt = WAR_BASE + b.bob;
       b.wa = undefined;
       b.lz = undefined;
-      b.lzY = clamp(levAim(b, [0, 28, 0]), -0.9, 0.9);
+      b.nf = undefined;
+      b.lzY = clamp(levAim(b, warAt(...NECK)), -0.5, 0.5);
       b.lzE = 0;
       s.slide = 12;
     },
     attacks: [
-      swing('Hammer', 'slam', 2),
-      swing('Great blade', 'sweep', 3),
-      {
-        ...swing('Rail lance', 'lance', 1),
-        pose: (s) => {
-          if (s.b.segs[1].gone) return;
-          swing('', 'lance', 1).pose!(s);
-          for (let k = 0; k < 3; k++) if (s.when(ACT.lance.hit + k * 0.32)) s.fire(1, k);
-        },
-      },
-      { name: 'Storm gun', T: 3.4, w: [{ i: [0], n: 24, every: 0.07, at: 0.4, sweep: 20 }] },
-      { name: 'Shoulder missiles', T: 4, w: [{ i: [4, 5], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 22 }] },
-      { name: 'Halo barrage', T: 3.4, only: 'halo', w: [{ i: range(12).slice(6), n: 5, every: 0.4, at: 0.3, gap: 0.07, sweep: 30 }] },
-      {
-        name: 'Claw strike',
-        T: ACT.stab.T * 2 + 0.6,
-        only: 'legs',
-        pose: ({ b, a }) => {
-          const i = a < ACT.stab.T ? 12 : 13,
-            t = a - (i - 12) * ACT.stab.T;
-          if (t < ACT.stab.T) b.wa = { k: 'stab', t, i };
-        },
-      },
-      { name: 'Knee guns', T: 3, only: 'legs', w: [{ i: [14, 15, 16, 17], n: 14, every: 0.09, at: 0.4, sweep: 34 }] },
-      { name: 'Missile turrets', T: 4, only: 'legs', w: [{ i: [18, 19], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 26 }] },
-      { ...swing('Stamp', 'stomp', 2), only: 'core', pose: ({ b, a }) => void (a < ACT.stomp.T && (b.wa = { k: 'stomp', t: a })) },
-      { name: 'Eye beam', T: 4.6, only: 'core', pose: (s) => beam(s, warLens(s.b)) },
-      { ...charge(60), name: 'Dive' },
+      { name: 'Trunk swing', T: ACT.swing.T + 0.6, pose: ({ b, a }) => {
+        if (!b.segs[0].gone && a < ACT.swing.T) b.wa = { k: 'swing', t: a, i: 1 };
+      } },
+      { name: 'Tusk railguns', T: ACT.lance.T + 0.4, pose: (s) => {
+        if (s.a < ACT.lance.T && !(s.b.segs[1].gone && s.b.segs[2].gone)) s.b.wa = { k: 'lance', t: s.a };
+        for (let k = 0; k < 4; k++) if (s.when(ACT.lance.hit + k * 0.36)) s.fire(1 + (k % 2), k);
+      } },
+      { name: 'Trunk storm gun', T: 3.4, w: [{ i: [0], n: 24, every: 0.07, at: 0.4, sweep: 20 }] },
+      { name: 'Leg missiles', T: 4.6, w: [{ i: [3, 4], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 24 }] },
+      { name: 'Knee Gatling guns', T: 3.2, w: [{ i: [5, 6, 7, 8], n: 14, every: 0.09, at: 0.4, sweep: 34 }] },
+      { name: 'Tower missiles', T: 4, only: 'tower', w: [{ i: [9, 10], n: 6, every: 0.13, at: 0.5, gap: 0.4, sweep: 26 }] },
+      { name: 'Tower gun', T: 3.4, only: 'tower', w: [{ i: [11], n: 5, every: 0.4, at: 0.5, sweep: 14 }] },
+      { name: 'Fighter bays', T: 4, only: 'tower', pose: ({ b, a }) => {
+        for (const i of [12, 13]) b.segs[i].door = clamp(Math.min((a - 0.3) * 1.6, (3.4 - a) * 1.6), 0, 1);
+      } },
+      { name: 'Stamp', T: ACT.stomp.T + 0.4, pose: ({ b, a }) => {
+        if (a >= ACT.stomp.T) return;
+        b.wa = { k: 'stomp', t: a };
+        b.stp = [0, 0];
+        b.pitch = 0.3 * rearing(b);
+      } },
+      { name: 'Mortars', T: 4, w: [{ i: [-2], n: 8, every: 0.16, at: 0.3, sweep: 26 }] },
+      { name: 'Lens beam', T: 4.6, only: 'core', pose: (s) => beam(s, warLens(s.b)) },
+      { name: 'Call Nightfall', T: CALL * 0.5 + STRIKE + 1, only: 'core', pose: ({ b, a, at }) => {
+        /* (the call is sped up here) */
+        const c = CALL * 0.5;
+        b.nf = a < c ? { ph: 'call', t: a * 2, bm: a > 1.8 && a < 1.8 + WALK + 0.8 ? { t: a - 1.8, at: nightAt(b, at, Math.min(1.25, (a - 1.8) / WALK)) } : undefined } : a < c + STRIKE ? { ph: 'fall', t: a - c } : undefined;
+        b.sit = clamp(Math.min(a / 1.3, (c + STRIKE + 0.8 - a) / 0.7), 0, 1);
+        b.stp = [0, 0];
+        b.pitch = SIT * sitting(b);
+        b.hgt = WAR_BASE - SIT_LOW * sitting(b);
+      } },
+      { ...charge(60), name: 'Charge' },
     ],
   },
 };

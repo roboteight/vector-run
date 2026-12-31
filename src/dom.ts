@@ -1,4 +1,6 @@
 /* Page elements the game talks to, and the screen-reader announcer. */
+import { hear } from './audio/voice';
+
 export function $<T extends Element = HTMLElement>(sel: string): T {
   const el = document.querySelector<T>(sel);
   if (!el) throw new Error(`Missing element ${sel}`);
@@ -19,6 +21,7 @@ let sayQ: string[] = [],
 /** Speak a short message through the polite live region (cleared first so repeats are read again). Several at the same
     moment are joined, so none is lost. */
 export function announce(t: string) {
+  hear(t);
   if (!sayQ.includes(t)) sayQ.push(t);
   if (sayT != null) return;
   say.textContent = '';

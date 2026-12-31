@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Vector Run",
   "short_name": "Vector Run",
-  "description": "A first-person neon vector rail shooter: fifteen sectors, fifteen bosses, and dogfights in open sky.",
+  "description": "A first-person neon vector rail shooter: nineteen sectors, nineteen bosses, and dogfights in open sky.",
   "start_url": "/play",
   "scope": "/",
   "display": "standalone",

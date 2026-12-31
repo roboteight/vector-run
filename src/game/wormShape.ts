@@ -9,6 +9,9 @@ export interface Worm {
   sp: V3[];
   /** how wide its jaws are, and how high the sand is anywhere */
   jaw: number;
+  /** how far its ridge of sand has risen (0 to 1), and when that was last worked out */
+  up?: number;
+  upT?: number;
   g: (x: number, z: number) => number;
 }
 /** segments, its length, and metres to a unit of its model */

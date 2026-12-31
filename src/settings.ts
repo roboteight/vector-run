@@ -8,9 +8,13 @@ export interface Settings {
   /** (beta) help for chosen testers: can't die and every weapon, just can't die, or off; none is everyone else (game/help.ts) */
   help: 'full' | 'life' | 'off' | 'none';
   assist: boolean;
+  /** whether aim assist has been switched on once for a touch screen (after that it's up to you) */
+  thumbs: boolean;
   auto: boolean;
   /** auto-fire at power-ups too (works on its own, without auto-fire at enemies) */
   autoPu: boolean;
+  /** barrel roll for you whenever the game says to roll (ordinary shots are still yours to dodge) */
+  autoRoll: boolean;
   calm: boolean;
   /** letter keys work as shortcuts; off, only the arrows, Space, Shift and Escape do, and everything else has its button */
   letters: boolean;
@@ -41,10 +45,21 @@ export interface Settings {
       in VR your guns spin instead (Reduce motion always keeps it level) */
   rolls: 'true' | 'sim';
   pal: 'red' | 'bone';
+  /** how sharp the picture is: as sharp as the device keeps up with (auto), always the sharpest, or always the smoothest (render/pace.ts) */
+  pic: 'auto' | 'sharp' | 'smooth';
+  /** (a phone or tablet) full screen and sideways as you start to play */
+  wide: boolean;
+  /** a phone or a game controller buzzes when you're hit */
+  buzz: boolean;
   sound: boolean;
+  /** the announcer's voice over your headset, and the copilot's (they need sound effects on too) */
+  announcer: 'on' | 'polite' | 'off';
+  voices: boolean;
   music: boolean;
   /** the music stops while the game is paused, and picks up where it left off */
   musPause: boolean;
+  /** keep the music in this browser, for playing offline */
+  musSave: boolean;
   mvol: number;
 }
 
@@ -71,8 +86,10 @@ export const S: Settings = {
   speed: '1',
   help: 'none',
   assist: false,
+  thumbs: false,
   auto: false,
   autoPu: false,
+  autoRoll: false,
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
   letters: true,
   heat: true,
@@ -88,9 +105,15 @@ export const S: Settings = {
   vig: true,
   rolls: 'true',
   pal: 'red',
+  pic: 'auto',
+  wide: true,
+  buzz: true,
   sound: true,
+  announcer: 'on',
+  voices: true,
   music: true,
   musPause: true,
+  musSave: false,
   mvol: 0.6,
 };
 try {
@@ -99,11 +122,17 @@ try {
   Object.assign(S, was);
   if (S.pilot !== 'auto') S.pilot = 'free';
   if (S.fly !== 'keys') S.fly = 'mouse';
+  if (S.pic !== 'sharp' && S.pic !== 'smooth') S.pic = 'auto';
   if (S.rolls !== 'sim') S.rolls = 'true';
+  /* (it was only ever on or off before) */
+  if ((S.announcer as unknown) === false) S.announcer = 'off';
+  else if (S.announcer !== 'polite' && S.announcer !== 'off') S.announcer = 'on';
   if (!['full', 'life', 'off'].includes(S.help)) S.help = 'none';
 } catch {
   /* corrupt settings: keep defaults */
 }
+/* a thumb is less exact than a mouse, so aim assist starts on for phones and tablets (from Chris) */
+if (!S.thumbs && matchMedia('(hover: none) and (pointer: coarse)').matches) S.assist = S.thumbs = true;
 /** (beta) a chosen tester's link, /play?test=1: test help on in this browser from now on, unless they've since turned it off */
 if (BETA && S.help === 'none' && new URLSearchParams(location.search).get('test') === '1') {
   S.help = 'full';

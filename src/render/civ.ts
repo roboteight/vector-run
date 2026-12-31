@@ -322,9 +322,9 @@ export const pale = (c: string, k: number) => {
 };
 
 /** draw one. fine: 0 far away (its outline), 1 with its doors and glass, 2 with everything on it. run: how far its wheels have turned.
-    reg: an aircraft's tail number */
-export function drawCiv(m: Solid, k: CivKind, col: string, fine: 0 | 1 | 2, run: number, t: number, reg = '') {
-  if (FLYERS.includes(k)) return fly(m, k, col, t, reg);
+    reg: an aircraft's tail number. bold: an airliner with it in big letters, right across the fin */
+export function drawCiv(m: Solid, k: CivKind, col: string, fine: 0 | 1 | 2, run: number, t: number, reg = '', bold = false) {
+  if (FLYERS.includes(k)) return fly(m, k, col, t, reg, bold);
   const q = SHAPE[k]!,
     trim = pale(col, 0.35),
     /* (its fittings are amber, or ice blue on one that's amber already) */
@@ -654,7 +654,7 @@ export function drawCiv(m: Solid, k: CivKind, col: string, fine: 0 | 1 | 2, run:
 }
 
 /* ---------- aircraft: the middle of the body at y 0 ---------- */
-function fly(m: Solid, k: CivKind, col: string, t: number, reg: string) {
+function fly(m: Solid, k: CivKind, col: string, t: number, reg: string, bold: boolean) {
   const trim = pale(col, 0.35),
     fit = SPOKE,
     /** a round body from [along, radius, height] */
@@ -706,7 +706,7 @@ function fly(m: Solid, k: CivKind, col: string, t: number, reg: string) {
     },
     /** its number, on both sides, reading the right way round */
     number = (x: number, y: number, z: number, h: number, c: string) => {
-      for (const s of [-1, 1]) if (reg && m.sees([s * x, y, z], [s, 0, 0])) m.lines(words(reg, [s * x, y, z], [0, 0, s], h), c, 1, 1, 1.2);
+      for (const s of [-1, 1]) if (reg && m.sees([s * x, y, z], [s, 0, 0])) m.lines(words(reg, [s * x, y, z], [0, 0, s], h), c, 1, 1, 3);
     },
     spin = S.calm ? 0.4 : t * 16;
   if (k === 'newsheli') {
@@ -775,10 +775,26 @@ function fly(m: Solid, k: CivKind, col: string, t: number, reg: string) {
     }
   if (big) fin([[-4.7, 0.75], [-6.9, 0.5], [-7.5, 3.1], [-6.4, 3.1]], 0.1, fit);
   else fin([[-3.1, 0.5], [-4.6, 0.3], [-5, 2], [-4.15, 2]], 0.08, fit);
-  if (big) number(0.12, 1.42, -6.12, 0.3, '#eafcff');
+  if (big && bold) onFin();
+  else if (big) number(0.12, 1.42, -6.12, 0.3, '#eafcff');
   else number(0.1, 0.98, -4.08, 0.2, '#eafcff');
   lights(big ? 6.32 : 4.4, big ? -0.02 : -0.1, big ? -2 : -1.4);
 
+  /** its number on one line right across the fin, in tall narrow letters: the fin stands clear of the smoke when it's down */
+  function onFin() {
+    const n = reg.length * 5.6 - 1.6;
+    for (const s of [-1, 1]) {
+      if (!m.sees([s * 0.12, 1.4, -6.1], [s, 0, 0])) continue;
+      const at = (a: number, b: number): V3 => {
+        const y = 1.38 + (b / 6) * 0.406,
+          /* (the fin leans back as it rises, and so do they) */
+          [front, back] = [-4.7 - (y - 0.75) * 0.723, -6.9 - (y - 0.5) * 0.23],
+          k = 0.262 + 0.476 * (a / n);
+        return [s * 0.12, y, s < 0 ? front + (back - front) * k : back + (front - back) * k];
+      };
+      m.lines([...reg].flatMap((ch, i) => (ABC[ch] ?? '').split('|').filter(Boolean).map((l) => l.split(' ').map((q) => at(i * 5.6 + +q[0], +q[1])))), '#ffffff', 1.1, 1, 4);
+    }
+  }
   function engine(x: number, y: number, z: number, q: number, hub: number) {
     const at = (a: number, e: number): V3 => [x + Math.cos(a) * e, y + Math.sin(a) * e, z];
     if (!m.sees([x, y, z], [0, 0, 1])) return;

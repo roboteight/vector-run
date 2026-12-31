@@ -1,47 +1,72 @@
-/* Do any of the War Machine's arms or weapons pass through it as it moves? (run with `npm run check:arms`)
-   Prints how deep each overlap goes, in units, and when, for every move; fails if any is deeper than 2. */
+/* Do any of the War Machine's parts pass through each other as it moves? (run with `npm run check:arms`)
+   Its trunk, tusks, knee guns and leg turrets against its legs, body and one another, and its dish and aerials against them all, in the model's own units.
+   Prints how deep each overlap goes, and when, for every move; fails if any is deeper than half a unit. */
 import { createServer } from 'vite';
-const s=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
-const w=await s.ssrLoadModule('/src/game/warShape.ts');
-const SL=[[-13,7,6,6],[-5,10,8,8],[3,15,10,10],[12,19,11,12],[18,16,10,11],[22,8,7,8]];
-/* how deep a ball (p,r) is in a box */
-const box=(p,r,b)=>{const d=[0,1,2].map(i=>Math.max(b[i][0]-p[i],p[i]-b[i][1]));const o=Math.hypot(...d.map(v=>Math.max(0,v)));return o>0?r-o:r-Math.max(...d)};
-const torso=(p,r)=>{const y=Math.max(-13,Math.min(22,p[1]));let i=0;while(i<4&&y>SL[i+1][0])i++;const a=SL[i],c=SL[i+1],k=(y-a[0])/(c[0]-a[0]),[W,F,K]=[1,2,3].map(j=>a[j]+(c[j]-a[j])*k),x=Math.abs(p[0]);
- const dy=Math.max(-13-p[1],p[1]-22,0);
- /* octagon: sides, front, back, and the cut corners */
- const cut=(x0,z0,x1,z1)=>{const nx=Math.abs(z1-z0),nz=Math.abs(x1-x0),l=Math.hypot(nx,nz);return[(x-x0)*nx/l,nz/l]};
- const f=cut(W,F*.45,W*.55,F),bk=cut(W,K*.5,W*.6,K);
- const d=Math.max(x-W,-p[2]-F,p[2]-K,f[0]+(-p[2]-F*.45)*f[1],bk[0]+(p[2]-K*.5)*bk[1]);
- return r-(d>0?Math.hypot(d,dy):Math.max(d,dy))};
-const seg=(a,b,r,n=14)=>Array.from({length:n+1},(_,i)=>[a.map((v,j)=>v+(b[j]-v)*i/n),r]);
-const X=(q,a,c)=>q>0?[a,c]:[-c,-a];
-const parts=(b,k)=>{const {sh,el,ha}=w.warArm(b,k),g=k<2?1.12:1,h=(p)=>w.inHand(b,k,p);
- const arm=[...seg(sh,el,4.2*g).slice(5),...seg(el,ha,4.4*g)];
- const wp=k===0?[...seg(h([0,0,6]),h([0,0,-18]),4.2)]:k===1?seg(h([0,0,8]),h([0,0,-30]),3.6,20):k===2?[...seg(h([0,0,8]),h([0,0,-8]),1.6),...seg(h([-8,0,-13]),h([8,0,-13]),6)]:seg(h([0,0,7]),h([0,0,-43]),2.2,30);
- return {arm,wp}};
-const obst=[['torso',torso],
- ...[1,-1].flatMap(q=>[['guard'+(q>0?'R':'L'),(p,r)=>Math.max(...[0,1,2].map(k=>box(p,r,[X(q,14.5+k,26.5+k*2),[17.1-k*3.6,20.7-k*3.6],[-8+k,8-k]])))],
- ['mbox'+(q>0?'R':'L'),(p,r)=>box(p,r,[X(q,17.6,28.4),[21,30],[-3,10.5]])],
- ['skirt'+(q>0?'R':'L'),(p,r)=>box(p,r,[X(q,2,12),[-30,-9],[-11,-8]])],['skirtB'+(q>0?'R':'L'),(p,r)=>box(p,r,[X(q,2,12),[-30,-9],[8,11]])]]),
- ['head',(p,r)=>box(p,r,[[-6,6],[23,38],[-10,4]])],['spine',(p,r)=>box(p,r,[[-5,5],[-38,-13],[-4,6]])]];
-const T={null:6.9,slam:3.1,sweep:3,lance:3,wake:2.8,rage:2.4};const lines=[];let deep=0;
-for(const [a,len] of Object.entries(T)){const best={};
- for(let t=0;t<=len;t+=.05)for(const yw of [-.5,0,.5])for(const e of [-.35,0,.25]){
-  const b={t:t+(a==='null'?0:2),halo:0,hsp:0,wa:a==='null'?undefined:{k:a,t},segs:Array.from({length:12},(_,i)=>({i,yw,el:e}))};
-  const P=[0,1,2,3].map(k=>parts(b,k));
-  const put=(k,v)=>{if(v>deep)deep=v;if(v>0.3&&v>(best[k]?.[0]??0))best[k]=[+v.toFixed(1),+t.toFixed(2)]};
-  for(let k=0;k<4;k++)for(const kind of ['arm','wp']){
-   for(const [n,f] of obst){if(kind==='arm'&&k<2&&n===(k?'guardL':'guardR'))continue;for(const [p,r] of P[k][kind])put(kind+k+'>'+n,f(p,r))}
-   for(let j=k+1;j<4;j++)for(const kj of ['arm','wp'])for(const [p,r] of P[k][kind])for(const [q,u] of P[j][kj])put(kind+k+'x'+kj+j,r+u-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]))}}
- lines.push(a+': '+(Object.entries(best).sort((x,y)=>y[1][0]-x[1][0]).slice(0,14).map(([k,v])=>`${k} ${v[0]}@${v[1]}`).join(', ')||'clear'))}
-/* its second shape: claws, cannons and legs, standing, walking, striking and stamping */
-for(const [a,len] of Object.entries({stand:2,'stab right':2.2,'stab left':2.2,stomp:2.1,leap:1})){const best={};
- for(let t=0;t<=len;t+=.05)for(const yw of [-1,-.5,0,.5,1])for(const go of [[0,-1],[1,0],[-1,0],[0,1]]){
-  const b={t:t+2,xf:1,hgt:33+(a==='leap'?17:0),gt:t%1,stp:go,leap:a==='leap'?1:0,cnY:yw,cnE:0,halo:1,hsp:0,wa:a.startsWith('stab')?{k:'stab',t,i:a.endsWith('right')?12:13}:a==='stomp'?{k:'stomp',t}:undefined,segs:Array.from({length:20},(_,i)=>({i,yw,el:0}))};
-  const put=(k,v)=>{if(v>deep)deep=v;if(v>0.3&&v>(best[k]?.[0]??0))best[k]=[+v.toFixed(1),+t.toFixed(2)]};
-  const P={};for(const k of [0,1]){const c=w.warClaw(b,k);P['claw'+k]=[...seg(c.root,c.el,3.2).slice(4),...seg(c.el,c.ha,2.8)];P['cannon'+k]=seg(w.inCannon(b,k,[0,0,-4]),w.inCannon(b,k,[0,0,-30]),2.8)}
-  for(const k of [0,1])P['turret'+k]=[-3,3].flatMap(x=>seg(w.inCannon(b,k,[x,9.4,-3]),w.inCannon(b,k,[x,9.4,5]),3.6,4));for(const k of [0,1,2,3]){const l=w.warLeg(b,k);P['leg'+k]=[...seg(l.root,l.knee,3.6).slice(5),...seg(l.knee,l.foot,3.4)];P['knee'+k]=[[w.kneeGun(b,k),4]]}
-  const n=Object.keys(P);for(const k of n){for(const [o,f] of [obst[0],['head',(p,r)=>box(p,r,[[-6,6],[23,38],[-10,4]])]])for(const [p,r] of P[k])put(k+'>'+o,f(p,r));
-   for(const j of n)if(j>k&&j.at(-1)+k.at(-1)&&!(k.startsWith('knee')&&j==='leg'+k.at(-1)))if(!(k.startsWith('knee')&&j==='leg'+k.at(-1))&&!(j.startsWith('leg')&&k==='knee'+j.at(-1))&&!(k.startsWith('leg')&&j==='knee'+k.at(-1)))for(const [p,r] of P[k])for(const [q,u] of P[j])put(k+'x'+j,r+u-Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]))}}
- lines.push(a+': '+(Object.entries(best).sort((x,y)=>y[1][0]-x[1][0]).slice(0,10).map(([k,v])=>`${k} ${v[0]}@${v[1]}`).join(', ')||'clear'))}
-console.log(lines.join('\n'));await s.close();process.exit(deep>2?1:0)
+const s = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+const w = await s.ssrLoadModule('/src/game/warShape.ts');
+const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
+const seg = (a, b, r, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a.map((v, j) => v + ((b[j] - v) * i) / n), r]);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+function parts(b) {
+  const h = (p) => w.warHead(b, ...p),
+    q = w.trunkPath(b),
+    out = {
+      trunk: [...seg(h(q[1]), h(q[2]), 0.65), ...seg(h(q[2]), h(q[3]), 0.55), ...seg(h(q[3]), add(h(q[3]), w.warDir(b, 0), 1.9), 0.45)],
+      body: seg([0, 7.1, -3.6], [0, 7.1, 2.6], 2.6),
+    };
+  /* its dish and aerials, over the whole outline, swept as far as they go */
+  for (const x of [-1, 1])
+    for (const sw of x > 0 ? [-w.SWAY, w.SWAY] : [0]) {
+      const E = w.earAt(b, x, Math.max(b.nod, w.rearing(b), w.sitting(b)), sw);
+      out['ear' + x] = [...(out['ear' + x] ?? []), ...[0.35, 0.6, 0.85, 1.05].flatMap((u) => [-1.3, -0.4, 0.5, 1.4, 2.3].flatMap((v) => [-0.75, 0].map((z) => [h(E(u, v, z)), 0.15])))];
+    }
+  for (const x of [-1, 1]) {
+    const [p, d] = w.tuskAt(x);
+    out['tusk' + x] = seg(h(p), h(add(p, d, w.TUSK)), 0.4);
+    for (const i of [0, 1]) {
+      const l = w.warLeg(b, x, i),
+        g = 5 + i * 2 + (x > 0 ? 0 : 1),
+        c = add(l.knee, [x * 1.65, 0, 0.2]);
+      out[`leg${x},${i}`] = [...seg(l.hip, l.knee, 0.95), ...seg(l.knee, l.foot, 0.9)];
+      out[`knee gun${x},${i}`] = seg(add(c, w.warDir(b, g), -0.8), add(c, w.warDir(b, g), 2.4), 0.45);
+      if (!i) continue;
+      const f = x > 0 ? 3 : 4,
+        at = w.flankAt(f);
+      out[`flank${x},${i}`] = seg(add(at, w.warDir(b, f), -0.9), add(at, w.warDir(b, f), 0.9), 0.8);
+    }
+  }
+  return out;
+}
+/* (joined to each other, or hung on the same leg) */
+const joined = (a, b) => [a, b].some((x) => x === 'body') && [a, b].some((x) => x.startsWith('leg') || x.startsWith('tusk')) || (a.startsWith('leg') && b === 'knee gun' + a.slice(3));
+const lines = [];
+let deep = 0;
+/* its body as boxes: half its width, bottom, top, back, front */
+const BODY = [[3.35, 4.1, 7.65, -4.7, 3.05], [2.95, 4.7, 9.4, -4.6, 3.8], [2.2, 5.4, 9, 3.8, 5.4]];
+const inBody = ([p, r]) => Math.max(...BODY.map(([x, y0, y1, z0, z1]) => r + Math.min(x - Math.abs(p[0]), p[1] - y0, y1 - p[1], p[2] - z0, z1 - p[2])));
+for (const [name, len] of Object.entries({ walk: 1, swing: 2.9, 'swing left': 2.9, stomp: 2.4, charge: 1, sit: 1 })) {
+  const best = {};
+  for (let t = 0; t <= len; t += 0.05)
+    for (const yaw of [-1, 0, 1])
+      for (const go of name === 'walk' ? [[0, -1], [1, 0], [-1, 0], [0, 1]] : [[0, 0]]) {
+        const k = name.split(' ')[0],
+          b = { t: t + 2, hgt: w.WAR_BASE, gt: t % 1, stp: go, lzY: yaw * 0.5, lzE: 0, nod: k === 'charge' ? 1 : 0, sit: k === 'sit' ? t : 0, pitch: k === 'sit' ? w.SIT * w.sitting({ sit: t }) : 0, wa: k === 'swing' || k === 'stomp' ? { k, t, i: name === 'swing left' ? -1 : 1 } : undefined, segs: Array.from({ length: 14 }, (_, i) => ({ i, yw: (w.warArc(i)?.[0] ?? 0) + yaw * Math.min(1.2, w.warArc(i)?.[1] ?? 0) })) },
+          P = parts(b),
+          n = Object.keys(P);
+        for (const [x, a] of n.entries())
+          for (const c of n.slice(x + 1)) {
+            if (joined(a, c) || joined(c, a)) continue;
+            let v = 0;
+            if ([a, c].includes('body') && [a, c].some((q) => q.startsWith('ear'))) v = Math.max(...P[a === 'body' ? c : a].map(inBody));
+            else for (const [p, r] of P[a]) for (const [q, u] of P[c]) v = Math.max(v, r + u - dist(p, q));
+            /* (nothing at all may touch its dish or aerials) */
+            if (v > 0.1 && (a + c).includes('ear')) deep = 9;
+            if (v > deep) deep = v;
+            if (v > 0.1 && v > (best[a + ' x ' + c]?.[0] ?? 0)) best[a + ' x ' + c] = [+v.toFixed(2), +t.toFixed(2)];
+          }
+      }
+  lines.push(name + ': ' + (Object.entries(best).sort((x, y) => y[1][0] - x[1][0]).slice(0, 8).map(([k, v]) => `${k} ${v[0]}@${v[1]}`).join(', ') || 'clear'));
+}
+console.log(lines.join('\n'));
+await s.close();
+process.exit(deep > 0.5 ? 1 : 0);

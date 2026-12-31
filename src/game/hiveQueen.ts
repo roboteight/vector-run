@@ -1,6 +1,7 @@
-/* The Hive Queen. She comes out from among her towers at the far end of the city, walking to where the way ends, and opens her petals. In the
-   fight she stalks round on six legs, always turning to you: her great arms throw clutches of eggs, the small pair spit spines, her petals
-   fire in volleys and the lamp on her stalk sends seekers. The sac she carries under her is all she has at the end, and it never stops. */
+/* The Hive Queen. She comes out from among her towers at the far end of the city, walking to where the way ends, and rears up. In the
+   fight she stalks round on six legs, always turning to you: her pincers throw clutches of eggs, her spine guns spit, her crown
+   fires in volleys, the flaps down her back open to rain barbs and the lamp on her tail sends seekers. The sac she carries is all she
+   has at the end, and it never stops. */
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { spdOf } from '../level/rules';
@@ -9,7 +10,7 @@ import { G } from '../state';
 import type { AirFight, Boss, BossSeg, Bullet } from '../types';
 import { radio } from '../ui/radio';
 import { armsOf, BDEF, bossLoop } from './bossShape';
-import { FLARE_AT, isCrest, isGreat, TAIL, UP } from './hiveQueenShape';
+import { FLAPS, FLARE_AT, isCrest, isGreat, isNest, isSpine, TAIL, UP } from './hiveQueenShape';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -74,7 +75,7 @@ export function stepQueen(dt: number, on: boolean) {
     tone(1300, 240, 1.5, 'sawtooth', 0.1);
     tone(120, 50, 1.4, 'sawtooth', 0.12);
     crunch(0.5, 1.2, 500);
-    announce('She opens her petals and screams.');
+    announce('She opens her crown and screams.');
   }
 }
 
@@ -125,7 +126,7 @@ export function queenFire(b: Boss, alive: BossSeg[], bare: boolean) {
     return;
   }
   const turns: (() => boolean)[] = [
-    /* each great arm draws back and throws a clutch of eggs */
+    /* each pincer draws back and throws a clutch of eggs */
     () => [0, 1].filter(has).map((i, j) => {
       const at = 0.65 + j * 0.7;
       (b.thw ??= []).push({ at: b.t + at - 0.65, i });
@@ -133,6 +134,27 @@ export function queenFire(b: Boss, alive: BossSeg[], bare: boolean) {
     }).length > 0,
     () => [2, 3].filter(has).map((i, j) => {
       for (let k = 0; k < 12; k++) rip.push({ at: b.t + 0.35 + k * 0.08, i, k, sp: (j ? -dir : dir) * (k - 5.5) * 1.9 });
+    }).length > 0,
+    /* the egg launchers on her flanks lob five each, high, to come down round you */
+    () => [8, 9].filter(has).map((i, j) => {
+      b.segs[i].lock = b.t + 1.6;
+      for (let k = 0; k < 5; k++) rip.push({ at: b.t + 0.4 + j * 0.35 + k * 0.16, i, k, sp: k ? (Math.random() - 0.5) * 40 : 0 });
+    }).length > 0,
+    /* the flaps down her back swing up and let a barb go each, high, to come down round you (gaps between them) */
+    () => {
+      b.flpT = b.t + 0.5 + FLAPS * 0.13 + 0.7;
+      for (let k = 0; k < FLAPS; k++) rip.push({ at: b.t + 0.6 + k * 0.13, i: -3, k, sp: (k - 3.5) * 10 * dir });
+      tone(160, 420, 0.5, 'sawtooth', 0.07);
+      if (!b.told?.includes('flaps')) {
+        (b.told ??= []).push('flaps');
+        radio('copilot', 'Her back’s opening up!', 'Barbs, coming down on us! Slip between them!');
+      }
+      return true;
+    },
+    /* the spine guns on her knees fire in from both sides, and cross */
+    () => [10, 11].filter(has).map((i, j) => {
+      const s = j ? -1 : 1;
+      for (let k = 0; k < 11; k++) rip.push({ at: b.t + 0.4 + k * 0.1 + j * 0.05, i, k, sp: s * (20 - k * 2.8) });
     }).length > 0,
     () => [4, 5, 6].filter(has).map((i, j) => {
       for (let k = 0; k < 3; k++) rip.push({ at: b.t + 0.4 + j * 0.28 + k * 0.1, i, k, sp: (i - 5) * 9 + (k - 1) * 7 });
@@ -152,7 +174,7 @@ export function queenFire(b: Boss, alive: BossSeg[], bare: boolean) {
   for (let j = 0; j < turns.length; j++) if (turns[b.emit++ % turns.length]()) break;
   b.fireT *= 0.85;
 }
-/** her arms start their throw when it's their turn */
+/** her pincers start their throw when it's their turn */
 export function queenThrow(b: Boss) {
   for (const q of b.thw ?? []) if (b.t >= q.at) (b.thr ??= [0, 0])[q.i] = 0.01;
   b.thw = b.thw?.filter((q) => b.t < q.at);
@@ -160,6 +182,6 @@ export function queenThrow(b: Boss) {
 /** what she throws: eggs you can shoot, or spines */
 export function queenShot(q: { i: number; k: number }, s: Bullet | undefined) {
   if (!s) return;
-  if (q.i === -2 || isGreat(q.i)) Object.assign(s, { egg: 1, hp: 1 });
-  else if (isCrest(q.i)) Object.assign(s, { egg: 2 });
+  if (q.i === -2 || isGreat(q.i) || isNest(q.i)) Object.assign(s, { egg: 1, hp: 1 });
+  else if (isCrest(q.i) || isSpine(q.i) || q.i === -3) Object.assign(s, { egg: 2 });
 }

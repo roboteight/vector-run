@@ -10,6 +10,7 @@ import { G, mode } from '../state';
 import type { Biome } from '../types';
 import { ac, soundInside } from './sfx';
 import { makeTunnel, type Tunnel } from './tunnel';
+import { speaking } from './voice';
 
 export interface Track {
   /** the file in /music */
@@ -152,10 +153,11 @@ export function tracksFallback() {
 /** the volume slider, straight away */
 export function tracksVolume() {
   const a = ac();
-  if (T && a) T.out.gain.setTargetAtTime(T.ok ? S.mvol * 0.8 : 0, a.currentTime, 0.1);
+  if (T && a) T.out.gain.setTargetAtTime(T.ok ? S.mvol * 0.8 * (dipped ? 0.45 : 1) : 0, a.currentTime, 0.1);
 }
 
-let retry = 0;
+let retry = 0,
+  dipped = false;
 function tracksTick() {
   const a = ac();
   if (!T || !a) return;
@@ -168,6 +170,11 @@ function tracksTick() {
   T.dry.gain.setTargetAtTime(inside ? 0.5 : 1, now, 0.15);
   T.tun.send.gain.setTargetAtTime(inside ? 0.5 : 0, now, 0.15);
   soundInside(a, inside);
+  /* (the music dips while the announcer speaks) */
+  if (speaking() !== dipped) {
+    dipped = !dipped;
+    tracksVolume();
+  }
   if (!want || T.failed.has(want.file)) {
     /* silence (paused, between runs) or the synthesised score if this track won't play: fade out and pause,
        keeping its place to carry on from */

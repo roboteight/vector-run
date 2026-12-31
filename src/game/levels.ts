@@ -1,5 +1,6 @@
 /* Level select: any sector you've reached in Story mode, played on its own. You start with the kind of cannons and upgrades you'd have by then, and it
    has its own checkpoints. It never touches your saved story. Your best percentage and stars are kept, but trophies are only for Story mode (from Chris). */
+import { voicesAfresh } from '../audio/voice';
 import { END } from '../config';
 import { SPECIALS } from '../config';
 import { G } from '../state';
@@ -18,6 +19,7 @@ const FITTED: UpKind[] = ['plate', 'mags', 'aim', 'racks', 'cap', 'plate', 'cool
 export const openTo = () => (import.meta.env.DEV && devParam('all') ? END : reached(loadCp()?.sector));
 export function startLevel(n: number) {
   const tier = n < 3 ? 1 : n < 6 ? 2 : n < 11 ? 3 : 4;
+  voicesAfresh();
   makeRun(Math.floor(Math.random() * 1e6), n, 0, 5, true, 2, tier);
   G.solo = 1;
   G.up = {};

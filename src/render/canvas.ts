@@ -2,11 +2,16 @@
 import { H, W } from '../config';
 import { cv } from '../dom';
 
-/** pixels per virtual unit: the canvas renders at the screen's real resolution, up to 2.5× */
+/** pixels per virtual unit: the canvas renders at the screen's real resolution, up to 2.5× (or less, on a device that can't keep up: pace.ts) */
 export let SC = 1;
+let cap = 2.5;
+export function sharpness(most: number) {
+  cap = most;
+  fit();
+}
 function fit() {
   const b = cv.getBoundingClientRect(),
-    want = Math.min(2.5, Math.max(1, (b.width * (window.devicePixelRatio || 1)) / W));
+    want = Math.min(cap, Math.max(1, (b.width * (window.devicePixelRatio || 1)) / W));
   if (Math.abs(want - SC) > 0.05 || cv.width !== Math.round(W * SC)) {
     SC = want;
     cv.width = Math.round(W * SC);

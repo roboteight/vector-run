@@ -2,7 +2,6 @@
    lit organs, skin stretched between spars, tendons where a machine would have pistons. This file has the parts they share and the
    ones that walk; render/xenoCraft.ts has the ones that drive, fly and burrow. Each is drawn in its model's own units, facing +z,
    standing on y 0; XENO gives the metres to each. */
-import { footAt, hand, RIDE, shoulder, STING } from '../game/hiveQueenShape';
 import type { V3 } from '../types';
 import { bone, curve, spike } from './matriarch';
 import { hoop, lathe, pipe } from './mothership';
@@ -267,11 +266,15 @@ export interface Pose {
   nod?: number;
   wheel?: (s: number) => { a: number; w: number };
   torn?: number;
-  /** (the Hive Queen in her fight) which way she's walking from the way she faces, how far each great arm is drawn back, how far her crest is
+  /** (the Hive Queen in her fight) which way she's walking from the way she faces, how far each great arm is drawn back, how far her crown is
       spread, how far she's down on her legs */
   boss?: 1;
   dir?: number;
   lift?: (i: number) => number;
+  /** how far the flaps down her back are up */
+  flaps?: number;
+  /** which way one of her guns points */
+  aim?: (i: number) => V3;
   flare?: number;
   low?: number;
 }
@@ -457,120 +460,4 @@ const pods: Draw = (m, t, o) => {
   });
 };
 
-/** the hive queen: low and wide on six long legs, a flower of a head on a short neck, petals of skin and bone round a ring of eyes, four arms, a lamp on a stalk over her
-   back, and a lit sac slung under her (Chris: spread her legs, and keep her well away from any film's queen) */
-const queen: Draw = (m, t, o) => {
-  const P = HIVE,
-    fine = o.fine ?? 2,
-    w = o.step ?? t * 0.45 * (o.walk ?? 1),
-    off = (i: number) => !!o.gone?.(i),
-    part = (n: Solid, i: number) => (o.hit?.(i) ? n.sub((p) => p, true) : n),
-    fl = o.flare ?? 1,
-    low = o.low ?? 0,
-    [ds, dc] = [Math.sin(o.dir ?? 0), Math.cos(o.dir ?? 0)],
-    op = o.open ?? 0.5 + 0.5 * Math.sin(t * 0.9),
-    br = Math.sin(t * 1.2) * 0.05,
-    y = RIDE + br - low * 2.5;
-  /* the womb, slung behind and under her */
-  organ(m, [0, y - 0.3, -1.1], [1.02, 1.05, 1.75], 0, P, t, 1.6 + (o.boss ? op * 3 : 0));
-  if (o.boss && op > 0.05) m.glow([0, y - 0.4, 0.6], 2.6, P.l, 0.55 * op, 0.4);
-  for (let i = 0; i < 7; i++) {
-    const z = 0.7 - i * 0.58,
-      r = 1.1 + Math.sin((i / 6) * Math.PI) * 0.42,
-      s = on(m, [0, y - i * 0.05, z], [0, 0.06, 1]),
-      q = 11,
-      g = (j: number): V3 => {
-        /* (her ribs draw back off it as she opens) */
-        const a = -0.85 + (o.boss ? op * 1.25 : 0) + (j / q) * (4.84 - (o.boss ? op * 2.5 : 0));
-        return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(a) * 0.12];
-      };
-    for (let j = 0; j < q; j++) s.tube(g(j), g(j + 1), 0.13, 0.13, 6, i % 2 ? P.b : P.a, { lit: 0.5 });
-    s.block([-0.12, 0.12, -0.3, 0.25], r, [-0.02, 0.02, -0.95, -0.45], r + 0.85, P.s, { lit: 0.5 });
-  }
-  for (const s of [-1, 1]) {
-    pipe(m, [[s * 1.2, y - 0.4, 0.8], [s * 1.62, y - 1.1, -0.4], [s * 1.35, y - 0.9, -1.7], [s * 0.7, y - 0.3, -2.8]], 0.1, P.a);
-    for (let i = 0; i < 3; i++) {
-      const z = 0.85 - i * 1.35;
-      const st = stride(w, (i + (s > 0 ? 0 : 1)) * 0.5, 0.55, 0.7);
-      /* (from Chris: her feet point out from her body, the way each leg reaches, not all straight ahead) */
-      const ft = footAt(s, i),
-        out: V3 = [ft[0] - s * 1.2, 0, (ft[2] - z) * 0.8],
-        /* (and her toes bend as she walks: they curl under as the foot comes up, one after another, and open again to land) */
-        up = st[1] / 0.7,
-        toes = (j: number) => 0.92 + up * (0.85 - st[2] * 1.1 + 0.25 * Math.sin(j * 1.3));
-      leg(m, [s * 1.2, y - 0.25, z], add(ft, [st[2] * ds, st[1] + 0.62, st[2] * dc]), [4.3, 5.7], 0.36, [s * 0.2, 1, 0], P, { toes: 3, claw: 1.9, curl: toes, out, fine });
-    }
-  }
-  /* what hangs under her */
-  for (let i = 0; i < 9; i++) {
-    const x = ((i % 3) - 1) * 0.62,
-      z = 0.2 - Math.floor(i / 3) * 1.05,
-      f = (k: number): V3 => [x + Math.sin(t * 1.2 + i + k * 2) * 0.28 * k, y - 1.25 - k * (1 + (i % 4) * 0.28), z + Math.cos(t + i * 1.7) * 0.2 * k];
-    for (let j = 0; j < 4; j++) m.tube(f(j / 4), f((j + 1) / 4), 0.08 - j * 0.014, 0.066 - j * 0.014, 5, i % 2 ? P.b : P.a, { lit: 0.44 });
-    m.glow(f(1), 0.32, P.l, 0.4);
-  }
-  /* her fists work as she walks: each finger loosens and closes again in turn, in time with her steps */
-  const grip = (s: number) => (j: number) => 1.85 + 0.42 * Math.sin(w * TAU + (s > 0 ? 0 : Math.PI) - j * 0.6);
-  /* her trunk: low, and stretched out toward you */
-  const T: V3[] = [[0, y + 0.1, 0.4], [0, y + 1.1, 1.4], [0, y + 2.1, 2.6], [0, y + 2.7, 3.7]],
-    up = (k: number) => curve(T, k);
-  trunk(m, T, (k) => 0.92 - k * 0.42 + Math.sin(k * 3.1) * 0.2, P, { ribs: 8, n: 7, fine, blade: 0.8, open: 4.7 });
-  for (const s of [-1, 1]) {
-    /* great arms, then a small pair folded at her chest */
-    const gi = s > 0 ? 0 : 1;
-    const sh = add(shoulder(s), [0, br - low * 2.5, 0]),
-      hd: V3 = o.boss ? add(hand(s, op, o.lift?.(gi) ?? 0), [0, Math.sin(t * 1.4 + s) * 0.12 - low * 3.4, 0]) : add(hand(s, op, 0), [0, Math.sin(t * 1.4 + s) * 0.15, 0]);
-    if (off(gi)) stump(m, sh, add(sh, [s * 0.9, -0.3, 0.5]), 0.24, P);
-    else leg(part(m, gi), sh, hd, [3.1, 3.3], 0.29, [s * 0.8, 0.9, -0.5], P, { toes: 4, claw: 2.6, curl: grip(s), thumb: -s, fine });
-    if (off(gi + 2)) stump(m, add(up(0.48), [s * 0.6, 0, 0.35]), add(up(0.48), [s * 0.9, -0.2, 0.8]), 0.13, P);
-    else leg(part(m, gi + 2), add(up(0.48), [s * 0.6, 0, 0.35]), [s * (0.6 + op * 0.4), y + 0.6 + Math.sin(t * 2 + s) * 0.1, 4.3], [1.15, 1.5], 0.13, [s, -0.4, 0], P, { toes: 3, claw: 1.2, curl: grip(-s), thumb: -s });
-  }
-  /* her face: a round boss with a ring of eyes and a ring of teeth, and nothing like a skull */
-  const h = on(m, up(1), [Math.sin(t * 0.6) * 0.14, -0.1 + op * 0.1, 1]);
-  lathe(h, [0, 0, 0], [[-0.5, 0.55, 0.55], [0.05, 1.05, 1.05], [0.5, 1.12, 1.12], [0.85, 0.84, 0.84], [0.95, 0.5, 0.5]], 12, P.a, (i) => ({ dark: 0.1, lit: 0.38, det: fine && i === 1 ? seams(0.5) : undefined }));
-  /* nine petals round it, in three parts: her left, over the top and her right. Folded shut as she walks in, then she blooms */
-  const sec = (i: number) => 4 + Math.min(2, Math.floor(i / 3)),
-    petal = (i: number, e: number) => (k: number): V3 => {
-      const long = i % 2 ? 0.86 : 1,
-        a = ((i - 4) / 4) * 2.45 + e * 0.33 * Math.sin(Math.PI * Math.min(1, 0.12 + k * 0.88) ** 0.75),
-        breathe = 1 + 0.05 * Math.sin(t * 0.9 + i),
-        R = 0.95 + (0.35 + 2.75 * fl) * k * long * breathe,
-        z = 0.2 + (1 - fl) * 3 * k + fl * (1.15 * Math.sin(k * 2.5) - 1.1 * k * k) + (e ? 0.22 : 0) * Math.sin(k * Math.PI);
-      return [Math.sin(a) * R, Math.cos(a) * R, z];
-    };
-  for (let i = 0; i < 9; i++) {
-    const mid = petal(i, 0);
-    if (off(sec(i))) {
-      stump(h, mid(0), mid(0.2 + 0.06 * (i % 3)), 0.15, P);
-      continue;
-    }
-    const q = part(h, sec(i));
-    for (const e of [-1, 1]) skin(q, mid, petal(i, e), [0, 0, 0], P, { n: 5, j: 1, fine, col: i % 2 ? P.k : P.a });
-    for (let k = 0; k < 4; k++) q.tube(mid(k / 4), mid((k + 1) / 4), 0.15 - k * 0.028, 0.122 - k * 0.028, 6, P.b, { lit: 0.5 });
-    spike(h, mid(1), add(mid(1), add(mid(1), mid(0.86), -1), 1.6), 0.09, P.l);
-    h.glow(mid(0.55), 0.42, P.l, 0.35);
-  }
-  eyes(h, Array.from({ length: 10 }, (_, i): V3 => [Math.sin((i / 10) * TAU) * 0.93, Math.cos((i / 10) * TAU) * 0.93, 0.8]), 0.1, t);
-  jaws(h, [0, 0, 0.85], 7, 0.42, 0.75, 0.15 + op * 0.6, 0.1, P, Math.PI / 2, 0);
-  h.glow([0, 0, 1.05], 1.1, P.l, 0.35 + op * 0.4);
-  /* the lamp on its stalk: what sends the seekers */
-  const T0 = STING.map((p, i): V3 => [p[0], p[1] - low * (1 + i * 1.1), p[2] - low * i * 0.6]);
-  if (off(7)) tail(m, T0.slice(0, 3), 0.4, 0.26, 8, t * 0.8, P, 0.4, (s) => s.glow([0, 0, 0], 0.7, P.l, 0.4));
-  else
-    tail(part(m, 7), T0, 0.42, 0.15, 15, t * 0.8, P, 0.4, (s) => {
-      lathe(s, [0, 0, 0.75], [[-0.75, 0.16, 0.16], [-0.35, 0.62, 0.62], [0.15, 0.74, 0.74], [0.6, 0.5, 0.5], [0.85, 0.1, 0.1]], 8, P.l, () => ({ dark: 0.4, lit: 0.5 }));
-      s.glow([0, 0, 0.8], 2.4, P.l, 0.55 + 0.15 * Math.sin(t * 2.6));
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * TAU,
-          at = (r: number, z: number): V3 => [Math.cos(a) * r, Math.sin(a) * r, z];
-        bone(s, [at(0.15, -0.1), at(0.95, 0.5), at(0.8, 1.5)], 0.1, 0.03, 5, P.b, [0.5], 5);
-      }
-    });
-};
-/** what's left of a limb: a torn end, still glowing */
-function stump(m: Solid, a: V3, b: V3, r: number, P: Pal) {
-  m.tube(a, b, r, r * 0.7, 6, P.b, { dark: 0.08, lit: 0.34 });
-  m.glow(b, r * 2.4, P.l, 0.45);
-}
-
-export const WALKERS = { stalker, guard, spitter, lamprey, pods, queen };
+export const WALKERS = { stalker, guard, spitter, lamprey, pods };

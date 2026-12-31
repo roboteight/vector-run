@@ -90,8 +90,8 @@ export function ringFor(b: Boss | null): { y: number; r: number; look: number } 
   if (b?.kind === 'hydra') return { y: 46, r: 150, look: 32 };
   if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
-  if (b?.kind === 'warmachine') return { y: 50, r: 165, look: 50 };
-  if (b?.kind === 'hivequeen') return { y: 48, r: 138, look: 40 };
+  if (b?.kind === 'warmachine') return { y: 60, r: 170, look: 40 };
+  if (b?.kind === 'hivequeen') return { y: 54, r: 162, look: 42 };
   if (b?.kind === 'whiteout') return { y: 48, r: 128, look: 42 };
   if (b?.kind === 'icebreaker') return { y: 50, r: 128, look: 22 };
   if (b?.kind === 'juggernaut') return { y: 38, r: 112, look: 15 };
@@ -261,7 +261,7 @@ function partPush(b: Boss, p: V3): number | null {
 }
 
 /** a fighter or a Screamer flies out into the arena from p, and joins the fight */
-export function sendFoe(p: V3, yaw: number, type: Enemy['type'], split = false) {
+export function sendFoe(p: V3, yaw: number, type: Enemy['type'], split?: 1 | 2) {
   if ((G.L.worms || G.L.moon || G.L.hive) && type === 'raider') type = pickPlane('raider');
   const f = inOpen();
   if (!f || (!split && G.en.filter((e) => e.ap && !e.gone).length >= MOST)) return;
@@ -275,14 +275,14 @@ export function sendFoe(p: V3, yaw: number, type: Enemy['type'], split = false) 
     bx: 0,
     by: 0,
     hold: 0,
-    hp: foeHp(type, Math.max(0, G.sector - 3)),
+    hp: split === 2 ? 6 : foeHp(type, Math.max(0, G.sector - 3)),
     t: 0,
     ph: Math.random() * 6,
     fire: 2 + Math.random() * 2,
     life: 1,
     hit: 0,
     dog: 1,
-    ...(split ? { split: 1 as const } : {}),
+    ...(split ? { split } : {}),
     ap: {
       x: p[0],
       y: p[1],
@@ -411,9 +411,9 @@ export function begin(b: Boss) {
   b.t = 0;
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
-  popText(W / 2, H * 0.24, b.kind === 'hivequeen' ? 'Take off her arms, petals and lamp' : b.kind === 'whiteout' ? 'Take off its arms and racks' : b.kind === 'devourer' ? 'Break its glowing rings' : lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : b.kind === 'warmachine' ? 'Shoot off its arms' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, b.kind === 'hivequeen' ? 'then the glowing sac under her' : b.kind === 'whiteout' ? 'then its reactor, behind its ribs' : b.kind === 'icebreaker' ? 'then its heart. Break its tracks to slow it' : b.kind === 'devourer' ? 'and shoot down its throat when it opens' : lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'warmachine' ? 'Then its halo. Then watch out: it changes' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : b.kind === 'nightfall' ? 'Its reactor opens after its beam' : b.kind === 'matriarch' ? 'Then her jaws. Her reactor opens after her beam' : 'then its reactor, when it rises', look.core, 2.6);
-  const first = b.kind === 'warmachine' ? ' Shoot off its four arms and the missile boxes on its shoulders. Then the halo behind it wakes: shoot off its six blades. After that it changes shape.' : lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
+  popText(W / 2, H * 0.24, b.kind === 'hivequeen' ? 'Shoot off her weapons' : b.kind === 'whiteout' ? 'Take off its arms and racks' : b.kind === 'devourer' ? 'Break its glowing rings' : lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : b.kind === 'warmachine' ? 'Shoot off its weapons' : 'Shoot its weapons', look.col, 2.6);
+  popText(W / 2, H * 0.24 + 22, b.kind === 'hivequeen' ? 'then the glowing sac, when its plates part' : b.kind === 'whiteout' ? 'then its reactor, behind its ribs' : b.kind === 'icebreaker' ? 'then its heart. Break its tracks to slow it' : b.kind === 'devourer' ? 'and shoot down its throat when it opens' : lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'warmachine' ? 'Then the tower on its back. Its core is underneath' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Shoot off a side gun and its hull breaks away' : b.kind === 'kraken' ? 'Roll when it reaches for you' : b.kind === 'nightfall' ? 'Its reactor opens after its beam' : b.kind === 'matriarch' ? 'Then her jaws. Her reactor opens after her beam' : 'then its reactor, when it rises', look.core, 2.6);
+  const first = b.kind === 'warmachine' ? ' Shoot off its trunk, its tusks, the missile turrets on its back legs and the guns on its knees. Then a gun tower rises out of its back: shoot that off too, and its core is underneath.' : lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   if (b.kind === 'stormcrow')
     return announce(
       G.af!.bs === 'free'

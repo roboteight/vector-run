@@ -1,5 +1,5 @@
-/* The Hydra's entrance. Over the last streets of its city three serpent heads come weaving over the rooftops, and they look like three dragons; then it
-   banks round and drops between the towers, and they're all one machine. It pulls up in front of you and each head lashes out in turn. The fight starts
+/* The Hydra's entrance. Over the last streets of its city three ships come flying low over the rooftops, side by side; then it
+   banks round and drops between the towers, and they're all one machine. It pulls up in front of you and each great gun runs out in turn. The fight starts
    from exactly there. (It uses the same place in the game as the Widow's walk in, game/widowFar.ts: one boss, one sector.) */
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -58,8 +58,8 @@ export function stepHydra(dt: number, on: boolean, clear: () => boolean) {
       late = left < 5;
     G.wid = { b: hydraOf(bossLoop(G.sector)), t: 0, z0: late ? G.z - v * 7 : G.z, side: Math.random() < 0.5 ? -1 : 1, dust: [] };
     if (!late) {
-      radio('copilot', 'Dragons over the rooftops! Three of them!', 'They’re flying awfully close together.');
-      announce('Far ahead, three serpent heads are weaving over the rooftops.');
+      radio('copilot', 'Three gunships over the rooftops!', 'They’re flying awfully close together.');
+      announce('Far ahead, three ships are flying low over the rooftops, side by side.');
       tone(210, 70, 1.5, 'sawtooth', 0.05);
     } else G.wid.go = 1;
   }
@@ -89,15 +89,15 @@ export function stepHydra(dt: number, on: boolean, clear: () => boolean) {
   b.d = b.z - G.z;
   if (u > TOLD && !o.go) {
     o.go = 1;
-    radio('copilot', 'Hold on. That’s not three dragons. That’s one!', 'Three heads, one body. It’s the Hydra!');
+    radio('copilot', 'Hold on. That’s not three ships. That’s one!', 'Three hulls, joined together. It’s the Hydra!');
     tone(60, 34, 1.6, 'sawtooth', 0.09);
   }
-  /* as it pulls up, each head lashes out in turn */
+  /* as it pulls up, each great gun runs out in turn */
   for (const g of b.segs) {
     if (g.i > 2) continue;
     const k = clamp((u - 0.9 - [1, 0, 2][g.i] * 0.025) / 0.045, 0, 1),
       out = Math.sin(k * Math.PI);
-    if (k > 0 && !(g.out! > 0) && k < 0.5) tone(420 - g.i * 60, 110, 0.5, 'sawtooth', 0.05);
+    if (k > 0 && !(g.out! > 0) && k < 0.5) tone(110, 420 - g.i * 60, 0.5, 'sawtooth', 0.05);
     g.out = out;
   }
   /* its lift engines blow the dust up out of the street */

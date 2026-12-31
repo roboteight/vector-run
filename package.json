@@ -17,7 +17,8 @@
     "check:arms": "node scripts/check-arms.mjs",
     "check:locked": "node scripts/check-locked.mjs",
     "check:bestiary": "node scripts/check-bestiary.mjs",
-    "check:levels": "node scripts/check-levels.mjs"
+    "check:levels": "node scripts/check-levels.mjs",
+    "check:calls": "node scripts/check-calls.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

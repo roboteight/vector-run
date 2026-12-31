@@ -1,7 +1,8 @@
 /* A short film in the middle of the Kraken's fight. It has fallen, and the drone it carried is guiding a satellite in: the view goes to the beam on the
    water, climbs it out of the sky, and finds Nightfall in orbit, gathering its strike. The fight waits for you, countdown and all. Skip it with the
    button, Escape, or A in the headset; it shows once for each time through the sector. With Reduce motion on nothing travels: two still views, each
-   out of the dark. (Drawn by render/strikeCut.ts.) */
+   out of the dark. (Drawn by render/strikeCut.ts.)
+   The War Machine has a shorter one of its own, the first time it calls: up the beam from its head to the same satellite. */
 import { tone } from '../audio/sfx';
 import { $, announce } from '../dom';
 import { ease } from '../level/track';
@@ -22,6 +23,8 @@ export interface Cut {
   /** the foot of the beam, and which way from it you're looking from */
   at: [number, number, number];
   brg: number;
+  /** it's the War Machine calling: from its head, in red, and quicker */
+  war?: 1;
   /** one of the story's other films (storyCut.ts), in place of the satellite's */
   film?: Film;
   /** (coming down onto a new world) which one */
@@ -53,7 +56,7 @@ export function cutCam(c: Cut) {
   const { t } = c,
     still = S.calm,
     k = still ? +(t > SWAP) : E(RISE, THERE, t),
-    far = 62 + 440 * k,
+    far = (c.war ? 120 : 62) + (c.war ? 382 : 440) * k,
     a = c.brg + (still ? 0.35 * k : 0.12 * E(0, RISE, t) + 0.5 * E(RISE, CUT_T + 2, t)),
     y = 11 + (HIGH - 70) * k,
     /* (it looks on up the beam before it goes. In the headset the view stays level, and you look up for yourself) */
@@ -71,16 +74,16 @@ export function cutWords() {
     a = S.calm ? SWAP + 0.5 : THERE - 0.1;
   if (c?.film) return c.film.words(c);
   if (!c || c.t < a) return null;
-  return { as: 'In orbit above you', who: 'Nightfall', more: 'Charging its strike', k: Math.min(1, (c.t - a) / 0.6, Math.max(0, (CUT_T - c.t) / 0.5)) };
+  return { as: 'In orbit above you', who: 'Nightfall', more: c.war ? 'Answering the War Machine’s call' : 'Charging its strike', k: Math.min(1, (c.t - a) / 0.6, Math.max(0, (CUT_T - c.t) / 0.5)) };
 }
 
 let seen = 0;
 const key = () => G.seed * 100 + G.sector;
-export function startCut(x: number, y: number, z: number) {
+export function startCut(x: number, y: number, z: number, war?: 1) {
   const f = G.af;
   if (mode !== 'play' || !G.live || !f || G.cut || G.endless || seen === key()) return;
   seen = key();
-  begin({ t: 0, at: [x, y, z], brg: Math.atan2(f.p[0] - x, f.p[2] - z) }, 'The view follows the beam up from the water, out of the sky and into orbit, where a satellite called Nightfall is charging its strike. The fight is waiting. Press Escape to skip.');
+  begin({ t: 0, at: [x, y, z], brg: Math.atan2(f.p[0] - x, f.p[2] - z), war }, war ? 'The view follows the beam from the War Machine’s head, out of the sky and into orbit, where the satellite Nightfall is opening and taking aim. The fight is waiting for you. Press Escape to skip.' : 'The view follows the beam up from the water, out of the sky and into orbit, where a satellite called Nightfall is charging its strike. The fight is waiting. Press Escape to skip.');
   tone(70, 420, 4.4, 'sine', 0.08);
 }
 /** one of the story's films, about the place at; false if it can't be shown now */
@@ -132,7 +135,7 @@ export function stepBack(dt: number) {
 export function stepCut(dt: number) {
   const c = G.cut!,
     was = c.t;
-  c.t += dt;
+  c.t += dt * (c.war ? (vr.on ? 1.3 : 1.7) : 1);
   const t = c.t,
     len = c.film ? c.film.len() : CUT_T,
     dip = Math.max(0, ...(c.film ? c.film.dips() : S.calm ? [SWAP] : []).map((d) => 1 - Math.abs(t - d) / DIP));

@@ -1,6 +1,7 @@
-/* The Hydra in the open: a flying carrier that hovers round the arena, its heads snaking out to strike in turn while its railgun
-   charges, its artillery drops shells on you, and its missile pods and small turrets keep you moving. It bears down on you, then falls back behind a flight of drones, and now and then it charges. Shoot a head off and it splits into two drones, and
-   its chest stays shut until they're down. */
+/* The Hydra in the open: a flying carrier of three hulls that hovers round the arena, its great guns firing in turn while its railgun
+   charges, its artillery drops shells on you, and its missile pods and small turrets keep you moving. It bears down on you, then falls
+   back behind a flight of drones, and now and then it charges. Shoot off the gun of a side hull and the whole hull breaks away as a ship of its own,
+   with a drone off its deck; lose the middle one and two drones launch. The reactor under its chin stays shut until they're down. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -22,29 +23,37 @@ const RANGE = 125,
   TURN = 0.38,
   HIGH = 33;
 
-/** the drones its heads have split into that are still flying */
+/** what has broken away or launched off it that's still flying */
 export const splitLeft = () => G.en.filter((e) => e.split && !e.gone).length;
-/** a head's been shot off: two drones burst out of the stump */
+/** a great gun's been shot off: its hull breaks away as a ship, with a drone off the deck beside it (off the middle one, two drones) */
 export function headOff(b: Boss, i: number) {
   const h = headAt(b, i),
-    p = bWorld(h[0], h[1], h[2], 0),
+    out = i - 1,
+    p = bWorld(h[0], h[1], h[2] + 16, 0),
     first = b.segs.filter((g) => isHead(g.i) && g.gone).length === 1;
-  for (const s of [-1, 1]) sendFoe([p[0] + s * 6, p[1] + 4, p[2]], wrap((b.yaw ?? 0) + Math.PI + s * 0.8), 'drone', true);
-  popText(W / 2, H * 0.2, 'It splits in two!', look.core, 2);
-  announce('Head destroyed. It has split into two drones. Its reactor stays shut until you shoot them down.');
+  if (out) {
+    sendFoe(p, wrap((b.yaw ?? 0) + Math.PI + out * 0.7), 'rook', 2);
+    sendFoe(bWorld(out * 13, 7, 14, 0), wrap((b.yaw ?? 0) + Math.PI - out * 0.5), 'drone', 1);
+    popText(W / 2, H * 0.2, 'A hull breaks away!', look.core, 2);
+    announce('Its side hull has broken away as a ship of its own, with a drone. The reactor stays shut until you shoot them both down.');
+  } else {
+    for (const s of [-1, 1]) sendFoe(bWorld(s * 13, 7, 12, 0), wrap((b.yaw ?? 0) + Math.PI + s * 0.8), 'drone', 1);
+    popText(W / 2, H * 0.2, 'It’s launching drones!', look.core, 2);
+    announce('Middle gun destroyed. It has launched two drones. Its reactor stays shut until you shoot them down.');
+  }
   tone(700, 160, 0.7, 'sawtooth', 0.07);
   crunch(0.4, 0.8, 900);
-  if (first) radio('copilot', 'Cut off a head and you get two more!', 'Shoot those drones down, or its chest stays shut.');
+  if (first) radio('copilot', out ? 'That piece is still flying!' : 'Drones off the deck!', 'Shoot them down, or its reactor stays shut.');
 }
 
-/** falling back, it launches another flight of drones from its chest to cover itself (a few times a fight, and never on top of a crowd) */
+/** falling back, it launches another flight of drones from under its decks to cover itself (a few times a fight, and never on top of a crowd) */
 function launch(b: Boss) {
   if ((b.wvN ?? 0) >= (b.loop ? 5 : 4) || splitLeft() > 3) return;
   b.wvN = (b.wvN ?? 0) + 1;
   const n = b.loop ? 3 : 2;
   for (let i = 0; i < n; i++) {
     const s = i - (n - 1) / 2;
-    sendFoe(bWorld(s * 9, -6, -16, 0), wrap((b.yaw ?? 0) + Math.PI + s * 0.7), 'drone', true);
+    sendFoe(bWorld(s * 26, -5, 4, 0), wrap((b.yaw ?? 0) + Math.PI + s * 0.7), 'drone', 1);
   }
   popText(W / 2, H * 0.2, 'It’s launching drones!', look.core, 1.8);
   announce(`${look.name} is falling back and has launched ${n} drones. Its reactor stays shut until you shoot them down.`);
@@ -128,7 +137,7 @@ export function hydraFly(b: Boss, f: AirFight, dt: number): number {
   return (b.hgt = (b.hgt ?? up) + (up - (b.hgt ?? up)) * Math.min(1, dt * 2));
 }
 
-/** heads, railgun, pods and turrets following you; a head reaches out just before it fires */
+/** its guns, railgun, pods and turrets following you; a great gun runs out and lights up just before it fires */
 export function hydraAim(b: Boss, f: AirFight, dt: number) {
   const q = bLocal(f.p);
   for (const g of b.segs) {
@@ -141,7 +150,7 @@ export function hydraAim(b: Boss, f: AirFight, dt: number) {
       sp = (g.i === 6 || g.i === 7 ? 4 : on ? 3 : 1.5) * dt,
       step = half > 3 ? wrap(want - now) : want - now,
       box = g.i === 4 || g.i === 5,
-      el = isMortar(g.i) ? (on ? 1.15 : 0.9) : box ? (on ? 0.55 : 0.25) : clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), isHead(g.i) ? -0.7 : -0.1, 1.1);
+      el = isMortar(g.i) ? (on ? 1.15 : 0.9) : box ? (on ? 0.55 : 0.25) : clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), isHead(g.i) ? -0.4 : -0.1, isHead(g.i) ? 0.4 : 1.1);
     g.yw = wrap(rest + now + clamp(step, -sp, sp));
     g.el = (g.el ?? 0) + (el - (g.el ?? 0)) * Math.min(1, dt * 3);
     if (isHead(g.i)) g.out = (g.out ?? 0) + ((on ? 1 : 0) - (g.out ?? 0)) * Math.min(1, dt * (on ? 5 : 2));
@@ -158,7 +167,7 @@ export function hydraAim(b: Boss, f: AirFight, dt: number) {
   for (let k = 0; k < 4; k++) (b.rip ??= []).push({ at: b.t + 0.2 + k * 0.09, i: g.i, k, sp: dir * (k - 1) * 5 });
 }
 
-/** its attacks in turn: the heads, its artillery, the railgun, the heads again, the missile pods, more artillery. Stripped, flak from under its chest */
+/** its attacks in turn: the great guns, its artillery, the railgun, the great guns again, the missile pods, more artillery. Stripped, flak from under its chin */
 export function hydraFire(b: Boss, alive: BossSeg[], bare: boolean) {
   const rip = (b.rip ??= []),
     has = (i: number) => alive.some((g) => g.i === i),
@@ -176,7 +185,7 @@ export function hydraFire(b: Boss, alive: BossSeg[], bare: boolean) {
   for (let n = 0; n < 6 && !can(order[s]); n++) s = (s + 1) % 6;
   const w = order[s];
   if (w === 'head') {
-    /* each strikes in turn: it rears out, its jaws open, and it spits */
+    /* each fires in turn: it runs out, its coils light, and it lets go */
     const from = Math.floor(Math.random() * heads.length);
     heads.forEach((_, j) => {
       const i = heads[(j + from) % heads.length],
@@ -184,7 +193,7 @@ export function hydraFire(b: Boss, alive: BossSeg[], bare: boolean) {
       b.segs[i].lock = at + 0.5;
       for (let k = 0; k < 4; k++) rip.push({ at: at + k * 0.1, i, k, sp: (k - 1) * 8 });
     });
-    tone(180, 90, 0.6, 'sawtooth', 0.06);
+    tone(120, 420, 0.7, 'sawtooth', 0.05);
   } else if (w === 'rail') {
     b.segs[3].lock = b.t + 1.7;
     b.chg = 1.2;

@@ -782,7 +782,7 @@ export function drawCity() {
 function drawPlane() {
   const k = G.crash!,
     m = new Solid(planeAt);
-  drawCiv(m, 'airliner', k.blown ? '#8d6a58' : bone() ? '#efe7da' : civCol('airliner')!, 2, 0, k.blown ? 0 : k.t, k.reg);
+  drawCiv(m, 'airliner', k.blown ? '#8d6a58' : bone() ? '#efe7da' : civCol('airliner')!, 2, 0, k.blown ? 0 : k.t, k.reg, true);
   m.paint();
 }
 /** the cloud over it, thinning out before you fly through, and the fighters' shots at the traffic */

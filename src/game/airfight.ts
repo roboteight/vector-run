@@ -23,7 +23,7 @@ import { hullPush, placeBoss, ringFor } from './open';
 import { SQUAD } from './support';
 import { flies, keysFly, keyStick } from './fly';
 import { isBoss, leadAt, stepFollow, trailSlot } from './follow';
-import { byTouch } from '../ui/hints';
+import { byPad, byTouch } from '../ui/hints';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce, $ } from '../dom';
 import { biomeAt, dX, groundAt, X, Y } from '../level/track';
@@ -151,7 +151,7 @@ export function offerBoss() {
 function offerText(boss: boolean) {
   $('#dfo-j').textContent = boss ? 'Fly free' : 'Join Dog Fight';
   $('#dfo-b').hidden = boss;
-  $('#dfo-stay').textContent = boss ? 'Stay on the rail and circle it' : 'Stay on Rail';
+  $('#dfo-stay').textContent = boss ? 'Stay and circle it' : 'Stay on Rail';
   $('#dfo-h').textContent = boss ? 'or aim up and hold to fly free' : 'or aim up and hold to join';
 }
 function offerOff() {
@@ -374,11 +374,11 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'vesper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch its rotors. When they tip forward, it’s coming at you!');
   else if (f.bs && G.boss?.kind === 'ironclad') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch the big missile on its back: it follows you. Shoot it down, or roll.');
   else if (f.bs && G.boss?.kind === 'kraken') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Shoot off its arms, and roll when it reaches for you!');
-  else if (f.bs && G.boss?.kind === 'hydra') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Three heads, and they strike in turn. Take them off one at a time.');
+  else if (f.bs && G.boss?.kind === 'hydra') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Three hulls, and a great gun in each. Take them off one at a time.');
   else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
   else if (f.bs && G.boss?.kind === 'juggernaut') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Strip every gun and its core opens. When the cannon’s rails light up, move!');
-  else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, look up! ${look.name}!`, 'Four arms, four weapons. Take them off it one at a time!');
-  else if (f.bs && G.boss?.kind === 'hivequeen') radio('copilot', 'Arms, petals, that lamp on its stalk. In any order you like.', 'Then that glowing thing she’s carrying. That’s what matters to her!');
+  else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, look up! ${look.name}!`, 'Tusks, trunk, guns all over it. Take them off it one at a time!');
+  else if (f.bs && G.boss?.kind === 'hivequeen') radio('copilot', 'Pincers, guns, that lamp on her tail. In any order you like.', 'Then that glowing thing she’s carrying. That’s what matters to her!');
   else if (f.bs && G.boss?.kind === 'whiteout') radio('copilot', 'Four arms, and they all shoot.', 'Take them off, then the racks on its back. Its heart’s behind those ribs!');
   else if (f.bs && G.boss?.kind === 'icebreaker') radio('copilot', 'It’s only got us to look at.', 'Break its tracks to slow it, and take off those guns. Its heart’s in the cage on its deck!');
   else if (f.bs && G.boss?.kind === 'devourer') radio('copilot', 'It’s just us out here.', 'Break those rings. When it rears back, get ready to roll!');
@@ -389,7 +389,7 @@ function enter() {
     f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.',
   );
   const flying = f.bs ? f.bs === 'free' : S.pilot !== 'auto',
-    wasd = !vr.on && flying && S.letters && !byTouch();
+    wasd = !vr.on && flying && S.letters && !byTouch() && !byPad();
   announce(
     (f.bs ? (flying ? 'Flying free.' : 'Circling it.') : 'Dogfight. You have broken off the rail into open sky.') +
       (!flying

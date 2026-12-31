@@ -1,4 +1,4 @@
-/* The Kraken's satellite strike landing: a blinding flash, a fireball and a mushroom cloud over the lagoon, then back to the last
+/* A satellite strike landing, the Kraken's or the War Machine's: a blinding flash, a fireball and a mushroom cloud over the lagoon, then back to the last
    checkpoint. Everything else stands still while it plays. The flash is one slow swell and fade, never a flicker; with Reduce
    motion on, the view dims to a deep amber instead. (Drawn by render/nuke.ts; the flash by render.ts and vr.ts.) */
 import { crunch, tone } from '../audio/sfx';
@@ -18,14 +18,14 @@ const FULL = 0.22,
   DARK = 5,
   BACK = 5.8;
 
-export function detonate(b: Boss) {
+export function detonate(b: Boss, ground?: number) {
   const w = bWorld(0, 0, 0, 0),
-    at: V3 = [w[0], waterAt(w[2]) + 0.3, w[2]];
+    at: V3 = [w[0], (ground ?? waterAt(w[2])) + 0.3, w[2]];
   b.rip = [];
   G.bul = [];
   G.ms = [];
   G.nk = { t: 0, at };
-  announce('The satellite strike has landed. Everything here is gone. Starting again from the last checkpoint.');
+  announce('The satellite strike has landed. Everything here is gone, you included. Starting again from the last checkpoint.');
   tone(2400, 1900, 1.4, 'sine', 0.05);
   crunch(0.9, 0.5, 5000);
 }
@@ -43,6 +43,8 @@ export function stepNuke(rdt: number): boolean {
   if (was < FULL && t >= FULL) {
     /* (behind the flash, you're thrown back to where you can see all of it) */
     G.en = [];
+    /* (it takes every shield you have) */
+    G.shield = 0;
     G.lz = 0;
     rollWarnOff();
     if (f) {

@@ -2,6 +2,7 @@
    loses its wings between the towers, and ploughs down the avenue ahead of you through whatever's in the way. Nothing you do can stop it. The fighters
    that did it stay, and go on picking off the traffic until you've cleared them. */
 import { crunch, tone } from '../audio/sfx';
+import { voiceReady } from '../audio/voice';
 import { announce } from '../dom';
 import { aheadOf, FALL_T, inRuins, SLIDE } from '../level/crash';
 import { BX, LOW, streetsAt, X, Y } from '../level/track';
@@ -13,7 +14,7 @@ import { BORDER } from './bossShape';
 import type { Enemy, V3 } from '../types';
 import { hush, radio, type Who } from '../ui/radio';
 import { CRACK_T, TOPPLE_T } from './cityShape';
-import { airSize, tailNumber } from './civShape';
+import { airSize } from './civShape';
 import { flierHp } from './tough';
 import { T as Trophies } from './trophies';
 
@@ -21,6 +22,8 @@ import { T as Trophies } from './trophies';
 const SLIDE_T = 1.4,
   EVERY = 2.6;
 export const CLOUD = 4.5;
+/** its tail number (every other aircraft gets one made up for it) */
+const DOOMED = 'TVSUX1';
 /** (a good deal bigger than the ones that go by in the distance) */
 export const BIG = 1.4;
 const rnd = (n: number) => (Math.random() - 0.5) * n;
@@ -50,7 +53,8 @@ function place() {
   c.p = [mid + c.side * 15 * (1 - u) ** 1.5 + (PS.calm ? 0 : Math.sin(c.t * 1.3) * 3 * (1 - u)), Y(z) + 27 + (low - 27) * u ** 1.15, z];
   c.roll = c.side * (u < 1 ? 0.14 + 1.6 * u * u * (1 - u) : 0.14 + 0.1 * out);
   c.pitch = u < 1 ? 0.05 + 0.18 * u : 0.23 * (1 - out) + 0.03;
-  c.yaw = c.side * 0.5 * out;
+  /* (it slews round, so you see its number as you come up on it) */
+  c.yaw = c.side * 0.8 * out;
 }
 /** something goes up at a point in the world, if it's on screen */
 function bang(p: { sx?: number | null; sy?: number; sr?: number }, big = true, size = 20) {
@@ -131,9 +135,9 @@ function fighters() {
   });
 }
 /** its calls get through, whatever else is being said */
-const call = (who: Who, a: string, b: string) => {
+const call = (who: Who, a: string, b: string, now = true) => {
   hush(false);
-  radio(who, a, b);
+  radio(who, a, b, now ? 'now' : true);
   hush(true);
 };
 /** those still in the fight */
@@ -142,9 +146,14 @@ const left = () => G.crash!.foes.filter((e) => !e.gone && !e.esc);
 export function stepCrash(dt: number, on: boolean) {
   const at = G.L.crash;
   if (!G.crash) {
+    /* (its voices are fetched as you come up to it, so they're on the dot) */
+    if (at && !at.done && !at.told && on && G.z > at.z - G.v * 6) {
+      at.told = 1;
+      for (const id of ['air-01', `cop-23-${at.side < 0 ? 'left' : 'right'}`]) voiceReady(id);
+    }
     if (!at || at.done || !on || G.boss || G.af || G.cave || G.train || G.z < at.z || G.z > at.z + G.v * 2) return;
     at.done = 1;
-    G.crash = { t: 0, z0: G.z, zi: at.hit, side: at.side, reg: tailNumber(), p: [0, 0, 0], roll: 0, pitch: 0, yaw: 0, wr: [], emit: 0, foes: [], said: 0, next: 0, zap: null };
+    G.crash = { t: 0, z0: G.z, zi: at.hit, side: at.side, reg: DOOMED, p: [0, 0, 0], roll: 0, pitch: 0, yaw: 0, wr: [], emit: 0, foes: [], said: 0, next: 0, zap: null };
     if (G.traf) G.traf.air = undefined;
     place();
   }
@@ -152,7 +161,7 @@ export function stepCrash(dt: number, on: boolean) {
     was = c.t;
   if (G.boss || G.cave || G.af) return void ((G.crash = null), hush(false));
   /* (nobody else on the radio till it's down and you've been told what to do) */
-  hush(c.t < FALL_T + 9);
+  hush(c.t < FALL_T + 10);
   c.t += dt;
   const at_ = (t: number) => was < t && c.t >= t,
     side = c.side < 0 ? 'left' : 'right';
@@ -160,9 +169,9 @@ export function stepCrash(dt: number, on: boolean) {
   smoke(dt);
   if (c.zap && (c.zap.t -= dt) <= 0) c.zap = null;
 
-  /* the calls, one over another */
+  /* the calls: the copilot sees it the moment it's overhead, the captain breaks in on the end of that, and there's nothing more till it's down */
   if (!was) {
-    call('base', 'Take down those fighters!', "They're targeting civilian units!");
+    call('copilot', "That airliner's coming down!", `It's on fire on its ${side} side, and headed for the avenue!`);
     tone(880, 440, 0.35, 'square', 0.06);
     /* its engines, screaming down overhead */
     tone(420, 90, FALL_T, 'sawtooth', 0.045);
@@ -171,8 +180,7 @@ export function stepCrash(dt: number, on: boolean) {
     c.foes = fighters();
     G.en.push(...c.foes);
   }
-  if (at_(2.8)) call('pilot', 'Mayday! Mayday!', `This is ${c.reg}. We've lost an engine, we're going down!`);
-  if (at_(5.7)) call('copilot', "That airliner's coming down!", `It's on fire on its ${side} side, and headed for the avenue!`);
+  if (at_(3.4)) call('pilot', 'Mayday! Mayday!', `This is ${c.reg}. We've lost an engine, we're going down!`);
   for (const t of [1.5, 2.6, 3.7, 4.8, 5.9, 7]) if (at_(t)) crunch(0.1 + t * 0.012, 1.2, 300);
 
   /* its wings go between the towers */
@@ -198,7 +206,8 @@ export function stepCrash(dt: number, on: boolean) {
     if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.6);
   }
   if (at_(FALL_T + 0.7)) call('guard', 'Plane down! Plane down!', 'They got to it before we did. There was nothing we could do.');
-  if (at_(FALL_T + 5.4) && left().length) call('base', 'Clear those fighters!', 'Stop them before they hurt anyone else.');
+  if (at_(FALL_T + 5.8) && left().length) call('base', 'Take down those fighters!', "They're targeting civilian units!");
+  if (at_(FALL_T + 13) && left().length) call('base', 'Clear those fighters!', 'Stop them before they hurt anyone else.');
 
   /* the fighters go on hitting the traffic */
   const up = left();
@@ -221,8 +230,8 @@ export function stepCrash(dt: number, on: boolean) {
       G.score += 1000;
       Trophies.score();
       popText(W / 2, H * 0.26, 'Civilians safe +1000', '#8dff9a', 2.4);
-      call('base', 'Skies are clear.', "They won't hurt anyone else. Good work, Guard Vector One.");
-    } else call('base', 'The fighters have broken off.', 'Some got away. Stay sharp.');
+      call('base', 'Skies are clear.', "They won't hurt anyone else. Good work, Guard Vector One.", false);
+    } else call('base', 'The fighters have broken off.', 'Some got away. Stay sharp.', false);
   }
   if (c.p[2] < G.z - 30 && c.t > FALL_T && (c.over || !up.length)) (G.crash = null), hush(false);
 }

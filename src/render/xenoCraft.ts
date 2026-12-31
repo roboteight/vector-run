@@ -4,6 +4,7 @@ import type { V3 } from '../types';
 import { bone, curve, spike } from './matriarch';
 import { hoop, joint, lathe, pipe } from './mothership';
 import { dets, louvres, seams, type Solid } from './solid';
+import { queen } from './brood';
 import { add, blade, eyes, HIVE, ICE, jaws, leg, lerp, mix, on, organ, SAND, skin, tail, TAU, trunk, WALKERS, type Pal, type Pose } from './xeno';
 import { drawYeti } from './yeti';
 
@@ -743,7 +744,7 @@ export const XENO: Record<string, { draw: Draw; k: number; col: string; air?: bo
   spitter: { draw: WALKERS.spitter, k: 2.1, col: '#ff2a75' },
   lamprey: { draw: WALKERS.lamprey, k: 1.1, col: '#ff2a75' },
   brood: { draw: WALKERS.pods, k: 1.9, col: '#ff2a75' },
-  hivequeen: { draw: WALKERS.queen, k: 8, col: '#ff2a75' },
+  hivequeen: { draw: queen, k: 8, col: '#ff2a75' },
   skiff: { draw: skiff, k: 1.3, col: SAND.a },
   trike: { draw: trike, k: 1.5, col: SAND.a },
   barge: { draw: barge, k: 2, col: SAND.a },

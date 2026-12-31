@@ -1,6 +1,7 @@
 /* Screen-space effects: explosions, sparks, crystal shards, smoke, rings, lightning and floating text. */
 import { H, W } from '../config';
 import { ctx } from '../dom';
+import { hear } from '../audio/voice';
 import { G, inp, mode } from '../state';
 import { glow, SMOKE } from './canvas';
 import { circ } from './shapes';
@@ -94,6 +95,7 @@ export function boom(x: number, y: number, s: number, col: string, big: boolean)
 }
 
 export function popText(x: number, y: number, txt: string, col: string, life = 0.9) {
+  if (x === W / 2) hear(txt);
   /* a message across the middle of the screen goes to the stack on the left instead, where it stays long enough
      to read; score pop-ups over what you hit stay where they are */
   if (x === W / 2 && toast(txt, col, life)) return;

@@ -1,24 +1,22 @@
 # Vector Run: open items
 
-What's left, as of 2026-12-19. Finished work and how it was decided is in the git history of this file and in README.md.
+What's left, as of 2026-12-31. Finished work and how it was decided is in the git history of this file and in README.md.
 
 ## To test (nobody has yet)
 
-- **A real VR headset:** dogfights and the War Machine (comfort, scale, frame rate, panel sizes), cities and
-  crossings, the Furnace and Cryo lance, the overheat bar, crossing over a train.
-- Screen readers (VoiceOver, NVDA), phones and touch, zoom and reflow, browsers other than Chrome (Safari above all).
+- **A real VR headset, all the way through:** the three rebuilt bosses (Hydra, Hive Queen, War Machine) and the War Machine's
+  Nightfall call, voices, dogfights (comfort, scale, frame rate, panel sizes), cities and crossings, the Furnace and Cryo lance, the overheat bar, crossing over a train.
+- Screen readers (VoiceOver, NVDA), iPads and iPhones, installing on a phone, zoom and reflow, browsers other than Chrome (Safari above all).
 - Full playthroughs, for balance: the tougher bosses, overheating in a boss fight, upgrades stacking up over a long run,
   fusions, the city's guns, jumpers and low bridges, how hard a carrier is, how strong the tunnel echo is.
 
 ## To decide
 
-- What every sector is guaranteed (rule 5 in `src/level/rules.ts`).
 - Whether a nova should still destroy a Warden or a heavy tank outright, when it only wears down a boss.
 - The rest of Dogfight mode: for now it's carrier after carrier, each tougher.
 
 ## Sound
 
-- **Voices:** record the script, one voice for each speaker in `src/ui/radio.ts`, then play the recordings with the calls.
 - **A track for every sector** (24 level tracks; boss tracks can stay one per group of three). The current tracks were
   made with Gemini.
 
@@ -27,8 +25,8 @@ What's left, as of 2026-12-19. Finished work and how it was decided is in the gi
 - More weapons from the art brief: Rail lance, Singularity, Aegis and Heat blade (`art/mech-art-brief.md`).
 - City set pieces: a getaway-car chase, a blackout.
 - Forks that lead somewhere different: another landscape, a hidden ammo cache, a shortcut.
-- More landscapes: ice cave, a trench along a space station, open space with gates.
-- Cockpit damage when shields are low. Final-battle dogfights at chosen bosses.
+- More landscapes: a trench along a space station.
+- Final-battle dogfights at chosen bosses.
 - A preloader mini-game (a small vector shooter), if a preloader is ever needed.
 
 ## Look

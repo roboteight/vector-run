@@ -1,36 +1,38 @@
 /* The Hive Queen in her fight and coming out from among her towers (game/hiveQueen.ts), and the eggs and spines she throws. */
 import { bWorld } from '../game/bossShape';
-import { FLARE_AT, lift, STRIDE, U, UP } from '../game/hiveQueenShape';
+import { FLARE_AT, lift, queenArc, queenDir, STRIDE, U, UP } from '../game/hiveQueenShape';
 import { S as PS } from '../settings';
 import { G } from '../state';
 import type { Boss, Bullet, V3 } from '../types';
 import { shadow } from './bossMil';
 import { C } from './camera';
 import { Solid } from './solid';
-import { WALKERS } from './xeno';
+import { queen } from './brood';
 
 export function drawQueen(b: Boss, fade: number) {
   const m = new Solid((p) => bWorld(-p[0] * U, p[1] * U - UP, -p[2] * U, 0), b.core.hit > 0 && b.open > 0.5 && b.segs.every((g) => g.gone), fade),
-    /* (walking in, her crest is folded back) */
+    /* (walking in, her crown is folded back) */
     in_ = b.phase === 'in' && G.wid ? Math.max(0, Math.min(1, ((b.wake ?? 1) - FLARE_AT) / 0.1)) : 1;
-  shadow(-28, 28, -34, 48, -UP + 0.1, fade);
+  shadow(-34, 34, -44, 72, -UP + 0.1, fade);
   m.size = U;
-  WALKERS.queen(m, PS.calm ? 0.6 : b.t, {
+  queen(m, PS.calm ? 0.6 : b.t, {
     fine: b.d > 330 ? 0 : 2,
     open: b.open,
+    flaps: b.flp ?? 0,
     boss: 1,
     flare: in_,
     low: b.low ?? 0,
     step: (b.mv?.[1] ?? 0) / STRIDE,
     dir: Math.atan2(Math.sin((b.hips ?? b.yaw ?? 0) - (b.yaw ?? 0)), Math.cos((b.hips ?? b.yaw ?? 0) - (b.yaw ?? 0))),
     lift: (i) => lift(b, i),
+    aim: (i) => (queenArc(i) ? queenDir(b, i) : [0, 0, 1]),
     gone: (i) => !!b.segs[i]?.gone,
     hit: (i) => (b.segs[i]?.hit ?? 0) > 0,
   });
   m.heart();
   m.paint();
 }
-/** an egg, turning over, with something curled up in it; or a spine off her crest */
+/** an egg, turning over, with something curled up in it; or a spine */
 export function drawEgg(o: Bullet) {
   const n = Math.hypot(o.vx, o.vy, o.vz) || 1,
     f: V3 = [o.vx / n, o.vy / n, o.vz / n],

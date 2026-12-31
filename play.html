@@ -20,15 +20,35 @@
 <p id="vr-note" role="status"></p>
 </header>
 <div id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="reload">Reload now</button><button type="button" class="later">Later</button></div>
-<dialog id="news" data-release="2026-12u" aria-labelledby="news-t">
+<dialog id="news" data-release="2026-12v" aria-labelledby="news-t">
  <div class="news-in">
   <button type="button" class="news-x" aria-label="Close what's new">✕</button>
   <h2 id="news-t" tabindex="-1" autofocus>What's new</h2>
   <p class="news-beta"><strong>Vector Run is in beta, and not everything here has been tested yet.</strong> This is a big update for game testers, with features shipped before they're finished. Some may not work correctly. VR has had the least testing, so expect rough edges there, and things that change.</p>
+  <h3>Phones and tablets</h3>
+  <ul>
+   <li><b>An aiming pad and a Fire button:</b> slide your left thumb on the round pad to aim, like a laptop's trackpad, and hold Fire with your right. Tap an arrow to nudge your aim, or the middle to centre it. Tapping the picture still aims and fires where you tap.</li>
+   <li><b>More room:</b> the controls sit clear of the picture. Turn your phone sideways for the biggest view.</li>
+   <li><b>Full screen and sideways:</b> on Android, the game fills your phone as you start to play. If you need to hold it upright, turn that off in Options.</li>
+   <li><b>Smoother:</b> if your device can't keep up, the picture softens a little by itself so the game doesn't stutter.</li>
+   <li><b>Your phone buzzes</b> when you're hit (Android), and the screen stays awake while you play.</li>
+   <li><b>Game controllers:</b> connect one by Bluetooth or USB, on a phone or a computer. The sticks aim, the right trigger fires, and How to play lists the rest.</li>
+   <li><b>Install it and play offline:</b> once it's on your home screen or desktop, the 3D cannons and every voice are saved too. For the music, tick Download the music for offline play in Options (~80MB). VR needs a connection.</li>
+   <li><b>Aim assist</b> starts on for phones and tablets. You can turn it off in Options.</li>
+ <li><b>Voices:</b> your craft’s computer, your copilot, Base and the Guard squadron now talk to you over the headset. How-to tips are read out once: Reset announcements, in Options, brings them back. There you can also turn off the people or the computer, or set the computer to Polite, for only the important warnings, each once a level.</li>
+ <li><b>Auto-roll</b> is a new option: your craft barrel rolls for you whenever the game tells you to. It starts off.</li>
+  </ul>
+  <h3>Three bosses rebuilt</h3>
+  <ul>
+   <li><b>The War Machine</b> is now an iron beast on four legs: railguns for tusks, a gun for a trunk, a missile turret at the top of each back leg and a Gatling gun on every knee. Then a gun tower rises out of its back and launches Vortexes. Blow that off and it charges.</li>
+   <li><b>It calls Nightfall:</b> at half health it sits up on its hind legs and signals the satellite. Roll clear of the beam sweeping at you and shoot off both the dish and the antennas on its head before the countdown ends. Too late, and the strike wipes out your shields and sends you back to the last checkpoint.</li>
+   <li><b>The Hydra</b> is a warship with three hulls. Shoot off a side gun and that hull breaks away and hunts you.</li>
+   <li><b>The Hive Queen</b> carries her egg sac on six armoured legs, with twelve weapons. Watch the flaps down her back: they open and rain barbs.</li>
+  </ul>
   <h3>Better machines</h3>
   <ul>
    <li><b>The Buzz Hound:</b> the robot dog has a new name, and now it trots like one.</li>
-   <li><b>The Whiteout</b> throws its weight from foot to foot as it walks, <b>the Kraken</b> has longer arms, and <b>the Hive Queen</b> has new hands and feet.</li>
+   <li><b>The Whiteout</b> throws its weight from foot to foot as it walks and <b>the Kraken</b> has longer arms.</li>
    <li><b>Bestiary:</b> every model faces you, turns the same way and has the same controls. Lists are in A to Z order.</li>
    <li><b>Menus:</b> buttons light up under the pointer.</li>
   </ul>
@@ -55,7 +75,7 @@
   <h3>Sectors you can learn</h3>
   <ul>
    <li><b>The same sectors every time:</b> each one now has a layout of its own, so you can learn it and beat your best. Endless and Dogfight modes still change every time.</li>
-   <li><b>The Hydra's entrance:</b> at the end of sector 4, something is weaving over the rooftops.</li>
+   <li><b>The Hydra's entrance:</b> at the end of sector 4, something is coming over the rooftops.</li>
    <li><b>The Vesper's entrance:</b> in sector 6, listen for something behind you.</li>
    <li><b>The Vesper's city:</b> fight it among skyscrapers, from the streets to over the rooftops. They're cover, but enough hits bring one down. Lose 10 to the enemy and the mission fails, so shoot its missile launchers first.</li>
    <li><b>In the streets below:</b> traffic to mind, and an enemy blockade you can drop a tower on.</li>
@@ -76,7 +96,7 @@
    <li><b>Sector 14:</b> a city that was grown, not built, all towers and bridges of bone. The bridges come down if you shoot them.</li>
    <li><b>Living doors:</b> a wall right across the way, and a door that opens like an iris. Shoot its two glowing knots, or the door itself.</li>
    <li><b>Catch that carrier:</b> the one that stole the firing key is here, and it’s running.</li>
-   <li><b>The Hive Queen:</b> low and wide on six legs, with petals round her face, four arms, a lamp on a stalk and a lot of eggs.</li>
+   <li><b>The Hive Queen:</b> low and wide on six legs, with an egg sac on her back, a lamp on her tail and a lot of eggs to throw.</li>
   </ul>
   <h3>Flights between worlds</h3>
   <ul>
@@ -294,6 +314,8 @@
    <button type="button" id="gear" aria-label="Options" title="Options (pauses the game)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button>
    <button type="button" id="roll-l" class="roll-side" aria-label="Barrel roll left" title="Barrel roll left (Z)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
    <button type="button" id="roll-r" class="roll-side" aria-label="Barrel roll right" title="Barrel roll right (X)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
+   <div id="pad" role="group" aria-label="Aim"><i class="nub" aria-hidden="true"></i><button type="button" id="pad-u" aria-label="Aim up"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-r" aria-label="Aim right"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-d" aria-label="Aim down"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-l" aria-label="Aim left"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button></div>
+   <button type="button" id="fire">Fire</button>
    <div class="btns r"><button type="button" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" id="spec" disabled>Special ×0</button><button type="button" id="bomb" disabled>Nova ×0</button></div>
    <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
    <div id="h-rev" role="group" aria-label="Pick a special weapon" hidden></div>
@@ -326,6 +348,7 @@
    <label><input type="checkbox" id="o-assist"> Aim assist: larger hit zones</label>
    <label><input type="checkbox" id="o-auto"> Auto-fire when the reticle is on an enemy</label>
    <label><input type="checkbox" id="o-autoPu"> Auto-fire when the reticle is on a power-up</label>
+   <label><input type="checkbox" id="o-autoRoll"> Auto-roll: your craft barrel rolls for you whenever the game tells you to. Ordinary shots are still yours to dodge</label>
    <label><input type="checkbox" id="o-letters"> Letter shortcuts: turn off if speech input or stray keys set things off. The arrows, Space, Shift and Escape still work, and everything else has a button</label>
    <label><input type="checkbox" id="o-heat"> Cannons overheat: fired for forty-five seconds without a break, they lock for two</label>
    <label><input type="checkbox" id="o-calm"> Reduce motion: no banking or screen shake</label>
@@ -343,9 +366,21 @@
    <label><input type="checkbox" id="o-range"> Distance to target: a small number by the reticle, for the one thing you’re aiming at</label>
    <label><input type="checkbox" id="o-marks"> Bright target markers: keep the corner brackets on every target solid, not only the ones near your aim</label>
    <label><input type="checkbox" id="o-edgeGlow"> Glow the edge of the screen that incoming fire will hit (yellow, turning red as it closes in)</label>
+   <label for="o-pic">Picture <select id="o-pic" aria-describedby="o-pic-n"><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="smooth">Smoothest</option></select></label>
+   <p class="note" id="o-pic-n">Automatic: if your device can't keep up, the picture gets a little softer so the game stays smooth.</p>
+   <label><input type="checkbox" id="o-wide"> Phones and tablets: full screen and sideways when you play. Turn it off if you need to hold yours upright</label>
+   <label><input type="checkbox" id="o-buzz"> Vibration: your phone or game controller buzzes when you're hit</label>
    <label><input type="checkbox" id="o-sound"> Sound effects</label>
+   <label for="o-announcer">Announcer <select id="o-announcer" aria-describedby="o-announcer-n"><option value="on">On</option><option value="polite">Polite</option><option value="off">Off</option></select></label>
+   <p class="note" id="o-announcer-n">Your craft’s computer calls out warnings. Polite: only the important ones, each once a level. Needs sound effects on.</p>
+   <label><input type="checkbox" id="o-voices"> Radio voices: your copilot, Base and the Guard squadron talk to you. Needs sound effects on</label>
+   <button type="button" id="o-heard" aria-describedby="o-heard-n">Reset announcements</button>
+   <p class="note" id="o-heard-n">How-to tips are read out loud once, then only shown on screen. Reset to hear them all again.</p>
+   <p class="note">If you use a screen reader, you may want the announcer and radio voices off: it reads the same words.</p>
    <label><input type="checkbox" id="o-music"> Glory metal soundtrack (<kbd>M</kbd> toggles it in play)</label>
    <label><input type="checkbox" id="o-musPause"> Pause music on the pause menu: it picks up where it left off</label>
+   <label><input type="checkbox" id="o-musSave" aria-describedby="o-musSave-n"> Download the music for offline play (~80MB)</label>
+   <p class="note" id="o-musSave-n">Untick to remove it from this device. <span id="o-musSave-s"></span></p>
    <label for="o-mvol">Music volume <input type="range" id="o-mvol" min="0" max="100" step="5"></label>
    <div class="row" role="radiogroup" aria-label="Track colour">
     <label><input type="radio" name="pal" id="p-red" value="red"> Sector colours</label>

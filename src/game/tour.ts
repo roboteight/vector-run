@@ -110,7 +110,7 @@ export const SCENES: Scene[] = [
       ['creeper', 'Roof creepers', 13],
     ] as const
   ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),
-  { id: 'war-shape', name: 'War Machine: second shape', at: 17, has: () => false, on: () => G.boss?.kind === 'warmachine' && (G.boss.xf ?? 0) >= 1, t: 3 },
+  { id: 'war-shape', name: 'War Machine: its tower', at: 17, has: () => false, on: () => G.boss?.kind === 'warmachine' && (G.boss.twr ?? 0) > 0.8, t: 3 },
   { id: 'orbit-1', name: 'Into orbit', at: 18, has: (_, n) => isOrbit(n), on: () => isOrbit(G.sector) && !G.boss && G.z > 600, t: 10 },
   { id: 'ark-1', name: 'Into the Ark Citadel', at: 19, has: (_, n) => isArkIn(n), on: () => isArkIn(G.sector) && !G.boss && !G.flee && G.z > 700, t: 15 },
   { id: 'dock-1', name: 'Fighters launching off their racks', at: 19, has: (_, n) => isArkIn(n), on: () => G.dkSaid && !G.boss, t: 6 },

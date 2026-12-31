@@ -1,363 +1,341 @@
-/* The War Machine: a four-armed colossus of iron that floats over the ground, a halo of blades turning behind its back. One solid model, so near
-   parts hide far ones. Late in its fight it changes: legs, claws and cannons (b.xf, 0 to 1). Its shape, and where everything is as it moves, is in game/warShape.ts. */
-import { bWorld, look } from '../game/bossShape';
-import { swivel } from '../game/gunshipShape';
-import { ACT, boxAt, cannonAt, HALO, haloA, haloAt, haloR, inCannon, inHand, kneeGun, TURRET, warArm, WAR_BASE, warClaw, warHead, warLeg } from '../game/warShape';
+/* The War Machine: a four-legged siege beast of iron. Its tusks are railguns, its trunk a storm gun, there's a missile turret on the top joint
+   of each back leg and a Gatling gun on the side of each knee, and it carries a gun tower on its back, which stays down behind its armour until the rest
+   has gone. Its shape, and where everything is as it moves, is in game/warShape.ts. */
+import { bWorld } from '../game/bossShape';
+import { ACT, AERIALS, BAY, CALL, crown, DISH, earAt, earGone, flankAt, FURNACE, mortarAt, rearing, sitting, STRIKE, SUNK, SWAY, TOP, tower, trunkPath, TUSK, tuskAt, U, WALK, warAt, warDir, WAR_BASE, warHead, warLeg, warStage } from '../game/warShape';
 import { S as PS } from '../settings';
+import { G } from '../state';
 import type { Boss, V3 } from '../types';
-import { skin } from './bossGunship';
-import { dets, louvres, piping, seams, Solid } from './solid';
+import { shadow } from './bossMil';
+import { DARK, drone, drum, gat, HEAT, limb, loft, rack, rail, reactor, STEEL } from './forge';
+import { curve } from './matriarch';
+import { hoop, lathe, pipe, windows } from './mothership';
+import { dets, louvres, seams, Solid } from './solid';
+import { add, blade, eyes, lerp, on } from './xeno';
 
-const STEEL = '#9a9bb0',
-  BURNT = '#7a5a4a',
-  EMBER = '#ff9a4a';
-const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-/** a slice across its body: wide, flat sided, eight corners */
-const slice = (y: number, w: number, f: number, k: number): V3[] => [
-  [-w * 0.55, y, -f],
-  [w * 0.55, y, -f],
-  [w, y, -f * 0.45],
-  [w, y, k * 0.5],
-  [w * 0.6, y, k],
-  [-w * 0.6, y, k],
-  [-w, y, k * 0.5],
-  [-w, y, -f * 0.45],
-];
-const loop = (p: V3[]) => [...p, p[0]];
+const A = '#7f86ff',
+  B = '#c9ccff',
+  HOT = '#ff6a2a',
+  /** Nightfall's own colour */
+  NIGHT = '#ff3358';
+/** where something was shot off: torn metal, still hot */
+function torn(m: Solid, p: V3, r: number, t: number) {
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.4;
+    m.tube(p, add(p, [Math.cos(a) * r, Math.sin(a) * r * 0.8, ((i % 3) - 1) * r * 0.5]), r * 0.2, 0.03, 4, DARK, { lit: 0.4 });
+  }
+  m.glow(p, r * 1.8, HOT, 0.4 + 0.1 * Math.sin(t * 5 + p[0]));
+}
 
 export function drawWar(b: Boss, fade: number) {
-  const C = look.col,
-    R = look.core,
-    m = new Solid((p) => bWorld(p[0], p[1], p[2], 0), false, fade),
+  const m = new Solid((p) => bWorld(...warAt(...p), 0), false, fade),
     has = (i: number) => !!b.segs[i] && !b.segs[i].gone,
-    lit = (i: number) => (b.segs[i]?.hit ?? 0) > 0,
-    calm = PS.calm;
-  halo(b, m, C, R, has, lit);
-  body(b, m, C, R);
-  head(b, m, C, R);
-  for (let k = 0; k < 4; k++) arm(b, m, k, C, R, has(k), lit(k));
-  for (const i of [4, 5]) shoulder(b, m, i, C, R, has(i), lit(i));
-  const x = b.xf ?? 0;
-  if (x > 0) {
-    for (let k = 0; k < 4; k++) leg(b, m, k, C, R, has(14 + k), lit(14 + k));
-    for (let k = 0; k < 2; k++) {
-      claw(b, m, k, C, R, has(12 + k), lit(12 + k));
-      cannon(b, m, k, C, R, has(18 + k), lit(18 + k));
-    }
-    /* where the legs come apart, it's white hot inside */
-    if (x < 1) m.glow([0, -24, 0], 26 * Math.sin(Math.PI * x), R, 0.6, 2);
-    m.paint();
-    return;
+    part = (n: Solid, i: number) => (((i < 14 ? b.segs[i] : b.segs.find((g) => g.i === i))?.hit ?? 0) > 0 ? n.sub((p) => p, true) : n),
+    fine = b.d < 330,
+    t = PS.calm ? 0.6 : b.t,
+    /* (its barrels only turn while they're firing) */
+    spin = (i: number) => (b.segs[i]?.spn ?? 0) / 5;
+  /* (its shadow stays flat on the ground, and draws in under it, as it sits up) */
+  {
+    const tip = b.pitch,
+      up = sitting(b);
+    b.pitch = 0;
+    shadow(-20, 20, -34 + 14 * up, 34 - 8 * up, -(b.hgt ?? WAR_BASE) + 0.4, fade);
+    b.pitch = tip;
   }
-  /* what it floats on: a burner under its spine, and its light on the ground */
-  const f = calm ? 1 : 0.85 + 0.15 * Math.sin(b.t * 17);
-  m.tube([0, -41, 1], [0, -36, 1], 2, 4.2, 9, STEEL, { dark: 0.06, lit: 0.288 });
-  m.glow([0, -42, 1], 13 * f, R, 0.5);
-  const g = -(b.hgt ?? WAR_BASE) + 0.5;
-  for (const r of [11, 17]) m.lines([loop(Array.from({ length: 16 }, (_, i): V3 => [Math.cos(i * 0.3927) * r, g, Math.sin(i * 0.3927) * r]))], R, 1.2, 0.35);
+  m.size = U;
+  /* its legs */
+  for (const s of [-1, 1])
+    for (const i of [0, 1]) {
+      const { hip, knee, foot, up } = warLeg(b, s, i),
+        an = add(foot, up, 0.9),
+        bend: V3 = [0, 0, i ? -1 : 1],
+        r = 1.02;
+      drum(m, hip, [1, 0, 0], r * 1.25, r * 0.9, B, HOT);
+      limb(m, hip, knee, r * 1.12, r * 0.9, A);
+      limb(m, knee, an, r, r * 0.82, A);
+      drum(m, knee, [1, 0, 0], r * 0.82, r * 0.95, STEEL, HOT);
+      if (fine) pipe(m, [add(lerp(hip, knee, 0.3), bend, -r * 1.1), add(knee, bend, -r * 1.1), add(lerp(knee, an, 0.6), bend, -r)], r * 0.16, STEEL);
+      m.tube(an, add(foot, up, 0.35), r * 1.05, r * 1.35, 12, B, { lit: 0.44 });
+      m.tube(add(foot, up, 0.38), foot, r * 1.45, r * 1.5, 12, STEEL, { lit: 0.46 });
+      /* the Gatling gun on the side of its knee, with its drum of rounds */
+      const g = 5 + i * 2 + (s > 0 ? 0 : 1),
+        c = add(knee, [s * 1.65, 0, 0.2]);
+      m.tube(add(knee, [s * 0.8, 0, 0]), c, 0.4, 0.34, 8, DARK, { lit: 0.46 });
+      if (!has(g)) {
+        torn(m, c, 0.6, t);
+        continue;
+      }
+      const n = part(m, g),
+        q = on(n, c, warDir(b, g));
+      loft(q, [[-1.1, 0.42, -0.4, 0.45], [-0.2, 0.6, -0.5, 0.55], [0.7, 0.5, -0.42, 0.46]], B);
+      q.tube([-0.2, 0.75, -0.5], [0.2, 0.75, -0.5], 0.46, 0.46, 10, STEEL, { lit: 0.46 });
+      gat(q, [0, 0, 0.7], [0, 0, 1], 5, 1.7, 0.34, spin(g), A);
+    }
+  /* its body, and skirts of armour down its sides */
+  loft(m, [[-6.2, 1.9, 5.4, 8], [-4.6, 2.9, 4.7, 9.2], [0, 3.2, 4.4, 9.7], [3.8, 2.8, 4.9, 9.4], [5.4, 1.9, 5.8, 8.8]], A, { side: dets(louvres(0.15, 0.5, 0.2, 0.8, 5), seams(0.66)) });
+  for (const s of [-1, 1]) {
+    /* (none by the shoulders: the dish and the aerials turn there) */
+    for (let i = 0; i < 4; i++) {
+      const z = -4.6 + i * 1.95;
+      m.block([s * 3.15 - 0.16, s * 3.15 + 0.16, z, z + 1.75], 4.5 - (i % 2) * 0.35, [s * 3.3 - 0.14, s * 3.3 + 0.14, z, z + 1.75], 7.6, i % 2 ? B : A, { lit: 0.42 }, { left: louvres(0.2, 0.8, 0.15, 0.5, 3), right: louvres(0.2, 0.8, 0.15, 0.5, 3) });
+    }
+  }
+  /* a missile turret on the top joint of each back leg, on a bracket that comes up from it */
+  for (const i of [3, 4]) {
+    const c = flankAt(i),
+      s = Math.sign(c[0]);
+    limb(m, [s * 3.3, 6.2, c[2]], [s * 4.5, 6.1, c[2]], 0.75, 0.6, STEEL);
+    m.tube(add(c, [0, -1.35, 0]), add(c, [0, -0.72, 0]), 0.85, 0.8, 10, DARK, { lit: 0.46 });
+    if (!has(i)) {
+      torn(m, add(c, [0, -0.5, 0]), 0.9, t);
+      continue;
+    }
+    const q = on(part(m, i), c, warDir(b, i));
+    rack(q, [0, 0, 0], 0.98, 0.72, 1.25, 3, 2, B);
+    for (const x of [-1, 1]) q.block([x * 1.05 - 0.1, x * 1.05 + 0.1, -0.7, 0.7], -0.9, [x * 1.05 - 0.1, x * 1.05 + 0.1, -0.4, 0.4], 0.5, A, { lit: 0.42 });
+    if (fine) q.tube([0, 0.72, -0.6], [0, 1.15, -0.6], 0.16, 0.1, 6, STEEL, { lit: 0.5 });
+  }
+  tail(m, t, sitting(b));
+  for (let k = 0; k < 4; k++) {
+    const p = mortarAt(k);
+    m.tube(add(p, [0, -1.1, -0.1]), add(p, [0, 0.35, 0.25]), 0.3, 0.27, 8, STEEL, { lit: 0.46 });
+    m.glow(add(p, [0, 0.35, 0.25]), 0.45, HEAT, 0.3);
+  }
+  /* the furnace in its chest */
+  reactor(m, FURNACE, [0, -0.35, 1], 1, t);
+  back(b, m, t, has, part);
+  head(b, m, t, has, part, fine, spin(0));
   m.heart();
   m.paint();
+  if (b.nf && !G.cut) nightBeam(b, fade);
 }
-
-function body(b: Boss, m: Solid, C: string, R: string) {
-  /* the ribcage, the waist, and a spine of collars narrowing to its burner */
-  skin(m, [slice(-13, 7, 6, 6), slice(-5, 10, 8, 8), slice(3, 15, 10, 10), slice(12, 19, 11, 12), slice(18, 16, 10, 11), slice(22, 8, 7, 8)], C, { dark: 0.055, lit: 0.23 }, (i, j) =>
-    j === 0 ? (i === 1 ? louvres(0.15, 0.85, 0.15, 0.85, 4) : undefined) : j === 4 ? dets(louvres(0.2, 0.8, 0.2, 0.8, 5)) : i === 2 || i === 3 ? dets(seams(0.5), piping(0.35)) : seams(0.5));
-  const x = b.xf ?? 0;
-  /* (its hips, once the spike has opened into legs) */
-  if (x > 0) m.block([-9, 9, -7, 9], -16, [-8, 8, -7, 8], -10, STEEL, { dark: 0.066, lit: 0.274 }, { back: louvres(0.15, 0.85, 0.2, 0.8, 3), front: louvres(0.15, 0.85, 0.2, 0.8, 3), left: seams(0.5), right: seams(0.5) });
-  else for (let k = 0; k < 5; k++) {
-    const y = -14 - k * 4.6,
-      r = 7 - k * 0.95;
-    m.tube([0, y - 3.4, 1], [0, y, 1], r * 0.86, r, 10, k % 2 ? STEEL : C, { dark: 0.061, lit: 0.259, det: seams(0.5) });
-    m.lines([loop(Array.from({ length: 10 }, (_, i): V3 => [Math.cos((i + 0.5) * 0.6283) * r * 0.8, y - 4, 1 + Math.sin((i + 0.5) * 0.6283) * r * 0.8]))], R, 1.4, 0.7);
+/** a chain of a tail, ending in a blade */
+function tail(m: Solid, t: number, sat: number) {
+  /* (sitting up, it lies along the ground behind) */
+  const T: V3[] = [[0, 7.6, -6], lerp([0, 6.6, -7.8], [0, 8.4, -7.7], sat), lerp([Math.sin(t) * 0.8, 5, -8.8], [Math.sin(t) * 0.8, 9.6, -9.1], sat)];
+  for (let j = 0; j < 6; j++) m.tube(curve(T, j / 6), curve(T, (j + 0.8) / 6), 0.36, 0.3, 7, STEEL, { lit: 0.5 });
+  blade(on(m, T[2], [Math.sin(t) * 0.3, -0.7 + 1.4 * sat, -0.7]), 2.6, 0.5, HOT);
+}
+/** what it carries on its back: the tower, down behind its plates or risen, or the crater where that was with its core in it */
+function back(b: Boss, m: Solid, t: number, has: (i: number) => boolean, part: (n: Solid, i: number) => Solid) {
+  const k = tower(b),
+    y = -SUNK * (1 - k);
+  if (warStage(b) === 2) {
+    /* blown right off: a ring of torn plates round the reactor it was sitting on */
+    m.tube([0, 9.2, -0.5], [0, 9.9, -0.5], 2.1, 1.8, 12, DARK, { lit: 0.44 });
+    hoop(m, [0, 9.95, -0.5], 1, 0.12, 0.2, 12, 0, STEEL, { lit: 0.5 }, 1.8, 1.8);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283,
+        p = (r: number, h: number, d = 0): V3 => [Math.cos(a + d) * r, 9.5 + h, -0.5 + Math.sin(a + d) * r];
+      m.face([p(1.9, 0, -0.26), p(1.9, 0, 0.26), p(2.7, 0.35 + (i % 3) * 0.22, 0.1), p(2.5, 0.25, -0.2)], [0, 12, -0.5], i % 2 ? A : B, { two: true, lit: 0.42 });
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.571 + 0.785;
+      pipe(m, [[Math.cos(a) * 1.7, 9.6, -0.5 + Math.sin(a) * 1.7], [Math.cos(a) * 1.5, 10.4, -0.5 + Math.sin(a) * 1.5], [Math.cos(a) * 0.9, 10.7, -0.5 + Math.sin(a) * 0.9]], 0.13, STEEL);
+    }
+    return;
   }
-  /* four hanging plates round its hips, like a war skirt */
-  const fl = Math.min(1, x * 1.6);
-  for (const [x, z] of [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const) {
-    /* (they swing up and out of the way of its legs) */
-    const top: V3[] = [[x * 2, -10, z * 8.4], [x * 10.5, -9, z * 6]],
-      low: V3[] = [[x * (13 + 2 * fl), -27 + 5 * fl, z * (9.5 + 10 * fl)], [x * 4.5, -32 + 9 * fl, z * (12 + 10 * fl)]];
-    m.face([top[0], top[1], low[0], low[1]], [0, -14, 0], C, { dark: 0.072, lit: 0.259, two: true, det: dets(seams(0.5), louvres(0.2, 0.8, 0.6, 0.85, 2)) });
-    m.lines([[mix(top[0], low[1], 0.94), mix(top[1], low[0], 0.94)]], R, 2.2, 0.9, 1);
-  }
-  /* the furnace in its chest, and the two doors that slide off it */
-  const o = b.open;
-  m.box([-9, 9, -11.4, -9], -0.5, 15, STEEL, { dark: 0.028, lit: 0.086, bias: 0.4 });
-  if (o > 0.03) m.glow([0, 7, -11], 12 * o, R, 0.5, 1);
+  loft(m, [[-3, 2, 9.4, 10.2], [2, 2, 9.5, 10.2]], STEEL);
+  m.block([-1.6, 1.6, -2.6, 1.5], 10.2 + y * 0.6, [-1.2, 1.2, -2.1, 0.9], 12.6 + y, A, { lit: 0.42 }, { left: louvres(0.15, 0.85, 0.2, 0.7, 4), right: louvres(0.15, 0.85, 0.2, 0.7, 4), front: seams(0.33, 0.66), back: seams(0.5) });
+  windows(m, [-1.2, 12.1 + y, 1.05], [1.2, 12.1 + y, 1.05], 5);
   for (const s of [-1, 1]) {
-    const d = s * (o * 8.4),
-      P: V3[] = [[d + s * 0.2, -1.5, -13.4], [d + s * 9.6, 1, -11.6], [d + s * 10.6, 15, -11.4], [d + s * 0.2, 17.5, -13.6]];
-    m.face(P, [0, 7, 0], C, { dark: 0.088, lit: 0.331, bias: 2.6, two: true, det: dets(louvres(0.2, 0.75, 0.12, 0.4, 3), seams(0.82)) });
-    m.lines([[P[0], P[3]], [mix(P[1], P[2], 0.1), mix(P[1], P[2], 0.9)]], R, 2, 0.6 + 0.4 * o, 3.4);
+    const g = s > 0 ? 9 : 10,
+      c: V3 = [s * 2.5, 11.4 + y, -0.4];
+    if (!has(g)) torn(m, [s * 1.7, c[1], c[2]], 0.8, t);
+    else {
+      const n = part(m, g);
+      m.tube([s * 1.3, c[1], c[2]], c, 0.4, 0.4, 8, DARK, { lit: 0.46 });
+      const q = on(n, c, [0, 0.3 * k, 1]);
+      rack(q, [0, 0, 0], 0.75, 0.85, 1.5, 3, 3, B);
+      /* (a shutter over its tubes until it wakes) */
+      if (k < 0.9) q.box([-0.8, 0.8, 1.6, 1.9], -0.9 + k * 1.7, 0.9, A, { lit: 0.44 }, { front: louvres(0.2, 0.8, 0.15, 0.85, 4) });
+    }
+    /* a fighter bay on each haunch: its doors swing out, with a Vortex lit up inside */
+    const j = s > 0 ? BAY : BAY + 1,
+      o: V3 = [s * 1.75, 9.9 + y * 0.4, -4.3];
+    if (!has(j)) {
+      torn(m, o, 1, t);
+      continue;
+    }
+    const n = part(m, j),
+      open = k * (0.35 + 0.65 * (b.segs[j].door ?? 0));
+    n.box([o[0] - 1.1, o[0] + 1.1, o[2] - 1.3, o[2] + 1.3], o[1] - 0.9, o[1] + 0.35, B, { lit: 0.4 }, { left: louvres(0.15, 0.85, 0.2, 0.8, 4), right: louvres(0.15, 0.85, 0.2, 0.8, 4) });
+    if (k > 0.1) {
+      drone(n, [o[0], o[1] + 0.45, o[2]], 0.95, '#ff9de0', '#ff4fc3');
+      n.glow([o[0], o[1] + 0.4, o[2]], 1.3, '#ff4fc3', 0.35 * k);
+    }
+    for (const x of [-1, 1]) {
+      const a = open * 2,
+        h: V3 = [o[0] + x * 1.1, o[1] + 0.38, o[2]],
+        e: V3 = [h[0] - x * Math.cos(a) * 1.1, h[1] + Math.sin(a) * 1.1, 0];
+      n.face([[h[0], h[1], o[2] - 1.3], [h[0], h[1], o[2] + 1.3], [e[0], e[1], o[2] + 1.3], [e[0], e[1], o[2] - 1.3]], [o[0], o[1] - 2, o[2]], A, { two: true, lit: 0.44, det: louvres(0.2, 0.8, 0.2, 0.8, 3) });
+    }
   }
-  /* collar guards either side of its neck, and exhausts down its back */
+  /* the gun on top: it turns right round */
+  const c: V3 = [0, 12.6 + y, -0.4];
+  m.tube(c, add(c, [0, 0.4, 0]), 1.2, 1.05, 12, DARK, { lit: 0.46 });
+  if (!has(TOP)) return torn(m, add(c, [0, 0.5, 0]), 1, t);
+  const q = on(part(m, TOP), add(c, [0, 0.75, 0]), warDir(b, TOP));
+  loft(q, [[-1.2, 0.8, -0.35, 0.5], [0, 1.05, -0.4, 0.75], [1.1, 0.6, -0.3, 0.4]], B);
+  for (const x of [-0.3, 0.3]) {
+    q.tube([x, 0.1, 0.9], [x, 0.1, 2.9], 0.17, 0.14, 8, STEEL, { lit: 0.52 });
+    q.tube([x, 0.1, 2.6], [x, 0.1, 3], 0.22, 0.22, 8, DARK, { lit: 0.5 });
+  }
+}
+/** its head: a ram plate, a radar dish on one side and aerials on the other, its tusks and its trunk */
+function head(b: Boss, m: Solid, t: number, has: (i: number) => boolean, part: (n: Solid, i: number) => Solid, fine: boolean, spin: number) {
+  const h = m.sub((p) => warHead(b, ...p));
+  /* (its neck: rings of armour, so its head can turn) */
+  const root: V3 = [0, 7.3, 4.6],
+    to = warHead(b, 0, 0, 0);
+  for (let i = 0; i < 3; i++) m.tube(lerp(root, to, i / 3), lerp(root, to, (i + 0.8) / 3), 1.75 - i * 0.08, 1.65 - i * 0.08, 10, i % 2 ? STEEL : DARK, { lit: 0.42 });
+  loft(h, [[-0.6, 1.5, -1.4, 1.5], [0.9, 2, -1.6, 2], [2.4, 1.6, -1.3, 1.6], [3.1, 1, -0.8, 0.9]], B);
+  h.block([-0.9, 0.9, 2.3, 3.2], -0.9, [-0.7, 0.7, 1.7, 2.5], 1.8, A, { lit: 0.46 }, { front: louvres(0.2, 0.8, 0.15, 0.85, 5) });
+  /* the lens its beam comes from: it burns once its tower's gone */
+  const burn = warStage(b) === 2 ? 1 : 0.3;
+  lathe(h, [0, 1.1, 2.9], [[-0.2, 0.42, 0.42], [0.1, 0.36, 0.36], [0.2, 0.1, 0.1]], 8, HOT, () => ({ dark: 0.4, lit: 0.45 }));
+  h.glow([0, 1.1, 3.1], 1, HOT, 0.3 + 0.4 * burn);
   for (const s of [-1, 1]) {
-    m.block([s < 0 ? -16 : 6, s < 0 ? -6 : 16, -8, 8], 19, [s < 0 ? -12 : 6, s < 0 ? -6 : 12, -6, 7], 25, C, { dark: 0.077, lit: 0.302, bias: 0.8 }, { back: louvres(0.2, 0.8, 0.2, 0.8, 2), top: seams(0.5) });
-    /* (mortars, in its second shape: their mouths light up) */
-    for (const q of [6, 11]) {
-      m.tube([s * q, 8, 11.5], [s * q * 1.15, 27, 18], 1.9, 1.5, 7, STEEL, { dark: 0.06, lit: 0.302 });
-      if (x > 0) m.tube([s * q * 1.13, 25.4, 17.4], [s * q * 1.16, 28, 18.4], 2.2, 2.4, 8, R, { dark: 0.12, lit: 0.42, bias: 0.8 });
+    const back = Math.max(b.nod ?? 0, rearing(b), sitting(b)),
+      up = b.nf ? 1 : 0;
+    if (earGone(b, s < 0 ? AERIALS : DISH)) torn(h, [s * 2, 0.4, -0.3], 1.1, t);
+    else if (s < 0) aerials(part(h, AERIALS), t, earAt(b, -1, back), fine, up);
+    else radar(part(h, DISH), t, earAt(b, 1, back, PS.calm ? 0 : Math.sin(t * 0.8) * SWAY), fine, up);
+    eyes(h, [[s * 1.25, 0.6, 2.65]], 0.24, t);
+    /* a tusk: a railgun */
+    const g = s > 0 ? 1 : 2,
+      [p, d] = tuskAt(s);
+    if (!has(g)) {
+      torn(h, add(p, d, 0.5), 0.7, t);
+      continue;
+    }
+    const n = part(h, g),
+      /* (charging, the light builds along its coils from the breech to the muzzle, and arcs between the rails) */
+      k = b.wa?.k === 'lance' ? Math.max(0, Math.min(1, b.wa.t / ACT.lance.hit)) * Math.max(0, Math.min(1, (ACT.lance.T - b.wa.t) / 0.4)) : 0;
+    rail(n, p, d, TUSK, 0.5, t + s, A);
+    /* power cells along its breech */
+    for (let i = 0; i < 3; i++) n.tube(add(add(p, d, 0.1 + i * 0.55), [s * 0.62, 0.3, 0]), add(add(p, d, 0.5 + i * 0.55), [s * 0.62, 0.3, 0]), 0.24, 0.24, 7, HOT, { dark: 0.2 + k * 0.3, lit: 0.45 });
+    if (k > 0.02) {
+      for (let i = 0; i < 6; i++) if (k * 6 > i) n.glow(add(p, d, 1.7 + i * 0.9), 1.5, HOT, 0.75 * Math.min(1, k * 6 - i));
+      n.glow(add(p, d, TUSK), 3 * k, '#ffd9b0', 0.8 * k);
+      if (!PS.calm && k > 0.4) n.lines([Array.from({ length: 7 }, (_, i): V3 => add(add(p, d, 1.6 + i * 0.85), [Math.sin(t * 31 + i * 2.1) * 0.3, Math.cos(t * 27 + i * 1.7) * 0.3, 0]))], '#ffd9b0', 1.6, 0.9, 0.2);
     }
   }
+  /* its trunk: armoured rings, with six barrels at the end */
+  const q = trunkPath(b),
+    n = part(h, 0),
+    rings = has(0) ? 9 : 3;
+  for (let j = 0; j < rings; j++) n.tube(curve(q, j / 9), curve(q, (j + 0.86) / 9), 0.78 - j * 0.045, 0.7 - j * 0.045, fine ? 9 : 7, j % 2 ? B : A, { lit: 0.44 });
+  if (!has(0)) return torn(h, curve(q, 0.36), 0.8, t);
+  const g = part(m, 0);
+  gat(g, warHead(b, ...q[3]), warDir(b, 0), 6, 1.9, 0.44, spin, B);
 }
-
-function head(b: Boss, m: Solid, C: string, R: string) {
-  const w = m.sub((p) => warHead(b, p));
-  m.tube([0, 21, 0], [0, 26, -1], 4.4, 3.6, 8, STEEL, { dark: 0.06, lit: 0.259 });
-  /* a helm with a heavy brow, a grille for a mouth, and a crest of five horns */
-  w.block([-5, 5, -6.4, 5.4], -3, [-6, 6, -6, 6], 4.4, C, { dark: 0.072, lit: 0.302, bias: 1 }, { left: dets(louvres(0.25, 0.75, 0.15, 0.5, 3), seams(0.85)), right: dets(louvres(0.25, 0.75, 0.15, 0.5, 3), seams(0.15)) });
-  w.block([-6, 6, -6, 6], 4.4, [-3.4, 3.4, -3.4, 4.6], 8.4, C, { dark: 0.083, lit: 0.317, bias: 1.2 }, { top: seams(0.5) });
-  w.block([-3.6, 3.6, -8, -5.6], -5, [-4.4, 4.4, -7.6, -5.4], -0.6, STEEL, { dark: 0.066, lit: 0.302, bias: 1.6 }, { back: seams(0.2, 0.4, 0.6, 0.8), front: seams(0.2, 0.4, 0.6, 0.8) });
-  w.block([-6.6, 6.6, -7.6, -5], 3.6, [-5.8, 5.8, -6.8, -4.6], 5.8, STEEL, { dark: 0.088, lit: 0.331, bias: 1.8 });
-  for (const [x, h, l] of [[0, 14, 0], [4.2, 11.5, 4], [-4.2, 11.5, 4], [6.6, 7, 9], [-6.6, 7, 9]]) {
-    const s = Math.sign(x);
-    const x1 = b.xf ?? 0;
-    w.tube([x, 5, 1], [x + (s * l * (1 + x1 * 0.9)) / 2.4, h + 1.5 + x1 * 3, 3 - x1 * 2], 1.3, 0.15, 5, x ? STEEL : R, { dark: 0.11, lit: 0.36, bias: 1.4 });
-  }
-  /* its eye: one long slot, brighter as its beam builds */
-  const k = b.lz === 'aim' ? Math.min(1, (b.lzT ?? 0) / 1.6) : b.lz === 'fire' ? 1 : 0;
-  w.lines([[[-4.8, 1.9, -7], [0, 1.3, -7.8], [4.8, 1.9, -7]]], R, 3.6, 1, 3);
-  w.glow([0, 1.6, -8], 5 + 12 * k, R, 0.35 + 0.5 * k, 3);
+/** on its left, its radar: a dish of wire mesh in a steel frame, sweeping slowly, with its feed out in front */
+function radar(m: Solid, t: number, E: ReturnType<typeof earAt>, fine: boolean, up = 0) {
+  const along = (P: [number, number][], u: number) => {
+      let i = 1;
+      while (i < P.length - 1 && u > P[i][0]) i++;
+      const [a, c] = [P[i - 1], P[i]];
+      return a[1] + ((c[1] - a[1]) * (u - a[0])) / (c[0] - a[0]);
+    },
+    top = (u: number) => along([[0, 1.7], [0.4, 2.4], [0.75, 2.6], [1.05, 1.3]], u),
+    foot = (u: number) => along([[0, -1.1], [0.35, -1.5], [0.85, -1.5], [1.05, -0.2]], u),
+    /* (a shallow bowl, its rim forward) */
+    D = (u: number, w: number, z = 0): V3 => E(u, foot(u) + (top(u) - foot(u)) * w, z - 0.75 + 0.5 * (((u - 0.52) / 0.52) ** 2 + (w * 2 - 1) ** 2)),
+    n = fine ? 11 : 6,
+    U1 = 1.05,
+    line = (f: (q: number) => V3) => Array.from({ length: 9 }, (_, i) => f(i / 8)),
+    mesh = [...Array.from({ length: n - 1 }, (_, i) => line((q) => D(((i + 1) / n) * U1, q))), ...Array.from({ length: n - 1 }, (_, i) => line((q) => D(q * U1, (i + 1) / n)))],
+    rim = [...line((q) => D(q * U1, 1)), ...line((q) => D(U1, 1 - q)).slice(1), ...line((q) => D(U1 * (1 - q), 0)).slice(1), ...line((q) => D(0, q)).slice(1)];
+  m.lines(mesh, B, 1, 0.8, 0.08);
+  for (let i = 1; i < rim.length; i++) m.tube(rim[i - 1], rim[i], 0.11, 0.11, 5, A, { lit: 0.5 });
+  /* the ribs that hold it, and the arm it turns on */
+  for (const w of [0.2, 0.5, 0.8]) for (let i = 0; i < 4; i++) m.tube(D((i / 4) * U1, w, -0.14), D(((i + 1) / 4) * U1, w, -0.14), 0.1, 0.08, 5, STEEL, { lit: 0.5 });
+  drum(m, [1.75, 0.35, 1.1], [0, 1, 0], 0.36, 0.9, DARK, HOT);
+  /* its feed, on three legs in front of the middle */
+  const f = D(0.52, 0.5, 1.5);
+  for (const [u, w] of [[0.2, 0.25], [0.2, 0.75], [0.95, 0.5]]) m.tube(D(u, w), f, 0.06, 0.05, 4, STEEL, { lit: 0.52 });
+  m.tube(f, D(0.52, 0.5, 1.05), 0.2, 0.32, 8, HOT, { dark: 0.3, lit: 0.45 });
+  /* (it burns while it's calling: that's the thing to shoot) */
+  m.glow(f, 0.8 + up * 2.2, up ? NIGHT : HOT, 0.4 + up * 0.35 + 0.2 * Math.sin(t * 2.2));
 }
-
-/** an arm, and what's in its hand (or the stump) */
-function arm(b: Boss, m: Solid, k: number, C: string, R: string, on: boolean, hot: boolean) {
-  const { sh, el, ha } = warArm(b, k),
-    s = k % 2 ? -1 : 1,
-    big = k < 2 ? 1.12 : 1;
-  m.tube([s * 9, sh[1], sh[2]], sh, 4.6 * big, 5 * big, 9, STEEL, { dark: 0.066, lit: 0.274 });
-  m.tube([sh[0], sh[1], sh[2] - 5 * big], [sh[0], sh[1], sh[2] + 5 * big], 5.2 * big, 5.2 * big, 10, C, { dark: 0.077, lit: 0.302, bias: 0.6 });
-  if (!on) {
-    if (b.xf) return;
-    const e = mix(sh, el, 0.5);
-    m.tube(sh, e, 3.6, 2.4, 7, BURNT, { dark: 0.06, lit: 0.216 });
-    m.lines([[e, [e[0] + s * 1.5, e[1] - 4, e[2]]], [e, [e[0] - s, e[1] - 5.5, e[2] - 1.5]]], R, 1.3, 0.8);
-    m.glow(e, 5, EMBER, 0.45, 1);
-    return;
+/** on its right, its aerials: four of them, fanned out to fill the same outline */
+function aerials(m: Solid, t: number, E: ReturnType<typeof earAt>, fine: boolean, up = 0) {
+  /* the mount they stand on */
+  drum(m, [-1.75, 0.35, 1.1], [0, 1, 0], 0.36, 0.9, DARK, HOT);
+  for (const v of [1, -0.3]) m.tube(E(0, v), E(0.24, v), 0.26, 0.2, 7, STEEL, { lit: 0.48 });
+  m.tube(E(0.24, -0.9), E(0.24, 1.6), 0.2, 0.16, 7, A, { lit: 0.46 });
+  const mast = (a: V3, c: V3, r: number) => {
+    m.tube(a, lerp(a, c, 0.45), r * 1.7, r * 1.4, 7, B, { lit: 0.46 });
+    m.tube(lerp(a, c, 0.45), c, r, r * 0.45, 6, STEEL, { lit: 0.54 });
+  };
+  /* two whips, the taller at the top */
+  const w1: V3 = E(0.72, 2.75),
+    w2: V3 = E(1.08, 1.75);
+  mast(E(0.24, 1.5), w1, 0.11);
+  mast(E(0.24, 0.9), w2, 0.11);
+  /* a comb of cross bars, straight out: the longest at its root */
+  mast(E(0.24, 0.1), E(1.14, 0.35), 0.12);
+  for (let i = 0; i < (fine ? 6 : 4); i++) {
+    const u = 0.4 + i * (fine ? 0.13 : 0.2),
+      v = 0.1 + (u - 0.24) * 0.28,
+      l = 0.62 - (u - 0.4) * 0.42;
+    m.tube(E(u, v - l), E(u, v + l), 0.055, 0.055, 4, i % 2 ? B : STEEL, { lit: 0.54 });
   }
-  m.tube(sh, el, 3 * big, 2.7 * big, 8, STEEL, { dark: 0.055, lit: 0.245 });
-  m.tube(mix(sh, el, 0.28), mix(sh, el, 0.8), 4.6 * big, 4 * big, 8, C, { dark: 0.072, lit: 0.288, bias: 0.5, det: louvres(0.2, 0.8, 0.25, 0.75, 2) });
-  m.tube([el[0] - 3.8, el[1], el[2]], [el[0] + 3.8, el[1], el[2]], 3.9 * big, 3.9 * big, 9, STEEL, { dark: 0.088, lit: 0.331, bias: 0.9 });
-  m.tube(el, ha, 2.7 * big, 2.4 * big, 8, STEEL, { dark: 0.055, lit: 0.245 });
-  m.tube(mix(el, ha, 0.2), mix(el, ha, 0.86), 4 * big, 4.7 * big, 8, C, { dark: 0.077, lit: 0.302, bias: 0.6, det: seams(0.5) });
-  m.lines([[mix(el, ha, 0.25), mix(el, ha, 0.8)].map((p): V3 => [p[0] + s * 4.9 * big, p[1], p[2]])], R, 2, 0.85, 1.5);
-  const w = m.sub((p) => inHand(b, k, p), hot),
-    fl = (b.segs[k].mf ?? 0) > 0;
-  /* (a fist) */
-  w.box([-2.9, 2.9, -2.6, 3], -2.8, 2.8, STEEL, { dark: 0.083, lit: 0.302, bias: 1 }, { left: seams(0.33, 0.66), right: seams(0.33, 0.66) });
-  if (k === 0) {
-    /* the storm gun: a drum, six long barrels, and two bands */
-    w.box([-4.6, 4.6, -5, 6], -4.6, 4.6, C, { dark: 0.083, lit: 0.324, bias: 1.4 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 4), right: louvres(0.2, 0.8, 0.2, 0.8, 4), top: seams(0.33, 0.66), back: louvres(0.2, 0.8, 0.2, 0.8, 3) });
-    w.tube([0, -7, -1], [0, -7, 6], 3.4, 3.4, 9, STEEL, { dark: 0.06, lit: 0.302, bias: 1.2 });
-    const spin = PS.calm ? 0 : (b.segs[0].spn ?? 0);
-    for (let q = 0; q < 6; q++) {
-      const a = q * 1.0472 + spin,
-        x = Math.cos(a) * 2.4,
-        y = Math.sin(a) * 2.4;
-      w.tube([x, y, -18.6], [x, y, -5], 0.8, 0.95, 6, STEEL, { dark: 0.06, lit: 0.36, bias: 1.6 });
+  /* a blade, down and out, with a ring at the end of it */
+  const e: V3 = E(0.9, -1.35);
+  mast(E(0.24, -0.6), e, 0.12);
+  hoop(on(m, e, add(e, E(0.24, -0.6), -1)), [0, 0, 0], 0.32, 0.07, 0.1, 10, 0, STEEL, { lit: 0.52 });
+  /* (a lamp on each, blinking slowly one after another) */
+  for (const [i, p] of [w1, w2, E(1.14, 0.35), e].entries()) m.glow(p, 0.55 + up * 0.5, up ? NIGHT : HOT, 0.25 + 0.45 * Math.max(0, Math.sin(t * 2 - i * 1.2)));
+}
+/** Nightfall: its signal going up from the crown of its head, a shaft of light like the one that finds the Kraken, widening and brightening as time
+    runs out, with a ring closing in on where it stands; then the strike coming down */
+function nightBeam(b: Boss, fade: number) {
+  const n = b.nf!,
+    k = n.ph === 'call' ? Math.min(1, n.t / CALL) : 1,
+    hit = n.ph === 'fall' ? Math.min(1, n.t / STRIKE) : 0,
+    c = bWorld(0, 0, 0, 0),
+    d = bWorld(...crown(b), 0),
+    y0 = c[1] - (b.hgt ?? WAR_BASE) * (b.S || 1) + 0.6,
+    m = new Solid((p) => p, false, fade),
+    t = PS.calm ? 0.3 : b.t,
+    up = sitting(b),
+    r = (2.5 + k * 6) * up * (1 + hit * hit * 5),
+    at = (a: number, h: number, q: number): V3 => [d[0] + Math.cos(a) * q, d[1] + h, d[2] + Math.sin(a) * q],
+    /* (as it strikes, the light reaches right down to the ground) */
+    low = hit ? y0 - d[1] : 0;
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.7854;
+    m.lines([[at(a, low, hit ? r : 0), at(a, 14, r), at(a, 60, r), at(a, 200, r), at(a, 520, r)]], NIGHT, 1.2 + k * 1.3 + hit * 2, (0.35 + k * 0.45) * up);
+  }
+  for (const [w, a] of [[18, 0.12], [8, 0.24]]) m.lines([[at(0, low, 0), at(0, 120, 0), at(0, 520, 0)]], NIGHT, w * (0.7 + k * 0.9 + hit * 3), (a + k * 0.14) * up);
+  /* pulses running up it, and back down as the answer comes */
+  for (let i = 0; i < 6; i++) {
+    const u = PS.calm ? i / 6 : (t * (0.35 + k * 0.5) + i / 6) % 1,
+      h = 14 + (hit ? 1 - u : u) * 220;
+    m.lines([Array.from({ length: 13 }, (_, j) => at(j * 0.5236, h, r * 1.15))], '#ffb3c0', 1.5, (0.4 + k * 0.4) * up);
+  }
+  /* the beam sweeping over the ground at you */
+  if (n.bm) {
+    const [x, z] = n.bm.at,
+      e = Math.min(1, n.bm.t / 0.3) * Math.max(0, Math.min(1, (WALK + 0.8 - n.bm.t) / 0.4)),
+      s = (a: number, y: number, q: number): V3 => [x + Math.cos(a) * q, y0 + y, z + Math.sin(a) * q],
+      round = (q: number, y: number) => Array.from({ length: 25 }, (_, i) => s(i * 0.2618, y, q));
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.7854 + t * 0.6;
+      m.lines([[s(a, 0, 10), s(a, 60, 10), s(a, 200, 10), s(a, 520, 10)]], NIGHT, 2.2, 0.8 * e);
     }
-    for (const z of [-9.5, -16]) w.tube([0, 0, z - 1], [0, 0, z], 3.7, 3.7, 10, z < -12 ? R : C, { dark: 0.06, lit: 0.302, bias: 2 });
-    if (fl) w.glow([0, 0, -20], 7, '#ffc46a', 0.6, 4);
-  } else if (k === 1) {
-    /* the rail lance: two long rails with coils between, lighting up one by one as it charges */
-    w.block([-4, 4, -4, 9], -4, [-3, 3, -3, 8], 4, C, { dark: 0.083, lit: 0.324, bias: 1.4 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 4), right: louvres(0.2, 0.8, 0.2, 0.8, 4), top: seams(0.5) });
-    for (const y of [-2.5, 2.5]) w.block([-1.3, 1.3, -31, -4], y - 1, [-0.9, 0.9, -30, -4], y + 1, STEEL, { dark: 0.088, lit: 0.346, bias: 1.6 }, { left: seams(0.25, 0.5, 0.75), right: seams(0.25, 0.5, 0.75) });
-    const c = b.wa?.k === 'lance' ? Math.min(1, b.wa.t / ACT.lance.hit) * (b.wa.t < 2.4 ? 1 : 0) : 0;
-    for (let q = 0; q < 6; q++) {
-      const z = -7 - q * 4,
-        l = c * 6 > q;
-      w.box([-2.2, 2.2, z - 0.8, z + 0.8], -3.9, 3.9, l ? R : C, { dark: l ? 0.4 : 0.14, lit: 0.5, bias: 2 });
-    }
-    if (c > 0.05) w.glow([0, 0, -31], 4 + 11 * c, R, 0.3 + 0.5 * c, 4);
-  } else if (k === 2) {
-    /* the war hammer: a shaft, and a head as big as a truck */
-    w.tube([0, 0, 9], [0, 0, -8], 1.5, 1.5, 7, STEEL, { dark: 0.06, lit: 0.331, bias: 1 });
-    w.box([-6.4, 6.4, -18, -8], -5.4, 5.4, C, { dark: 0.088, lit: 0.331, bias: 1.8 }, { back: louvres(0.15, 0.85, 0.15, 0.85, 3), top: dets(seams(0.25, 0.75), louvres(0.35, 0.65, 0.2, 0.8, 3)), front: seams(0.5) });
-    for (const q of [-1, 1]) {
-      w.block([q < 0 ? -9.6 : 6.4, q < 0 ? -6.4 : 9.6, -19, -7], -6.4, [q < 0 ? -9.6 : 6.4, q < 0 ? -6.4 : 9.6, -19, -7], 6.4, STEEL, { dark: 0.094, lit: 0.346, bias: 2.2 });
-      for (const [y, z] of [[3.4, -10], [-3.4, -10], [3.4, -16], [-3.4, -16]]) w.tube([q * 9.6, y, z], [q * 13, y, z], 1.7, 0.15, 5, R, { dark: 0.132, lit: 0.396, bias: 2.4 });
-    }
-    w.lines([[[-6.5, 0, -18.3], [6.5, 0, -18.3]]], R, 3, 1, 3);
-  } else {
-    /* the great blade: a hot edge down both sides of a long dark spine */
-    w.box([-5, 5, -4.6, -2.8], -1.6, 1.6, STEEL, { dark: 0.099, lit: 0.346, bias: 1.4 });
-    w.tube([0, 0, 8], [0, 0, 2], 1.7, 1.3, 7, STEEL, { dark: 0.06, lit: 0.331, bias: 0.8 });
-    const T: V3 = [0, 0, -45],
-      L: V3 = [-3.6, 0, -38],
-      Q: V3 = [3.6, 0, -38];
-    for (const y of [1.1, -1.1]) {
-      w.face([[-2.8, 0, -4.6], [0, y, -4.6], [0, y, -38], L], [0, 0, -20], C, { dark: 0.11, lit: 0.36, bias: 1.4, two: true, det: seams(0.6) });
-      w.face([[2.8, 0, -4.6], [0, y, -4.6], [0, y, -38], Q], [0, 0, -20], C, { dark: 0.11, lit: 0.36, bias: 1.4, two: true, det: seams(0.6) });
-      w.face([L, [0, y, -38], T], [0, 0, -30], C, { dark: 0.11, lit: 0.36, bias: 1.4, two: true });
-      w.face([Q, [0, y, -38], T], [0, 0, -30], C, { dark: 0.11, lit: 0.36, bias: 1.4, two: true });
-    }
-    w.lines([[[-2.9, 0, -5], L, T, Q, [2.9, 0, -5]]], R, 2.6, 1, 2.4);
+    for (const [w, q] of [[26, 0.16], [11, 0.32]]) m.lines([[s(0, 0, 0), s(0, 60, 0), s(0, 200, 0), s(0, 520, 0)]], NIGHT, w, q * e);
+    for (let i = 0; i < 6; i++) m.lines([round(11.5, (1 - ((t * 0.9 + i / 6) % 1)) * 230)], '#ffd23d', 1.5, 0.7 * e);
+    m.glow(s(0, 3, 0), 26, NIGHT, 0.55 * e);
+    m.lines([round(17, 0.4), round(24, 0.4)], NIGHT, 2, 0.7 * e);
   }
-}
-
-/** a layered shoulder guard, and the missile box that rides on it */
-function shoulder(b: Boss, m: Solid, i: number, C: string, R: string, on: boolean, hot: boolean) {
-  const s = i === 4 ? 1 : -1,
-    X = (a: number, c: number): [number, number] => (s > 0 ? [a, c] : [-c, -a]);
-  for (let k = 0; k < 3; k++) {
-    /* (they slide apart as it changes, to let the cannons and claws up) */
-    const u = Math.min(1, (b.xf ?? 0) * 1.5),
-      [x0, x1] = X(14 + k * 1.5 + u * (3 + k), 27 + k * 2.2 + u * (3 + k * 2)),
-      [a0, a1] = X(15 + k * 0.6 + u * (3 + k), 25 + k * 1.6 + u * (3 + k * 2)),
-      y = 18.5 - k * (3.6 + u * 1.6);
-    m.block([x0, x1, -8.5 + k, 8.5 - k], y - 1.4, [a0, a1, -7 + k, 7 - k], y + 2.2, C, { dark: 0.072, lit: 0.302, bias: 0.6 - k * 0.2 }, { front: seams(0.33, 0.66), back: seams(0.33, 0.66), top: louvres(0.2, 0.8, 0.2, 0.8, 2) });
-  }
-  const at = boxAt(i);
-  if (!on && b.xf) return;
-  if (!on) {
-    m.box([at[0] - 4, at[0] + 4, 0, 7], 20.6, 22, BURNT, { dark: 0.06, lit: 0.216, bias: 1 });
-    m.glow([at[0], 23, 3], 5, EMBER, 0.4, 1);
-    return;
-  }
-  m.tube([at[0], 20, 4], [at[0], 23, 4], 2.8, 2.4, 8, STEEL, { dark: 0.06, lit: 0.302, bias: 0.8 });
-  const w = m.sub((p) => swivel(at, b.segs[i].yw ?? 0, (b.segs[i].el ?? 0) + 0.15, p), hot);
-  w.box([-5.4, 5.4, -6, 6], -4, 4, C, { dark: 0.088, lit: 0.331, bias: 1.4 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 4), right: louvres(0.2, 0.8, 0.2, 0.8, 4), top: dets(seams(0.33, 0.66), louvres(0.38, 0.62, 0.5, 0.9, 3)), front: louvres(0.2, 0.8, 0.2, 0.8, 2) });
-  for (let k = 0; k < 6; k++) {
-    const x = ((k % 3) - 1) * 3.2,
-      y = Math.floor(k / 3) * 3.4 - 1.7;
-    w.tube([x, y, -6.8], [x, y, -5.6], 1.45, 1.45, 8, STEEL, { dark: 0.06, lit: 0.288, bias: 1.9 });
-    if (!((b.segs[i].empty ?? 0) & (1 << k))) w.tube([x, y, -8.8], [x, y, -6.6], 0.15, 1.1, 6, R, { dark: 0.165, lit: 0.432, bias: 2.3 });
-  }
-  if ((b.segs[i].mf ?? 0) > 0) w.glow([0, 0, -9], 7, '#ffc46a', 0.6, 4);
-}
-
-/** a leg: an armoured thigh, a big knee with a gun on it, and a long shin down to a spike */
-function leg(b: Boss, m: Solid, k: number, C: string, R: string, on: boolean, hot: boolean) {
-  const { root, knee, foot } = warLeg(b, k),
-    s = k % 2 ? -1 : 1,
-    x = Math.min(1, (b.xf ?? 0) * 1.4),
-    toe = mix(knee, foot, 0.86);
-  m.tube([root[0], root[1], root[2] - 3.4], [root[0], root[1], root[2] + 3.4], 4.4, 4.4, 9, STEEL, { dark: 0.077, lit: 0.302, bias: 0.4 });
-  m.tube(root, knee, 2.6, 2.2, 8, STEEL, { dark: 0.055, lit: 0.245 });
-  m.tube(mix(root, knee, 0.18), mix(root, knee, 0.84), 4.4, 3.4, 8, C, { dark: 0.077, lit: 0.302, bias: 0.5, det: louvres(0.2, 0.8, 0.25, 0.75, 2) });
-  /* the shin: broad below the knee, then a blade of a foot, its edges alight */
-  m.tube(knee, mix(knee, foot, 0.22), 2.8, 4.2, 8, C, { dark: 0.083, lit: 0.324, bias: 0.7 });
-  m.tube(mix(knee, foot, 0.22), toe, 4.2, 1.9, 8, C, { dark: 0.077, lit: 0.302, bias: 0.5, det: seams(0.35, 0.7) });
-  m.tube(toe, foot, 2.1, 0.2, 6, STEEL, { dark: 0.11, lit: 0.36, bias: 0.8 });
-  const a = mix(knee, foot, 0.28),
-    c = mix(knee, foot, 0.8);
-  m.lines([[[a[0] + s * 4.2, a[1], a[2]], [c[0] + s * 2.4, c[1], c[2]]]], R, 2, 0.85, 1.5);
-  m.tube([knee[0], knee[1], knee[2] - 4], [knee[0], knee[1], knee[2] + 4], 4.2, 4.2, 10, STEEL, { dark: 0.094, lit: 0.346, bias: 0.9 });
-  if (x < 0.8) return;
-  const at = kneeGun(b, k);
-  m.tube(knee, at, 1.6, 1.6, 6, STEEL, { dark: 0.06, lit: 0.288, bias: 0.9 });
-  if (!on) {
-    m.box([at[0] - 2.4, at[0] + 2.4, at[2] - 2, at[2] + 3], at[1] - 1.5, at[1] + 1, BURNT, { dark: 0.06, lit: 0.216, bias: 1 });
-    m.glow(at, 4, EMBER, 0.45, 1.4);
-    return;
-  }
-  const g = b.segs[14 + k],
-    w = m.sub((p) => swivel(at, g.yw ?? 0, g.el ?? 0, p), hot);
-  w.box([-3.4, 3.4, -4, 5], -2.6, 2.8, C, { dark: 0.094, lit: 0.346, bias: 1.5 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 3), right: louvres(0.2, 0.8, 0.2, 0.8, 3), top: seams(0.33, 0.66) });
-  for (const q of [-1.2, 1.2]) w.tube([q, 0, -13], [q, 0, -4], 0.75, 0.95, 6, STEEL, { dark: 0.06, lit: 0.36, bias: 1.8 });
-  w.tube([0, 0, -9.6], [0, 0, -8.6], 2.6, 2.6, 8, R, { dark: 0.1, lit: 0.4, bias: 2 });
-  if ((g.mf ?? 0) > 0) w.glow([0, 0, -14], 6, '#ffc46a', 0.6, 4);
-}
-
-/** a claw on a long jointed arm, arching over its shoulder like a scorpion's sting */
-function claw(b: Boss, m: Solid, k: number, C: string, R: string, on: boolean, hot: boolean) {
-  const { root, el, ha } = warClaw(b, k);
-  m.tube([root[0] * 0.6, root[1] - 3, 8], root, 3.6, 3.8, 8, STEEL, { dark: 0.06, lit: 0.259 });
-  if (!on) {
-    const e = mix(root, el, 0.45);
-    m.tube(root, e, 2.8, 2, 7, BURNT, { dark: 0.06, lit: 0.216 });
-    m.glow(e, 5, EMBER, 0.45, 1);
-    return;
-  }
-  m.tube(root, el, 2.4, 2, 7, STEEL, { dark: 0.055, lit: 0.245 });
-  for (const [u, v] of [[0.1, 0.42], [0.5, 0.9]]) m.tube(mix(root, el, u), mix(root, el, v), 3.7, 3, 8, C, { dark: 0.077, lit: 0.302, bias: 0.5, det: seams(0.5) });
-  m.tube([el[0], el[1], el[2] - 3], [el[0], el[1], el[2] + 3], 3.4, 3.4, 9, STEEL, { dark: 0.094, lit: 0.346, bias: 0.9 });
-  m.tube(el, ha, 2, 1.7, 7, STEEL, { dark: 0.055, lit: 0.245 });
-  for (const [u, v] of [[0.08, 0.36], [0.42, 0.66], [0.72, 0.94]]) m.tube(mix(el, ha, u), mix(el, ha, v), 3.1 - u, 2.5 - u * 0.6, 8, C, { dark: 0.083, lit: 0.317, bias: 0.6 });
-  /* three hooked talons round a hot lens */
-  const g = b.segs[12 + k],
-    w = m.sub((p) => swivel(ha, g.yw ?? 0, g.el ?? 0, p), hot),
-    shut = b.wa?.k === 'stab' && b.wa.i === 12 + k ? 0.45 : 1;
-  w.tube([0, 0, 3], [0, 0, -3.5], 3.4, 4, 9, STEEL, { dark: 0.088, lit: 0.331, bias: 1.4 });
-  w.tube([0, 0, -4.6], [0, 0, -3.5], 1.8, 2.6, 8, R, { dark: 0.3, lit: 0.5, bias: 2.2 });
-  for (let q = 0; q < 3; q++) {
-    const a = q * 2.0944 + Math.PI / 2,
-      P = (r: number, z: number): V3 => [Math.cos(a) * r, Math.sin(a) * r, z];
-    w.tube(P(3.4, -2), P(3 + 5 * shut, -9), 1.7, 1.4, 6, C, { dark: 0.099, lit: 0.36, bias: 1.6 });
-    w.tube(P(3 + 5 * shut, -9), P(1 + 1.4 * shut, -18), 1.4, 0.1, 6, STEEL, { dark: 0.12, lit: 0.4, bias: 1.8 });
-  }
-  w.glow([0, 0, -6], (g.mf ?? 0) > 0 ? 9 : 5, R, (g.mf ?? 0) > 0 ? 0.7 : 0.4, 3);
-}
-
-/** one of the two cannons that rise over its shoulders */
-function cannon(b: Boss, m: Solid, k: number, C: string, R: string, on: boolean, hot: boolean) {
-  const at = cannonAt(b, k),
-    s = k ? -1 : 1,
-    out = Math.max(0, Math.min(1, ((b.xf ?? 0) - 0.5) / 0.4)),
-    kick = ((b.cnF?.[k] ?? 0) / 0.25) * 4,
-    w = m.sub((p) => inCannon(b, k, p));
-  m.tube([s * 20, 14, 7], [at[0], at[1] - 2, at[2]], 3.4, 2.8, 8, STEEL, { dark: 0.06, lit: 0.274, bias: 0.6 });
-  w.box([-4, 4, -5, 9], -3.4, 4, C, { dark: 0.088, lit: 0.331, bias: 1.3 }, { left: louvres(0.15, 0.85, 0.2, 0.8, 4), right: louvres(0.15, 0.85, 0.2, 0.8, 4), top: dets(seams(0.33, 0.66), louvres(0.38, 0.62, 0.5, 0.9, 3)), front: louvres(0.2, 0.8, 0.2, 0.8, 3) });
-  if (out <= 0) return;
-  /* the missile turret that rides on it (or the bracket it left) */
-  const [, y] = TURRET;
-  w.tube([0, 4, 2], [0, y - 3.6, 2], 2.4, 2, 7, STEEL, { dark: 0.06, lit: 0.302, bias: 1.4 });
-  if (!on) {
-    w.box([-3.4, 3.4, -2, 5], 5, 6.4, BURNT, { dark: 0.06, lit: 0.216, bias: 1.6 });
-    w.glow([0, 7, 2], 5, EMBER, 0.4, 2);
-  } else {
-    const v = m.sub((p) => inCannon(b, k, [p[0], p[1] + y, p[2]]), hot),
-      g = b.segs[18 + k];
-    v.box([-5.4, 5.4, -5, 7], -3.8, 3.8, C, { dark: 0.094, lit: 0.346, bias: 1.8 }, { left: louvres(0.2, 0.8, 0.2, 0.8, 4), right: louvres(0.2, 0.8, 0.2, 0.8, 4), top: dets(seams(0.33, 0.66), louvres(0.38, 0.62, 0.5, 0.9, 3)), front: louvres(0.2, 0.8, 0.2, 0.8, 3) });
-    for (let q = 0; q < 6; q++) {
-      const x = ((q % 3) - 1) * 3.2,
-        h = Math.floor(q / 3) * 3.4 - 1.7;
-      v.tube([x, h, -5.8], [x, h, -4.6], 1.45, 1.45, 8, STEEL, { dark: 0.06, lit: 0.288, bias: 2.2 });
-      if (!((g.empty ?? 0) & (1 << q))) v.tube([x, h, -7.8], [x, h, -5.6], 0.15, 1.1, 6, R, { dark: 0.165, lit: 0.432, bias: 2.6 });
-    }
-    if ((g.mf ?? 0) > 0) v.glow([0, 0, -8], 7, '#ffc46a', 0.6, 4);
-  }
-  const e = -5 - 23 * out + kick;
-  w.tube([0, 0, e], [0, 0, -4], 1.9, 2.5, 9, STEEL, { dark: 0.066, lit: 0.331, bias: 1.5 });
-  for (const q of [0.3, 0.6]) w.tube([0, 0, -5 + (e + 5) * q - 1.4], [0, 0, -5 + (e + 5) * q + 1.4], 3, 3, 9, C, { dark: 0.088, lit: 0.331, bias: 1.8 });
-  w.tube([0, 0, e - 3], [0, 0, e + 2], 3.1, 3.1, 9, R, { dark: 0.12, lit: 0.42, bias: 2 });
-  if ((b.cnF?.[k] ?? 0) > 0) w.glow([0, 0, e - 5], 13, '#ffc46a', 0.7, 4);
-}
-
-/** its halo: a toothed ring with six great blades, drawn in close until it wakes; then it opens out and burns */
-function halo(b: Boss, m: Solid, C: string, R: string, has: (i: number) => boolean, lit: (i: number) => boolean) {
-  const o = b.halo ?? 0,
-    r = haloR(b),
-    left = [6, 7, 8, 9, 10, 11].filter(has).length,
-    P = (a: number, d: number, z = 0) => haloAt(b, a, d, z);
-  /* the bar that carries it, and the hub it turns on */
-  m.tube([0, 12, 9], [HALO[0], HALO[1], HALO[2] - o * 7 + 2], 4.4, 5.4, 10, STEEL, { dark: 0.06, lit: 0.259 });
-  if (!left && b.segs.length > 6) return;
-  const n = 24,
-    col = o > 0.5 ? R : STEEL;
-  for (let k = 0; k < n; k++) {
-    const j = Math.floor(k / 4),
-      a = haloA(b, 0) + ((k - 2) / n) * 6.2832,
-      c = a + 6.2832 / n;
-    if (!has(6 + j)) continue;
-    /* (two rows round, front and back, and the teeth between) */
-    for (const z of [-1.6, 1.6]) m.face([P(a, r - 5, z), P(c, r - 5, z), P(c, r - 1, z), P(a, r - 1, z)], P((a + c) / 2, r - 3, 0), C, { dark: 0.072, lit: 0.274, det: k % 2 ? louvres(0.2, 0.8, 0.25, 0.75, 1) : seams(0.5) });
-    m.face([P(a, r - 1, -1.6), P(c, r - 1, -1.6), P(c, r - 1, 1.6), P(a, r - 1, 1.6)], P((a + c) / 2, r - 3, 0), C, { dark: 0.055, lit: 0.216 });
-    m.face([P(a, r - 5, -1.6), P(c, r - 5, -1.6), P(c, r - 5, 1.6), P(a, r - 5, 1.6)], P((a + c) / 2, r - 3, 0), C, { dark: 0.055, lit: 0.216 });
-    m.lines([[P(a, r - 3, -1.9), P(c, r - 3, -1.9)]], col, 1.8, 0.35 + 0.6 * o, 0.6);
-  }
-  for (let j = 0; j < 6; j++) {
-    if (!has(6 + j)) continue;
-    const a = haloA(b, j),
-      w = m.sub((p) => P(a + p[0] / r, r + p[1], p[2]), lit(6 + j)),
-      l = 13 + 5 * o;
-    m.tube(P(a, 5, 1), P(a, r - 5, 0), 1.3, 1, 6, STEEL, { dark: 0.06, lit: 0.288 });
-    /* a blade: a broad base with a lens in it, then a spike */
-    w.block([-5.4, 5.4, -3, 2.4], -3, [-3.6, 3.6, -2.4, 2], 4, C, { dark: 0.094, lit: 0.331, bias: 1 }, { back: seams(0.2, 0.8), front: louvres(0.2, 0.8, 0.2, 0.8, 2) });
-    w.block([-3.4, 3.4, -2, 1.8], 4, [-0.3, 0.3, -0.4, 0.4], l, STEEL, { dark: 0.099, lit: 0.36, bias: 1 }, { back: seams(0.5) });
-    w.tube([0, 0.6, -4.4], [0, 0.6, -2.8], 2, 2.5, 8, R, { dark: 0.2 + 0.2 * o, lit: 0.5, bias: 1.8 });
-    const f = (b.segs[6 + j].mf ?? 0) > 0;
-    if (o > 0.1) w.glow([0, 0.6, -5], f ? 9 : 5, R, (f ? 0.7 : 0.35) * o, 3);
-  }
+  m.glow(at(0, 2, 0), (9 + k * 12 + hit * 50) * up, NIGHT, 0.4 + k * 0.25);
+  const q = 22 + (1 - k) * 70,
+    g = (a: number, e: number): V3 => [c[0] + Math.cos(a) * e, y0, c[2] + Math.sin(a) * e];
+  m.lines([Array.from({ length: 33 }, (_, j) => g(j * 0.19635, q))], NIGHT, 2.2, 0.85);
+  for (let i = 0; i < 4; i++) m.lines([[g(i * 1.5708, q - 7), g(i * 1.5708, q + 7)]], NIGHT, 2.4, 0.9);
+  m.paint();
 }

@@ -1,9 +1,11 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { hushVoice, speak, voicesAfresh, voicesInit } from '../audio/voice';
 import { arrive, legTo } from '../game/arriveFilm';
 import { depart } from '../game/departFilm';
 import { goalsNow, goalText, STARS, stars, starsShort } from '../game/goals';
 import { tallyShort, tallyText } from '../game/tally';
 import { hud } from './hud';
+import { hint, byPad } from './hints';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
 import { muInit } from '../audio/music';
@@ -29,7 +31,8 @@ import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
 import { startFinale } from '../game/finale';
 import { openNews } from './news';
-import { homeOptions, OPTS, stepOption, takeOptions, type OptKey } from './options';
+import { goWide } from './phone';
+import { homeOptions, OPTS, RESET, resetHeard, stepOption, takeOptions, type OptKey } from './options';
 import { setLinked, vr } from '../vr/flag';
 
 /* the VR renderer, loaded as soon as the browser says it can do VR, so that pressing Enter VR can start the
@@ -75,7 +78,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
+  `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'heard';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -154,12 +157,15 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
 
 export function play() {
   homeOptions();
+  goWide();
   setMode('play');
   menu.hidden = true;
   hudEl.hidden = false;
   cv.classList.add('play');
   resetHud();
   scr.focus({ preventScroll: true });
+  const upright = () => !!document.querySelector('.touch') && innerHeight > innerWidth;
+  if (upright()) hint('sideways', 'Turn your phone sideways for a bigger picture', 'Turn your phone sideways for a bigger picture', () => !upright());
   announce(`${sectorName()}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of ${maxShield()}. ${G.bombs} nova.`);
 }
 
@@ -175,6 +181,7 @@ function askNew() {
 function newRun() {
   track('run_start', { sector: 1 });
   clearCp();
+  voicesAfresh();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, true);
   play();
   /* dev only: &arrive=1 with a sector link plays the scene that leads into it */
@@ -197,6 +204,7 @@ function newRun() {
 function newDogfight() {
   track('run_start', { sector: 3, mode: 'dogfight' });
   /* (a layout that's open sky all the way, so there's always room for the next carrier) */
+  voicesAfresh();
   makeRun(Math.floor(Math.random() * 1e6), 3, 0, 5, true, 1, 1, true);
   G.dfOnly = 1;
   play();
@@ -260,6 +268,7 @@ export function pause() {
   fromGear = false;
   const song = songNow();
   setMode('pause');
+  hushVoice();
   /* (in rows, like the title screen: going on or starting again, then the main menu and trophies, and help and settings in the bottom corners) */
   const c = G.cp,
     rows: Row[] = [
@@ -316,6 +325,7 @@ export function clear() {
   if (G.endless) G.shield = maxShield();
   if (!G.endless && G.sector >= END && !(import.meta.env.DEV && devParam('free') && tourLeft())) return won();
   if (!G.endless) markReached(G.sector + 1);
+  speak('ann-60', 1);
   if (G.solo) return soloClear();
   const to = nextSector();
   G.shield = Math.min(maxShield(), G.shield + 1);
@@ -408,6 +418,8 @@ export function over(why = '') {
   overWon = false;
   overWhy = why;
   setMode('over');
+  hushVoice();
+  if (!why) speak('ann-21', 4);
   /* (the display's last word: no shields) */
   hud();
   G.live = false;
@@ -515,7 +527,7 @@ export const OPTIONS = 'Options';
 function options() {
   if (vr.on)
     return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
-      ...(Object.keys(OPTS) as OptKey[]).filter((k) => k !== 'fly' && (tester() || k !== 'help')).map(optBtn),
+      ...(Object.keys(OPTS) as OptKey[]).filter((k) => !['fly', 'pic', 'wide', 'buzz', 'musSave'].includes(k) && (tester() || k !== 'help')).flatMap((k): [string, Action][] => (k === 'voices' ? [optBtn(k), [RESET, 'heard']] : [optBtn(k)])),
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');
@@ -523,7 +535,7 @@ function options() {
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', OPTIONS);
   box.append(...takeOptions());
-  show(OPTIONS, 'Scroll for more. ✕, Back, Escape or a click outside returns.', [['Back', 'back']], box);
+  show(OPTIONS, 'Scroll for more. ✕, Back, Escape or a click outside returns.', [['Back', 'back'], ...fsBtn()], box);
   box.querySelector<HTMLElement>('select')!.focus({ preventScroll: true });
 }
 
@@ -618,13 +630,34 @@ function guide() {
     note.className = 'credit';
     note.textContent = 'Controller picture: Meta Quest Touch Plus line art from Meta, used to show the controls.';
     box.append(vdl, note);
-  } else if (matchMedia('(hover: none) and (pointer: coarse)').matches)
+  } else if (byPad())
+    box.append(
+      ...section('Game controller', [
+        ['Sticks', 'Aim. In a dogfight, let go to level out'],
+        ['Right trigger', 'Fire; hold to keep firing'],
+        ['Left trigger', 'Fire your special weapon'],
+        ['Bumpers', 'Barrel roll left or right'],
+        ['D-pad left or right', 'Dodge that way'],
+        ['D-pad up', 'Change special weapon'],
+        ['D-pad down', 'Deflector shield on and off'],
+        ['A', 'Nova bomb: clears the screen'],
+        ['X', 'Satellite strike; in a dogfight, follow the plane you’ve locked on to'],
+        ['Y', 'Airstrike on a boss'],
+        ['Click the left stick', 'In a dogfight: tap to boost, hold to brake'],
+        ['B or Menu', 'Pause'],
+        ['In the menus', 'D-pad or stick to move, A to pick, B to go back'],
+      ]),
+    );
+  else if (matchMedia('(hover: none) and (pointer: coarse)').matches)
     box.append(
       ...section('Touch', [
-        ['Aim and fire', 'Tap where you want to hit; hold to keep firing'],
-        ['Climb', 'Tap high on the screen'],
+        ['Round pad', 'Slide your thumb to aim, like a trackpad. Tap an arrow to nudge, or the middle to centre your aim'],
+        ['Fire', 'Hold to keep firing'],
+        ['Tap the picture', 'Aim and fire right there'],
+        ['Climb', 'Aim high'],
+        ['Sideways', 'Turn your phone on its side for a bigger picture'],
         ['Dodge', 'Slide out of the way'],
-        ['Roll', 'The round buttons at each side: a bigger swing that way'],
+        ['Roll', 'The two buttons by Fire: a bigger swing that way'],
         ['Deflector', 'Shield on and off'],
         ['Satellite', 'Clears the track ahead'],
         ['Airstrike', 'Hits a boss'],
@@ -661,6 +694,7 @@ function guide() {
 export function act(a: Action) {
   /* a click is the user gesture browsers need before audio can start */
   au();
+  voicesInit();
   if (S.music) muInit();
   if (a === 'fs') return toggleFs();
   if (a === 'how') return guide();
@@ -676,6 +710,14 @@ export function act(a: Action) {
     if (b) b.textContent = l;
     for (const x of menuNow.btns) if (x[1] === 'link') x[0] = l;
     return announce(l);
+  }
+  if (a === 'heard') {
+    const l = resetHeard(),
+      b = MB.querySelector<HTMLButtonElement>('[data-a="heard"]');
+    if (b) b.textContent = l;
+    for (const x of menuNow.btns) if (x[1] === 'heard') x[0] = l;
+    menuNow.v++;
+    return;
   }
   if (a.startsWith('opt-')) {
     const k = a.slice(4) as OptKey;
@@ -832,7 +874,7 @@ menu.addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Tab') return;
   /* the trap cycles the buttons, the scrollable list and the options (a set of radio buttons is one stop) */
-  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #ml select, #ml input:not([type="radio"]:not(:checked)), #mb button')],
+  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #ml select, #ml button, #ml input:not([type="radio"]:not(:checked)), #mb button')],
     i = bs.indexOf(document.activeElement as HTMLElement);
   e.preventDefault();
   bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();

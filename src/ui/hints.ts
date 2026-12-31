@@ -12,11 +12,20 @@ try {
 } catch {
   /* storage blocked or corrupt: show hints again */
 }
-let touch = false;
-/** whether you last played by touch */
-export const byTouch = () => touch;
-addEventListener('pointerdown', (e) => (touch = e.pointerType === 'touch'), { capture: true, passive: true });
-addEventListener('keydown', () => (touch = false), { capture: true, passive: true });
+let on: 'keys' | 'touch' | 'pad' = 'keys';
+/** whether you last played by touch, or with a game controller */
+export const byTouch = () => on === 'touch';
+export const byPad = () => on === 'pad';
+/** what you've just played with (its rings show which button is picked in the menus: style.css, html.pads) */
+export function playedOn(w: typeof on) {
+  if (on === w) return;
+  on = w;
+  document.documentElement.classList.toggle('pads', w === 'pad');
+}
+addEventListener('pointerdown', (e) => playedOn(e.pointerType === 'touch' ? 'touch' : 'keys'), { capture: true, passive: true });
+addEventListener('keydown', () => playedOn('keys'), { capture: true, passive: true });
+/** the same hint for a game controller's buttons */
+const forPad = (t: string) => t.replace('Press F ', 'Left trigger ').replace('Press Q ', 'Press up on the D-pad ').replace('Press B ', 'Press A ');
 
 let el: HTMLElement | null = null,
   timer: number | undefined,
@@ -34,7 +43,7 @@ export function hint(id: string, keys: string, tap: string, done: () => boolean)
     /* storage blocked */
   }
   el ??= $('#h-hint');
-  el.textContent = touch || !S.letters ? tap : keys;
+  el.textContent = on === 'pad' ? forPad(keys) : on === 'touch' || !S.letters ? tap : keys;
   el.hidden = false;
   clearTimeout(timer);
   timer = window.setTimeout(clearHint, 5000);

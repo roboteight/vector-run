@@ -168,8 +168,8 @@ export interface Enemy extends Target {
   /** a drone going straight up off the train's flatbed, full size, instead of out of a bay */
   rise?: 1;
   /** a fighter called in for a boss's second battle: fires faster */
-  /** half of a Hydra's head: its reactor stays shut while any are flying */
-  split?: 1;
+  /** a drone off the Hydra (1), or one of its side hulls, broken away as a ship (2): its reactor stays shut while any are flying */
+  split?: 1 | 2;
   /** a Vortex winding up (seconds left), and whether it's been called out; a Broodlifter's next Stinger, and how many it has let go;
       a Rook's heat seekers fired on this run */
   chg?: number;
@@ -640,7 +640,7 @@ export interface Level {
   /** (br: a friendly one instead, over a suspension bridge from z0 to z1, with blockades at these places) */
   convoy?: { z: number; end: number; done?: 1; br?: { z0: number; z1: number; stops: number[] } };
   /** where an airliner comes down (level/crash.ts), and which side of it burns */
-  crash?: { z: number; end: number; open: number; pass: 1; side: number; hit: number; done?: 1 };
+  crash?: { z: number; end: number; open: number; pass: 1; side: number; hit: number; told?: 1; done?: 1 };
   /** how many layouts were tried to get this one */
   tries?: number;
   /** a boss that first attacks part-way through the sector, then breaks off: where it comes and the open
@@ -954,7 +954,7 @@ export interface BossSeg extends Target {
   /** a Widow's leg: how many of its three joints are broken (from the bottom up), and what the unbroken ones above can take */
   stg?: number;
   more?: number;
-  /** how far a Hydra's head is reaching out to strike, or a Kraken's arm is raised to slap the water, 0 to 1 */
+  /** how far a Hydra's great gun has run out to fire, or a Kraken's arm is raised to slap the water, 0 to 1 */
   out?: number;
   /** how far a hatch or door on this piece is open, 0 to 1 */
   door?: number;
@@ -975,29 +975,28 @@ export interface Boss {
   ramN?: number;
   /** the Leviathan going down: seconds */
   sunk?: number;
-  /** the War Machine: which act of its fight it's in (0 to 3), its big moves so far, dives still to come in this run and whether this is one of them */
+  /** the War Machine: which act of its fight it's in (0 to 2), and its big moves so far */
   stg?: number;
   bigN?: number;
-  /** (the War Machine) the big move it's making and for how long, how far its halo has opened (0 to 1) and turned, how long since it dropped out
-      of the sky, and which of its moves have been called out */
-  wa?: { k: 'slam' | 'sweep' | 'lance' | 'wake' | 'change' | 'stab' | 'stomp' | 'rage'; t: number; i?: number };
-  /** (the War Machine) how far it has changed into its second shape (0 to 1), its stride, which way it's stepping, how far off the ground its leap
-      has it (0 to 1) and how far it rides up and down; its two cannons: where they point, the next shot, and their flashes */
-  xf?: number;
+  /** (the War Machine) the big move it's making, for how long and to which side; how far its tower has risen and its head is down to charge (0 to 1);
+      its stride, which way it's stepping, and how far it rides up and down; seconds to its next mortars; and which bay's next */
+  wa?: { k: 'swing' | 'lance' | 'stomp' | 'wake' | 'rage'; t: number; i?: number };
+  twr?: number;
+  /** (the War Machine) calling Nightfall down: the call, then the strike; 0 once it's ready to; and which of its dish and aerials are gone (earGone) */
+  nf?: { ph: 'call' | 'fall'; t: number; said?: number; /** the beam sweeping over the ground at you, while it's still calling */ bm?: { t: number; at: [number, number]; go?: [number, number]; hit?: 1; bt?: number } };
+  /** (the War Machine) how far it has sat back on its haunches to call Nightfall, 0 to 1 */
+  sit?: number;
+  nfT?: number;
+  dsh?: number;
   gt?: number;
   stp?: [number, number];
-  leap?: number;
   bob?: number;
-  cnY?: number;
-  cnE?: number;
-  cnT?: number;
-  cnN?: number;
-  /** (the War Machine) seconds to its next missiles in its second shape, and how many times it's fired them */
   msT?: number;
-  msN?: number;
-  cnF?: [number, number];
-  halo?: number;
-  hsp?: number;
+  vxN?: number;
+  /** (the Icebreaker) how far it has torn open, 0 to 1 */
+  xf?: number;
+  /** (the War Machine) how long since it dropped out of the sky, which of its moves have been called out, charges still to come in this run, and
+      whether this is one of them */
   ent?: number;
   told?: string[];
   runN?: number;
@@ -1270,6 +1269,9 @@ export interface Boss {
   /** (the Matriarch) her line is locked: she holds still until the beam's burnt out */
   lzK?: 1 | 0;
   strk?: number;
+  /** (the Hive Queen) how far the flaps down her back are up, and until when they're held open */
+  flp?: number;
+  flpT?: number;
   segs: BossSeg[];
   core: BossCore;
   total: number;

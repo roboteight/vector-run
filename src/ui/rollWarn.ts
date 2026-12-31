@@ -9,6 +9,7 @@ import { tone } from '../audio/sfx';
 import { airVel, isGun } from '../game/airfight';
 import { ramIn } from '../game/gunship';
 import { $, announce } from '../dom';
+import { barrelRoll } from '../game/combat';
 import { X, Y } from '../level/track';
 import { G, mode } from '../state';
 import { S } from '../settings';
@@ -78,6 +79,19 @@ function stepGlow(dt: number, can: boolean) {
     el.style.opacity = v < 0.02 ? '0' : v.toFixed(2);
     if (s) el.style.setProperty('--c', col);
   }
+}
+/** with auto-roll on: seconds until it rolls for you, and which way. It leaves you a moment to see the warning, and still carries you clear of what's coming */
+const AUTO = 0.18;
+let autoT = 0,
+  autoDir = 1;
+function autoRoll(dir: number, wait = AUTO) {
+  if (!S.autoRoll) return;
+  autoT = wait;
+  autoDir = dir;
+}
+function stepAuto(dt: number) {
+  if (autoT <= 0 || mode !== 'play') return;
+  if ((autoT -= dt) <= 0) barrelRoll(autoDir);
 }
 let flashT = 0,
   flashDir = 0;
@@ -186,6 +200,7 @@ function show2(on: HTMLElement, off: HTMLElement, text: string, evade: boolean) 
 }
 
 export function stepRollWarn(dt: number) {
+  stepAuto(dt);
   next -= dt;
   shown -= dt;
   /* in a dogfight shots come from every side, so there's no roll warning: the screen's edges glow instead when
@@ -226,20 +241,23 @@ export function stepRollWarn(dt: number) {
 
 /** say so at once, for something that isn't a shot (a jumper) */
 export function rollNow(dir: number, what: string) {
+  /* (just rolled? auto-roll goes again the moment it can, if that's still in time) */
+  if (!G.brl && (G.brlCool ?? 0) > 0 && G.brlCool! < 0.45 && !(G.pw.inv > 0)) autoRoll(dir, G.brlCool! + 0.02);
   if (G.brl || (G.brlCool ?? 0) > 0 || G.pw.inv > 0) return;
   flashDir = dir;
   flashT = 0.6;
   show(dir, what);
 }
 function show(dir: number, what: string) {
+  autoRoll(dir);
   const el = $('#h-roll'),
     side = dir < 0 ? 'left' : 'right',
     key = vr.on ? `flick ${side}` : dir < 0 ? 'Z' : 'X';
   el.innerHTML = `<small></small><b></b><kbd></kbd>`;
   el.querySelector('small')!.textContent = what;
-  el.querySelector('b')!.textContent = `${dir < 0 ? '⟲' : ''} Roll ${side} ${dir < 0 ? '' : '⟳'}`.trim();
+  el.querySelector('b')!.textContent = `${dir < 0 ? '⟲' : ''} ${S.autoRoll ? 'Rolling' : 'Roll'} ${side} ${dir < 0 ? '' : '⟳'}`.trim();
   el.querySelector('kbd')!.textContent = key;
-  el.querySelector('kbd')!.hidden = !vr.on && !S.letters;
+  el.querySelector('kbd')!.hidden = S.autoRoll || (!vr.on && !S.letters);
   el.hidden = false;
   el.classList.remove('on');
   void el.offsetWidth;
@@ -253,13 +271,14 @@ function show(dir: number, what: string) {
     el.hidden = true;
     btn.classList.remove('warn');
   }, 1100);
-  announce(`${what}. Roll ${side}.`);
+  announce(`${what}. ${S.autoRoll ? 'Rolling' : 'Roll'} ${side}.`);
   tone(1500, 1500, 0.07, 'square', 0.05);
   setTimeout(() => tone(1900, 1900, 0.09, 'square', 0.05), 90);
 }
 
 /** hide it at once (you rolled, or the run ended) */
 export function rollWarnOff() {
+  autoT = 0;
   $('#roll-l').classList.remove('flash');
   $('#roll-r').classList.remove('flash');
   flashT = 0;

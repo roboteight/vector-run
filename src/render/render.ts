@@ -37,6 +37,7 @@ import { C, fromScr, setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
+import { softGlow } from './pace';
 import { cockpit, drawBolts, reticle, artCockpit } from './cockpit';
 import { drawBits, drawFireworks, drawSquad } from './finale';
 import { drawFx } from './fx';
@@ -301,14 +302,17 @@ export function render() {
   /* bloom: downsample the frame twice and add it back */
   smx.clearRect(0, 0, sm.width, sm.height);
   smx.drawImage(cv, 0, 0, sm.width, sm.height);
-  sm2x.clearRect(0, 0, sm2.width, sm2.height);
-  sm2x.drawImage(sm, 0, 0, sm2.width, sm2.height);
+  const soft = softGlow();
+  if (soft) {
+    sm2x.clearRect(0, 0, sm2.width, sm2.height);
+    sm2x.drawImage(sm, 0, 0, sm2.width, sm2.height);
+  }
   /* (screened, not added: colours that are bright already keep their colour, where adding pushed them on to white) */
   ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = 0.36;
+  ctx.globalAlpha = soft ? 0.36 : 0.55;
   ctx.drawImage(sm, 0, 0, W, H);
   ctx.globalAlpha = 0.42;
-  ctx.drawImage(sm2, 0, 0, W, H);
+  if (soft) ctx.drawImage(sm2, 0, 0, W, H);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   if (mode !== 'title' && !G.fin && !G.cut) {
@@ -317,7 +321,8 @@ export function render() {
     if (S.radar) {
       const r = 56,
         y = H - 20 - r,
-        t = radarText();
+        /* (not behind a menu, where it would show through the buttons) */
+        t = mode === 'play' ? radarText() : '';
       drawRadar(ctx, W / 2, y, r);
       if (t) {
         ctx.font = "700 13px 'Chakra Petch', system-ui, sans-serif";

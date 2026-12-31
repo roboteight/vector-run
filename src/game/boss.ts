@@ -1,6 +1,8 @@
 /* Bosses: Bastion, Maw, Widow, Reaper, Hydra, Kraken, Vesper and Gyre in the first
    eight sectors, then the five military bosses in sectors 9 to 13. Once every one has been met they
    return bigger and nastier as Prime, then Omega. Each is fought in the open (game/open.ts). */
+import { speak } from '../audio/voice';
+import { buzz } from '../ui/buzz';
 import { mark } from './goals';
 import { guideFor } from './krakenShape';
 import { CITY_LOST } from './towers';
@@ -12,7 +14,7 @@ import { queenAim } from './hiveQueenShape';
 import { bears, crowAim, crowFlares, crowFire, pointed } from './crow';
 import { stepList } from './list';
 import { isCBox, isCGat } from './crowShape';
-import { isKneeGun } from './warShape';
+import { isEar, isKneeGun, isTower } from './warShape';
 import { bleedOut, bossBleedOut, bossBleeds, bossGout, burstRing, gout, partOff } from './gore';
 import { WORM_DIES } from './worm';
 import { vesperAim, vesperFire } from './vesper';
@@ -55,7 +57,7 @@ import { reaperAim, reaperFire } from './reaper';
 import { jointOff, kneesLeft, legCheck, legOff, spiderAim, spiderFire } from './spider';
 import { isLeg } from './spiderShape';
 import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe, lobAt } from './open';
-import { warAim, warDoing, warFire } from './warOpen';
+import { earOff, warAim, warDoing, warFire } from './warOpen';
 import { wormDoing, wormFire } from './worm';
 import { iceAim, iceFire } from './ice';
 import { T } from './trophies';
@@ -86,7 +88,7 @@ export function startBoss(mid = false, from: Boss | null = null) {
     hp: Math.round(shp * (def.hard?.(i) ?? 1)),
     hit: 0,
     sx: null,
-    ...((kind === 'widow' && i > 13) || (kind === 'warmachine' && i > 5) ? { hide: 1 } : {}),
+    ...((kind === 'widow' && i > 13) || (kind === 'warmachine' && isTower(i)) ? { hide: 1 } : {}),
     ...(kind === 'widow' && isLeg(i) ? { stg: 0, more: 2 * Math.round(shp * def.hard!(i)) } : {}),
   }));
   const core = { core: 1 as const, hp: chp, max: chp, hit: 0, sx: null };
@@ -175,8 +177,8 @@ export function startBoss(mid = false, from: Boss | null = null) {
     for (const i of [8, 9]) b.segs[i].yw = from.segs[i].yw;
     G.orb = null;
   }
-  /* (testing: ?act=3 starts the War Machine at its second shape) */
-  if (import.meta.env?.DEV && kind === 'warmachine' && /[?&]act=3/.test(location.search)) for (const g of segs) if (g.i < 12) g.gone = 1 as never;
+  /* (testing: ?act=2 starts the War Machine with its tower up, ?act=3 with only its core) */
+  if (import.meta.env?.DEV && kind === 'warmachine' && /[?&]act=[23]/.test(location.search)) for (const g of segs) if (!isTower(g.i) || /act=3/.test(location.search)) g.gone = 1 as never;
   G.boss = b;
   /* (one big thing at a time: no carrier, no raid still circling) */
   carrierAway(!mid);
@@ -799,7 +801,7 @@ export function bossDoing() {
 }
 export function bossLeft() {
   const b = G.boss!;
-  return b.segs.reduce((s, g) => s + (g.gone ? 0 : Math.max(0, g.hp) + (g.more ?? 0)), 0) + Math.max(0, b.core.hp);
+  return b.segs.reduce((s, g) => s + (g.gone || (b.kind === 'warmachine' && isEar(g.i)) ? 0 : Math.max(0, g.hp) + (g.more ?? 0)), 0) + Math.max(0, b.core.hp);
 }
 /** it's gone: the sector is clear */
 function won() {
@@ -922,11 +924,15 @@ export function bossStep(dt: number, rdt: number) {
   }
   /* the Leviathan turns slowly from one broadside to the other, so each side's batteries come round to you */
   if (sea && !open && b.dv !== 'down' && b.dv !== 'rise') b.yaw = Math.sin(b.t * 0.2) * (b.crip && !b.wet ? 0.35 : 0.7);
-  b.bank = ground
+  b.bank = ground || (open && b.at)
     ? 0
     : Math.max(-0.35, Math.min(0.35, ((ox - b.ox) / Math.max(dt, 1e-3)) * (jet ? 0.02 : sea ? 0.008 : 0.04)));
-  b.ox = ox;
-  b.oy = oy;
+  /* (out in the open it stays exactly where it was until moveBoss sets it down: anything it fires, or starts a beam from, on the way there
+     must come from where it really is) */
+  if (!open || !b.at) {
+    b.ox = ox;
+    b.oy = oy;
+  }
   if (open) {
     moveBoss(b, oy, dt);
     if (b.phase === 'fight' && b.kind === 'bastion') {
@@ -1082,7 +1088,7 @@ export function bossStep(dt: number, rdt: number) {
   }
   if (b.phase === 'fight') {
     /* (the Bastion's knees aren't weapons) */
-    const alive = b.segs.filter((g) => !g.gone && !(b.kind === 'bastion' && isKnee(g.i)) && !(b.kind === 'gyre' && isGLeg(g.i)) && !isWheel(b, g.i)),
+    const alive = b.segs.filter((g) => !g.gone && !(b.kind === 'bastion' && isKnee(g.i)) && !(b.kind === 'gyre' && isGLeg(g.i)) && !isWheel(b, g.i) && !(b.kind === 'warmachine' && isEar(g.i))),
       bare = !alive.length,
       /* (with no weapons left its core stays open for good, whatever it's doing) */
       /* (its core stays open for less of the time from the fourth sector) */
@@ -1090,6 +1096,7 @@ export function bossStep(dt: number, rdt: number) {
     b.open += (w - b.open) * Math.min(1, dt * 5);
     if (w && !b.wasOpen && b.core.sx != null) {
       popText(b.core.sx, b.core.sy! - b.core.sr! - 14, 'Core exposed', look.core);
+      speak('ann-45', 2, 14);
       tone(880, 1320, 0.15, 'triangle', 0.07);
     }
     b.wasOpen = w;
@@ -1278,7 +1285,7 @@ export function bossStep(dt: number, rdt: number) {
         }
         /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
         const chase = (isArk(b) && arkChase(b, q.i, q.k)) || (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
-          gat = (isArk(b) && arkGat(b, q.i)) || (b.kind === 'whiteout' && q.i > 1 && q.i < 4) || (b.kind === 'hivequeen' && (q.i === -1 || q.i === 2 || q.i === 3)) || (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
+          gat = (isArk(b) && arkGat(b, q.i)) || (b.kind === 'whiteout' && q.i > 1 && q.i < 4) || (b.kind === 'hivequeen' && (q.i === -1 || q.i === 2 || q.i === 3 || q.i > 9)) || (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
           w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')
@@ -1505,6 +1512,7 @@ export function bossHit(o: Target) {
     popText(o.sx!, o.sy! - 30, '+' + got, '#fff3e6');
     crunch(0.35, 0.7, 800);
     tone(120, 40, 0.4, 'sine', 0.2);
+    if (b.kind === 'warmachine' && isEar(g.i)) return earOff(b, g.i);
     const left = b.kind === 'bastion' ? bastionGuns(b) : b.segs.filter((s) => !s.gone && !isWheel(b, s.i)).length;
     if (b.mid) mark('midGun');
     if (isWheel(b, g.i)) mark('tread');
@@ -1570,6 +1578,7 @@ function founder(b: Boss) {
 /** nothing left to fight with: it's finished */
 function beaten(b: Boss) {
   b.phase = 'die';
+  buzz('boss');
   T.boss(b.kind, b.loop);
   if (b.kind === 'kraken' && b.sky && b.sky.hit == null && guideFor(b) - b.sky.t >= 3) mark('drone');
   T.score();
@@ -1592,5 +1601,6 @@ function beaten(b: Boss) {
     G.ssel = won;
     popText(W / 2, H * 0.3, b.loop ? `${PU[won]} ×${SPEC[won].per}` : `You've taken its weapon: ${PU[won]}!`, GUN, 3);
   }
+  speak('ann-49', 2);
   announce(`${look.name} destroyed.${won ? ` You take its weapon, the ${PU[won]}: ${G.sp[won]} bursts. ${PS.letters ? 'Press F' : 'Use the Special button'} to fire.` : ''}`);
 }

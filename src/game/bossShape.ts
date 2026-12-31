@@ -17,7 +17,7 @@ import { isArm, spared, krakenBox, krakenCore, krakenMuzzle, krakenPos } from '.
 import { reaperBox, reaperCore, reaperMuzzle, reaperPos } from './reaperShape';
 import { isLeg, isTurret, SPIDER_BOX, SPIDER_CORE, spiderMuzzle, spiderPos, STAND } from './spiderShape';
 import { BALL, gyreBox, gyreCore, gyreMuzzle, gyrePos, isGLeg, isGPod } from './gyreShape';
-import { WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos, warWorld } from './warShape';
+import { isFlank, isKneeGun, isRack as isTowerRack, isTusk, WAR_BASE, warBox, WAR_CORE, warMuzzle, warPos, warWorld } from './warShape';
 import { MATRON_CORE, isClaw, isJaw, isRack, matronBox, matronMuzzle, matronPos, NIGHT_CORE, nightBox, nightMuzzle, nightPos, STING } from './arkShape';
 import type { Boss, BossDef, BossKind, BossSeg, Mesh3, Target, V3 } from '../types';
 
@@ -111,7 +111,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   hydra: {
     dist: 1.65,
     name: 'Hydra',
-    title: 'The Three-Headed Carrier',
+    title: 'The Three-Hulled Carrier',
     col: '#2dff9e',
     core: '#ff8a3d',
     n: 12,
@@ -119,7 +119,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'a three-headed sky carrier whose heads snake out and strike in turn, with a railgun on its back, artillery on its wings, two missile pods and two quick turrets; shoot a head off and it splits into two drones, and the reactor in its chest stays shut until they’re down',
+      'a sky carrier made of three hulls, with a great gun in the nose of each, a railgun on its back, and artillery, missile pods and quick turrets on its decks; shoot off a side gun and the whole hull breaks away as a ship of its own, and the reactor under its chin stays shut until it’s down',
     sz: 0.95,
     mil: 'air',
     pos: (i, b) => hydraPos(i, b),
@@ -232,15 +232,16 @@ export const BDEF: Record<BossKind, BossDef> = {
     title: 'The Mother of the Swarm',
     col: '#ff2a75',
     core: '#ffb13d',
-    n: 8,
-    hard: (i) => (isGreat(i) ? 1.35 : i === STING_Q ? 1.2 : 1),
-    ang: (i) => [200, 340, 230, 310, 150, 90, 30, 70][i],
+    n: 12,
+    hard: (i) => (isGreat(i) ? 1.35 : i === STING_Q ? 1.2 : i > 9 ? 0.8 : 1),
+    ang: (i) => [200, 340, 230, 310, 150, 90, 30, 70, 0, 180, 320, 220][i],
     rs: 1,
     spin: 0,
     intro:
-      'as tall as her own towers, on six legs, with a great arm and a small one each side, petals round her face that fire in volleys and a lamp on a stalk that sends seekers. Her arms throw eggs you can shoot. Take off her arms, petals and lamp, then the glowing sac she carries under her',
+      'a vast glowing egg sac on six armoured legs, with a crowned head held low in front. Two pincers throw eggs you can shoot, launchers on her flanks lob more, and there are guns on her shoulders and knees, spines in her crown and a lamp on her tail that sends seekers. Take off her weapons, then hit the sac when the plates over it part',
     mil: 'ground',
     base: UP_QUEEN + 0.3,
+    tough: 1.4,
     cr: 0.85,
     pos: (i, b) => queenPos(i, b),
     box: (i) => queenBox(i),
@@ -330,23 +331,22 @@ export const BDEF: Record<BossKind, BossDef> = {
   warmachine: {
     dist: 2.15,
     name: 'War Machine',
-    title: 'The Iron Colossus',
+    title: 'The Iron Beast',
     col: '#7f86ff',
     core: '#ff6a2a',
-    n: 20,
-    ang: (i) => [330, 210, 350, 190, 30, 150, 90, 30, 330, 270, 210, 150, 30, 150, 330, 210, 330, 210, 60, 120][i],
+    n: 14,
+    ang: (i) => [270, 330, 210, 30, 150, 300, 240, 315, 225, 45, 135, 90, 60, 120][i],
     rs: 1,
     spin: 0,
     intro:
-      'a towering iron colossus that floats over the ground, with a weapon in each of its four hands (a storm gun, a rail lance, a war hammer and a great blade), a missile box on each shoulder, and a halo of six blades behind its back that wakes when its arms are gone; its core is behind the doors in its chest',
+      'a four-legged siege beast of iron: railguns for tusks, a storm gun for a trunk, a missile turret on the top joint of each back leg and a Gatling gun on every knee. Shoot those off and a gun tower rises out of its back, with missiles, a big gun and bays that launch Vortexes; its core is under the tower, and once that\'s open it calls Nightfall down on you until you shoot the dish off its head',
     mil: 'ground',
     sz: 1.15,
     base: WAR_BASE,
-    cr: 0.75,
-    /* (at 2.4 it took a thousand hits, twice any other boss: far too long) */
+    cr: 1,
     tough: 1.2,
-    /* (the boxes on its shoulders, and the blades of its halo, small and always turning, give way sooner) */
-    hard: (i) => (i > 11 ? 0.5 : i > 3 ? 0.6 : 1),
+    /* (the small guns on its knees give way sooner) */
+    hard: (i) => (isKneeGun(i) ? 0.5 : i > 2 ? 0.7 : 1),
     pos: (i, b) => warPos(i, b),
     box: (i) => warBox(i),
     coreAt: () => WAR_CORE,
@@ -526,7 +526,7 @@ export function milShot(
   }
   if (b.kind === 'hivequeen') {
     const p = queenMuzzle(b, i, k);
-    return i === -2 ? { p, how: 'rocket', arc: 13 + Math.random() * 4, T: 3 } : i === -1 || isSmall(i) ? { p, how: 'tracer' } : isGreat(i) ? { p, how: 'rocket', arc: 8, T: 2.6 } : isCrest(i) ? { p, how: 'rocket', arc: 3, T: 2.3 } : { p, how: 'missile' };
+    return i === -2 || i === -3 ? { p, how: 'rocket', arc: 13 + Math.random() * 4, T: 3 } : i === -1 || isSmall(i) || i > 9 ? { p, how: 'tracer' } : i > 7 ? { p, how: 'rocket', arc: 17 + Math.random() * 4, T: 3.2 } : isGreat(i) ? { p, how: 'rocket', arc: 8, T: 2.6 } : isCrest(i) ? { p, how: 'rocket', arc: 3, T: 2.3 } : { p, how: 'missile' };
   }
   if (b.kind === 'whiteout') {
     if (i === -2) return { p: b.crk?.[k] && G.af ? bLocal([b.crk[k].x, G.af.ground + 2, b.crk[k].z]) : whiteAt(0, 0.4, 3), how: 'rocket', arc: 11, T: 2.3 };
@@ -560,7 +560,7 @@ export function milShot(
   }
   if (b.kind === 'warmachine') {
     const p = warMuzzle(b, i, k);
-    return i === 1 ? { p, how: 'rail' } : i === -2 ? { p, how: 'rocket', arc: 16 + Math.random() * 4, T: 3.4 } : i === 4 || i === 5 || i > 17 ? { p, how: 'rocket', arc: 5, T: 2.5 } : { p, how: 'tracer' };
+    return isTusk(i) ? { p, how: 'rail' } : i === -2 ? { p, how: 'rocket', arc: 16 + Math.random() * 4, T: 3.4 } : isFlank(i) || isTowerRack(i) ? { p, how: 'rocket', arc: 5, T: 2.5 } : { p, how: 'tracer' };
   }
   if (b.kind === 'juggernaut') {
     if (i < 0) return { p: jugTurn([k % 2 ? 2.4 : -2.4, JUG_RAIL_Y, JUG_MUZZLE - 2], b.ty ?? 0), how: 'rail' };
@@ -683,9 +683,8 @@ function jugBox(a: number): Mesh3 {
   return jugBoxAt.m;
 }
 
-/** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new, then they all return as
-    Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine; then
-    out in orbit, Nightfall, and inside the Ark Citadel, the Matriarch */
+/** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new; past the last (Endless mode) they
+    return as Prime and later Omega. The last two are out in orbit, Nightfall, and inside the Ark Citadel, the Matriarch */
 export const BORDER: BossKind[] = ['bastion', 'maw', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'widow', 'stormcrow', 'devourer', 'icebreaker', 'whiteout', 'hivequeen', 'kraken', 'leviathan', 'warmachine', 'nightfall', 'matriarch'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
@@ -842,6 +841,8 @@ export const warded = (o: Target) => {
   if (b?.kind === 'widow') return (b.crip !== 'down' && o === b.core) || (!!o.seg && !!(o as BossSeg).hide);
   /* (the Bastion's reactor is sealed until it's brought down) */
   if (b?.kind === 'bastion') return b.downT == null && o === b.core;
+  /* (the Hydra's reactor stays shut while a hull or drone of its own is still flying) */
+  if (b?.kind === 'hydra') return o === b.core && b.open < 0.05 && G.en.some((e) => e.split && !e.gone);
   /* (the Kraken's front arms, unless they've got hold of you: then you can shoot at them to get free) */
   if (b?.kind === 'kraken') return !!o.seg && !b.grb && spared(b, (o as BossSeg).i);
   return !!b && b.kind === 'leviathan' && !b.crip && (o === b.core || (!!o.seg && !LEV_FANS.includes((o as BossSeg).i)));
@@ -1016,9 +1017,9 @@ export function bossHits(kind: BossKind, sector: number, mid = false, more = 1):
   /* (the Kraken and all after it are as strong as they were before the hive's worlds went in ahead of them) */
   const n = BORDER.indexOf(kind) > BORDER.indexOf('hivequeen') ? sector - 4 : sector,
     def = BDEF[kind],
-    /* (and the War Machine's core, once it's open, is out of reach through every dive) */
+    /* (and the War Machine's core gives way a little sooner than most, once the rest of it is gone) */
     /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
     tough = (def.tough ?? 1) * (EASED[kind] ?? 1) * HARDER(kind, n) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'icebreaker' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(sector)))) * tough), Math.round((Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(sector) ? 0.45 : 1))) * (CORE[kind] ?? 1))];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'icebreaker' ? 8 : kind === 'warmachine' ? 9 : armsOf(kind, bossLoop(sector)))) * tough), Math.round((Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.95 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(sector) ? 0.45 : 1))) * (CORE[kind] ?? 1))];
 }

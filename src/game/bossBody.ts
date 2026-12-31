@@ -6,10 +6,10 @@ import { wormRods } from './wormShape';
 import type { Boss, V3 } from '../types';
 import { MK, NK, ribAng } from './arkShape';
 import { bLegAt, lower } from './bastionShape';
-import { headAt, neckAt } from './hydraShape';
+import { SIDE } from './hydraShape';
 import { BALL, gLegAt, legsOut } from './gyreShape';
 import { legAt } from './spiderShape';
-import { warArm, warClaw, warLeg } from './warShape';
+import { warRods } from './warShape';
 import { tilted } from './vesperShape';
 
 /** what you can fly into: fat lines from one point to another (radius last) */
@@ -78,9 +78,14 @@ export function solids(b: Boss): [V3, V3, number][] {
     return b.crip === 'down' ? [[[-14, 2, 0], [14, 2, 0], 15]] : [[[0, 2, 0], [0, 12, 0], 17]];
   if (b.kind === 'hydra')
     return [
-      [[0, 1, -6], [0, 1, 12], 18],
-      [[-42, 0, 1], [42, 0, 1], 7],
-      ...[0, 1, 2].filter((i) => !b.segs[i]?.gone).map((i): [V3, V3, number] => [neckAt(b, i, 0.3), headAt(b, i), 6]),
+      [[0, 0, -26], [0, 1, 24], 9],
+      [[0, 7, 6], [0, 8, 14], 6],
+      [[-16, 1, -4], [16, 1, -4], 6],
+      [[-16, 1, 10], [16, 1, 10], 6],
+      ...[-1, 1].filter((s) => !b.segs[s + 1]?.gone).flatMap((s): [V3, V3, number][] => [
+        [[s * SIDE, 0, -22], [s * SIDE, 0, 18], 7],
+        [[s * SIDE, 1, 4], [s * 41, 3, 4], 5],
+      ]),
     ];
   if (b.kind === 'ironclad')
     return [
@@ -118,23 +123,7 @@ export function solids(b: Boss): [V3, V3, number][] {
       }
     return o;
   }
-  if (b.kind === 'warmachine')
-    return [
-      ...((b.xf ?? 0) < 0.5 ? [[[0, -34, 1], [0, -12, 1], 7] as [V3, V3, number]] : [0, 1, 2, 3].flatMap((k): [V3, V3, number][] => {
-        const l = warLeg(b, k);
-        return [[l.root, l.knee, 4.5], [l.knee, l.foot, 3.5]];
-      })),
-      ...((b.xf ?? 0) < 0.5 ? [] : [0, 1].filter((k) => !b.segs[12 + k]?.gone).flatMap((k): [V3, V3, number][] => {
-        const c = warClaw(b, k);
-        return [[c.root, c.el, 3.5], [c.el, c.ha, 3]];
-      })),
-      [[0, -4, 0], [0, 14, 0], 15],
-      [[0, 22, -2], [0, 34, -2], 7],
-      ...[0, 1, 2, 3].filter((k) => !b.segs[k]?.gone).flatMap((k): [V3, V3, number][] => {
-        const a = warArm(b, k);
-        return [[a.sh, a.el, 5], [a.el, a.ha, 5]];
-      }),
-    ];
+  if (b.kind === 'warmachine') return warRods(b);
   const out: [V3, V3, number][] = [[[0, 5, -24], [0, 6, 42], 20]];
   for (let i = 0; i < 8; i++) {
     if (b.segs[i]?.gone) continue;
@@ -153,14 +142,14 @@ const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
   ironclad: [[0, -13.5, 8], [28, 6, 38]],
   icebreaker: [[0, -5, -4], [11, 6.5, 32]],
   whiteout: [[0, 3, 0], [14, 13, 8]],
-  hivequeen: [[0, -5, -14], [8, 11, 15]],
+  hivequeen: [[0, 1, 34], [22, 21, 32]],
   juggernaut: [[0, -9, 2], [24, 5.5, 34]],
   kraken: [[0, 8, 0], [13, 15, 14]],
-  hydra: [[0, 1, 1], [18, 10.5, 17]],
+  hydra: [[0, 0.8, 0], [7.5, 5.5, 25]],
   reaper: [[0, -2, 0], [21, 9.5, 27]],
   gyre: [[0, -2, 0], [24, 13, 24]],
   widow: [[0, 4, 9], [14, 13, 34]],
-  warmachine: [[0, 6, 1], [14, 15, 7.5]],
+  warmachine: [[0, 2.5, 2], [16, 12, 27]],
 };
 /** a boss's wings, as flat panels on each side: across, height, and front and back edge at the inner end, then at the outer. The
     weapons on top can't be hit from beneath, nor the ones slung below from above */

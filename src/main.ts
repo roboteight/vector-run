@@ -5,6 +5,7 @@ import './style.css';
 import { makeRun } from './game/run';
 import { initInput } from './input';
 import { step } from './loop';
+import { stepPad } from './gamepad';
 import { END } from './config';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
@@ -15,6 +16,8 @@ import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
 import { initFullscreen } from './ui/fullscreen';
+import { stayAwake } from './ui/phone';
+import { pace } from './render/pace';
 import { initAnalytics } from './analytics';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
@@ -30,8 +33,16 @@ declare global {
 }
 
 /* while the game is in VR the headset runs the steps (vr/vr.ts); this loop keeps ticking over, ready for when it ends */
+let busy = 0;
 function frame(now: number) {
-  if (!vr.on) step(now);
+  stayAwake();
+  stepPad(now);
+  if (!vr.on) {
+    pace(now, busy);
+    const t = performance.now();
+    step(now);
+    busy = performance.now() - t;
+  }
   requestAnimationFrame(frame);
 }
 
