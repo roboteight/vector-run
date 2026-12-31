@@ -1,6 +1,5 @@
-/* Overheating: the cannons heat up while they fire and cool when they stop. Fire without a break for about twenty seconds (ten was
-   too easy to reach, from Chris) and
-   they lock for two. The Coolant upgrade slows it; the Bullet storm fusion and the Cannons overheat option stop it.
+/* Overheating: the cannons heat up while they fire and cool when they stop. Fire without a break for about forty-five seconds (ten,
+   then twenty, were too easy to reach, from Chris) and they lock for two. The Coolant upgrade slows it; the Bullet storm fusion and the Cannons overheat option stop it.
    Auto-fire lets go well before the limit, so it never locks them. */
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -13,7 +12,7 @@ import { has } from './upgrades';
 import { tireless, warmth } from './warm';
 
 /** seconds of steady fire to overheat, seconds to cool right down, and how long the cannons lock */
-const HEAT_T = 20,
+const HEAT_T = 45,
   COOL_T = 1.6,
   LOCK_T = 2;
 
@@ -22,7 +21,7 @@ const cold = () => !S.heat || G.loaded || fused('storm');
 export const hot = () => (G.lock ?? 0) > 0;
 /** so near the limit that auto-fire should let them cool */
 export const nearHot = () => !!G.rest;
-/** auto-fire keeps going for about sixteen seconds, then lets go for a second or so, until the red has gone from them (from Chris) */
+/** auto-fire keeps going for about thirty-five seconds, then lets go for a second or so, until the red has gone from them (from Chris) */
 function restAuto() {
   const red = Math.max(warmth(0), warmth(1)),
     heat = G.heat ?? 0;

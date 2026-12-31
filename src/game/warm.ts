@@ -5,8 +5,8 @@ import { G } from '../state';
 import { fused } from './fusion';
 
 /** seconds of steady fire before any of it shows, from there to its reddest, and to cool right down again */
-const FROM = 8,
-  FULL = 11,
+const FROM = 18,
+  FULL = 24,
   COOL = 2.4;
 /** they can fire for ever: the Bullet storm fusion, or Cannons overheat turned off */
 export const tireless = () => !S.heat || fused('storm');
