@@ -69,7 +69,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Ground units (gun jeeps, troop carriers, light and heavy tanks, robot dogs that turn and pounce) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
 - VR dogfights and boss fights (src/vr/arena.ts, vr.ts): choices on a panel, left-stick steering, level horizon, eased turns and darkened edges.
 - The Gyre's sector: in place of a train it rolls by again and again, shut tight: first far off (for the story: it doesn't attack), then coming at you from ahead, more often as the fight gets near. Whichever side it leaves on, it comes back on that side. The Guard and the Sledges open fire on it (src/level/orbs.ts, src/game/orb.ts).
-- Model viewer (bestiary.html; src/bestiary/hangar.ts, fights.ts): bosses, enemies, friendly units and civilians in 3D, with the bosses' versions, states and attacks.
+- Bestiary, the model viewer (bestiary.html; src/bestiary/hangar.ts, fights.ts): bosses, enemies, friendly units and civilians in 3D, with the bosses' versions, states and attacks.
 - Train crossings: your track bends over the railway (level/track.ts `crossOff`), two or three times in a battle and once when overtaking.
 - What's new: release notes in a modal, shown once per release (text and `data-release` in play.html, src/ui/news.ts).
 - Level standards (src/level/rules.ts): length in seconds, one big battle a sector, a set shape, checkpoints at most 30 s apart, guaranteed features, landscape variety and no long lulls. While you play, `fillIn` (src/game/update.ts) sends in a small, easy group whenever you've nearly cleared the sky. `npm run check:levels` tests them over thousands of layouts.

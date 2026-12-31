@@ -4,7 +4,7 @@
 import { WAR_BASE, WAR_LOW } from '../game/warShape';
 import './style.css';
 import { F, H, TYPES, W } from '../config';
-import { armsOf, BDEF, BORDER, bossHits, bossLoop, look } from '../game/bossShape';
+import { armsOf, BDEF, BORDER, look } from '../game/bossShape';
 import { makeCarrier, makeThief } from '../game/carrierShape';
 import { floor, GROUND } from '../game/groundShape';
 import { makeCars, PITCH } from '../game/trainShape';
@@ -518,7 +518,6 @@ const stage = makeStage(),
   S3: Record<string, Scene3> = stage ? scenes(stage) : {};
 if (stage) crisp(stage);
 const stillUrl = (file: string) => `${import.meta.env.BASE_URL}enemies/${file}-3d.webp`;
-const showStill = (img: HTMLImageElement, file: string) => (img.src = stillUrl(file));
 
 interface Card {
   el: HTMLElement;
@@ -531,6 +530,8 @@ interface Card {
   wide: boolean;
   name: string;
   visible: boolean;
+  /** (a boss) which version its saved picture shows */
+  version?: (loop: number) => void;
 }
 const cards: Card[] = [];
 for (const el of document.querySelectorAll<HTMLElement>('.card')) {
@@ -540,29 +541,12 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     kind = el.dataset.boss as BossKind | undefined,
     name = el.querySelector('h3')!.textContent!.trim();
   let draw: Draw,
+    version: Card['version'],
     file = () => stillName(id!);
   if (kind) {
-    const c: BossCard = { kind, loop: 0, open: false, reach: false, b: makeBoss(kind, 0) },
-      v = el.querySelector<HTMLSelectElement>('.var')!,
-      o = el.querySelector<HTMLInputElement>('.open'),
-      r = el.querySelector<HTMLInputElement>('.reach');
-    /* the still picture follows the version and pose controls too */
-    file = () => stillName(kind, c.loop, c.open, c.reach);
-    const base = img.alt,
-      still = () => {
-        showStill(img, file());
-        canvas.style.backgroundImage = `url("${img.src}")`;
-        const extra = [
-          v.selectedOptions[0].text,
-          c.open && o?.closest('label')!.textContent!.trim().toLowerCase(),
-          c.reach && r?.closest('label')!.textContent!.trim().toLowerCase(),
-        ].filter(Boolean);
-        img.alt = c.loop || c.open || c.reach ? `${base} Shown: ${extra.join(', ')}.` : base;
-        paint();
-      };
-    v.addEventListener('change', () => ((c.loop = +v.value), still()));
-    o?.addEventListener('change', () => ((c.open = !!o.checked), still()));
-    r?.addEventListener('change', () => ((c.reach = !!r.checked), still()));
+    const c: BossCard = { kind, loop: 0, open: false, reach: false, b: makeBoss(kind, 0) };
+    file = () => stillName(kind);
+    version = (n) => (c.loop = n);
     draw = (t) => drawBoss(c, t);
   } else draw = ENEMY[id!];
   const card: Card = {
@@ -576,9 +560,9 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     wide: el.classList.contains('wide'),
     name,
     visible: true,
+    version,
   };
   cards.push(card);
-  el.querySelector('.save')!.addEventListener('click', () => save(card));
 }
 
 /** draw a card's picture into its own canvas at the screen's resolution */
@@ -650,10 +634,8 @@ for (const c of cards) {
   io.observe(c.el);
 }
 
-/* controls: play and pause, the pose slider and the hit flash */
-const play = document.querySelector<HTMLButtonElement>('#play')!,
-  pose = document.querySelector<HTMLInputElement>('#pose')!,
-  hit = document.querySelector<HTMLInputElement>('#hitfx')!;
+/* play and pause */
+const play = document.querySelector<HTMLButtonElement>('#play')!;
 const setPlay = (p: boolean) => {
   playing = p;
   play.setAttribute('aria-pressed', String(p));
@@ -661,20 +643,9 @@ const setPlay = (p: boolean) => {
 };
 setPlay(playing);
 play.addEventListener('click', () => setPlay(!playing));
-pose.addEventListener('input', () => {
-  /* moving the slider takes over from the animation */
-  if (playing) setPlay(false);
-  clock = +pose.value / 100;
-  paint();
-});
-hit.addEventListener('change', () => {
-  hitFx = hit.checked;
-  paint();
-});
 
 /* still pictures instead of the live canvases: the default with reduced motion, and remembered */
-const stillsBox = document.querySelector<HTMLInputElement>('#stills')!,
-  liveOnly = [play, pose, hit];
+const stillsBox = document.querySelector<HTMLInputElement>('#stills')!;
 let stills = calm;
 try {
   const v = localStorage.getItem('vector-run-bestiary-stills');
@@ -689,7 +660,7 @@ const setStills = (v: boolean) => {
     c.img.hidden = !v;
     c.canvas.hidden = v;
   }
-  for (const el of liveOnly) el.disabled = v;
+  play.disabled = v;
   setPlay(!v && !calm);
   paint();
 };
@@ -706,21 +677,17 @@ if (!stage) {
   /* (no WebGL: stills are all there is) */
   stillsBox.disabled = true;
   document.querySelector('#stills-help')!.textContent = "This browser can't show the live 3D models, so you're seeing still pictures.";
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.save')) b.disabled = true;
 }
 
 /* the big 3D viewer, and a way to it from every card */
-startHangar(makeBoss, ENEMY, Object.fromEntries(Object.entries(FRIEND).map(([id, f]) => [id, f[3]])));
-
-/* keep the sector table in step with the boss data */
-const rows = document.querySelectorAll<HTMLTableRowElement>('#sectors tr');
-rows.forEach((tr, i) => {
-  const n = i + 1,
-    kind = BORDER[(n - 1) % BORDER.length],
-    def = BDEF[kind];
-  const [each, core] = bossHits(kind, n);
-  tr.cells[4].textContent = def.hard ? `24 joints × ${Math.round(each * def.hard(0))}, 6 × ${Math.round(each * def.hard(9))}, 2 × ${Math.round(each * def.hard(14))}` : `${armsOf(kind, bossLoop(n))} × ${each}`;
-  tr.cells[5].textContent = String(core);
+startHangar(makeBoss, ENEMY, Object.fromEntries(Object.entries(FRIEND).map(([id, f]) => [id, f[3]])), (id, loop) => {
+  /* its card's own picture, large and on pure black (a boss in the version you're looking at) */
+  const c = cards.find((k) => id === (k.el.dataset.boss ?? k.el.dataset.id));
+  if (!c) return;
+  c.version?.(loop);
+  save(c);
+  c.version?.(0);
+  paint();
 });
 
 let last = performance.now(),
@@ -731,7 +698,6 @@ function tick(now: number) {
   if (playing) {
     clock = (clock + dt) % 6283.2;
     acc += dt;
-    pose.value = String(Math.round((clock * 100) % 628));
     /* about 30 frames a second is plenty and keeps a page full of bloomed canvases light */
     if (acc >= 1 / 30) {
       acc = 0;
@@ -750,7 +716,7 @@ requestAnimationFrame((t) => {
 /* ---------- still pictures ----------
    `npm run stills` opens this page as bestiary.html?stills in headless Chrome (dev server only) and saves
    what this writes into #stills-out as public/enemies/*.webp: every enemy, and every boss in each version
-   and pose its card offers, drawn at the same fixed pose. */
+   and pose the home page offers, drawn at the same fixed pose. */
 function renderStills() {
   const out: Record<string, string> = {};
   /* 720 pixels tall: sharp at twice the card size */

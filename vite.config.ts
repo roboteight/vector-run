@@ -24,8 +24,14 @@ const asVr = (): Plugin => ({
 const names = (): Plugin => ({
   name: 'vector-run:names',
   configureServer(s) {
-    s.middlewares.use((req, _, next) => {
-      const q = req as { url?: string };
+    s.middlewares.use((req, res, next) => {
+      const q = req as { url?: string; headers: Record<string, string | string[] | undefined> };
+      /* (and opening one with .html on the end goes to the name without it, as the live site does) */
+      const m = q.headers['sec-fetch-dest'] === 'document' && q.url?.match(/^\/(play|bestiary|soundtrack|gameplay|instructions)\.html(\?.*)?$/);
+      if (m) {
+        res.writeHead(307, { Location: `/${m[1]}${m[2] ?? ''}` });
+        return res.end();
+      }
       q.url = q.url?.replace(/^\/(play|bestiary|soundtrack|gameplay|instructions)(?=$|[?#])/, '/$1.html');
       next();
     });

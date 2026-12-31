@@ -62,7 +62,7 @@ interface Shot {
 /** the big viewer is drawing: its own camera is set, so nothing drawn in it may bring another */
 export const viewing = { on: false };
 
-export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>) {
+export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>, savePic: (id: string, loop: number) => void) {
   const box = $('viewer'),
     bay = $('bay'),
     canvas = $<HTMLCanvasElement>('hg-cv'),
@@ -94,7 +94,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
         id,
         name: c.querySelector('h3')!.textContent!.trim(),
         air: !ON_LAND.includes(id) && !sits(id),
-        col: c.querySelector<HTMLElement>('.chip')?.style.getPropertyValue('--c').trim() || '#2ee8ff',
+        col: c.style.getPropertyValue('--c').trim() || '#2ee8ff',
         draw: enemies[id],
         /* (plasma is a hand-built model, this far across) */
         solid3: ({ bul: 2.2 } as Record<string, number>)[id],
@@ -705,6 +705,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       /* (versions, conditions and attacks are for bosses; enemies keep their own colours) */
       for (const x of bay.querySelectorAll<HTMLElement>('[data-for=boss]')) x.hidden = to !== 'boss';
       $('hg-dye').hidden = to === 'enemy' || to === 'friend';
+      $('hg-save').hidden = to === 'civ';
     }
     for (const r of document.querySelectorAll<HTMLInputElement>('[name=hg-set]')) r.checked = r.value === String(SETS.indexOf(to));
     if (to === 'boss') {
@@ -877,6 +878,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     },
     { passive: false },
   );
+  /* (the civilians have no cards, so no picture to save) */
+  $('hg-save').addEventListener('click', () => savePic(unit?.id ?? kind, unit ? 0 : loop));
   const full = $('hg-full'),
     hint = () => {
       const on = document.fullscreenElement === bay;
@@ -904,11 +907,11 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       box.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
       box.focus({ preventScroll: true });
     });
-    c.querySelector('.save')!.before(b);
+    c.append(b);
   }
   const q = new URLSearchParams(location.search),
-    /* (Nightfall and the Matriarch were units here once: their old links still find them) */
-    ask = (q.get('boss') ?? q.get('unit')) as BossKind | null,
+    /* (Nightfall, the Matriarch and the hive's bosses were units here once: their old links still find them) */
+    ask = (q.get('boss') ?? q.get('unit'))?.replace(/^sandworm$/, 'devourer') as BossKind | null,
     one = q.get('unit'),
     of = one && (['civ', 'friend', 'enemy'] as const).find((k) => LISTS[k].some((u) => u.id === one));
   go('boss', ask && BORDER.includes(ask) ? ask : 'bastion');

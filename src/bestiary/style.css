@@ -2,12 +2,12 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0b0203;
-  --panel: #140608;
-  --line: #5a2328;
-  --ink: #ffdcd8;
-  --soft: #d9a9a4;
-  --hi: #fff3e6;
+  --bg: #000;
+  --panel: #000;
+  --line: #ff2e2e33;
+  --ink: #ece6e2;
+  --soft: #b4aaa5;
+  --hi: #fff;
   --gold: #ffd23d;
   --gun: #2ee8ff;
 }
@@ -16,7 +16,7 @@
   min-width: 0;
 }
 html {
-  scroll-padding-top: 80px;
+  scroll-padding-top: 130px;
 }
 html,
 body {
@@ -26,10 +26,19 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    16px/1.55 'Chakra Petch',
+    400 clamp(1rem, 0.95rem + 0.25vw, 1.15rem) / 1.6 'Chakra Petch',
     system-ui,
     sans-serif;
   padding-inline: max(4vw, 16px);
+}
+/* the front page's faint scanlines */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, #ffffff05 0 1px, transparent 1px 3px);
+  z-index: 50;
 }
 .top,
 main {
@@ -38,69 +47,80 @@ main {
 }
 .top {
   /* (clear of the header, which stays at the top of the window) */
-  padding-block: 96px 8px;
+  padding-block: 104px 20px;
+}
+h1,
+h2 {
+  font-weight: 700;
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-shadow: 0 0 40px #ff2e2e40;
 }
 h1 {
-  font:
-    700 clamp(28px, 4.5vw, 46px) / 1.05 'Chakra Petch',
-    system-ui,
-    sans-serif;
-  color: var(--hi);
-  margin: 0 0 10px;
-  text-shadow: 0 0 18px #ff2e2e88;
+  font-size: clamp(2.4rem, 1.4rem + 4vw, 5rem);
+  margin: 0 0 16px;
 }
 h2 {
-  font-size: clamp(22px, 3vw, 30px);
-  color: var(--hi);
-  margin: 40px 0 8px;
-}
-h3 {
-  font-size: 21px;
-  color: var(--hi);
-  margin: 12px 0 0;
+  font-size: clamp(1.9rem, 1.2rem + 2.4vw, 3.2rem);
+  margin: 72px 0 24px;
 }
 p {
-  max-width: 75ch;
+  max-width: 48em;
 }
-code {
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 0.88em;
-  color: var(--hi);
-}
-.lead,
-.note,
-.help,
-.id {
+.top p {
+  margin: 0;
   color: var(--soft);
 }
-.id {
-  margin: 0;
-  font-size: 14px;
-}
+/* where to go on the page, and whether the pictures turn: it stays in reach as you scroll */
 .bar {
+  position: sticky;
+  top: 62px;
+  z-index: 30;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 22px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 28px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: #000000eb;
 }
-.bar .help {
-  font-size: 14px;
-  flex-basis: 100%;
-  order: 9;
-  margin: -4px 0 0;
+.bar ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bar a {
+  display: inline-block;
+  padding: 6px 0;
+  color: var(--gun);
+  font-weight: 700;
+  text-decoration: none;
+}
+.bar a:hover {
+  color: #c9fbff;
+}
+.bar > .still {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  font-size: 15px;
+}
+.bar :disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-input[type='range'] {
-  width: min(260px, 50vw);
-  accent-color: var(--gun);
 }
 input[type='checkbox'] {
   width: 20px;
@@ -111,16 +131,16 @@ button,
 select {
   font: inherit;
   color: var(--hi);
-  background: #24090c;
-  border: 1px solid #b0545b;
-  border-radius: 4px;
-  padding: 6px 14px;
+  background: #000;
+  border: 1px solid #2ee8ff99;
+  border-radius: 0;
+  padding: 4px 14px;
   min-height: 36px;
   cursor: pointer;
 }
 button:hover,
 select:hover {
-  background: #3a1015;
+  background: #2ee8ff26;
 }
 :focus-visible {
   outline: 3px solid var(--gun);
@@ -128,27 +148,28 @@ select:hover {
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
 }
-.bosses {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-}
+/* a picture, a name and a line about it, edged in the model's own colour; the whole card opens it in the viewer */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px 14px 14px;
+  background: #000;
+  border: 1px solid color-mix(in srgb, var(--c) 32%, transparent);
+  overflow: hidden;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.card:has(.view):hover,
+.card:focus-within {
+  border-color: var(--c);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .card.wide {
   grid-column: span 2;
-}
-@media (max-width: 640px) {
-  .card.wide {
-    grid-column: auto;
-  }
 }
 .card canvas,
 .card img.still {
@@ -157,97 +178,92 @@ select:hover {
   height: auto;
   aspect-ratio: 1;
   background: #000 center / cover;
-  border-radius: 4px;
 }
+/* (a long picture sits in the middle of the room a square one would take) */
 .card.wide canvas,
 .card.wide img.still {
   aspect-ratio: 691 / 269;
   object-fit: cover;
+  margin-block: auto;
 }
 .card img.still[hidden],
 .card canvas[hidden] {
   display: none;
+}
+.card h3 {
+  margin: 0;
+  padding: 14px 16px 0;
+  border-top: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
+  font: 700 1.15rem/1.2 'Chakra Petch', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--c) 80%, #fff);
+}
+.card p {
+  margin: 0;
+  padding: 6px 16px 14px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.card:not(.wide) p {
+  flex: 1;
+}
+.card .view {
+  align-self: flex-start;
+  min-height: 0;
+  margin: 0;
+  padding: 0 16px 16px;
+  border: 0;
+  background: none;
+  color: var(--gun);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.card .view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.card .view:focus-visible {
+  outline: 0;
+}
+.card:has(.view:focus-visible) {
+  outline: 3px solid var(--gun);
+  outline-offset: 3px;
+}
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .card h3 {
+    padding: 10px 10px 0;
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+  }
+  .card p {
+    padding: 4px 10px 10px;
+    font-size: 0.9rem;
+  }
+  .card .view {
+    padding: 0 10px 12px;
+  }
 }
 /* paper gets the still pictures, never a blank canvas */
 @media print {
   .card img.still[hidden] {
     display: block;
   }
-  .card canvas {
+  .card canvas,
+  .bar {
     display: none;
   }
-  .bar,
-  .save {
-    display: none;
-  }
-}
-.card p {
-  margin: 8px 0 0;
-}
-.card .save {
-  margin-top: auto;
-  align-self: flex-start;
-}
-.card > p:last-of-type {
-  margin-bottom: 12px;
-}
-.sw {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.chip {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  background: var(--c);
-  border: 1px solid #fff6;
-  forced-color-adjust: none;
-}
-dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 12px;
-  margin: 10px 0 0;
-}
-dt {
-  color: var(--soft);
-}
-dd {
-  margin: 0;
-}
-.opts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 12px 0;
-}
-.tablewrap {
-  overflow-x: auto;
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  min-width: 640px;
-}
-th,
-td {
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
-}
-thead th {
-  color: var(--hi);
-}
-.rep {
-  color: var(--soft);
 }
 .nojs {
   border: 1px solid var(--gold);
   padding: 10px 14px;
-  border-radius: 6px;
 }
 .skip {
   position: absolute;
@@ -256,7 +272,7 @@ thead th {
   padding: 8px 12px;
   background: var(--hi);
   color: #000;
-  z-index: 2;
+  z-index: 60;
 }
 .skip:focus {
   left: 8px;
@@ -273,31 +289,14 @@ main {
   padding-bottom: 48px;
 }
 @media (forced-colors: active) {
-  .card,
-  .bar {
+  .card {
     border-color: CanvasText;
   }
-  .card canvas,
-  .card img.still {
-    border: 1px solid CanvasText;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
   }
-}
-input[type='radio'] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--gun);
-}
-/* live-only controls while the still pictures are showing */
-.bar :disabled,
-.bar label:has(> :disabled) {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* a boss's title, under its name */
-.aka {
-  margin: -0.35rem 0 0.5rem;
-  font-weight: 600;
 }
 
 /* ---------- the 3D boss viewer: the model fills the bay, with its controls over it on the left ---------- */
@@ -562,13 +561,6 @@ input[type='radio'] {
   font-size: 14px;
   pointer-events: none;
 }
-.card .view {
-  margin-top: 12px;
-  align-self: flex-start;
-}
-.card .view + .save {
-  margin-top: 8px;
-}
 /* narrow, or zoomed in: the model on top, its controls below */
 @media (max-width: 900px) {
   .bay,
@@ -636,6 +628,18 @@ input[type='radio'] {
 /* the site's menu, at the top as well: it wraps on a narrow screen, so nothing is hidden */
 @media (max-width: 980px) {
   .top {
-    padding-top: 176px;
+    padding-top: 184px;
   }
+  /* (the taller header would leave too little room) */
+  .bar {
+    position: static;
+  }
+  html {
+    scroll-padding-top: 190px;
+  }
+}
+
+/* (the skip link lands here: no box round the whole page) */
+main:focus {
+  outline: 0;
 }
