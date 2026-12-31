@@ -1,4 +1,10 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
+import { bleeds, bloodyDeath, bossBleeds, nick, splatter } from './gore';
+import { crackle } from '../render/cracks';
+import { mark, markHit } from './goals';
+import { hitTall, onTower } from './towers';
+import type { Skyscraper } from '../types';
+import { downed } from './tally';
 import { spook } from './nerve';
 import { frozen, shatterIce } from './jets';
 import { fuse, fused } from './fusion';
@@ -15,7 +21,7 @@ import { blastAt } from './blast';
 import { airDown, airOn, armourDown, blast } from './airfight';
 import { cvWorld } from './carrierShape';
 import { aimYou, inOpen } from './open';
-import type { BossSeg, TrainPart, Bullet, CarrierGun } from '../types';
+import type { BossSeg, TrainPart, Bullet, CarrierGun, CaveBit, IceBit } from '../types';
 import { ECOL, FAR, GUN, H, INV_T, isSpecial, KINDS, MAG_T, need, pickSpecial, PU, SPEC, TIER, TYPES, W } from '../config';
 import { announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
@@ -50,6 +56,7 @@ import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
 import { hitTower, topple } from './tower';
 import { cityDown, civilianHit, cityTargets } from './city';
+import { wormHit, wormT } from './worm';
 import { openPack, packFalling } from './drops';
 import { fromScr } from '../render/camera';
 
@@ -77,6 +84,8 @@ export const rate = (e: Enemy) =>
     dragon: 3.2,
     eel: 2.2,
     jelly: 4,
+    /* (one shot from the roof, then it drops on you) */
+    creeper: 99,
     manta: 99,
     raider: 2.4,
     drone: 2.1,
@@ -88,7 +97,7 @@ export const rate = (e: Enemy) =>
     jeep: 99,
     apc: 99,
     tank: 99,
-    heavy: 99, truck: 9, hound: 99,
+    heavy: 99, truck: 9, hound: 99, skiff: 99, trike: 99, barge: 99, frostfang: 99, icecrawler: 99, stalker: 99, crestguard: 99, spitter: 99, lamprey: 99, brood: 99, sandwasp: 2.6, carrion: 2.2, frostmoth: 2.2, shard: 2.6,
     pu: 99,
   })[e.type] *
   Math.max(0.36, 1 - G.sector * 0.1) *
@@ -180,6 +189,7 @@ export function hurt() {
   G.shield--;
   G.hitAt = performance.now();
   T.hit();
+  markHit();
   /* (a breather after each hit: longer in a boss fight, where shots come thick and fast) */
   G.inv = G.boss ? 2.1 : G.sector < 3 ? 1.9 : 1.5;
   G.hurt = 0.7;
@@ -188,6 +198,7 @@ export function hurt() {
   G.ct = 0;
   tone(180, 50, 0.4, 'sawtooth', 0.2);
   crunch(0.15, 0.25, 600);
+  crackle(G.shield);
   if (G.shield <= 0) return over();
   /* (a hit costs a shield, never your cannons: those only step down when their shots run out) */
   if (G.shield === 1) {
@@ -212,6 +223,7 @@ export const allT = (): Target[] => [
   ...carrierTargets(),
   ...trainTargets(),
   ...cityTargets(),
+  ...wormT().filter((g) => g.sx != null && !g.gone),
   /* (flares meant to be taken for the real thing) */
   ...(G.boss?.flr ?? []).filter((f) => f.bait && f.sx != null && !f.gone),
 ];
@@ -227,15 +239,17 @@ const padding = () => (S.assist || helpNow() === 'full' ? 26 : 8) + 9 * has('aim
 /** city scenery that's no danger to you */
 const idle = (o: Target) => {
   const c = o as Partial<CityBit & Span>;
-  return c.kind === 'light' || (c.kind === 'span' && !c.low && !c.hold);
+  return c.kind === 'light' || (c.kind === 'ice' && ((c as Partial<CaveBit>).cave ? !(c as CaveBit).cave.way && (c as CaveBit).cave.k !== 'rock' : (c as Partial<IceBit>).arch?.fall == null)) || (c.kind === 'span' && !c.low && !c.hold);
 };
 /** the nearest target under the reticle, or under another aim point */
 export function target(ax = inp.rx, ay = inp.ry, wide = 0): OnScreen | null {
   let t: OnScreen | null = null,
     bz = 1e9;
   const pad = padding() + wide;
-  for (const o of allT()) {
+  for (const o of [...allT(), ...(G.af?.towers ?? [])]) {
     if (!live(o)) continue;
+    /* (a tower counts only where it really is: no leeway) */
+    if (o.sk && !reach(o, ax, ay, -3)) continue;
     /* (a bridge overhead or a traffic light only when nothing else is under the reticle: they never soak up shots
        meant for an enemy beyond) */
     const d = o.cz + (idle(o) ? 1e4 : 0);
@@ -251,6 +265,7 @@ export function target(ax = inp.rx, ay = inp.ry, wide = 0): OnScreen | null {
   return t;
 }
 /** what auto-fire shoots at under the reticle (or another aim point): enemies, and a tower blocking the track,
+    or an asteroid in it,
     with Auto-fire on; power-ups and care packages with Auto-fire at power-ups on. It never shoots crystals or scenery, which are
     yours to choose */
 /** something else (a plane, a vehicle, a power-up or a crate) while you're following one: shooting at it costs you the lock */
@@ -263,17 +278,20 @@ export function strays(o: Target | null): boolean {
 }
 export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
   if ((!S.auto && !S.autoPu) || nearHot()) return null;
-  const pad = padding();
+  const pad = padding(),
+    /* (nothing to shoot at behind a tower) */
+    wall = Math.min(...(G.af?.towers ?? []).filter((t) => live(t) && reach(t as OnScreen, ax, ay, -3)).map((t) => t.cz!), Infinity);
   return (
     allT().find(
       (o): o is OnScreen =>
         live(o) &&
+        o.cz! < wall &&
         !warded(o) &&
         /* (auto-fire never breaks your lock for you) */
         !strays(o) &&
         (o.type === 'pu' || o.pk
           ? S.autoPu
-          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.foe || !!(o as Decoy).bait || !!(o as Partial<Bullet>).big)) &&
+          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.wm || (!!G.L.pas && !!(o as Partial<CaveBit>).cave?.way) || !!o.foe || !!(o as Decoy).bait || !!(o as Partial<Bullet>).big)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -382,6 +400,10 @@ function charge() {
 export function landBolt(b: (typeof G.bo)[number]) {
   const o = b.o;
   if (o?.ff) return hitGate(o as Gate, b.x1, b.y1, b.dmg || 1);
+  if (o?.sk) {
+    G.fx.push({ k: 'star', x: b.x1, y: b.y1, r: 13, a: Math.random(), col: '#ffb060', t: 0, life: 0.08 });
+    return hitTall(o as Skyscraper, b.dmg || 1, onTower(b.x1, b.y1));
+  }
   if (o?.tw) return hitTower(o as Tower, b.x1, b.y1, b.dmg || 1);
   if (b.arc && !straight()) {
     /* chain lightning jumps to the nearest other target */
@@ -427,7 +449,8 @@ export function landBolt(b: (typeof G.bo)[number]) {
     else {
       /* (small sparks on a carrier or a boss, or steady fire buries what you're aiming at in light) */
       /* (where the shot landed, not the middle of what it hit) */
-      boom(
+      if (bleeds(o as Enemy)) nick(o as Enemy);
+      else if (!((o.seg || o.core) && (bossBleeds(G.boss) || G.boss?.kind === 'devourer'))) boom(
         b.x1,
         b.y1,
         o.cg || o.seg || o.core ? 6 : o.sr! * 0.6,
@@ -488,6 +511,7 @@ export function kill(o: Target) {
   if (o.tp) return trainPartDown(o as TrainPart);
   if (o.ct) return cityDown(o as CityBit);
   o.gone = 1;
+  if (o.wm) return wormHit(o);
   if (o.seg || o.core) return bossHit(o);
   if (o.pole) {
     /* telephone poles topple */
@@ -512,27 +536,36 @@ export function kill(o: Target) {
   G.score += got;
   T.combo(G.combo);
   T.score();
+  if ((o as { trp?: 1 }).trp) mark('torp');
+  if ((o as { fan?: unknown }).fan) mark('fan');
   if (o.type) {
+    const e = o as Enemy;
+    if (e.dk && e.dk.t == null) mark('docked');
+    if (o.type === 'barge' || o.type === 'creeper' || o.type === 'brood') mark(o.type);
+    else if (isSea(o.type) && o.type !== 'mount') mark('ship');
+    downed(o);
     T.kill(o as Enemy);
     spook(o as Enemy);
     if (frozen(o as Enemy)) shatterIce(o as OnScreen);
     airKill();
+    splatter(o as Enemy);
   } else if (o.cr) T.crystal();
   if ((o as Enemy).ap) {
     /* a bandit in a dogfight: a proper fireball, however far off, and its burning wreck falls out of the sky */
     boom(o.sx!, o.sy!, Math.max(26, o.sr! * 1.5), '#ff9a3d', true);
     airDown(o as Enemy);
-  } else if (isGround(o.type) || isSea(o.type) || o.type === 'kami') {
+  } else if (bleeds(o as Enemy)) bloodyDeath(o as Enemy, col);
+  else if (isGround(o.type) || isSea(o.type) || o.type === 'kami') {
     /* a vehicle goes up in a fireball, with bits of it flying */
     const e = o as Enemy;
     blastAt(X(e.z) + e.ox, Y(e.z) + e.oy, e.z, TYPES[e.type].r * 1.8);
     boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, true);
   } else boom(o.sx!, o.sy!, Math.max(10, o.sr!), col, !!o.type);
   popText(o.sx!, o.sy! - o.sr! - 8, '+' + got, '#fff3e6');
-  if (o.type) {
+  if (o.type && !bleeds(o as Enemy)) {
     crunch(0.28, o.type === 'orb' ? 0.6 : 0.4, o.type === 'orb' ? 900 : 1600);
     tone(140, 40, 0.3, 'sine', 0.18);
-  } else crunch(0.08, 0.15, 2400);
+  } else if (!o.type) crunch(0.08, 0.15, 2400);
   const wd = (o as Enemy).wd;
   if (wd && !--wd.pack.left) {
     /* every one of the Wardens shot down, none of them getting through */
@@ -663,6 +696,7 @@ function wormDown(e: Enemy) {
   G.score += b;
   popText(W / 2, H * 0.28, `${name} destroyed +${b}`, ECOL[e.type], 1.8);
   announce(`${name} destroyed. ${b} bonus points.`);
+  if (e.type === 'dragon' || e.type === 'worm') mark(e.type);
   if (e.type === 'dragon') T.dragon();
   else if (e.type === 'eel') T.eel();
   else T.worm();

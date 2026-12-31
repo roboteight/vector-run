@@ -1,5 +1,7 @@
 /* The Widow on the horizon. It's as tall as a tower, so you see it long before you reach it: over the last stretch of its sector it comes
    striding in from one side, far off at first and bigger all the time, to the place where it's fought. The fight starts from exactly there. */
+import { stepWhite } from './whiteout';
+import { stepQueen } from './hiveQueen';
 import { tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { spdOf } from '../level/rules';
@@ -9,8 +11,14 @@ import { G } from '../state';
 import type { AirFight, Boss } from '../types';
 import { radio } from '../ui/radio';
 import { isBastion, stepBastion } from './bastionFar';
+import { isHydra, stepHydra } from './hydraFar';
 import { isIron, stepIron } from './ironFar';
+import { isCrow, stepCrow } from './crowFar';
+import { isVesper, stepVesper } from './vesperFar';
+import { isMaw, stepMaw } from './mawFar';
+import { isReaper, stepReaper } from './reaperFar';
 import { isLev, stepLev } from './levFar';
+import { stepIce } from './iceFar';
 import { asBoss } from './orb';
 import { armsOf, BDEF, BORDER, bossLoop } from './bossShape';
 import { spiderFeet } from './spider';
@@ -22,11 +30,11 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   /** how far past the end of the sector it's fought */
   OFF = 250,
   /** how many seconds before the end it can first be seen, if there's no roof in the way, and how long it takes to fade in out of the haze */
-  SEEN = 20,
+  SEEN = 22,
   FADE = 2.5,
   /** how far it has to come: from the side, and from further off */
-  SIDE = 130,
-  BACK = 90;
+  SIDE = 150,
+  BACK = 105;
 
 const isWidow = (n: number) => BORDER[(n - 1) % BORDER.length] === 'widow';
 /** nothing overhead from here to the end of the sector (no tunnel, hall or cave to come) */
@@ -56,6 +64,14 @@ export function stepWidow(dt: number, on: boolean) {
   if (G.af) return;
   if (isIron(G.sector)) return stepIron(dt, on, openToEnd);
   if (isBastion(G.sector)) return stepBastion(dt, on, openToEnd);
+  if (isVesper(G.sector)) return stepVesper(dt, on, openToEnd);
+  if (isCrow(G.sector)) return stepCrow(dt, on, openToEnd);
+  if (isMaw(G.sector)) return stepMaw(dt, on, openToEnd);
+  if (isReaper(G.sector)) return stepReaper(dt, on, openToEnd);
+  if (isHydra(G.sector)) return stepHydra(dt, on, openToEnd);
+  if (G.L.cav) return stepWhite(dt, on);
+  if (G.L.hive) return stepQueen(dt, on);
+  if (G.L.moon) return stepIce(dt, on, openToEnd);
   if (isLev(G.sector)) return stepLev(dt, on, openToEnd);
   if (!G.wid) {
     if (!on || !isWidow(G.sector) || G.z < end - v * SEEN || !openToEnd()) return;
@@ -97,4 +113,4 @@ export function stepWidow(dt: number, on: boolean) {
 /** how clearly it's seen: out of the haze as it comes */
 export const widowFade = () => (G.wid ? ease(G.wid.t / FADE) : 0);
 /** where it stands, ready to be fought */
-export const widowReady = () => (G.wid?.b ?? null);
+export const widowReady = () => (G.wid && !G.wid.pass ? G.wid.b : null);

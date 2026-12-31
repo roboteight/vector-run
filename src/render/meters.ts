@@ -15,7 +15,7 @@ import { S } from '../settings';
 import { G, inp } from '../state';
 import type { BossSeg, Enemy, Target, V3 } from '../types';
 import { nearAim } from './nearAim';
-import { cs, toScr } from './camera';
+import { C, cs, toScr } from './camera';
 
 export interface Meter {
   /** strength left and what it was a moment ago (0 to 1), and where armour plates come off, if it has any */
@@ -205,4 +205,31 @@ export function drawMeters() {
     }
   }
   ctx.globalAlpha = 1;
+}
+
+/** how far off the one enemy you're aiming at is, in metres, to the nearest ten; it lingers a moment as your aim slips off, so it never flickers. Only
+    ever one number, and never for scenery, crates or anything too near to matter */
+let far = { m: 0, on: -9, from: -9, at: 0 as number };
+export function rangeNow(): { m: number; a: number; z: number } | null {
+  if (!S.range || G.nk) return null;
+  const now = performance.now() / 1000,
+    o = inp.dual ? (target(inp.ax[1], inp.ay[1]) ?? target(inp.ax[0], inp.ay[0])) : target(),
+    foe = o && !o.pk && o.type !== 'pu' && !(o.ct && !o.foe) && !o.sk ? o : null,
+    d = foe ? (foe as Enemy).ap ? Math.hypot((foe as Enemy).ap!.x - C.x, (foe as Enemy).ap!.y - C.y, (foe as Enemy).ap!.z - C.z) : (foe.cz ?? 0) : 0;
+  if (d > 30 && d < 1500) {
+    if (now - far.on > 0.35) far.from = now;
+    far = { ...far, m: Math.round(d / 10) * 10, on: now, at: d };
+  }
+  const a = Math.min(1, (now - far.from - 0.12) / 0.15, 1 - (now - far.on - 0.15) / 0.2);
+  return a > 0 && now - far.on < 0.35 ? { m: far.m, a, z: far.at } : null;
+}
+/** a number in plain strokes, for the headset: lines from [x, y] to [x, y], each figure 1 wide and 2 tall */
+export function strokes(n: number): [number, number, number, number][] {
+  const SEG: [number, number, number, number][] = [[0, 2, 1, 2], [1, 2, 1, 1], [1, 1, 1, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 2, 0, 1], [0, 1, 1, 1]],
+    ON = ['012345', '12', '01643', '01623', '5612', '05623', '056234', '012', '0123456', '012356'],
+    s = String(n),
+    out = [...s].flatMap((c, i) => [...ON[+c]].map((k): [number, number, number, number] => { const [a, b, e, f] = SEG[+k]; return [a + i * 1.55, b, e + i * 1.55, f]; })),
+    x = s.length * 1.55 + 0.25;
+  /* (and an m after it) */
+  return [...out, [x, 0, x, 1.1], [x, 1.1, x + 0.6, 1.1], [x + 0.6, 1.1, x + 0.6, 0], [x + 0.6, 1.1, x + 1.2, 1.1], [x + 1.2, 1.1, x + 1.2, 0]];
 }

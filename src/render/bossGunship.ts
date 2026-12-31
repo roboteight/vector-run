@@ -189,5 +189,6 @@ export function drawGunship(b: Boss, fade: number) {
     m.face([bl(3, a - 0.24, ROTOR - 0.6), bl(42, a - 0.03, ROTOR + 0.4), bl(42, a + 0.036, ROTOR + 0.4), bl(3, a + 0.24, ROTOR - 0.6)], [0, ROTOR - 6, -4], C, { two: true, lit: 0.36, a: 0.9 });
   }
   m.lines([Array.from({ length: 41 }, (_, i) => bl(43, i * 0.15708, ROTOR + 0.4))], C, 1.1, 0.35);
+  m.heart();
   m.paint();
 }

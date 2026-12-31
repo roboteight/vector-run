@@ -62,6 +62,7 @@ export function drawCrow(b: Boss, fade: number) {
     jet(b, m, s, C);
   }
   weapons(b, m, C, R, has);
+  m.heart();
   m.paint();
 }
 /** the little wing by its head */

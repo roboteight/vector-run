@@ -1,8 +1,12 @@
 /* Enemies, power-ups and enemy plasma, projected into the scene. Each draw also records where the object
    landed on screen so the reticle can lock on to it. */
+import { flatPen } from './ark';
+import { towerDust, towersFlat, towersNear } from './towers';
+import { biomeAt } from '../level/track';
 import { isPlane, isUnit } from '../game/fliers';
 import { drawUnit } from './units';
 import { drawSplit } from './bossHydra';
+import { drawOldDrone } from './oldDrone';
 import { drawDrone, SCREAMER, FAN_THROWN, fanShape } from './drone';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
@@ -11,11 +15,12 @@ import { FLARE_COL, FLARE_T, flarePos } from '../game/flares';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Bullet, Enemy, V3 } from '../types';
-import { cs, toScr } from './camera';
+import { through } from './bore';
+import { C, cs, toScr } from './camera';
 import { glow } from './canvas';
 import { drawCrystal, drawHulk, drawMine, drawWarden } from './pests';
 import { polyPart, rec } from './record';
-import { early, inAir, screened } from './sight';
+import { early, screened, walled } from './sight';
 import { ICON, poly } from './shapes';
 import { drawJelly, drawManta } from './cosmic';
 import { drawGround } from './ground';
@@ -23,6 +28,11 @@ import { isSea } from '../game/navyShape';
 import { drawFort, drawSeaFoe } from './navy';
 import { drawJumper } from './jumper';
 import { drawDart, drawRaider } from './raider';
+import { isDunes } from '../level/dunes';
+import { drawIceShot } from './ice';
+import { drawEgg } from './hiveQueen';
+import { Solid } from './solid';
+import { XENO } from './xenoCraft';
 import { drawChain, isChain, linkChains } from './chain';
 
 
@@ -219,6 +229,8 @@ function drawFan(o: Bullet, k: number) {
 }
 function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
   if (o.fan) return drawFan(o, k);
+  if (o.ice) return drawIceShot(o);
+  if (o.egg) return drawEgg(o);
   if (o.rkt) return drawRocket(o, sx, sy, o.big ? k * 2.8 : k);
   if (o.tr) return drawTracer(o, sx, sy, k);
   const t = cs(o.x - o.vx * 0.18, o.y - o.vy * 0.18, o.z - o.vz * 0.18);
@@ -269,7 +281,8 @@ export function drawObj(o: Enemy | Bullet) {
   if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) {
     /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
-    if (isUnit(o.type)) drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch, wound(o));
+    if (o.old) drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
+    else if (isUnit(o.type)) drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch, wound(o));
     else if (o.split) drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'drone') drawDrone(w[0], w[1], w[2], o.ang ?? 0, o.t, o.hit > 0, SCREAMER, o.ap.yaw, o.ap.pitch);
     else if (o.type === 'raider') drawRaider(w, o.ang ?? 0, o.t, o.ph, o.hit > 0, o.ap.yaw, o.ap.pitch);
@@ -283,6 +296,7 @@ export function drawObj(o: Enemy | Bullet) {
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
+  if (o.old) return drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? (o.head ? undefined : 0), o.ap?.pitch ?? o.pit ?? 0);
   if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (isUnit(o.type)) return drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0, wound(o));
   if (o.type === 'drone') {
@@ -297,6 +311,20 @@ export function drawObj(o: Enemy | Bullet) {
   }
   /* dart ships bank in at a three-quarter angle and roll */
   if (o.type === 'imp') return drawDart(w, o.ox > 0 ? 0.55 : -0.55, -0.35, Math.sin(o.t * 3) * 0.4 + o.t * 1.2, o.t, o.hit > 0);
+  if (o.type === 'creeper') {
+    /* (it turns over as it falls, to come at you jaws first) */
+    const f = Math.min(1, (o.crp ?? 0) / 0.5),
+      a = S.calm ? 0 : f * f * (3 - 2 * f) * 3.1416 * (o.bx < 0 ? 1 : -1),
+      [ca, sa] = [Math.cos(a), Math.sin(a)],
+      m = new Solid((p) => {
+        const x = -p[0] * 1.6,
+          y = (p[1] - 2) * 1.6;
+        return [w[0] + x * ca - y * sa, w[1] + x * sa + y * ca, w[2] - p[2] * 1.6];
+      }, o.hit > 0);
+    XENO.creeper.draw(m, S.calm ? 0.6 : o.t + o.ph, { fine: c[2] < 110 ? 2 : 0, open: o.crp != null ? 1 : undefined, torn: o.crp != null ? 1 : 0 });
+    if (o.crp == null && biomeAt(o.z) === 'grot') m.tube([0, 4.7, 0], [0, 22, 0], 1.1, 2.6, 7, '#8d92ff', { dark: 0.12, lit: 0.42 });
+    return m.paint();
+  }
   if (o.type === 'jelly') return drawJelly(w, o.t, o.ph, o.hit > 0);
   if (o.type === 'manta') return drawManta(w, o.t, o.side ?? 1, o.hit > 0);
   if (isSea(o.type)) return drawSeaFoe(o);
@@ -304,6 +332,12 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.type === 'kami') return drawJumper(o);
   if (isChain(o.type)) return drawChain(o, w);
   if (o.type === 'grub') return drawCrystal(w, o.t, o.ph, o.hit > 0);
+  if (o.type === 'wisp' && isDunes(G.sector)) {
+    /* (the Dune sea's mines are Burrowers, sprung out of the sand) */
+    const m = new Solid((p) => [w[0] + p[0] * 1.5, w[1] - 2.4 + p[1] * 1.5, w[2] + p[2] * 1.5], o.hit > 0);
+    XENO.burrower.draw(m, S.calm ? 0.6 : o.t + o.ph, { fine: c[2] < 110 ? 2 : 0, open: o.nest });
+    return m.paint();
+  }
   if (o.type === 'wisp') return drawMine(w, o.t, o.ph, o.hit > 0);
   if (o.wd) {
     /* (it leans into its dive, turning like a drill) */
@@ -344,10 +378,12 @@ function wormSpines() {
       ctx.beginPath();
       ctx.moveTo(a.sx!, a.sy!);
       ctx.lineTo(b.sx!, b.sy!);
-      ctx.stroke();
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = w;
-      ctx.stroke();
+      through((a.z + b.z) / 2 - C.z, () => {
+        ctx.stroke();
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = w;
+        ctx.stroke();
+      });
     }
   }
   ctx.globalAlpha = 1;
@@ -355,8 +391,13 @@ function wormSpines() {
 
 /** one enemy or shot; an aircraft behind a building can't be aimed at */
 export function drawOne(o: Enemy | Bullet) {
-  drawObj(o);
-  if ('ox' in o && o.sx != null && inAir(o) && screened([X(o.z) + o.ox, Y(o.z) + o.oy, o.z], TYPES[o.type].r) === 2) o.sx = null;
+  /* (nor can anything the other side of a tunnel's wall: it isn't drawn at all, and the headset's own depth hides it there) */
+  const wall = 'ox' in o && !G.af && !G.boss && walled([X(o.z) + o.ox, Y(o.z) + o.oy, o.z]) === 2;
+  if (wall && !rec.on) return void (o.sx = null);
+  if (rec.on) drawObj(o);
+  else through(o.z - C.z, () => drawObj(o));
+  if (wall) o.sx = null;
+  if ('ox' in o && o.sx != null && o.type !== 'pu' && !G.af && screened([X(o.z) + o.ox, Y(o.z) + o.oy, o.z], TYPES[o.type].r) === 2) o.sx = null;
 }
 /** enemies and plasma, far to near */
 export function drawObjects() {
@@ -369,11 +410,16 @@ export function drawObjects() {
   bulA = Math.min(1, 1.8 / Math.sqrt(Math.max(1, n)));
   /* (the sea fortresses go in among them, each behind its own guns and in front of whatever's beyond it) */
   const forts = G.af && G.af.ph !== 'offer' ? [] : [...(G.sea?.forts ?? [])].sort((u, v) => v.z - u.z);
+  /* (and the towers of the Vesper's fight, those nearer than it: the rest went in before it) */
+  const tall = rec.on ? [] : towersNear(G.boss ? bossDepth() : Infinity);
   for (const o of objs) {
     while (forts.length && forts[0].z + 14 > o.z) drawFort(forts.shift()!);
+    while (tall.length && tall[0].d > depth(o)) tall.shift()!.draw(flatPen());
     if (!early.has(o)) drawOne(o);
   }
   forts.forEach(drawFort);
+  for (const q of tall) q.draw(flatPen());
+  if (!rec.on && G.af?.towers) towerDust(flatPen());
   ctx.globalAlpha = 1;
   drawFlares();
 }
@@ -385,10 +431,13 @@ export function drawBehindBoss() {
   if (!b || rec.on) return;
   const d = (e: Enemy) => cs(X(e.z) + e.ox, Y(e.z) + e.oy, e.z)[2],
     at = bossDepth();
-  for (const e of G.en.filter((q) => isPlane(q.type) && !q.gone && !early.has(q) && d(q) > at).sort((u, v) => d(v) - d(u))) {
+  let far = Infinity;
+  for (const e of G.en.filter((q) => (isPlane(q.type) || q.gw != null) && !q.gone && !early.has(q) && d(q) > at).sort((u, v) => d(v) - d(u))) {
+    towersFlat(far, (far = d(e)));
     drawOne(e);
     early.add(e);
   }
+  towersFlat(far, at);
   ctx.globalAlpha = 1;
 }
 /** how far off the boss's middle is */

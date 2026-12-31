@@ -1,5 +1,19 @@
 /* One frame: sky, landscape, enemies and boss inside the rolled and shaken view; then effects, cannons,
    bolts and HUD-like overlays; then the bloom pass; then the reticle on top of everything. */
+import { filmSky } from './arriveFilm';
+import { carSmoke, streetCars } from './below';
+import { flatPen } from './ark';
+import { placeTowers } from './towers';
+import { drawWorm, duneScenery, wormDepth } from './worm';
+import { caveScenery } from './caves';
+import { gore } from '../game/gore';
+import { drawCracks } from './cracks';
+import { drawGlass, drawGore, goreScenery } from './gore';
+import { landScenery } from './land';
+import { passScenery } from './passage';
+import { iceScenery } from './ice';
+import { pipeScenery } from './pipe';
+import { hiveRing, hiveScenery } from './hive';
 import { cutSpace } from '../game/strikeCut';
 import { drawFilm, filmCam } from './strikeCut';
 import { adrift, blaze } from '../game/flee';
@@ -10,15 +24,16 @@ import { ECOL, F, GUN, H, PAL, TYPES, W } from '../config';
 import { ctx, cv } from '../dom';
 import { crossing, dX, dY, X, Y } from '../level/track';
 import { P, S } from '../settings';
-import { G, mode } from '../state';
-import { lastShield, target } from '../game/combat';
+import { G, inp, mode } from '../state';
+import { allT, lastShield, target } from '../game/combat';
 import { AIR_HULL, bWorld } from '../game/bossShape';
 import { bossDraw } from './boss';
 import { drawOrb } from './orb';
 import { drawKrak, krakDepth } from './krakenPass';
 import { arkScenery, reveal } from './ark';
 import { drawWidowFar } from './widowFar';
-import { C, setCam, wsOf } from './camera';
+import { bore, clearTo } from './bore';
+import { C, fromScr, setCam, wsOf } from './camera';
 import { diveView } from '../game/dive';
 import { RISE_T } from '../game/update';
 import { SC, sm, sm2, sm2x, smx } from './canvas';
@@ -31,14 +46,14 @@ import { drawBelly, drawDeflector, drawJet, drawLaser, drawMissiles } from './sp
 import { drawArtillery } from './artillery';
 import { drawEscort } from './bridge';
 import { drawChest, drawDog, drawSat, drawWing, guardAmong } from './support';
-import { early, inAir, screened } from './sight';
-import { prof16, arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
+import { early, inAir, screened, walled } from './sight';
+import { boreAhead, prof16, arena, arenaFit, backdrop, drawSolid, hills, mouthOf, world } from './world';
 import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies, swell, skyFades } from './airfight';
 import { drawCarrier, drawCarrierWreck } from './carrier';
 import { drawTrain } from './train';
-import { drawArenaShips, drawFarShips, drawSeaVR, seaScenery } from './navy';
-import { drawMeters } from './meters';
+import { drawArenaShips, drawSeaVR, seaScenery } from './navy';
+import { drawMeters, rangeNow } from './meters';
 import { drawAir, drawCity } from './city';
 import { drawClimbCue } from './tower';
 import { rec, startRecording, stopRecording } from './record';
@@ -123,22 +138,28 @@ export function render() {
   ctx.translate(-W / 2, -H / 2);
   if (G.cut) {
     /* the film of the satellite: the wreck and the water falling away below, then space */
-    const up = cutSpace(G.cut);
-    airScene();
+    const up = cutSpace(G.cut),
+      own = G.cut.film?.back;
+    if (own) filmSky(G.cut, own(G.cut));
+    else airScene();
     if (up < 1) {
-      if (G.boss) bossDraw();
+      if (G.boss && !G.cut.film) bossDraw();
       skyFades(up);
     }
     drawFilm();
   } else if (af) {
     /* the dogfight arena: open sky, the ground grid, the edge of the combat area and your squadron */
     airScene();
+    if (af.cars) carSmoke(flatPen());
+    placeTowers();
     drawArenaShips(swell);
+    hiveRing();
     /* (circling the War Machine: it's out there with you) */
     if (G.boss && af.bs) {
       drawBehindBoss();
       drawAirAllies(true);
       bossDraw();
+      drawGore();
     }
     drawBurn(true);
     drawBurn(false);
@@ -156,7 +177,6 @@ export function render() {
     const air = G.traf?.air,
       /* (a news helicopter is over the roofs, not off in the distance) */
       heli = !!air && !air.far;
-    drawFarShips();
     if (!heli) drawAir();
     /* (an enemy carrier coming out of its portal, far off and high over the track) */
     drawCarrier();
@@ -172,8 +192,11 @@ export function render() {
     const wrk: [number, () => void][] = G.wrk ? [[Math.max(8, G.wrk.c.p[2] - C.z), drawCarrierWreck]] : [];
     /* (and the Widow, walking in from the horizon) */
     const wid: [number, () => void][] = G.wid?.b.z ? [[G.wid.b.z - C.z, drawWidowFar]] : [];
-    drawSolid([...planesAmong(), ...low, ...orb, ...krak, ...wid, ...wrk, ...arkScenery(prof16), ...seaScenery()]);
+    const wrm: [number, () => void][] = G.wrm ? [[wormDepth(), drawWorm]] : [];
+    drawSolid([...wrm, ...duneScenery(), ...pipeScenery(), ...iceScenery(), ...hiveScenery(), ...caveScenery(), ...passScenery(), ...landScenery(), ...goreScenery(), ...planesAmong(), ...low, ...orb, ...krak, ...wid, ...wrk, ...arkScenery(prof16), ...seaScenery()]);
     if (heli && !low.length) drawAir();
+    /* (everything from here on is painted over the scenery: a tunnel's walls still cover what's past them) */
+    boreAhead();
     drawCity();
     dust();
     /* the boss first: everything else in a boss fight (its shots, the flares, power-ups, dart ships) is nearer
@@ -193,6 +216,14 @@ export function render() {
     drawChest();
     drawSquad();
     drawBits();
+    /* (and what you can't see, you can't aim at) */
+    if (bore.on)
+      for (const o of allT()) {
+        if (o.sx == null || o.cz == null) continue;
+        const [x, y] = fromScr(o.sx, o.sy!);
+        if (!clearTo(x, y, o.cz)) o.sx = null;
+      }
+    bore.on = false;
   }
   ctx.restore();
   /* the Ark going up behind you: its light, warm, round the edges of your view */
@@ -229,6 +260,8 @@ export function render() {
       ctx.globalAlpha = 1;
     }
   }
+  if (!G.cut && (gore.glass.length || gore.smears.length || gore.wipe != null) && mode !== 'title') drawGlass();
+  if (!G.cut && !G.fin && mode !== 'title') drawCracks(ctx);
   if (!G.cut) drawDeflector();
   /* dodge and damage edge flashes */
   if (G.dodge > 0) {
@@ -299,9 +332,24 @@ export function render() {
   }
   if (mode === 'play' && !G.nk) {
     reticle(!!target());
+    const far = rangeNow();
+    if (far) {
+      const left = inp.rx > W - 110;
+      ctx.globalAlpha = far.a * 0.92;
+      ctx.font = "600 14px 'Chakra Petch', system-ui, sans-serif";
+      ctx.textAlign = left ? 'right' : 'left';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#000';
+      ctx.fillStyle = '#d6f6ff';
+      const x = inp.rx + (left ? -26 : 26),
+        y = inp.ry + 30;
+      ctx.strokeText(`${far.m} m`, x, y);
+      ctx.fillText(`${far.m} m`, x, y);
+      ctx.globalAlpha = 1;
+    }
     drawClimbCue();
   }
-  if (!G.fin && !G.cut) drawShieldsLow(ctx);
+  if (mode === 'play' && !G.fin && !G.cut) drawShieldsLow(ctx);
   /* a nuclear flash, over everything */
   const nuke = flashNow();
   if (nuke) {
@@ -316,9 +364,13 @@ export function render() {
 function planesAmong(): [number, () => void][] {
   const out = guardAmong();
   for (const e of G.en) {
-    if (e.gone || !inAir(e) || !screened([X(e.z) + e.ox, Y(e.z) + e.oy, e.z], TYPES[e.type].r)) continue;
+    if (e.gone) continue;
+    const w: V3 = [X(e.z) + e.ox, Y(e.z) + e.oy, e.z];
+    /* (whatever is behind a building or a mountainside, in the air or on the ground; and anything at all seen into, or out of, a tunnel: its walls hide what's behind them) */
+    if (e.type === 'pu' || e.sub || (!screened(w, TYPES[e.type].r) && !(!G.boss && walled(w)))) continue;
     early.add(e);
-    out.push([e.z - C.z, () => drawOne(e)]);
+    /* (what stands on the ground goes in after the strip of ground it's on, or that would hide its feet) */
+    out.push([e.z - C.z - (inAir(e) ? 0 : 7), () => drawOne(e)]);
   }
   return out;
 }
@@ -339,18 +391,28 @@ function airOutline(): V3[] | null {
     headset's scene (vr/vr.ts), without painting the flat view. Drawing them still places them on the flat view's
     screen, which aiming and the lock-on use. */
 function renderVR() {
+  if (G.cut?.film?.back) {
+    startRecording();
+    drawFilm();
+    vr.parts = stopRecording();
+    return;
+  }
   if (G.af && G.af.ph !== 'offer') {
     /* a dogfight: the headset draws the arena itself (vr/arena.ts); everything flying in it is recorded */
     startRecording();
     if (G.cut) {
-      if (G.boss && cutSpace(G.cut) < 0.5) bossDraw();
+      if (G.boss && !G.cut.film && cutSpace(G.cut) < 0.5) bossDraw();
       drawFilm();
       vr.parts = stopRecording();
       return;
     }
     drawArenaShips(swell);
+    hiveRing();
+    streetCars();
+    placeTowers();
     reveal();
     if (G.boss && G.af.bs) bossDraw();
+    drawGore();
     placeBaits();
     drawCarrier();
     drawObjects();
@@ -369,6 +431,13 @@ function renderVR() {
   drawBits();
   drawAir();
   drawCity();
+  for (const [, f] of duneScenery()) f();
+  for (const [, f] of pipeScenery()) f();
+  for (const [, f] of iceScenery()) f();
+  for (const [, f] of hiveScenery().sort((p, q) => q[0] - p[0])) f();
+  for (const [, f] of caveScenery().sort((p, q) => q[0] - p[0])) f();
+  for (const [, f] of [...passScenery(), ...landScenery()].sort((p, q) => q[0] - p[0])) f();
+  drawWorm();
   drawOrb();
   drawKrak();
   drawWidowFar();
@@ -396,6 +465,7 @@ function renderVR() {
         )
       : null,
   );
+  drawGore();
   drawSat();
   drawChest();
   vr.parts = stopRecording();

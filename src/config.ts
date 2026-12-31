@@ -35,6 +35,21 @@ export const ECOL: Record<EnemyType | 'bul', string> = {
   heavy: '#ff6f4d',
   truck: '#e0a45c',
   hound: '#ff62c0',
+  skiff: '#e8a04a',
+  trike: '#e08a3c',
+  barge: '#d98a3a',
+  sandwasp: '#ffb347',
+  carrion: '#f0934e',
+  creeper: '#a08bff',
+  frostfang: '#8d8bff',
+  icecrawler: '#7d7bff',
+  frostmoth: '#b7a8ff',
+  stalker: '#ff3d86',
+  crestguard: '#e85ab8',
+  spitter: '#ff8a4d',
+  lamprey: '#ff6fa8',
+  brood: '#c45cff',
+  shard: '#9fb0ff',
   kami: '#f4ff4d',
   wavebike: '#ffd84d',
   gunboat: '#ff6b6b',
@@ -110,6 +125,24 @@ export const TYPES: Record<EnemyType, { hp: number; pts: number; r: number }> = 
   heavy: { hp: 24, pts: 1200, r: 6 },
   truck: { hp: 6, pts: 300, r: 3.9 },
   hound: { hp: 5, pts: 450, r: 3.4 },
+  /* (the Dune sea's) */
+  skiff: { hp: 4, pts: 300, r: 3.4 },
+  trike: { hp: 9, pts: 500, r: 4 },
+  barge: { hp: 26, pts: 1400, r: 7 },
+  sandwasp: { hp: 4, pts: 400, r: 3.6 },
+  carrion: { hp: 15, pts: 1000, r: 6.5 },
+  /* (the Hive city's) */
+  stalker: { hp: 5, pts: 500, r: 4 },
+  crestguard: { hp: 15, pts: 1300, r: 6 },
+  spitter: { hp: 7, pts: 700, r: 5 },
+  lamprey: { hp: 1, pts: 200, r: 3 },
+  brood: { hp: 6, pts: 800, r: 5.5 },
+  /* (the Frozen moon's) */
+  creeper: { hp: 3, pts: 400, r: 3.4 },
+  frostfang: { hp: 3, pts: 350, r: 3.4 },
+  icecrawler: { hp: 9, pts: 700, r: 4.6 },
+  frostmoth: { hp: 11, pts: 1000, r: 6.5 },
+  shard: { hp: 3, pts: 450, r: 3.8 },
   kami: { hp: 2, pts: 350, r: 2.6 },
   wavebike: { hp: 3, pts: 250, r: 3.2 },
   gunboat: { hp: 7, pts: 400, r: 4.4 },
@@ -133,6 +166,7 @@ export const BIOME: Record<Biome, string> = {
   canyon: 'Crevasse',
   lake: 'Neon lagoon',
   cave: 'Secret tunnel',
+  grot: 'Ice cavern',
   bldg: 'Hidden floor',
   under: 'Underground',
   city: 'Neon city',
@@ -165,9 +199,9 @@ export const ALLY = '#c9fbff';
 export const AID_COL = '#ff2d3d',
   CHEST_FALL = 1.4;
 
-/** the last sector: beat its boss and you've won. 15 is each boss once (Chris: the thirteen, then Nightfall and the
-    Matriarch). The harder rounds are all still here, the Prime bosses in 16 to 30 and Omega from 31: set this to Infinity to have them back */
-export const END: number = 15;
+/** the last sector: beat its boss and you've won. 18 is each boss once (Chris: the thirteen and the hive's, then Nightfall and the
+    Matriarch). The harder rounds are all still here, the Prime bosses in 19 to 36 and Omega from 37: set this to Infinity to have them back */
+export const END: number = 19;
 
 /** the game is in beta: chosen testers' links turn on test help (game/help.ts), and ?cheat= links work on the live site. Set this to
     false when the beta label comes off */

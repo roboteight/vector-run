@@ -118,5 +118,6 @@ export function drawIronclad(b: Boss, fade: number) {
     slab([[-19, -32], [-10, -34], [-10, -33], [-19, -31]], -30, 30, C, { dark: 0.14, lit: 0.38, bias: 2 });
     for (let x = -26; x <= 26; x += 8.6) m.tube([x, -15, -33], [x, -15, -38 - b.loop * 2], 1.8, 0.1, 5, R, { lit: 0.5, bias: 3 });
   }
+  m.heart();
   m.paint();
 }

@@ -225,5 +225,6 @@ export function drawBastion(b: Boss, fade: number) {
       }
     }
   }
+  m.heart();
   m.paint();
 }

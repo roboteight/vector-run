@@ -40,11 +40,11 @@ function edgeAt(b: Block, u: number) {
 export const STREET = 18;
 /** the sectors (of each round of bosses) that are city nearly all the way, and how run down each is. A city is in one state all
     through: pristine, worn or in ruins, never a mix (Chris) */
-const CITY: Record<number, number> = { 5: 0, 7: 0.42, 10: 0.95 };
+const CITY: Record<number, number> = { 4: 0, 6: 0.42, 10: 0.95 };
 /** the other sectors sure to have a small city somewhere along the way (more of them may) */
-export const smallCity = (n: number) => [2, 4, 6, 8, 9, 11, 13].includes(((n - 1) % BORDER.length) + 1);
+export const smallCity = (n: number) => [2, 3, 5, 7, 8, 16].includes(((n - 1) % BORDER.length) + 1);
 /** the besieged city: more roadblocks than anywhere, two tunnels and two hidden paths */
-export const besieged = (n: number) => ((n - 1) % BORDER.length) + 1 === 5;
+export const besieged = (n: number) => ((n - 1) % BORDER.length) + 1 === 4;
 /** how many roadblocks it has at least */
 export const SIEGE = 3;
 export const isCity = (n: number) => ((n - 1) % BORDER.length) + 1 in CITY;
@@ -177,7 +177,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
     )
       continue;
     const k = L.hops.length,
-      falls = n >= 5 && (k % 2 === 1 || (k === 0 && r() < 0.35));
+      falls = n >= 4 && (k % 2 === 1 || (k === 0 && r() < 0.35));
     L.hops.push({ z: Math.round(z), len: hlen, s: 0, on: 0, ...(falls ? { fall: { s: r() < 0.5 ? (-1 as const) : (1 as const), seed: Math.floor(r() * 1e6) } } : {}) });
     /* (nothing on the rail's own line while it may swing either way) */
     L.deco = L.deco.filter((d) => d.z < z || d.z > z + 235);
@@ -307,7 +307,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
           sd = Math.sign(cx - c0),
           front = sd > 0 ? b.x0 : b.x1;
         if (
-          n >= 5 && b.st !== 4 && b.top > -14 && b.top < 9 && cz - lastGun > Math.max(70, 190 - n * 6) && cz < L.len - 260 && cz > v * 11 && !boss(cz) && r() < 0.8 &&
+          n >= 4 && b.st !== 4 && b.top > -14 && b.top < 9 && cz - lastGun > Math.max(70, 190 - n * 6) && cz < L.len - 260 && cz > v * 11 && !boss(cz) && r() < 0.8 &&
           !near(cz, L.flags.map((f) => f.z), 70)
         ) {
           const kind = (['msl', 'flak', 'art'] as const)[Math.floor(r() * (n > 5 ? 3 : 2))],
@@ -346,7 +346,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
         }
       }
       /* a roadblock across the avenue: two gun posts and the barriers between them */
-      if (!wide && !two && n >= 5 && mid - lastRoad > (besieged(n) ? Math.max(330, L.len / 8) : 560) && C.roads.filter((q) => !q.br).length < 6 && !busy(mid, mid) && lastOver !== mid && (r() < 0.6 || besieged(n)) && free(mid, 60, 60)) {
+      if (!wide && !two && n >= 4 && mid - lastRoad > (besieged(n) ? Math.max(330, L.len / 8) : 560) && C.roads.filter((q) => !q.br).length < 6 && !busy(mid, mid) && lastOver !== mid && (r() < 0.6 || besieged(n)) && free(mid, 60, 60)) {
         lastRoad = mid;
         const hp = 6 + n,
           post = (x: number): CityBit => ({ ct: 1, foe: 1, kind: 'post', x: c0 + x, y: base, z: mid, hp, max: hp, hit: 0, t: 0.6 + Math.abs(x) * 0.1 }),
@@ -369,7 +369,7 @@ export function buildCity(L: Level, seed: number, n: number): City | null {
   L.waves = L.waves.filter((w) => w.type === 'pu' || !lows.some((s) => w.z > s.z - 45 && w.z < s.z + 12));
   L.deco = L.deco.filter((d) => !lows.some((s) => d.z > s.z - 3 && d.z < s.z + s.d + 3));
   /* jumpers: they wait on a roof about your height, then throw themselves at you */
-  if (n >= 5) {
+  if (n >= 4) {
     let last = v * 14;
     const jump: Wave[] = [];
     for (const b of C.blocks) {

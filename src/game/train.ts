@@ -8,6 +8,7 @@
    draws away again. Part-way through, your rail crosses right over it: you climb over its roof and come down on its
    other side. In some sectors you catch up with one from behind instead and work your way
    along it, held beside each car until its weapons are gone, up to the engine. Run out of railway and it pulls away. Drawn by render/train.ts. */
+import { mark } from './goals';
 import { ECOL, H, KINDS, pickSpecial, TYPES, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -47,6 +48,7 @@ export function startTrain() {
   G.train.total = trainLeft();
   const left = G.L.train!.side < 0 ? 'left' : 'right';
   if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Shoot the weapons off every car to reach the engine.');
+  else if (G.L.worms) radio('copilot', `Desert train, on our ${left}! It’s supplying whatever’s out here.`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   popText(W / 2, H * 0.16, 'Armoured train!', TRAIN_COL, 2.4);
   /* its horn */
@@ -158,6 +160,7 @@ function trainDown() {
   G.score += got;
   T.score();
   T.train();
+  mark('train');
   popText(W / 2, H * 0.24, `Train destroyed +${got}`, ECOL.pu, 2.6);
   announce(`Armoured train destroyed. ${got} bonus points.`);
   boom(W / 2 + t.side * 180, H * 0.5, 80, '#ff9a3d', true);
@@ -214,7 +217,8 @@ export function stepTrain(dt: number, on: boolean) {
       t.ph = 'out';
       t.t = 0;
       t.q = [];
-      radio('base', 'Base to Guard Vector One, the train is getting away!', 'It has outrun you. Carry on down the track.');
+      if (G.L.worms) radio('copilot', 'The train’s getting away!', 'Let it go. The worm’s still out here somewhere.');
+      else radio('base', 'Base to Guard Vector One, the train is getting away!', 'It has outrun you. Carry on down the track.');
     }
   } else if (t.ph === 'out') t.z += (G.v + 12 + t.t * 40) * dt;
   else {

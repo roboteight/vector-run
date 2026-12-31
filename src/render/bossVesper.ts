@@ -109,6 +109,7 @@ export function drawVesper(b: Boss, fade: number) {
     for (const z of [-10, -14, -18]) w.tube([0, -0.4, z - 0.7], [0, -0.4, z + 0.7], 2.8, 2.8, 9, R, { dark: 0.12 + hot * 0.3, lit: 0.4 + hot * 0.4, bias: 1.8 });
     if (hot > 0) m.glow(vesperLens(b), 4 + hot * 6, R, 0.25 + hot * 0.4, 3);
   }
+  m.heart();
   m.paint();
 }
 /** the armoured spine down its back, and the two cowls that slide apart as its reactor rises */

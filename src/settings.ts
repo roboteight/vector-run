@@ -24,6 +24,8 @@ export interface Settings {
   radar: boolean;
   /** power meters over big enemies, bandits and damaged obstacles */
   meters: boolean;
+  /** how far off the one thing you're aiming at is, by the reticle */
+  range: boolean;
   /** target markers on bosses, carriers and trains always solid, not only near your aim */
   marks: boolean;
   /** offer a dogfight off the rail when an enemy squadron comes in over open ground */
@@ -78,6 +80,7 @@ export const S: Settings = {
   edgeGlow: true,
   radar: true,
   meters: true,
+  range: true,
   marks: false,
   dogfight: true,
   pilot: 'free',
@@ -171,6 +174,10 @@ export const THEMES: Theme[] = (
     ['Cobalt', '#4d7dff', '#ff4f9a'],
     ['Amber', '#ffaa2e', '#ff3b3b'],
     ['Silver', '#d6deea', '#4d7dff'],
+    /* (only the Ice caves: the red that fell to their sector looked wrong on ice) */
+    ['Glacier', '#8f8aff', '#6f78ff'],
+    /* (only the Hive city: old bone, so the hive's own stand out against it) */
+    ['Marrow', '#bdb48c', '#8a4fd8'],
   ] as const
 ).map(([name, a, b]) => {
   const c = hx(a),
@@ -183,6 +190,6 @@ export const THEMES: Theme[] = (
     haze: [sh(c, 0.35), sh(c, 0.11)],
   };
 });
-export const THM = () => THEMES[((G ? G.sector : 1) - 1) % THEMES.length];
+export const THM = () => THEMES[G?.L?.pas ? { dunes: 1, moon: 2, hive: 3, home: 2 }[G.L.pas.to] : G?.L?.cav ? 4 : G?.L?.hive ? 5 : ((G ? G.sector : 1) - 1) % 4];
 /** the four line shades for the landscape, near to far */
 export const P = () => (S.pal === 'bone' ? PAL.bone : THM().line);

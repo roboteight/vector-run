@@ -1,12 +1,17 @@
 /* Procedural sectors: zones of landscape, tunnel forks, enemy waves, scenery and checkpoint flags. */
+import { dunes, isDunes } from './dunes';
+import { caves, isCaves } from './caves';
+import { hive, isCityOfBone } from './hive';
+import { passage, type PassTo } from './passage';
+import { isMoon, moon } from './moon';
 import { BLW, KINDS, pickSpecial, SP } from '../config';
 import type { Biome, Deco, EnemyType, Extra, GroundType, Level, Pylon, Tower, V2, Wave } from '../types';
 import { FLEET, placeFleet, placeLagoonBoats } from './ocean';
 import { rng } from './rng';
-import { crossing, FL, LC, OPEN_SKY, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
+import { isPipe, crossing, FL, LC, OPEN_SKY, railSide, SECRET_LOBBY, SECRET_RAMP, zoneAt } from './track';
 import { makeGate } from './gate';
 import { BDEF, BORDER } from '../game/bossShape';
-import { IRON_VIEW, type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
+import { IRON_VIEW, WIDOW_VIEW, type Battle, battleOf, battles, broken, carrierRoom, extrasOf, isDry, LIGHT, lulls, RULES, secondsOf, SKY, spdOf } from './rules';
 import { orbsIn } from './orbs';
 import { isKraken, krakGood, placeKraks } from './kraks';
 import { crashAt } from './crash';
@@ -22,9 +27,19 @@ const TRAIN_ON = 500,
 
 /** a sector's layout, always the same for a seed: the first one tried that keeps to every rule in rules.ts (or, should
     none of them, the one that comes closest) */
+/** a flight between two worlds, before sector n */
+export const flight = (n: number, to: PassTo) => passage(build(1, 3, null, [], true), 1, n, to);
 export function level(seed: number, n: number, sky = false): Level {
   if (!sky && (isOrbit(n) || isArkIn(n))) return orbital(build(seed, 3, null, [], true), seed, n);
+  if (!sky && isMoon(n)) return moon(build(seed, 3, null, [], true), seed, n);
+  if (!sky && isCaves(n)) return caves(build(seed, 3, null, [], true), seed, n);
+  if (!sky && isCityOfBone(n)) return hive(build(seed, 3, null, [], true), seed, n);
+  if (!sky && isDunes(n)) return dunes(build(seed, 3, null, [], true), seed, n);
   const L = pickLevel(seed, n, sky);
+  /* (over water the hidden way in is a great open pipe, and it's a pipe all the way: no building's lobby) */
+  for (const s of L.secrets) if (isPipe(s)) for (const q of L.zones) if (q.z0 >= s.c0 - 80 && q.z0 < s.c0 + s.len) q.b = 'tube';
+  /* (no skybridges across the Hydra or the Vesper coming in) */
+  if (!sky && L.city && ['hydra', 'vesper', 'stormcrow'].includes(BORDER[(n - 1) % BORDER.length])) L.city.spans = L.city.spans.filter((s) => s.z < L.len - spdOf(n) * 12.5);
   if (!sky) {
     L.orbs = orbsIn(L, n);
     placeLagoonBoats(L, seed, n, spdOf(n));
@@ -94,7 +109,7 @@ function pickLevel(seed: number, n: number, sky: boolean): Level {
     least = Infinity;
   const ex = extrasOf(seed, n),
     /* (the Kraken's sector has enough going on without a convoy, and one would hide the Ironclad coming in) */
-    con = !sky && !isKraken(n) && BORDER[(n - 1) % BORDER.length] !== 'ironclad' && convoyIn(seed, n);
+    con = !sky && !isKraken(n) && !['ironclad', 'widow'].includes(BORDER[(n - 1) % BORDER.length]) && convoyIn(seed, n);
   /** good, but its convoy lost its road to something else: kept in case no other layout has room */
   let spare: Level | null = null;
   const wantBr = con && bridgeIn(seed, n);
@@ -168,7 +183,10 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     extras,
     ...(sky ? { sky: 1 as const } : {}),
     ...(!sky && BORDER[(n - 1) % BORDER.length] === 'ironclad' ? { tail: Math.round(v * IRON_VIEW) } : {}),
+    ...(!sky && BORDER[(n - 1) % BORDER.length] === 'widow' ? { tail: Math.round(v * WIDOW_VIEW) } : {}),
     ...(!sky && BORDER[(n - 1) % BORDER.length] === 'bastion' ? { tail: Math.round(v * 13) } : {}),
+    /* (open ground to see them come in over) */
+    ...(!sky && ['maw', 'reaper'].includes(BORDER[(n - 1) % BORDER.length]) ? { tail: Math.round(v * 14) } : {}),
   };
   const extra = (e: Extra) => extras.includes(e),
     town = isCity(n);
@@ -421,8 +439,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     const sr = rng(seed + n * 7919 + 404),
       inFork = (z: number, pad: number) => L.forks.some((fk) => z > fk.zc - pad && z < fk.zc + FL + pad),
       cands: { z: number; side: -1 | 1; surf: Biome }[] = [];
-    /* any wall can hide one (rock, a tube or hall wall, or a building standing beside the open range or on a
-       lagoon's shore), never in a fork, with no fork between it and the hard part it skips, and with room for
+    /* any wall can hide one (rock, a tube or hall wall, or a building standing beside the open range), never in a fork, with no fork between it and the hard part it skips, and with room for
        that hard part before the boss */
     const forkIn = (z0: number, z1: number) => L.forks.some((fk) => z1 > fk.zc - 50 && z0 < fk.zc + FL + 20);
     /* (nor in a wall that drops away for a crossing between valleys, or coming out into one) */
@@ -827,7 +844,8 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     delete L.flight;
   }
   shape(L, n, v, hard);
-  L.hush = L.tail ?? (L.sea ? Math.round(v * 14) : undefined);
+  /* (the Widow's walk is a long one: only the last part of it is kept quiet) */
+  L.hush = BORDER[(n - 1) % BORDER.length] === 'widow' && !L.sky ? Math.round(v * 15) : !L.sky && ['hydra', 'vesper', 'stormcrow'].includes(BORDER[(n - 1) % BORDER.length]) ? Math.round(v * 13) : L.tail ?? (L.sea ? Math.round(v * 14) : undefined);
   if (L.hush) {
     /* (and nothing else going on while it does: just a few light enemies) */
     const z0 = L.len - L.hush,
@@ -845,6 +863,10 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     if (L.sea)
       for (const [i, w] of L.waves.entries())
         if (w.z > z0 - v * 9 && !['pu', 'orb', 'grub', 'imp', 'wisp'].includes(w.type)) L.waves[i] = { z: w.z, type: i % 2 ? 'wisp' : 'grub', offs: [[-6, 1], [0, 3], [6, 1]] };
+    /* (nor a dragon, a worm or a pack of fighters still hanging about as the Maw or the Reaper comes in) */
+    if (['maw', 'reaper'].includes(BORDER[(n - 1) % BORDER.length]))
+      for (const [i, w] of L.waves.entries())
+        if (w.z > z0 - v * 6 && !['pu', 'orb', 'grub', 'wisp'].includes(w.type)) L.waves[i] = { z: w.z, type: i % 2 ? 'wisp' : 'grub', offs: [[-6, 1], [6, 1]] };
     L.gates = L.gates.filter((g) => by(g.z));
     L.towers = L.towers.filter((t) => by(t.z));
     L.allies = L.allies.filter((z) => by(z + v * 12));

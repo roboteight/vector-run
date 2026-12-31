@@ -12,6 +12,7 @@ import { beamAt } from './beam';
 import { bLocal, bWorld, levAim, look } from './bossShape';
 import { shootAt } from './combat';
 import { ramming, startRam } from './gunship';
+import { vesperBend } from './towers';
 import { isVGun, TILT, V_LASER, vesperArc, vesperLens, VESPER_POS } from './vesperShape';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
@@ -71,8 +72,10 @@ export function vesperFly(b: Boss, f: AirFight, dt: number): number {
     /* (while the rotors tip it hangs there) */
     sp = still || ((b.dash ?? 0) > 0 && !flying) ? 0 : flying ? FLY : SLIDE,
     k = ease(flying ? 1.7 : 1.1);
-  v[0] += ((gx / gd) * sp - v[0]) * k;
-  v[1] += ((gz / gd) * sp - v[1]) * k;
+  /* (between the towers, if it can) */
+  const bend = still ? [0, 0] : vesperBend(at, [(gx / gd) * sp, (gz / gd) * sp], b.hgt);
+  v[0] += ((gx / gd) * sp + bend[0] - v[0]) * k;
+  v[1] += ((gz / gd) * sp + bend[1] - v[1]) * k;
   const x = at[0] + v[0] * dt - f.c[0],
     z = at[1] + v[1] * dt - f.c[2],
     most = Math.min(1, 250 / (Math.hypot(x, z) || 1));
@@ -95,8 +98,18 @@ export function vesperFly(b: Boss, f: AirFight, dt: number): number {
     b.roll += dt * 0.12;
     return b.hgt;
   }
-  const h = 32 + Math.sin(b.t * 0.4) * (PS.calm ? 3 : 9);
-  return (b.hgt = (b.hgt ?? h) + (h - (b.hgt ?? h)) * ease(1.6));
+  /* over a city it takes the fight up over the rooftops and back down to the streets, in turn */
+  if (f.towers && !still && !flying && (b.lvT = (b.lvT ?? 15) - dt) <= 0) {
+    b.lvT = 17 + Math.random() * 5;
+    b.top = b.top ? undefined : 1;
+    popText(W / 2, H * 0.2, b.top ? 'Climbing over the rooftops!' : 'Diving to the streets!', look.core, 1.8);
+    announce(b.top ? `${look.name} is climbing over the rooftops.` : `${look.name} is diving back down to the streets.`);
+  }
+  const h = (f.towers ? (b.top ? 146 : 27) : 32) + Math.sin(b.t * 0.4) * (PS.calm ? 3 : f.towers ? 4 : 9),
+    was = b.hgt ?? h,
+    rise = (h - was) * ease(1.6);
+  /* (never faster than you can comfortably follow) */
+  return (b.hgt = was + (f.towers ? clamp(rise, -15 * dt, 15 * dt) : rise));
 }
 
 /** can weapon i be brought to bear on you now */

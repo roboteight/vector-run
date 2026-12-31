@@ -1,5 +1,7 @@
 /* Starting runs and sectors, and checkpoints (three to six gold gates a sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { backGoals } from './goals';
+import { backTally, newTally } from './tally';
 import { $ } from '../dom';
 import { artAt } from './artillery';
 import { spdOf } from '../level/rules';
@@ -11,20 +13,23 @@ import { clearHint } from '../ui/hints';
 import { newTrack } from './trophies';
 import { hideRevolver } from '../ui/revolver';
 import { AMMO, ECOL, END, H, W, SPECIALS } from '../config';
-import { level } from '../level/generate';
+import { lockedSeed } from '../level/locked';
+import { flight, level } from '../level/generate';
 import { popText } from '../render/fx';
+import { passageTo, passSector, type PassTo } from '../level/passage';
+import { isPipe } from '../level/track';
 import { G, setG } from '../state';
 import type { Checkpoint, Level } from '../types';
 import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
 import { noSpecials } from './special';
 import { maxShield } from './upgrades';
-import { tourSector, tourSeed, waveIs } from './tour';
+import { tourSector, waveIs } from './tour';
 
 const CP_KEY = 'vector-run-checkpoint';
 export const saveCp = (c: Checkpoint) => {
   try {
-    localStorage.setItem(CP_KEY, JSON.stringify(c));
+    localStorage.setItem(CP_KEY, JSON.stringify({ ...c, v: 5 }));
   } catch {
     /* storage blocked */
   }
@@ -32,6 +37,14 @@ export const saveCp = (c: Checkpoint) => {
 export const loadCp = (): Checkpoint | null => {
   try {
     const c: Checkpoint | null = JSON.parse(localStorage.getItem(CP_KEY) || localStorage.getItem('rail-shooter-checkpoint') || 'null');
+    /* (one from before the Dune sea came in as sector 11: the same boss's sector, from its start) */
+    if (c && !c.v && c.sector > 10) Object.assign(c, { sector: c.sector + 1, z: 0, n: 0, of: 0, boss: false, start: true, v: 2 });
+    /* (and one from before the Frozen moon came in as sector 12) */
+    if (c && (c.v ?? 0) < 3 && c.sector > 11) Object.assign(c, { sector: c.sector + 1, z: 0, n: 0, of: 0, boss: false, start: true });
+    /* (and one from before the Ice caves came in as sector 13) */
+    if (c && (c.v ?? 0) < 4 && c.sector > 12) Object.assign(c, { sector: c.sector + 1, z: 0, n: 0, of: 0, boss: false, start: true });
+    /* (and one from before the Hive city came in as sector 14) */
+    if (c && (c.v ?? 0) < 5 && c.sector > 13) Object.assign(c, { sector: c.sector + 1, z: 0, n: 0, of: 0, boss: false, start: true });
     /* (one from past the end, before the game had one) */
     return c && c.sector > END ? null : c;
   } catch {
@@ -50,12 +63,14 @@ export const clearCp = () => {
 /** a dev link's setting (?boss=leviathan&cheat=unstoppable,armed), forgiving a second ? in place of & */
 export const devParam = (k: string) => new URLSearchParams(location.search.replace(/\?/g, '&')).get(k);
 /** dev only: the sector each of these links starts in, unless it names one */
-const DEV_AT = { art: 5, convoy: 10, road: 5, valley: 11, slide: 2, orb: 8, krak: 11, crash: 5, bridge: 9, ocean: 12 };
+const DEV_AT = { art: 7, convoy: 10, road: 4, valley: 15, slide: 15, orb: 7, hydra: 4, maw: 2, reap: 3, vesp: 6, crow: 10, krak: 15, crash: 4, bridge: 5, ocean: 16, pipe: 8, worm: 11, ice: 12, cave: 13 };
 /** dev only: the first wave of an enemy that no carrier's dogfight, nor the boss, nor the train would cut short */
 const meetAt = (L: Level, k: string, any = false) =>
   L.waves.findIndex((w) => waveIs(w, k) && w.z > 150 && !(L.train && w.z > L.train.z - 350 && w.z < L.train.end + 200) && (any || (w.z < L.len - 500 && !L.carriers.some((c) => c > w.z - 500 && c < w.z + 350))));
 /** dev only: the first seed from this one whose layout has everything the link asks for */
-function devSeed(seed: number, n: number, sky: boolean) {
+function devSeed(seed: number, n: number, sky: boolean): number | null {
+  const own = lockedSeed(n, sky);
+  if (devParam('seed')) return Number(devParam('seed'));
   const asks: [string, (L: Level) => unknown][] = [
     ['convoy', (L) => L.convoy && !L.convoy.br],
     ['bridge', (L) => L.convoy?.br],
@@ -70,7 +85,9 @@ function devSeed(seed: number, n: number, sky: boolean) {
     ['orb', (L) => L.orbs?.some((o) => o.kind === 'chase')],
   ];
   const on = asks.filter(([k]) => devParam(k));
-  if (!on.length) return seed;
+  if (!on.length) return null;
+  /* (the sector's own layout, if that has it) */
+  if (own != null && on.every(([, has]) => has(level(own, n, sky)))) return own;
   for (let i = 0; i < 150; i++) {
     const L = level(seed + i, n, sky);
     if (on.every(([, has]) => has(L))) return seed + i;
@@ -79,7 +96,7 @@ function devSeed(seed: number, n: number, sky: boolean) {
   const k = devParam('meet');
   if (k) for (let i = 0; i < 150; i++) if (meetAt(level(seed + i, n, sky), k, true) >= 0) return seed + i;
   popText(W / 2, H * 0.3, `Sector ${n} never has that: try another`, '#ffd23d', 6);
-  return seed;
+  return null;
 }
 export function makeRun(
   seed: number,
@@ -90,6 +107,7 @@ export function makeRun(
   bombs = 1,
   tier = 1,
   sky = false,
+  endless?: number,
 ) {
   const first = sector === 1;
   /* dev only: ?mk=3 starts a fresh run with that Mark of cannon, for looking at the models */
@@ -102,24 +120,30 @@ export function makeRun(
     bi = devBoss ? BORDER.indexOf(devBoss as BossKind) : -1;
   /* (and &prime=1 for its Prime version) */
   if (bi >= 0) sector = bi + 1 + (devParam('prime') ? BORDER.length : 0);
+  /* dev only: ?pas=dunes|moon|hive|home starts with that flight between worlds (&at=belt|end for later in it) */
+  const pd = import.meta.env.DEV && first ? (devParam('pas') as PassTo | null) : null;
+  if (pd === 'dunes' || pd === 'moon' || pd === 'hive' || pd === 'home') {
+    sector = passSector(pd);
+    via = pd;
+  }
   /* dev only: ?sector=7 starts a fresh run at the start of that sector */
   const devSector = import.meta.env.DEV && sector === 1 ? Number(devParam('sector')) : 0;
   if (devSector >= 1 && devSector <= 99) sector = Math.floor(devSector);
   else if (import.meta.env.DEV && sector === 1 && devParam('train')) sector = 2;
-  else if (import.meta.env.DEV && sector === 1 && devParam('city')) sector = 5;
+  else if (import.meta.env.DEV && sector === 1 && devParam('city')) sector = 4;
   else if (import.meta.env.DEV && sector === 1) sector = Number(Object.entries(DEV_AT).find(([k]) => devParam(k))?.[1] ?? 1);
   /* dev only: ?free=1 goes through whatever isn't ticked on the play-anything page yet */
   if (import.meta.env.DEV && first && live && !sky && devParam('free')) {
     sector = tourSector(0);
-    seed = tourSeed(seed, sector);
   }
   /* dev only: a link that asks for something always gets a layout that has it */
-  if (import.meta.env.DEV && first) seed = devSeed(seed, sector, sky || devParam('dogfight') != null);
+  if (import.meta.env.DEV && first) lay = devSeed(seed, sector, sky || devParam('dogfight') != null);
   clearHint();
   hideRevolver();
   setG({
     /* (dev only: a ?dogfight= link always gets the open layout too) */
     sky: sky || (import.meta.env.DEV && devParam('dogfight') != null),
+    endless,
     seed,
     sector,
     score,
@@ -230,6 +254,13 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
+  /* dev only: ?hive=ribs|door|chase|door3|end starts just before that part of the Hive city */
+  if (import.meta.env.DEV && devParam('hive') && G.L.hive) {
+    const z = G.v * ({ ribs: 4, door: 21, street: 32, chase: 81, door3: 111, end: 136 }[devParam('hive')!] ?? 4);
+    G.z = z;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > z + 60));
+    for (const f of G.L.flags) if (f.z < z) f.hit = 1;
+  }
   /* dev only: ?orb=1 starts just before the first time the Gyre rolls past close to you (?orb=far: far off) */
   if (import.meta.env.DEV && devParam('orb')) {
     const o = G.L.orbs?.find((q) => q.kind === (devParam('orb') === 'far' ? 'far' : 'chase'));
@@ -238,6 +269,46 @@ export function makeRun(
       G.z = o.z - G.v * 2;
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
+  }
+  if (import.meta.env.DEV && G.L.pas && devParam('at')) {
+    G.z = devParam('at') === 'end' ? G.L.pas.belt[1] - G.v * 2 : G.L.pas.belt[0] - G.v * 2;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+    for (const f of G.L.flags) if (f.z < G.z) f.hit = 1;
+  }
+  /* dev only: ?pipe=1 starts a few seconds before the giant pipe in the water, in sector 5 or another with one */
+  if (import.meta.env.DEV && devParam('pipe')) {
+    const q = G.L.secrets.find(isPipe);
+    if (q) {
+      G.z = q.z - G.v * 7;
+      G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+      for (const f of G.L.flags) if (f.z < G.z) f.hit = 1;
+      for (const o of G.L.secrets) if (o.z < G.z) o.done = 1;
+      setTimeout(() => popText(W / 2, H * 0.3, `Giant pipe coming up on the ${q.side < 0 ? 'left' : 'right'}: hold ${q.side < 0 ? 'left' : 'right'} to fly in`, '#ffd23d', 7), 300);
+    }
+  }
+  /* dev only: ?ice=cross|end starts just before the Icebreaker crosses, or the fight on the Frozen moon */
+  if (import.meta.env.DEV && devParam('cave') && G.L.cav) {
+    /* (the Ice caves from the first cavern, the second, the cave-in, or the lake) */
+    const z = G.v * ({ first: 9, two: 51, fall: 82, end: 134 }[devParam('cave')!] ?? 9);
+    G.z = z;
+    while (G.wi < G.L.waves.length && G.L.waves[G.wi].z < z + 60) G.wi++;
+    for (const f of G.L.flags) if (f.z < z) f.hit = 1;
+  }
+  if (import.meta.env.DEV && devParam('ice') && G.L.moon) {
+    const k = devParam('ice')!,
+      M = G.L.moon,
+      z = k === 'end' ? G.L.len - G.v * 15 : M.cross - G.v * 2;
+    G.z = z;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
+  /* dev only: ?worm=far|swim|leap|maw starts just before the worm's next visit in the Dune sea (?worm=end: just before its fight) */
+  if (import.meta.env.DEV && devParam('worm') && G.L.worms) {
+    const k = devParam('worm'),
+      o = G.L.worms.find((q) => q.kind === k),
+      z = k === 'end' ? G.L.len - G.v * 12 : k === 'bore' ? G.L.bore![0] - G.v * 5 : (o ?? G.L.worms[0]).z - G.v * 2;
+    for (const q of G.L.worms) if (q.z < z) q.done = 1;
+    G.z = z;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
   /* dev only: ?krak=1 starts just before the Kraken's shadow first goes by (?krak=smash: before it comes up) */
   if (import.meta.env.DEV && devParam('krak')) {
@@ -248,8 +319,8 @@ export function makeRun(
       G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
     }
   }
-  /* dev only: ?widow=1 starts just before the Widow comes into sight (with ?sector=3; ?march=1, the Bastion; ?rise=1, the Leviathan) */
-  if (import.meta.env.DEV && (devParam('widow') || devParam('iron') || devParam('march') || devParam('rise'))) {
+  /* dev only: ?widow=1 starts just before the Widow comes into sight (with ?sector=9; ?march=1, the Bastion; ?rise=1, the Leviathan) */
+  if (import.meta.env.DEV && (devParam('widow') || devParam('iron') || devParam('march') || devParam('rise') || devParam('hydra') || devParam('maw') || devParam('reap') || devParam('vesp') || devParam('crow'))) {
     G.z = Math.max(G.z, G.L.len - G.v * 22);
     G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
@@ -281,7 +352,30 @@ export function makeRun(
 }
 
 /** build the current sector's level; each sector is 10% faster, up to 2.2×, and starts with at least 2 novas */
-export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
+/** the layout to use next in place of the sector's own: a checkpoint's, or one a dev link asks for */
+let lay: number | null = null;
+/** the flight to make next, before the sector itself */
+let via: PassTo | null = null;
+export const flyTo = (to: PassTo | null) => void (via = to);
+function layout(): Level {
+  if (via) {
+    const to = via;
+    via = null;
+    lay = null;
+    /* (the same every time, as the sectors are) */
+    const L = flight(G.sector, to);
+    L.seed = 1;
+    return L;
+  }
+  const s = lay ?? (G.endless ? null : lockedSeed(G.sector, G.sky)) ?? G.seed;
+  lay = null;
+  const L = level(s, G.sector, G.sky);
+  L.seed = s;
+  /* (Endless mode has no checkpoints, so no rings for them either) */
+  if (G.endless) L.flags = [];
+  return L;
+}
+export function enter(L: Level = layout()) {
   Object.assign(G, {
     L,
     fin: null,
@@ -289,6 +383,8 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
     wi: 0,
     packs: [],
     pi: 0,
+    tly: newTally(),
+    gl: {},
     sideZ: 260 + Math.random() * 200,
     midDone: 0,
     train: null,
@@ -325,7 +421,7 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   G.lift = 0;
   G.dy = 0;
   G.flo = [0, 0];
-  if (G.tr) G.tr.hit = false;
+  if (G.tr) (G.tr.hit = false), (G.tr.pace = 9);
   G.ms = [];
   G.lz = 0;
   G.jet = null;
@@ -343,6 +439,8 @@ export function enter(L: Level = level(G.seed, G.sector, G.sky)) {
   G.con = null;
   G.esc = null;
   G.orb = null;
+  G.wrm = null;
+  G.wormOff = [];
   G.kr = null;
   G.wid = null;
   G.wrk = null;
@@ -378,6 +476,7 @@ export const gear = () => ({
   air: G.air,
   airK: G.airK,
   sats: G.sats,
+  ...(G.wormOff?.length && G.L.worms ? { worm: [...G.wormOff] } : {}),
   unstop: !!G.unstop,
   loaded: !!G.loaded,
   helped: !!G.helped,
@@ -386,10 +485,11 @@ export const gear = () => ({
 
 /** the boss is down: the start of the next sector becomes the checkpoint, so dying there never means
     fighting that boss again */
-export function sectorCp() {
+export function sectorCp(sector = G.sector + 1, landed = false) {
   G.cp = {
     seed: G.seed,
-    sector: G.sector + 1,
+    sector,
+    ...(landed ? { landed } : {}),
     ...gear(),
     z: 0,
     n: 0,
@@ -402,7 +502,7 @@ export function sectorCp() {
 
 /** what to call a checkpoint in menus and messages */
 export const cpName = (c: Checkpoint) =>
-  c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
+  c.pas ? 'the asteroid belt' : c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
 
 /** a checkpoint without the cheats it was saved with. Unlimited ammo takes its guns and specials with it */
 export const uncheated = (c: Checkpoint): Checkpoint => ({
@@ -414,12 +514,17 @@ export const uncheated = (c: Checkpoint): Checkpoint => ({
 });
 /** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, with every shield */
 export function fromCp(c: Checkpoint) {
+  /* (part-way through a sector, it has to be the layout it was saved in) */
+  lay = c.start ? null : (c.lay ?? c.seed);
+  via = c.pas ?? (c.start && !c.landed ? passageTo(c.sector) : null);
   makeRun(c.seed, c.sector, c.score, 5, true, c.bombs ?? 1, c.tier || 1);
+  if (G.tr) G.tr.pace = c.start ? 9 : (c.pace ?? 0);
   G.up = { ...c.up };
   G.ammo = c.ammo ?? G.ammo;
   G.air = c.air ?? 0;
   G.airK = c.airK ?? 0;
   G.sats = c.sats ?? 1;
+  G.wormOff = [...(c.worm ?? [])];
   G.unstop = c.unstop;
   G.loaded = c.loaded;
   G.helped = c.helped;
@@ -431,6 +536,8 @@ export function fromCp(c: Checkpoint) {
   G.cp = c;
   /* a retry doesn't count toward Iron run, and the sector so far doesn't count toward Untouchable */
   G.tr = { ...G.tr!, cp: true, hit: true, cheat: !!c.cheat };
+  if (!c.start) backTally(c.tly);
+  if (!c.start) backGoals(c.gl, c.boss);
   G.z = c.z;
   /* (a checkpoint saved when this sector was laid out differently: the nearest one there is now) */
   if (!c.start && !G.L.flags.some((f) => f.z === c.z)) {

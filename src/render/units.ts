@@ -5,13 +5,16 @@ import type { UnitType, V3 } from '../types';
 import { skin } from './bossGunship';
 import { dets, louvres, piping, seams, Solid } from './solid';
 import { tyre } from './tyre';
+import { XENO } from './xenoCraft';
 
 const STEEL = '#8fa0ae',
   HOT = '#ff9a3d',
   TAU = 6.2832;
-export const UNIT_COL: Record<UnitType, string> = { lifter: '#a4d65e', hornet: '#ffe03d', vortex: '#c58bff', rook: '#ff7d6e' };
+export const UNIT_COL: Record<UnitType, string> = { lifter: '#a4d65e', hornet: '#ffe03d', vortex: '#c58bff', rook: '#ff7d6e', sandwasp: '#ffb347', carrion: '#f0934e', frostmoth: '#b7a8ff', shard: '#9fb0ff' };
 /** how big each is drawn: you're about 11 across and 12 long */
-const SIZE: Record<UnitType, number> = { lifter: 2.5, hornet: 1.07, vortex: 1.25, rook: 0.42 };
+const SIZE: Record<UnitType, number> = { lifter: 2.5, hornet: 1.07, vortex: 1.25, rook: 0.42, sandwasp: 1.6, carrion: 1.9, frostmoth: 1.9, shard: 1.6 };
+/** the hive's planes (xenoCraft.ts) are made facing +z */
+const hive = (id: 'sandwasp' | 'carrion' | 'frostmoth' | 'shard') => (m: Solid, t: number) => XENO[id].draw(m.sub((p) => [-p[0], p[1], -p[2]]), t, { fine: 2 });
 
 /** at a place in the world, along its heading; w (0 to 1) is how far it has wound up its attack */
 export function drawUnit(type: UnitType, at: V3, bank: number, t: number, hit: boolean, yaw = 0, pitch = 0, w = 0) {
@@ -24,7 +27,7 @@ export function drawUnit(type: UnitType, at: V3, bank: number, t: number, hit: b
         Z = -y * sp + z * cp;
       return [at[0] + x * cy + Z * sy, at[1] + y * cp + z * sp, at[2] - x * sy + Z * cy];
     }, hit);
-  ({ lifter, hornet, vortex, rook })[type](m, PS.calm ? 0.6 : t, w, UNIT_COL[type]);
+  ({ lifter, hornet, vortex, rook, sandwasp: hive('sandwasp'), carrion: hive('carrion'), frostmoth: hive('frostmoth'), shard: hive('shard') })[type](m, PS.calm ? 0.6 : t, w, UNIT_COL[type]);
   m.paint();
 }
 /** a turning rotor: hub, blades and the faint disc they sweep */

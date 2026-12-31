@@ -21,12 +21,12 @@ import { heightOf, isLeg, isTurret, spiderMuzzle, legAt, LEGS_TO_FALL, LIES, res
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const RANGE = 90,
-  WALK = 8,
-  TURN = 0.11,
+  WALK = 11,
+  TURN = 0.15,
   DRAG = 0.2,
   /** a foot this far from where it should rest takes a step, lasting this long, this high */
   STRETCH = 17,
-  STEP_T = 0.95,
+  STEP_T = 0.75,
   LIFT = 17,
   /** how long its missile turrets take to rise */
   RISE = 2.4;
@@ -307,21 +307,21 @@ function legGuns(b: Boss, f: AirFight, dt: number) {
     g.el = (g.el ?? 0) + (clamp(Math.atan2(q[1] - o[1], Math.hypot(q[0] - o[0], q[2] - o[2])), -0.9, 1.1) - (g.el ?? 0)) * Math.min(1, dt * 4);
     g.spn = (g.spn ?? 0) + dt * ((g.lock ?? 0) > b.t ? 26 : 1);
   }
-  /* (never over the top of its laser, a pounce or a fall) */
-  if (b.lz || b.ram || b.air || b.crip === 'fall') return;
+  /* (a burst as its laser charges, to keep you moving, but never as the beam sweeps, nor over a pounce or a fall) */
+  if (b.lz === 'fire' || b.ram || b.air || b.crip === 'fall') return;
   b.kgT = (b.kgT ?? 6) - dt;
   if (b.kgT > 0) return;
-  b.kgT = (b.loop ? 4.5 : 6) + Math.random() * 2;
+  b.kgT = (b.loop ? 3.6 : 4.4) + Math.random() * 1.6;
   const far = (g: BossSeg) => {
     const o = spiderPos(g.i, b);
     return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]);
   };
   legs
     .sort((u, v) => far(u) - far(v))
-    .slice(0, b.loop + 1)
+    .slice(0, b.loop + 2)
     .forEach((g, j) => {
       const at = b.t + 0.6 + j * 0.35,
-        n = b.loop ? 14 : 10,
+        n = b.loop ? 14 : 12,
         dir = Math.random() < 0.5 ? -1 : 1;
       g.lock = at + n * 0.075 + 0.3;
       for (let k = 0; k < n; k++) (b.rip ??= []).push({ at: at + k * 0.075, i: g.i, k, sp: dir * ((k / (n - 1)) * 2 - 1) * 14 });
@@ -347,6 +347,7 @@ function laser(b: Boss, f: AirFight, dt: number) {
     if (b.lzN > 0) return;
     b.lz = 'aim';
     b.lzT = 0;
+    b.kgT = Math.min(b.kgT ?? 6, 0.2);
     popText(W / 2, H * 0.2, 'Belly laser!', look.core, 1.8);
     announce(`${look.name} is charging the laser under its belly. Get ready to dodge.`);
     tone(300, 1400, 1.9, 'sawtooth', 0.05);
@@ -371,7 +372,7 @@ function laser(b: Boss, f: AirFight, dt: number) {
   for (let k = Math.floor(was / 1.6); k < Math.floor(b.lzS / 1.6); k++) shootAt(at, 0, 0.3, 0, { tr: true, quiet: true }, beamAt(b, at));
   if (b.lzT >= 1.8) {
     b.lz = undefined;
-    b.lzN = 10 + Math.random() * 5;
+    b.lzN = 8 + Math.random() * 3;
   }
 }
 

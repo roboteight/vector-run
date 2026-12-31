@@ -216,6 +216,7 @@ export function drawSpider(b: Boss, fade: number) {
     w.tube([0, 0, -7], [0, 0, -3], 2.2, 1.7, 9, R, { dark: 0.2 + hot * 0.4, lit: 0.45, bias: 1 });
     if (hot > 0) m.glow(spiderLens(b), 4 + hot * 6, R, 0.25 + hot * 0.45, 3);
   }
+  m.heart();
   m.paint();
   /* legs on the ground: each drops from where it was hit */
   if (b.wreck?.length) {

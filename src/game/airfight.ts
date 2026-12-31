@@ -10,6 +10,10 @@
    In VR the offer and the steering are the headset's own (vr/vr.ts): you steer with a thumbstick, so the reticle
    only aims; the view stays level and eases after your craft's nose, turns are gentler, and the trip back to the rail
    happens in the dark, all for comfort. */
+import { mark } from './goals';
+import { raiseTowers, ringClear, roundTower, stepTowers, towerPush, towerStops } from './towers';
+import { takeAll } from './drops';
+import { isHive } from '../level/moon';
 import { atSea } from '../level/ocean';
 import { isPlane, isUnit, planeName, planeSpd, wantLifter } from './fliers';
 import { heldStep, krakenHolds } from './kraken';
@@ -199,7 +203,8 @@ function fly(a: AirPilot, t: V3, turn: number, climb: number, dt: number) {
   const ty = clamp(t[1], f.floor + 10, f.ceil - 10),
     wy = Math.atan2(tx - a.x, tz - a.z),
     wp = clamp(Math.atan2(ty - a.y, Math.hypot(dx, dz)), -0.6, 0.6),
-    dyw = wrap(wy - a.yaw);
+    bend = roundTower(a),
+    dyw = bend ? bend * 1.4 : wrap(wy - a.yaw);
   /* (in VR everyone turns more gently, so you can keep up without your view whipping round) */
   const yours = f.tgt?.ap === a,
     most = !vr.on ? turn : Math.min(turn * VR_FOE, yours ? VR_PREY : 9);
@@ -208,6 +213,10 @@ function fly(a: AirPilot, t: V3, turn: number, climb: number, dt: number) {
   a.bank += (clamp(-dyw * 1.3, -1.1, 1.1) - a.bank) * Math.min(1, dt * 3);
   move(a, dt);
   a.y = clamp(a.y, f.floor + 2, f.ceil);
+  if (f.towers) {
+    const p = at(a);
+    if (towerPush(p, 4) != null) [a.x, a.y, a.z] = p;
+  }
 }
 /** a point somewhere in the arena, not too far from you, for a bandit to circle or break away to (the arena is
     wide, and the fight stays round you) */
@@ -248,6 +257,8 @@ function enter() {
   /* (up in orbit there's nothing below you at all, and in the Ark it's the floor of the reactor hall) */
   f.space = wet === 'space';
   f.hall = wet === 'bay';
+  /* (and in the Ice caves the biggest cavern of all, with a roof on it) */
+  f.grot = !!G.L.cav;
   if (f.space) f.ground = Y(z0) - 150;
   if (f.hall) f.ground = Y(z0) - 80;
   f.floor = f.ground + FLOOR;
@@ -318,8 +329,9 @@ function enter() {
   /* (now and then a transport has come with them, well back) */
   if (!f.bs && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
   /* your Guard squadron comes with you */
-  /* (all but in the Ark Citadel: they're holding outside) */
-  for (const s of f.hall ? [] : [...(G.dog?.ships ?? []), ...(G.wing?.ships ?? []).map((w, i) => ({ ...w, seed: i * 2.3 + 1, down: undefined }))].slice(0, SQUAD))
+  /* (all but in the Ark Citadel, where they're holding outside, and on the hive's worlds, where nobody followed you) */
+  const alone = f.hall || isHive(G.sector);
+  for (const s of alone ? [] : [...(G.dog?.ships ?? []), ...(G.wing?.ships ?? []).map((w, i) => ({ ...w, seed: i * 2.3 + 1, down: undefined }))].slice(0, SQUAD))
     if (s.down == null) {
       const z = G.z + s.dz;
       f.allies.push({
@@ -330,7 +342,7 @@ function enter() {
       });
     }
   /* (with no squadron already up, three Guard fighters scramble and climb out with you) */
-  if (!f.allies.length && !f.hall)
+  if (!f.allies.length && !alone)
     for (let i = 0; i < 3; i++)
       f.allies.push({
         a: {
@@ -349,6 +361,7 @@ function enter() {
   G.dog = G.wing = null;
   G.afk = 1;
   /* vehicles on the ground below, wherever there is any */
+  if (f.bs && f.city && G.boss?.kind === 'vesper') raiseTowers(f);
   if (!f.bs && !f.space && ![0, 60, 120].some((d) => biomeAt(z0 + d) === 'lake')) sendArmour(f, cv?.lvl ?? Math.max(0, G.sector - 3));
   if (f.bs && G.boss?.kind === 'leviathan') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Its guns are armoured. Take out two of its turbines first!');
   else if (f.bs && G.boss?.kind === 'widow') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Go for its legs, bottom joint first. Take out four and it comes down!');
@@ -365,6 +378,10 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'reaper') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Watch those scythes, and roll when it charges. Its reactor is round the back.');
   else if (f.bs && G.boss?.kind === 'juggernaut') radio('guard', `Guard Vector One, ${look.name} ahead!`, 'Strip every gun and its core opens. When the cannon’s rails light up, move!');
   else if (f.bs && G.boss?.kind === 'warmachine') radio('guard', `Guard Vector One, look up! ${look.name}!`, 'Four arms, four weapons. Take them off it one at a time!');
+  else if (f.bs && G.boss?.kind === 'hivequeen') radio('copilot', 'Arms, petals, that lamp on its stalk. In any order you like.', 'Then that glowing thing she’s carrying. That’s what matters to her!');
+  else if (f.bs && G.boss?.kind === 'whiteout') radio('copilot', 'Four arms, and they all shoot.', 'Take them off, then the racks on its back. Its heart’s behind those ribs!');
+  else if (f.bs && G.boss?.kind === 'icebreaker') radio('copilot', 'It’s only got us to look at.', 'Break its tracks to slow it, and take off those guns. Its heart’s in the cage on its deck!');
+  else if (f.bs && G.boss?.kind === 'devourer') radio('copilot', 'It’s just us out here.', 'Break those rings. When it rears back, get ready to roll!');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
   else radio(
     'guard',
@@ -889,7 +906,7 @@ function glide(dt: number) {
   f.spd = (f.spd ?? YOU_SPD) + (clamp(far * 0.8, -20, YOU_SPD) - (f.spd ?? YOU_SPD)) * Math.min(1, dt * 2);
   f.p[0] += Math.sin(f.yaw) * f.spd * dt;
   f.p[2] += Math.cos(f.yaw) * f.spd * dt;
-  f.p[1] += clamp((f.ground + (f.space || f.hall ? ringFor(G.boss).y : 28) - f.p[1]) * 0.5, -7, 7) * dt;
+  f.p[1] += clamp((f.ground + (f.space || f.hall || f.towers ? ringFor(G.boss).y : 28) - f.p[1]) * 0.5, -7, 7) * dt;
   if (b) f.yaw = wrap(f.yaw + clamp(wrap(Math.atan2(b[0] - f.p[0], b[1] - f.p[2]) - f.yaw), -0.5 * dt, 0.5 * dt));
   f.pitch -= f.pitch * Math.min(1, dt * 3);
   f.bank -= f.bank * Math.min(1, dt * 3);
@@ -909,7 +926,7 @@ function carry(at: [number, number], dt: number, rdt: number) {
     /* (the way round you were already going) */
     way = (f.way ??= v[0] * z - v[2] * x >= 0 ? 1 : -1),
     sp = vr.on ? VR_ORBIT : 50,
-    out = clamp((ring.r - r) * 0.7, -sp * 1.3, sp),
+    out = clamp((ringClear(at, ring.r) - r) * 0.9, -sp * 1.3, sp),
     y = f.ground + ring.y + Math.sin(f.t * 0.5) * 8,
     want: V3 = [(x / r) * out + (z / r) * way * sp, clamp((y - f.p[1]) * 0.8, -20, f.t < 4 ? 9 : 20), (z / r) * out - (x / r) * way * sp],
     most = vr.on ? VR_VIEW : 1.2,
@@ -1342,8 +1359,9 @@ function stepAllies(dt: number) {
 }
 
 /** a shot reaching you, wherever you are in the arena */
-export function airHit(b: { x: number; y: number; z: number; t: number; dec?: 1; fan?: 1; big?: 1 }, on: boolean) {
+export function airHit(b: { x: number; y: number; z: number; vx: number; vy: number; vz: number; tr?: 1 | boolean; t: number; dec?: 1; fan?: 1; big?: 1 }, on: boolean) {
   const f = G.af!;
+  if (towerStops(b)) return true;
   if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - f.p[0], b.y - f.p[1], b.z - f.p[2]) < (b.fan || b.big ? 5.5 : 3.2)) {
     hurt();
     return true;
@@ -1387,6 +1405,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
   }
   const p0: V3 = [...f.p];
   stepYou(dt, rdt);
+  stepTowers(dt, youFly(), on && f.ph === 'fight');
   if (dt > 0) {
     const was = f.vel ?? airVel(f),
       k = Math.min(1, dt * 5);
@@ -1407,6 +1426,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       radio('guard', 'All bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
       $('#h-clear').hidden = false;
       announce('All clear. Every bandit is down. Returning to the rail.');
+      mark('dogfight');
       tone(660, 660, 0.18, 'triangle', 0.06);
       tone(990, 990, 0.32, 'triangle', 0.06, 0.18);
       f.ph = 'back';
@@ -1487,6 +1507,7 @@ export function railAgain() {
   G.wi = 0;
   G.en = [];
   G.bul = [];
+  takeAll();
   G.packs = [];
   G.afk = 1;
 }

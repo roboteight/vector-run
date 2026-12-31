@@ -1,4 +1,8 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { arrive, legTo } from '../game/arriveFilm';
+import { depart } from '../game/departFilm';
+import { goalsNow, goalText, STARS, stars, starsShort } from '../game/goals';
+import { tallyShort, tallyText } from '../game/tally';
 import { hud } from './hud';
 import { cv, menu, $, announce, scr } from '../dom';
 import { tone, au } from '../audio/sfx';
@@ -10,10 +14,12 @@ import { popText } from '../render/fx';
 import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
 import { startFlee } from '../game/flee';
-import { clearCp, cpName, devParam, enter, fromCp, loadCp, makeRun, saveCp, sectorCp, uncheated } from '../game/run';
+import { passageTo } from '../level/passage';
+import { clearCp, cpName, devParam, enter, flyTo, fromCp, loadCp, makeRun, saveCp, sectorCp, uncheated } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { look } from '../game/bossShape';
-import { tourClear, tourLeft, tourSector, tourSeed } from '../game/tour';
+import { endEndless, endlessBest, endlessSector, sectorName, startEndless } from '../game/endless';
+import { tourClear, tourLeft, tourSector } from '../game/tour';
 import { G, inp, mode, saved, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
@@ -67,7 +73,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
+  `up-${UpKind}` | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -95,6 +101,8 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
   /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
   MT.classList.toggle('logo', title === 'Vector Run');
   MP.textContent = text;
+  /* (the results: their first line, the percentage, is big) */
+  MP.classList.toggle('brief', !!res && text === res.text && !!tallyShort());
   Object.assign(menuNow, { title, text, btns, v: menuNow.v + 1 });
   ML.replaceChildren(...(list ? [list] : []));
   ML.hidden = !list;
@@ -122,7 +130,7 @@ export function play() {
   cv.classList.add('play');
   resetHud();
   scr.focus({ preventScroll: true });
-  announce(`Sector ${G.sector}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of ${maxShield()}. ${G.bombs} nova.`);
+  announce(`${sectorName()}, ${THM().name} zone, ${BIOME[G.L.biome]}. Shield ${G.shield} of ${maxShield()}. ${G.bombs} nova.`);
 }
 
 /** a new run replaces your saved checkpoint: past the first sector, ask first */
@@ -139,6 +147,9 @@ function newRun() {
   clearCp();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, true);
   play();
+  /* dev only: &arrive=1 with a sector link plays the scene that leads into it */
+  if (import.meta.env.DEV && devParam('arrive')) arrive(legTo(G.sector));
+  if (import.meta.env.DEV && G.L.pas && !devParam('at')) depart(G.L.pas.to);
   /* dev only: ?finale=1 goes straight to the ending */
   if (import.meta.env.DEV && devParam('finale')) won();
   /* dev only: ?flee=1 starts part-way through the escape from the Ark, a few seconds before you're out, then on into the ending */
@@ -162,13 +173,22 @@ function newDogfight() {
   announce('Dogfight mode. Enemy carriers come one after another, each tougher than the last.');
 }
 
+/** Endless mode (beta): one life, new sectors for as long as you last */
+function newEndless() {
+  startEndless();
+  track('run_start', { sector: G.sector, mode: 'endless' });
+  play();
+  announce('Endless mode. You have one life, and the sectors never stop. How far can you get?');
+}
+const furthest = (b = endlessBest()) => (b ? `${b.d} sector${b.d === 1 ? '' : 's'}, score ${b.s}` : '');
+
 const titleText = () =>
-  `Fifteen sectors, fifteen bosses, one pilot. Keep the reticle hot.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}`;
+  `Nineteen sectors, nineteen bosses, one pilot. Keep the reticle hot.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}${endlessBest() ? ` Best endless run: ${furthest()}.` : ''}`;
 export function titleMenu() {
   setMode('title');
   hudEl.hidden = true;
   const b: [string, Action][] = [['Start run', 'new']];
-  b.push(['Dogfight mode (beta)', 'dfm']);
+  b.push(['Endless mode (beta)', 'endless'], ['Dogfight mode (beta)', 'dfm']);
   /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
   const sec = import.meta.env.DEV && devParam('sector'),
     linked = import.meta.env.DEV && (devParam('boss') || sec);
@@ -210,9 +230,9 @@ export function pause() {
   fromGear = false;
   const song = songNow();
   setMode('pause');
-  show('Paused', `Sector ${G.sector} · score ${G.score}.${song ? ` Song: ${song}.` : ''}${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
+  show('Paused', `${sectorName()} · score ${G.score}.${goalsNow() ? `\n${goalsNow()}\n` : ''}${song ? ` Song: ${song}.` : ''}${vr.on ? VR_KEYS : ' Changes to the options apply straight away.'}`, [
     ['Resume', 'resume'],
-    [G.dfOnly ? 'Restart dogfight mode' : 'Restart run', G.dfOnly ? 'dfm' : 'new'],
+    [G.dfOnly ? 'Restart dogfight mode' : G.endless ? 'Restart endless mode' : 'Restart run', G.dfOnly ? 'dfm' : G.endless ? 'endless' : 'new'],
     ['Main menu', 'title'],
     ...optsBtn(),
     optBtn('rolls'),
@@ -229,24 +249,38 @@ export function pause() {
 
 /** the sector after this one (dev only: Free play passes over the ones already ticked) */
 const nextSector = () => (import.meta.env.DEV && devParam('free') ? tourSector(G.sector) : G.sector + 1);
+/** the results after a sector: only the percentage and the stars (Chris: less text between levels), with everything else, what got past you
+    included, behind a button */
+let res: { title: string; text: string; full: string; btns: [string, Action][] } | null = null;
+const brief = () => `${tallyShort()}${starsShort()}`;
+function showResults(title: string, more: string, full: string, btns: [string, Action][]) {
+  res = { title, text: `${brief()}${more}`, full, btns: [...btns, ['See details', 'more']] };
+  show(title, res.text, res.btns);
+}
+export const DETAILS = 'Details';
 /** the boss is down: bank a shield and offer the next sector */
 export function clear() {
   setMode('clear');
   /* (dev only: tick it off on the play-anything page) */
-  if (import.meta.env.DEV) tourClear(!!G.tr?.cp);
-  if (G.sector >= END && !(import.meta.env.DEV && devParam('free') && tourLeft())) return won();
+  if (import.meta.env.DEV) {
+    tourClear(!!G.tr?.cp);
+    if (G.tly?.end) localStorage.setItem('played-shot-down', '1');
+  }
+  if (G.endless) G.shield = maxShield();
+  if (!G.endless && G.sector >= END && !(import.meta.env.DEV && devParam('free') && tourLeft())) return won();
   const to = nextSector();
   G.shield = Math.min(maxShield(), G.shield + 1);
-  sectorCp();
+  if (!G.endless) sectorCp();
   /* pick one of three upgrades and go on (or just go on, once you have them all) */
   const ups = offerUps();
-  show(
-    `Sector ${G.sector} clear`,
-    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}. ` : ''}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. ${ups.length ? `${import.meta.env.DEV && devParam('boss') && !devParam('on') ? 'Test link: pick an upgrade to fight this boss again.' : `Pick an upgrade to take into sector ${to}: it lasts the whole run.`}` : `Sector ${to} is faster, longer and meaner.`}`,
-    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter sector ${to}`, 'next'] as [string, Action]])],
+  showResults(
+    `${sectorName()} clear`,
+    `${ups.length ? `${import.meta.env.DEV && devParam('boss') && !devParam('on') ? 'Test link: pick an upgrade to fight this boss again.' : 'Pick an upgrade. It lasts the whole run.'}` : G.endless ? 'On to the next one.' : `Sector ${to} is faster, longer and meaner.`}`,
+    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}.\n` : ''}${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}.`,
+    [...(ups.length ? ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`]) : [[`Enter ${G.endless ? `Endless ${G.endless + 1}` : `sector ${to}`}`, 'next'] as [string, Action]])],
   );
-  announce(`Sector ${G.sector} clear. Score ${G.score}.${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
-  track('sector_clear', { sector: G.sector, score: G.score });
+  announce(`${sectorName()} clear. ${brief()}${ups.length ? ' Pick one of three upgrades to go on.' : ''}`);
+  track('sector_clear', { sector: G.sector, score: G.score, ...(G.endless ? { mode: 'endless', depth: G.endless } : {}) });
   tone(440, 880, 0.4, 'triangle', 0.12);
 }
 
@@ -278,40 +312,46 @@ function results() {
   trTop.hidden = false;
   setMode('over');
   overMenu();
-  announce(`You win! ${look.name} was the last of them. Score ${G.score}.`);
+  announce(`You win! ${look.name} was the last of them. ${brief()}Score ${G.score}.`);
   [523, 659, 784, 1047].forEach((q, i) => tone(q, q, i === 3 ? 0.9 : 0.22, 'triangle', 0.12, i * 0.18));
 }
-export function over() {
+/** the run ends; why: what lost it, if it wasn't your shields */
+export function over(why = '') {
   overWon = false;
+  overWhy = why;
   setMode('over');
   /* (the display's last word: no shields) */
   hud();
   G.live = false;
-  /* (a run with cheats earns no best score, as it earns no trophies) */
-  const nb = G.score > best && !G.tr?.cheat;
-  if (nb) setBest(G.score);
+  /* (a run with cheats earns no best score, as it earns no trophies; Endless mode keeps its own) */
+  const nb = G.endless ? endEndless() : G.score > best && !G.tr?.cheat;
+  if (nb && !G.endless) setBest(G.score);
   overNb = nb;
   overMenu();
-  announce(`Run over. Score ${G.score}.`);
+  announce(`${why ? `Mission failed. ${why}` : 'Run over.'} Score ${G.score}.`);
   track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
 }
 let overNb = false,
-  overWon = false;
+  overWon = false,
+  overWhy = '';
 function overMenu() {
   const nb = overNb,
     note = G.tr?.cheat ? ' Cheats were used, so it doesn\'t count as a best score.' : '',
     cp = G.cp;
   if (overWon)
-    return show(
+    return showResults(
       'You win!',
-      `All ${END} bosses are down, and ${look.name} was the last of them. Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}.${note} Harder rounds are on the way.`,
+      `Score ${G.score}${nb ? ', a new best' : ''}.`,
+      `All ${END} bosses are down, and ${look.name} was the last of them.\n${tallyText()}${goalText()}Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}.${note} Harder rounds are on the way.`,
       [['Play again', 'new'], ['Main menu', 'title'], [trophyLabel(), 'trophies'], ...vrBtn()],
     );
   show(
-    'Run over',
-    G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`,
-    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), ['Run it again', G.dfOnly ? 'dfm' : 'new'], ['Main menu', 'title'], ...vrBtn()],
+    overWhy ? 'Mission failed' : 'Run over',
+    (overWhy ? `${overWhy}\n` : '') + (G.endless
+      ? `You reached ${sectorName()}, with ${G.endless - 1} sector${G.endless === 2 ? '' : 's'} cleared.\nScore ${G.score}${nb ? ', your best endless run yet' : endlessBest() ? ` · best run: ${furthest()}` : ''}.${note}`
+      : G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`),
+    [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), ['Run it again', G.dfOnly ? 'dfm' : G.endless ? 'endless' : 'new'], ['Main menu', 'title'], ...vrBtn()],
   );
 }
 
@@ -371,7 +411,7 @@ function trophyRoom() {
   box.append(trophyList());
   show(
     'Trophies',
-    `You've earned ${n} of ${TROPHIES.length}. Locked trophies show how to earn them. They're kept in this browser.`,
+    `You've earned ${n} of ${TROPHIES.length}. Locked trophies show how to earn them. They're kept in this browser. Goal stars: ${stars()} of ${STARS}.`,
     [['Back', 'back']],
     box,
   );
@@ -571,6 +611,15 @@ export function act(a: Action) {
     return announce(l);
   }
   if (a === 'trophies') return trophyRoom();
+  if (a === 'more' && res) {
+    show(DETAILS, res.full, [['Back', 'less']]);
+    return announce(res.full);
+  }
+  if (a === 'less' && res) {
+    show(res.title, res.text, res.btns);
+    /* (back on the button that opened it) */
+    return MB.querySelector<HTMLElement>('[data-a="more"]')?.focus({ preventScroll: true });
+  }
   if (a === 'back') {
     const from = menuNow.title,
       go = from === 'Trophies' ? trBack : null;
@@ -596,6 +645,7 @@ export function act(a: Action) {
   if (a === 'new') askNew();
   else if (a === 'new!') newRun();
   else if (a === 'dfm') newDogfight();
+  else if (a === 'endless') newEndless();
   else if (a === 'cont') {
     makeRun(
       saved.seed || 1,
@@ -625,16 +675,18 @@ export function act(a: Action) {
     if (a !== 'next') {
       const k = a.slice(3) as UpKind;
       takeUp(k);
-      sectorCp();
+      if (!G.endless) sectorCp();
       popText(W / 2, H * 0.3, `${UPS[k].name} fitted`, GUN, 2);
     }
     /* (dev only: a ?boss= link stays on its boss, so testing one never runs on into the next; unless it says &on=1) */
     const again = import.meta.env.DEV && devParam('boss') && !devParam('on') && G.sector < 27;
-    if (!again) G.sector = nextSector();
+    if (G.endless) G.sector = endlessSector(G.seed, ++G.endless);
+    else if (!again) G.sector = nextSector();
+    /* (some are a flight away) */
+    if (!again && !G.endless && !(import.meta.env.DEV && devParam('free'))) flyTo(passageTo(G.sector));
     if (import.meta.env.DEV && devParam('free')) {
-      G.seed = tourSeed(G.seed + 1, G.sector);
       /* (the checkpoint at the start of the sector has to match) */
-      if (G.cp) saveCp((G.cp = { ...G.cp, sector: G.sector, seed: G.seed }));
+      if (G.cp) saveCp((G.cp = { ...G.cp, sector: G.sector }));
     }
     enter();
     if (again) {
@@ -642,6 +694,8 @@ export function act(a: Action) {
       G.wi = G.L.waves.length;
     }
     play();
+    /* (into another world: you see yourself leave this one, fly there, and come down to it at the far end of the flight) */
+    if (!again && !G.endless) G.L.pas ? depart(G.L.pas.to) : arrive(legTo(G.sector));
   }
 }
 
@@ -655,6 +709,11 @@ MB.addEventListener('click', (e) => {
   if (b) act(b.dataset.a as Action);
 });
 menu.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && MT.textContent === DETAILS) {
+    e.preventDefault();
+    e.stopPropagation();
+    return act('less');
+  }
   if (e.key === 'Escape' && sub()) {
     /* Escape leaves the trophy room or the instructions first */
     e.preventDefault();

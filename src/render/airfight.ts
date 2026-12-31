@@ -1,6 +1,15 @@
 /* The dogfight arena: open sky over a neon ground grid, a ring of beacon pylons with a fence line marking the
    edge of the combat area (the beacons blink; steady with Reduce motion), a ring of mountains beyond, and your
    Guard squadron. The track isn't drawn out here: you can face any way. */
+import { carFar, drawStreetCar } from './below';
+import type { StreetCar } from '../types';
+import { behindTower } from './towers';
+import { iceHall } from './whiteout';
+import { moons } from './world';
+import { isDunes } from '../level/dunes';
+import { isMoon } from '../level/moon';
+import { isCityOfBone } from '../level/hive';
+import { planet } from './ice';
 import { isUnit } from '../game/fliers';
 import { bossDepth } from './objects';
 import { drawUnit } from './units';
@@ -26,17 +35,22 @@ import { SEA as SEA_Y, seaPoint } from '../game/sea';
 function sky() {
   const hy = H / 2 + Math.tan(C.pitch) * F,
     pal = P();
+  const sand = isDunes(G.sector),
+    ice = isMoon(G.sector),
+    bone = isCityOfBone(G.sector);
   let g = ctx.createLinearGradient(0, hy - 320, 0, hy);
   g.addColorStop(0, '#000000');
-  g.addColorStop(0.75, '#0c0f1a');
-  g.addColorStop(1, '#1d2236');
+  g.addColorStop(0.75, sand ? '#1c1006' : ice ? '#0c0b28' : bone ? '#120d16' : '#0c0f1a');
+  g.addColorStop(1, sand ? '#5a3512' : ice ? '#35327e' : bone ? '#4a3a44' : '#1d2236');
   ctx.fillStyle = g;
   ctx.fillRect(-W, hy - 2000, W * 3, 2000);
   g = ctx.createLinearGradient(0, hy, 0, hy + 200);
-  g.addColorStop(0, G.af!.sea ? shade(seaCol(), 0.12) : '#141826');
+  g.addColorStop(0, G.af!.sea ? shade(seaCol(), 0.12) : sand ? '#3a220c' : ice ? '#23234e' : bone ? '#2a241c' : '#141826');
   g.addColorStop(1, '#020203');
   ctx.fillStyle = g;
   ctx.fillRect(-W, hy, W * 3, 2000);
+  if (sand) moons(hy);
+  if (ice) planet(hy);
   /* a thin glowing horizon */
   ctx.strokeStyle = pal[1];
   ctx.globalAlpha = 0.5;
@@ -207,7 +221,7 @@ function grid() {
 function city() {
   const f = G.af!,
     y = f.ground,
-    L: { d: number; b: NonNullable<ReturnType<typeof airBlock>> }[] = [],
+    L: { d: number; b?: NonNullable<ReturnType<typeof airBlock>>; car?: StreetCar }[] = [],
     i0 = Math.floor((C.x - FAR) / 30),
     j0 = Math.floor((C.z - FAR) / 30);
   for (let i = i0; i <= i0 + 16; i++)
@@ -220,6 +234,11 @@ function city() {
         c = cs(mx, y, mz);
       if (d < FAR && c[2] > -20 && Math.abs(c[0]) < c[2] * 1.1 + 45) L.push({ d, b });
     }
+  /* (the traffic goes in among the blocks, so the near ones hide it) */
+  for (const car of f.cars ?? []) {
+    const d = carFar(car);
+    if (d != null) L.push({ d, car });
+  }
   L.sort((p, q) => q.d - p.d);
   const pal = P(),
     face = (pts: V3[]) => {
@@ -241,7 +260,14 @@ function city() {
   let a = 1;
   ctx.lineWidth = 1;
   ctx.fillStyle = '#070a12';
-  for (const { d, b } of L) {
+  for (const { d, b, car } of L) {
+    if (car) {
+      drawStreetCar(car, d);
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#070a12';
+      continue;
+    }
+    if (!b) continue;
     const { x0, x1, z0, z1, h } = b,
       t = y + h;
     a = Math.max(0.12, 0.85 * (1 - d / FAR));
@@ -363,14 +389,15 @@ export function skyFades(k: number) {
 export function airScene() {
   const f = G.af!;
   if (G.cut && cutSpace(G.cut) >= 1) return skyFades(1);
-  if (f.space || f.hall) {
-    ctx.fillStyle = f.hall ? '#0c060e' : '#010208';
+  if (f.space || f.hall || f.grot) {
+    ctx.fillStyle = f.grot ? '#0b0b20' : f.hall ? '#0c060e' : '#010208';
     ctx.fillRect(-W, -H, W * 3, H * 3);
-    if (f.hall) chamber(flatPen());
+    if (f.grot) iceHall(flatPen());
+    else if (f.hall) chamber(flatPen());
     else {
       heavens(flatPen());
       reveal();
-      fence(flatPen());
+      if (!G.cut) fence(flatPen());
     }
     return;
   }
@@ -378,7 +405,7 @@ export function airScene() {
   if (G.af!.sea) sea();
   else grid();
   if (G.af!.city) city();
-  edge();
+  if (!G.cut) edge();
 }
 
 const at = (a: AirPilot): V3 => [a.x, a.y, a.z];
@@ -423,7 +450,7 @@ export function drawAirAllies(behind = false) {
   const at0 = G.boss && f.bs && !rec.on ? bossDepth() : Infinity,
     mine = (a: { x: number; y: number; z: number }) => cs(a.x, a.y, a.z)[2] > at0 === behind;
   for (const s of f.allies) {
-    if (!mine(s.a)) continue;
+    if (!mine(s.a) || (!rec.on && behindTower(s.a.x, s.a.y, s.a.z))) continue;
     /* (away for repairs, or a nuclear strike has landed) */
     if ((s.down != null && s.down > AWAY_T) || (G.nk && G.nk.t > 0.2)) {
       s.sx = null;

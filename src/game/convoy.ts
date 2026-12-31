@@ -1,6 +1,7 @@
 /* Supply convoys: a column of enemy trucks, with tanks among them later on, all heading the same way as you for their
    base. It's a good deal slower than you: you come up behind it and pass over it row by row, and whatever you've flown past gets
    away. Trucks don't shoot. */
+import { mark } from './goals';
 import { ECOL, H, TYPES, W } from '../config';
 import { tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -81,5 +82,6 @@ export function stepConvoy(dt: number, on: boolean) {
   T.score();
   popText(W / 2, H * 0.26, got === c.all ? `Convoy destroyed +${pts}` : `Convoy: ${got} of ${c.all} trucks stopped${pts ? ` +${pts}` : ''}`, ECOL.pu, 2.4);
   announce(got === c.all ? `Convoy destroyed. None of the supplies got through. ${pts} bonus points.` : `The convoy got away. You stopped ${got} of ${c.all} trucks. ${pts} bonus points.`);
+  if (got === c.all) mark('convoy');
   if (got === c.all) tone(660, 1320, 0.35, 'triangle', 0.08);
 }

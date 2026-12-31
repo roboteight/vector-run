@@ -1,4 +1,6 @@
 :root {
+  --reticle: image-set(url('/cursors/reticle.png') 1x, url('/cursors/reticle@2x.png') 2x) 20 20, crosshair;
+  --hand: image-set(url('/cursors/hand.png') 1x, url('/cursors/hand@2x.png') 2x) 13 4, pointer;
   color-scheme: dark;
   --bg: #0b0203;
   --ink: #ffdcd8;
@@ -62,7 +64,7 @@ header p {
   background: none;
   border: 1px solid #2ee8ff88;
   border-radius: 10px;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 #vr-top svg {
   width: 30px;
@@ -155,6 +157,17 @@ canvas {
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+/* (the picture keeps its own shape: given 100% of a frame whose height comes from its shape, it grew as tall as the window and lost its foot) */
+.screen canvas {
+  height: auto;
+  aspect-ratio: 12/7;
+}
+/* the game's own pointers: its reticle over the picture, and a hand over anything you can press. While you fly, the picture has the reticle drawn in it;
+   in every scene there's a Skip button to reach, so the pointer shows */
+.screen,
+body:has(#fin-skip:not([hidden])) .screen canvas.play {
+  cursor: var(--reticle);
 }
 canvas.play {
   cursor: none;
@@ -263,7 +276,7 @@ canvas.play {
   opacity: 1;
   clip-path: none;
   pointer-events: auto;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 #h-rev.out .ch {
   pointer-events: none;
@@ -546,8 +559,13 @@ canvas.play {
   }
 }
 #mp {
+  white-space: pre-line;
   margin: 0 0 1em;
   font-size: clamp(14px, 1.9vw, 17px);
+}
+#mp.brief::first-line {
+  font-size: 1.9em;
+  font-weight: 700;
 }
 #mb {
   display: flex;
@@ -566,7 +584,7 @@ button {
   background: var(--red);
   color: #140203;
   border-radius: 6px;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 #mb button + button {
   background: transparent;
@@ -646,7 +664,7 @@ label {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 input[type='checkbox'],
 input[type='radio'] {
@@ -923,7 +941,7 @@ select {
   border-radius: 6px;
   padding: 8px 18px;
   min-height: 44px;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 .disp button:hover {
   background: #8ff3ff;
@@ -960,7 +978,7 @@ select {
   padding: 6px 14px;
   border-radius: 6px;
   border: 2px solid #2ee8ff;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 #update .reload {
   background: #2ee8ff;
@@ -1193,7 +1211,7 @@ select {
   background: none;
   border: 0;
   padding: 0;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 .foot a:hover,
 .cookie-btn:hover {
@@ -1588,7 +1606,7 @@ select {
   font: inherit;
   font-weight: 700;
   border-radius: 4px;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 #fin-t {
   position: absolute;
@@ -1682,7 +1700,7 @@ select {
 }
 #h-fol button {
   pointer-events: auto;
-  cursor: pointer;
+  cursor: var(--hand);
   color: #ffffff;
 }
 #h-fol button:focus-visible {
@@ -1959,7 +1977,7 @@ select {
   border: 0;
   font: inherit;
   font-weight: 700;
-  cursor: pointer;
+  cursor: var(--hand);
 }
 .play .how[hidden] {
   display: none;
@@ -2071,5 +2089,19 @@ select {
 @media (max-width: 950px) and (min-width: 601px) and (max-height: 560px) {
   .play .screen {
     width: 100%;
+  }
+}
+
+a[href],
+summary,
+select,
+label:has(input) {
+  cursor: var(--hand);
+}
+/* (whoever has chosen high contrast has chosen their own pointers too) */
+@media (forced-colors: active) {
+  :root {
+    --reticle: crosshair;
+    --hand: pointer;
   }
 }

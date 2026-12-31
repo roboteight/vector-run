@@ -3,7 +3,7 @@
    (its mouth toward +z); MA of the game's metres to each, about 230 m from wingtip to wingtip. */
 import type { V3 } from '../types';
 import { JAW_ANG, jawPt, jawSwing, STING, tailAt } from '../game/arkShape';
-import { hoop, lathe, pipe, windows } from './mothership';
+import { hoop, joint, lathe, pipe, windows } from './mothership';
 import { dets, louvres, piping, seams, type Look, type Solid } from './solid';
 
 export const MA = 3.6;
@@ -18,7 +18,7 @@ const TAU = Math.PI * 2,
   mix = (a: number, b: number, k: number) => a + (b - a) * k,
   lerp = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 /** a smooth curve through some points, k from 0 to 1 */
-function curve(p: V3[], k: number): V3 {
+export function curve(p: V3[], k: number): V3 {
   const u = Math.max(0, Math.min(0.9999, k)) * (p.length - 1),
     i = Math.floor(u),
     f = u - i,
@@ -27,12 +27,12 @@ function curve(p: V3[], k: number): V3 {
   return b.map((_, x) => 0.5 * (2 * b[x] + (c[x] - a[x]) * f + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * f * f + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * f * f * f)) as V3;
 }
 /** a bone along a curve, thinning from r0 to r1, with a knuckle at each joint */
-function bone(m: Solid, p: V3[], r0: number, r1: number, n: number, col: string, joints: number[] = [], sides = 7) {
+export function bone(m: Solid, p: V3[], r0: number, r1: number, n: number, col: string, joints: number[] = [], sides = 7) {
   const at = (k: number) => curve(p, k);
   for (let i = 0; i < n; i++) m.tube(at(i / n), at((i + 1) / n), mix(r0, r1, i / n), mix(r0, r1, (i + 1) / n), sides, col, { lit: 0.48 });
-  for (const j of joints) m.tube(at(j - 0.02), at(j + 0.02), mix(r0, r1, j) * 1.5, mix(r0, r1, j) * 1.5, 8, STEEL, { lit: 0.52 });
+  for (const j of joints) m.tube(at(j - 0.02), at(j + 0.02), mix(r0, r1, j) * 1.5, mix(r0, r1, j) * 1.5, 8, joint.col, { lit: 0.52 });
 }
-const spike = (m: Solid, p: V3, q: V3, r: number, col = STEEL, n = 5) => m.tube(p, q, r, 0.02, n, col, { lit: 0.54 });
+export const spike = (m: Solid, p: V3, q: V3, r: number, col = STEEL, n = 5) => m.tube(p, q, r, 0.02, n, col, { lit: 0.54 });
 
 export interface Matron {
   /** its armour on (1) or shot away (0) */

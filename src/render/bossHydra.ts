@@ -40,7 +40,8 @@ export function drawHydra(b: Boss, fade: number) {
     hurt = b.segs.filter((g) => g.gone).length / b.segs.length,
     heat = 0.25 + hurt * 0.35 + (PS.calm ? 0 : Math.sin(b.t * 3) * 0.06),
     lr = (s: number, x0: number, x1: number, z0: number, z1: number): [number, number, number, number] => [Math.min(s * x0, s * x1), Math.max(s * x0, s * x1), z0, z1];
-  shadow(-40, 40, -20, 22, -31, fade);
+  /* (its shadow on the ground, unless it's high up over the rooftops) */
+  if ((b.hgt ?? 0) < 50) shadow(-40, 40, -20, 22, -31, fade);
   /* the hull: a hollow chest at the front, louvred flanks, and a keel beneath */
   m.box([-17, 17, -4, 5], -5.5, 5.5, C, { dark: 0.07, lit: 0.24, lw: 1.3 }, { left: louvres(0.1, 0.9, 0.2, 0.8, 6), right: louvres(0.1, 0.9, 0.2, 0.8, 6) });
   m.box([-17, 17, 5, 14], -5.5, 5.5, C, { dark: 0.07, lit: 0.24, lw: 1.3 }, { left: louvres(0.1, 0.9, 0.2, 0.8, 6), right: louvres(0.1, 0.9, 0.2, 0.8, 6), front: dets(seams(0.33, 0.66), piping(0.5)) });
@@ -240,6 +241,7 @@ export function drawHydra(b: Boss, fade: number) {
         skin(a, [[P(x0, 1, 6), P(x0, -3.6, 5), P(x0, -3.4, -2), P(x0, 0.6, -2.4)], [P(x1, 1, 6), P(x1, -3.6, 5), P(x1, -3.4, -2), P(x1, 0.6, -2.4)]], LIME, { dark: 0.13, lit: 0.42, lw: 1.3, bias: 5 }, (_, j) => (j > 1 ? dets(cross, seams(0.5)) : undefined));
     }
   }
+  m.heart();
   m.paint();
 }
 

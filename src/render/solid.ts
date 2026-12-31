@@ -5,6 +5,7 @@ import { F, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { shade } from '../settings';
 import type { V3 } from '../types';
+import { throughAll } from './bore';
 import { clipN, cs } from './camera';
 import { glow } from './canvas';
 import { polyPart, rec } from './record';
@@ -64,10 +65,15 @@ export const dets =
   (q) =>
     d.flatMap((f) => f(q));
 
+/** (flat view) a boss's core, waiting to be sorted in with the faces of its model, so the hull in front of it covers it: see boss.ts */
+export const heart: { item: Item | null } = { item: null };
+
 export class Solid {
   private items: Item[];
   /** how much bigger or smaller than life it's drawn: its glows are scaled to match */
   size = 1;
+  /** how much sooner than its lines its faces fill in, as it comes out of the haze: 1 is together */
+  body = 1;
   constructor(
     private at: (p: V3) => V3,
     private hot = false,
@@ -82,6 +88,7 @@ export class Solid {
   sub(f: (p: V3) => V3, hot = this.hot) {
     const s = new Solid((p) => this.at(f(p)), hot, this.al, this.items, this.low);
     s.size = this.size;
+    s.body = this.body;
     return s;
   }
   private cam(p: V3) {
@@ -131,6 +138,7 @@ export class Solid {
       for (const l of det) if (rec.all || l.every((c) => c[2] > NEAR)) rec.parts.push(polyPart(l, edge, o.dw ? o.dw / 2 : 0.25, { k: o.dw ? k : k * 0.5, quiet: 1 }));
       return;
     }
+    const body = this.body;
     this.items.push({
       d: cm[2] - (o.bias ?? 0),
       draw: () => {
@@ -142,7 +150,7 @@ export class Solid {
           else ctx.moveTo(x, y);
         });
         ctx.closePath();
-        ctx.globalAlpha = a;
+        ctx.globalAlpha = Math.min(1, a * body);
         ctx.fillStyle = fill;
         ctx.fill();
         ctx.globalAlpha = Math.min(1, a * 1.5);
@@ -230,11 +238,16 @@ export class Solid {
     this.face(A, mid, col, o);
     this.face(B, mid, col, o);
   }
+  /** its core goes in here, if it has one */
+  heart() {
+    if (heart.item) this.items.push(heart.item);
+    heart.item = null;
+  }
   /** paint it, far to near (nothing to do in VR, where each face is already recorded) */
   paint() {
     this.items.sort((u, v) => v.d - u.d);
     ctx.lineJoin = 'round';
-    for (const i of this.items) i.draw();
+    throughAll(this.items);
     ctx.globalAlpha = 1;
     this.items.length = 0;
   }

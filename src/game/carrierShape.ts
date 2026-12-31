@@ -83,3 +83,6 @@ export function makeCarrier(pp: V3, yaw: number, lvl: number): Carrier {
   return { ph: 'portal', t: 0, p: [...pp], pp, yaw, lvl, guns, em: 0, portal: 0, launchT: 3, tube: 0, tf: CV_TUBES.map(() => 0) };
 }
 
+
+/** the carrier that has the firing key: no guns of its own, and nothing left to launch */
+export const makeThief = (pp: V3, yaw: number): Carrier => ({ ...makeCarrier(pp, yaw, 1), thief: 1, ph: 'pull', em: 1, guns: [], puffs: [] });

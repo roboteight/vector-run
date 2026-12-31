@@ -8,7 +8,7 @@ import { $, announce } from '../dom';
     - copilot: what's ahead of you and what's on your tail (obstacles, fighters and vehicles coming at you)
     - base: the mission (big battles, supplies, hidden paths, strikes from orbit)
     - guard: the Guard squadron's leader (dogfights, carriers, friendlies joining and leaving)
-    - ship: your mech's computer (weapons, shield and defences)
+    - ship: your craft's computer (weapons, shield and defences)
     - pilot: the airliner's captain, just the once (game/crash.ts) */
 export const WHO = { copilot: 'Copilot', base: 'Base', guard: 'Guard Leader', ship: 'Computer', pilot: 'Airliner' } as const;
 export type Who = keyof typeof WHO;

@@ -6,7 +6,7 @@
    underneath fire on you. Destroy every gun and it stops launching, opens a new portal and retreats through it.
    The dogfight ends once it has gone and every fighter it launched is down. One a sector at most, never in a tunnel, and
    never with a boss about (Chris: a dogfight and a boss together goes wrong): a boss arriving sends any carrier away. */
-import { isUnit, pickPlane, planeSpd, unitHp } from './fliers';
+import { cameo, isUnit, pickPlane, planeSpd, unitHp } from './fliers';
 import { W, H } from '../config';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -17,6 +17,7 @@ import { carrierRoom } from '../level/rules';
 import { G, mode } from '../state';
 import type { Carrier, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
+import { chased } from './hiveCity';
 import { airVel, offerAirFight, blast } from './airfight';
 import { CV_TUBES, cvAt, cvWorld, makeCarrier } from './carrierShape';
 import { spawnWave } from './update';
@@ -252,6 +253,7 @@ function stepLaunch(c: Carrier, dt: number) {
     life: 1,
     hit: 0,
     dog: 1,
+    ...cameo(type),
     ap: {
       x: m[0],
       y: m[1],
@@ -305,7 +307,7 @@ function gunsDown(c: Carrier) {
   tone(495, 1480, 0.5, 'square', 0.05, 0.2);
 }
 /** it's had enough: it blows up from end to end and slowly comes down */
-function shotDown(c: Carrier) {
+export function shotDown(c: Carrier) {
   c.ph = 'crash';
   c.t = 0;
   c.vy = 0;
@@ -313,7 +315,8 @@ function shotDown(c: Carrier) {
   G.score += 3000;
   popText(W / 2, H * 0.22, 'Carrier going down! +3000', '#ff9a3d', 3);
   announce('The carrier is going down.');
-  radio('guard', 'The carrier is going down!', 'Stay clear of it, and finish off its fighters.');
+  if (chased()) radio('copilot', 'Got it! It’s going down!', 'Keep your distance from that thing.');
+  else radio('guard', 'The carrier is going down!', 'Stay clear of it, and finish off its fighters.');
   crunch(0.7, 1.6, 400);
   tone(110, 28, 2.2, 'sawtooth', 0.14);
 }
@@ -352,11 +355,11 @@ export function puff(c: Carrier, l: V3, r: number, life: number, hot = false) {
   q.push({ p: cvWorld(c, l), v: [(Math.random() - 0.5) * 5, 9 + Math.random() * 8, (Math.random() - 0.5) * 5], r, t: 0, life, ...(hot ? { hot: 1 as const } : {}) });
 }
 /** somewhere on its skin */
-export function onSkin(): V3 {
+export function onSkin(slim = 1): V3 {
   const z = -50 + Math.random() * 100,
     a = Math.random() * 6.283,
     [hw, hh, yc] = cvAt(z);
-  return [Math.cos(a) * hw, yc + Math.sin(a) * hh, z];
+  return [Math.cos(a) * hw * slim, yc + Math.sin(a) * hh * slim, z];
 }
 /** guns gone, falling, or wrecked: smoke, explosions and the long way down */
 function stepDoom(c: Carrier, dt: number) {
@@ -364,7 +367,7 @@ function stepDoom(c: Carrier, dt: number) {
   for (const p of c.puffs ?? []) {
     p.t += dt;
     for (let i = 0; i < 3; i++) p.p[i] += p.v[i] * dt;
-    p.r += dt * (p.hot ? 5 : 7);
+    p.r += dt * (p.hot ? 3 : 4);
   }
   if (c.puffs) c.puffs = c.puffs.filter((p) => p.t < p.life);
   if (!f) return;
@@ -394,14 +397,22 @@ function stepDoom(c: Carrier, dt: number) {
     c.p[2] += Math.cos(c.yaw) * 5 * dt;
     c.tilt = Math.min(0.26, (c.tilt ?? 0) + 0.035 * dt);
     c.list = Math.min(0.22, (c.list ?? 0) + 0.03 * dt);
-    if (often(18)) puff(c, onSkin(), 9 + Math.random() * 7, 4.5);
-    if (often(7)) puff(c, onSkin(), 7 + Math.random() * 5, 1, true);
+    if (often(9)) puff(c, onSkin(), 5 + Math.random() * 4, 3.2);
+    if (often(6)) puff(c, onSkin(), 5 + Math.random() * 3, 0.9, true);
     if (often(2.2)) blast(...cvWorld(c, onSkin()));
     if (cvWorld(c, [0, -14, 40])[1] <= f.ground) {
       c.ph = 'down';
       c.t = 0;
       for (let i = 0; i < 6; i++) blast(...cvWorld(c, onSkin()));
-      for (let i = 0; i < 34; i++) puff(c, onSkin(), 12 + Math.random() * 12, 5 + Math.random() * 3, i % 5 === 0);
+      /* (dust and smoke thrown out along the ground all round it, not a ball of it that hides everything) */
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * 6.283,
+          s = 13 + Math.random() * 14;
+        puff(c, onSkin(), 6 + Math.random() * 5, 2.6 + Math.random() * 1.6, i % 6 === 0);
+        const q = c.puffs![c.puffs!.length - 1];
+        q.p[1] = f.ground + 3;
+        q.v = [Math.cos(a) * s, 2 + Math.random() * 4, Math.sin(a) * s];
+      }
       crunch(0.9, 2.2, 260);
       tone(70, 22, 2.4, 'sine', 0.3);
       G.shake = S.calm ? 0 : 0.35;
@@ -411,8 +422,8 @@ function stepDoom(c: Carrier, dt: number) {
     }
   } else if (c.ph === 'down') {
     /* the wreck burns on, a column of smoke marking where it fell */
-    if (often(8)) puff(c, onSkin(), 10 + Math.random() * 8, 6);
-    if (often(2.5)) puff(c, onSkin(), 6, 1.2, true);
+    if (often(3.5)) puff(c, onSkin(), 5 + Math.random() * 4, 4.5);
+    if (often(2.5)) puff(c, onSkin(), 5, 1.1, true);
   }
 }
 

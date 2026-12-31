@@ -84,6 +84,8 @@ function pylon(g: Gate, y: GatePylon, P: (u: number, v: number, dz?: number) => 
 export function queueGates() {
   const t = performance.now() / 1000;
   for (const g of G.L.gates) {
+    /* (the Hive city's doors draw themselves: hive.ts) */
+    if (g.iris) continue;
     g.sx = null;
     for (const y of g.pyl) y.sx = null;
     const dz = g.z - C.z;

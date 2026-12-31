@@ -1,3 +1,5 @@
+@import '../site/nav.css';
+
 :root {
   color-scheme: dark;
   --bg: #0b0203;
@@ -12,6 +14,9 @@
 * {
   box-sizing: border-box;
   min-width: 0;
+}
+html {
+  scroll-padding-top: 80px;
 }
 html,
 body {
@@ -32,7 +37,8 @@ main {
   margin: 0 auto;
 }
 .top {
-  padding-block: clamp(20px, 3vw, 40px) 8px;
+  /* (clear of the header, which stays at the top of the window) */
+  padding-block: 96px 8px;
 }
 h1 {
   font:
@@ -628,60 +634,8 @@ input[type='radio'] {
 }
 
 /* the site's menu, at the top as well: it wraps on a narrow screen, so nothing is hidden */
-.site {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding-block: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 28px;
-  border-bottom: 1px solid #ffffff2e;
-}
-.site a {
-  color: var(--ink);
-  text-decoration: none;
-  padding-block: 4px;
-}
-.site a:hover,
-.site a[aria-current] {
-  color: var(--gun);
-}
-.site a[aria-current] {
-  text-decoration: underline;
-  text-underline-offset: 6px;
-}
-.site .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-}
-.site svg {
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: var(--gun);
-  stroke-width: 1.6;
-}
-.site ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 24px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.site .go {
-  margin-left: auto;
-  padding: 6px 16px;
-  background: var(--gun);
-  color: #000;
-  font-weight: 700;
-}
-.site .go:hover {
-  color: #000;
-  background: #9af3ff;
+@media (max-width: 980px) {
+  .top {
+    padding-top: 176px;
+  }
 }

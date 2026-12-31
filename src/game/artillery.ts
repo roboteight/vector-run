@@ -2,6 +2,7 @@
    road. Keep your aim on something (an enemy, a gun, a roadblock, a tower in the way) for a moment and they shell it.
    There's nothing else to press. Once a sector, from sector 2, on open ground or city streets, and where a roadblock
    is coming up if there is one. (Drawing: render/artillery.ts.) */
+import { byFriend } from './tally';
 import { isArkIn, isOrbit } from '../level/orbit';
 import { F, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -46,7 +47,7 @@ export function artAt(L: Level, n: number, v: number): number | null {
     };
   let best: number | null = null;
   const orb = L.orbs?.filter((o) => o.kind === 'chase') ?? [];
-  if (n >= 2 && !L.sky && !isOrbit(n) && !isArkIn(n))
+  if (n >= 2 && !L.sky && !L.worms && !L.moon && !L.hive && !isOrbit(n) && !isArkIn(n))
     for (let z = L.len * 0.15; z < L.len - len - 150; z += 30) {
       let ok = true;
       for (let d = 0; d <= len + AHEAD && ok; d += 20) if (!FREE.includes(zone(z + d)) || covered(L, z + d)) ok = false;
@@ -56,6 +57,8 @@ export function artAt(L: Level, n: number, v: number): number | null {
       if (L.mid && hits(L.mid.z - 40 - z, L.mid.end - z)) continue;
       if (L.convoy && hits(L.convoy.z - 40 - z, L.convoy.end - z)) continue;
       if (L.forks.some((q) => hits(q.zc - 60 - z, q.zc + 200 - z)) || L.hops?.some((q) => hits(q.z - 30 - z, q.z + q.len - z))) continue;
+      /* (nor where a wall or a forcefield stands across the way: nothing on tracks gets over one, or over its rubble) */
+      if ([...L.towers, ...L.gates].some((q) => hits(q.z - 30 - z, q.z + 30 - z))) continue;
       best ??= z;
       /* (in the Gyre's sector, just before it comes thundering by) */
       if (orb.some((o) => o.z > z + v * 3 && o.z < z + v * 5)) {
@@ -87,7 +90,7 @@ const place = (o: Target): V3 => {
 export function stepArtillery(dt: number, on: boolean) {
   const a = G.art;
   if (!a) {
-    if (!on || G.artDone || G.boss || G.train || G.cave || G.af) return;
+    if (!on || G.artDone || G.wid || G.boss || G.train || G.cave || G.af) return;
     const z = artAt(G.L, G.sector, G.v);
     if (z == null || G.z < z || G.cv) return;
     G.artDone = 1;
@@ -100,8 +103,8 @@ export function stepArtillery(dt: number, on: boolean) {
   a.t += dt;
   /* (a roof, water, a crossing or the train coming up: they can't follow you there) */
   const end = G.z + Math.max(AHEAD, a.d) + G.v * LEAVE,
-    out = !FREE.includes(biomeAt(end)) || covered(G.L, end) || !!G.train || !!G.L.hops?.some((q) => q.z < end && q.z + q.len > G.z) || G.L.forks.some((q) => q.zc - 40 < end && q.zc + 120 > G.z);
-  const go = (a.t > STAY - LEAVE && !G.orb) || out || !!G.boss || !!G.cave || !!G.af;
+    out = [...G.L.towers, ...G.L.gates].some((q) => q.z > G.z - 5 && q.z - 12 < end) || !FREE.includes(biomeAt(end)) || covered(G.L, end) || !!G.train || !!G.L.hops?.some((q) => q.z < end && q.z + q.len > G.z) || G.L.forks.some((q) => q.zc - 40 < end && q.zc + 120 > G.z);
+  const go = (a.t > STAY - LEAVE && !G.orb) || out || !!G.wid || !!G.boss || !!G.cave || !!G.af;
   if (go && !a.bye) {
     a.bye = a.t;
     a.on = null;
@@ -202,8 +205,8 @@ function land(s: Shell) {
   crunch(0.5, 0.4, 420);
   G.art!.n++;
   if (o.ff) return void hitGate(o as Gate, x, y, dmg);
-  if (o.tw) return void hitTower(o as Tower, x, y, dmg);
+  if (o.tw) return byFriend(() => hitTower(o as Tower, x, y, dmg));
   o.hp -= dmg;
   o.hit = 0.15;
-  if (o.hp <= 0) kill(o);
+  if (o.hp <= 0) byFriend(() => kill(o));
 }

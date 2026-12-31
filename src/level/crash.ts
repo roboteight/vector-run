@@ -15,8 +15,8 @@ const BEFORE = 30,
 /** the sectors it happens in, in this run */
 export function crashSectors(seed: number): number[] {
   const r = rng(seed + 4242),
-    out = [r() < 0.5 ? 5 : 7];
-  if (r() < 0.5) out.push(r() < 0.5 ? 18 : 20);
+    out = [r() < 0.5 ? 4 : 6];
+  if (r() < 0.5) out.push(r() < 0.5 ? 21 : 23);
   return out;
 }
 /** plan one that starts at z, at speed v */

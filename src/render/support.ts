@@ -7,6 +7,7 @@ import { S } from '../settings';
 import { G } from '../state';
 import type { Ally, DogShip, Pack, V3 } from '../types';
 import { SAT_LOCK, satFront } from '../game/support';
+import { through } from './bore';
 import { C, clipN, cs, pj, seg2, toScr } from './camera';
 import { flying, packAt } from '../game/drops';
 import { glow } from './canvas';
@@ -168,10 +169,12 @@ export function drawChest() {
     p.sx = null;
     /* (in the open, only the crates hanging out there; on the rail, only the rail's) */
     if (out !== !!p.wp) continue;
-    if (p.zw != null && p.zw - G.z > 1) hatch(p.t, p.x, p.zw);
+    if (p.zw != null && p.zw - G.z > 1) through(p.zw - C.z, () => hatch(p.t, p.x, p.zw!));
     if (p.gone) continue;
     if (p.wp && p.kind !== 'chest') coin(p);
-    else crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw);
+    else {
+      through((p.wp ? p.wp[2] : G.z + packAt(p)[0]) - C.z, () => crate(packAt(p), p.t, p.x, p.kind, p.hit, p, p.zw));
+    }
   }
 }
 

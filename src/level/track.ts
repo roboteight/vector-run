@@ -120,6 +120,8 @@ export const SECRET_LOBBY = 60,
   SECRET_RAMP = 90,
   SECRET_DROP = 26,
   SECRET_RISE = 110;
+/** over water, the way into a hidden path is a giant open pipe (render/pipe.ts) */
+export const isPipe = (s: { surf: Biome }) => s.surf === 'lake' || s.surf === 'bridge';
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
 function dropOff(z: number) {
   /* hidden paths are laid out far past the end of the level, so the main track never pays for this */
@@ -154,7 +156,7 @@ const hover = (b: Biome) => LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8
 export const floorAt = (z: number) => blend(z, hover);
 /** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the
     rail, lower than floorAt's -3.6, which is where things hover over it): where a ground boss's wheels touch */
-const drawn = (b: Biome) => (b === 'field' || b === 'lake' ? -5 : hover(b));
+const drawn = (b: Biome) => (b === 'field' || b === 'grot' || b === 'lake' ? -5 : hover(b));
 export const groundAt = (z: number) => blend(z, drawn);
 /** how far the ground has begun to fall (or rise) here toward the next landscape's: for what stands on it */
 export const sink = (z: number) => groundAt(z) - drawn(biomeAt(z));

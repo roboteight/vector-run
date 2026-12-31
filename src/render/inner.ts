@@ -2,10 +2,10 @@
    bays have gantry cranes and the clamps that hold its fighters; service shafts have pipe runs; the reactor coils have collars of magnets
    turning round you; the engine works have coolant tanks and pumps. (The walls themselves are drawn in render/world.ts.) */
 import { FAR, SP } from '../config';
-import { LC, X, Y } from '../level/track';
+import { ease, FD, LC, X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
-import type { Biome, V2, V3 } from '../types';
+import type { Biome, Fork, V2, V3 } from '../types';
 import { C } from './camera';
 import { Solid } from './solid';
 
@@ -112,8 +112,51 @@ function plant(z: number, s: number, tank: boolean) {
   m.paint();
 }
 
+/** where a shaft splits in two: frames round the chamber as it opens out, then a heavy steel collar bolted round each mouth, and pipes over the
+    wall between them */
+function split(out: Out, prof16: Walls, f: Fork) {
+  const wall = Math.floor((f.zc + LC) / SP) * SP;
+  if (wall < C.z - 4 || f.zc > C.z + SEE) return;
+  const model = (z: number) => {
+      const u = z - f.zc,
+        x = X(z) - (f.s && !f.v ? f.s * FD(u) : 0),
+        y = Y(z) - (f.s && f.v ? f.s * FD(u) : 0);
+      return new Solid((p) => [x + p[0], y + p[1], z + p[2]]);
+    },
+    pr = prof16('tube', 0, f.zc),
+    big = (u: number): V2[] => {
+      const t = ease(Math.min(1, Math.max(0, u / 20))),
+        w = 1 + 1.4 * t,
+        n = 1 + 0.5 * t;
+      return pr.map(([x, y]) => [x * (f.v ? n : w), y * (f.v ? w : n)]);
+    };
+  for (const u of [0, 20, 40]) {
+    const z = f.zc + u;
+    if (z > C.z - 2 && z < C.z + SEE) out.push([z + 1 - C.z, () => { const m = model(z); frame(m, big(u), 1.3, 2, STEEL); m.paint(); }]);
+  }
+  if (wall < C.z + SEE) out.push([wall - 4 - C.z, () => {
+    const m = model(wall);
+    for (const s of [-1, 1]) {
+      const c: V2 = f.v ? [0, s * 12] : [s * 12, 0],
+        q = m.sub((p) => [p[0] + c[0], p[1] + c[1], p[2] - 3.4]);
+      frame(q, pr.map(([x, y]): V2 => [x * 1.1, y * 1.1]), 1.7, 3.4, s === f.rich ? AMB : STEEL);
+      /* bolts, and a warning lamp at the top of each */
+      for (let i = 1; i < 16; i += 2) q.box([pr[i][0] * 1.02 - 0.35, pr[i][0] * 1.02 + 0.35, -0.5, 0.1], pr[i][1] * 1.02 - 0.35, pr[i][1] * 1.02 + 0.35, DARK, { bias: 0.5 });
+    }
+    /* pipes across the wall, above and below the mouths (or either side of them) */
+    const o = big(40),
+      far = Math.max(...o.map((p) => Math.abs(p[f.v ? 0 : 1])));
+    for (const s of [-1, 1]) for (const k of [0.8, 0.9]) {
+      const a = s * far * k,
+        L = 13;
+      m.tube(f.v ? [a, -L, -2] : [-L, a, -2], f.v ? [a, L, -2] : [L, a, -2], 0.45, 0.45, 6, k > 0.85 ? RUST : DARK);
+    }
+    m.paint();
+  }]);
+}
 /** all of it that's in sight, each at its own depth */
 export function innards(out: Out, prof16: Walls) {
+  for (const f of G.L.forks) split(out, prof16, f);
   const Z = G.L.zones;
   for (let i = 0; i < Z.length; i++) {
     const b: Biome = Z[i].b;

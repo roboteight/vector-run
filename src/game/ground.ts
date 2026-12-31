@@ -30,7 +30,9 @@ const PACE = 0.6,
   /** (a robot dog starts nearer and runs a little slower, so its jump isn't long in coming) */
   DOG = 0.55,
   DOG_SEEN = 150;
-const DRIVE = ['field', 'hall', 'canyon', 'city'];
+/** these jump at you: robot dogs, and the hive's stalkers and lampreys */
+const HOPS = (t: string) => t === 'hound' || t === 'stalker' || t === 'lamprey';
+const DRIVE = ['field', 'grot', 'hall', 'canyon', 'city'];
 /** how far from the middle they keep, between walls */
 const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9 };
 
@@ -47,7 +49,7 @@ export function spawnGround(w: Wave) {
     room = ROOM[biomeAt(w.z)];
   /* (as far off as there's road for them, so there's time to deal with them on the way up to them) */
   let from = w.z;
-  while (from < G.z + (type === 'hound' ? DOG_SEEN : SEEN) && biomeAt(from + 10) === biomeAt(w.z)) from += 10;
+  while (from < G.z + (HOPS(type) ? DOG_SEEN : SEEN) && biomeAt(from + 10) === biomeAt(w.z)) from += 10;
   w.offs.forEach(([x, dz], i) => {
     const lane = room ? Math.sign(x || 1) * Math.min(room, Math.abs(x)) : x;
     let z = from - (from > w.z + dz ? dz : -dz);
@@ -76,6 +78,22 @@ export function spawnGround(w: Wave) {
   } else if (type === 'hound') {
     radio('copilot', 'Robot dogs on the road ahead!', 'They’ll turn and jump at us. Shoot them down, or roll clear.');
     tone(520, 180, 0.35, 'sawtooth', 0.06);
+  } else if (type === 'stalker') {
+    if (!G.hvSaid?.stalker) radio('copilot', 'Something on four legs, dead ahead!', 'It’s turning round. It’s going to jump! Shoot it, or roll clear.');
+    (G.hvSaid ??= {}).stalker = 1;
+    tone(420, 140, 0.4, 'sawtooth', 0.06);
+  } else if (type === 'crestguard') {
+    if (!G.hvSaid?.crestguard) radio('copilot', 'Big one! Look at the shield on that!', 'It’s armoured like a tank. Keep firing.');
+    (G.hvSaid ??= {}).crestguard = 1;
+    tone(90, 50, 0.8, 'sawtooth', 0.09);
+  } else if (type === 'spitter') {
+    if (!G.hvSaid?.spitter) radio('copilot', 'That thing’s swelling up. It’s going to spit!', 'It lobs them high. Shoot them down, or move.');
+    (G.hvSaid ??= {}).spitter = 1;
+  } else if (type === 'brood') {
+    if (!G.hvSaid?.brood) radio('copilot', 'Pods, off to the side. Something’s moving in there.', 'Shoot them before they open!');
+    (G.hvSaid ??= {}).brood = 1;
+  } else if (type === 'lamprey') {
+    /* (called out by the pod that lets it go) */
   } else if (type === 'heavy') {
     radio('copilot', 'Heavy tank on the road ahead!', 'Twin cannons and rockets. Keep dodging and keep firing.');
     tone(90, 60, 0.8, 'sawtooth', 0.1);
@@ -113,7 +131,7 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     g = e.gv!,
     b = biomeAt(e.z),
     d = e.z - G.z,
-    pace = e.type === 'jeep' ? JEEP : e.type === 'hound' ? DOG : PACE,
+    pace = e.type === 'jeep' || e.type === 'skiff' || e.type === 'frostfang' ? JEEP : HOPS(e.type) ? DOG : e.type === 'brood' ? 0 : PACE,
     hall = !!ROOM[b];
   /* off the ground it can drive on (it was already out of the way) */
   if (!DRIVE.includes(b) && !(b === 'road' && g.con != null)) {
@@ -129,7 +147,8 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     ((b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
   ) {
     /* (a robot dog doesn't: it stops where it is, turns, and waits for you) */
-    if (e.type === 'hound' && d > 20) g.pn = 0;
+    if (e.type === 'brood') g.leave = undefined;
+    else if (HOPS(e.type) && d > 20) g.pn = 0;
     else g.leave = 1;
   }
   const was = e.ox;
@@ -147,7 +166,7 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
       return void (e.gone = 1);
     }
   } else if (g.pn != null) return pounce(e, dt, on);
-  else if (e.type === 'hound' && !g.leave && d > 20 && d < G.v * POUNCE) {
+  else if (HOPS(e.type) && !g.leave && d > 20 && d < G.v * POUNCE) {
     g.pn = 0;
     tone(240, 700, 0.3, 'square', 0.05);
   } else if (g.leave) {
@@ -168,7 +187,7 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
       return void (e.gone = 1);
     }
     /* its lane, with a little weave (jeeps swerve much more); round any tower in the way */
-    let lane = e.bx + Math.sin(e.t * (e.type === 'jeep' ? 1.1 : 0.5) + e.ph) * (e.type === 'jeep' ? (hall ? 1.2 : 5) : hall ? 0.4 : 1.2);
+    let lane = e.type === 'brood' ? e.bx : e.bx + Math.sin(e.t * (e.type === 'jeep' ? 1.1 : 0.5) + e.ph) * (e.type === 'jeep' ? (hall ? 1.2 : 5) : hall ? 0.4 : 1.2);
     for (const t of G.L.towers) {
       const ah = t.z - e.z;
       /* (it swings out well before it, and comes back once it's clear past the end) */
@@ -180,6 +199,7 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     e.ox += Math.max(-20 * dt, Math.min(20 * dt, (lane - e.ox) * Math.min(1, dt * 3)));
   }
   e.oy = floor(e.z) + s.h;
+  if (e.type === 'brood') return pods(e, dt, on);
   const want = Math.atan((e.ox - was) / Math.max(0.001, G.v * pace * dt));
   g.yw += (want - g.yw) * Math.min(1, dt * 5);
   if (!guns(e, dt, on && !g.leave && d >= 16 && d <= 180)) return;
@@ -195,6 +215,25 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     }
   }
 }
+/** brood pods: they never move. As you come near they open, and lampreys climb out one after another, for as long as the pods are there */
+const OPENS = 150,
+  YOUNG = 1,
+  EVERY = 0.75;
+function pods(e: Enemy, dt: number, on: boolean) {
+  const g = e.gv!,
+    d = e.z - G.z;
+  if (!on || d > OPENS || d < 60) return;
+  g.ramp = Math.min(1, (g.ramp ?? 0) + dt * 1.8);
+  if (g.ramp < 1 || (g.out ?? 0) >= YOUNG) return;
+  g.qt = (g.qt ?? 0) - dt;
+  if (g.qt > 0) return;
+  g.qt = EVERY;
+  g.out = (g.out ?? 0) + 1;
+  const x = e.ox - Math.sign(e.ox) * 3;
+  G.en.push({ type: 'lamprey', z: e.z - 3, ox: x, oy: floor(e.z) + GROUND.lamprey.h, bx: x * 0.6, by: 0, hp: groundHp('lamprey'), t: Math.random() * 6, ph: Math.random() * 6.283, fire: 99, hold: 0, life: 0, hit: 0, gv: { yw: Math.PI } });
+  tone(500, 180, 0.25, 'sawtooth', 0.05);
+  if (g.out === 1) announce('The pods have opened. Something is climbing out.');
+}
 /** a robot dog's pounce: it stops, spins round to face you and crouches; then it jumps at where you were as it left the ground, so roll or slide clear */
 function pounce(e: Enemy, dt: number, on: boolean) {
   const g = e.gv!,
@@ -206,18 +245,18 @@ function pounce(e: Enemy, dt: number, on: boolean) {
     e.z += G.v * DOG * Math.max(0, 1 - t / 0.45) * dt;
     const k = Math.min(1, t / 0.55);
     g.yw = (Math.sign(e.ox) || 1) * Math.PI * k * k * (3 - 2 * k);
-    e.oy = floor(e.z) + GROUND.hound.h;
-    return void guns(e, dt, on && t > SPIN && d <= 180);
+    e.oy = floor(e.z) + GROUND[e.type as GroundType].h;
+    return void guns(e, dt, on && e.type === 'hound' && t > SPIN && d <= 180);
   }
   if (!g.to) {
     g.to = [G.off || 0, G.lift || 0, Math.max(d, 1)];
     g.vx = e.ox;
-    popText(e.sx ?? W / 2, (e.sy ?? H / 2) - 30, 'Roll!', ECOL.hound, 1);
+    popText(e.sx ?? W / 2, (e.sy ?? H / 2) - 30, 'Roll!', ECOL[e.type], 1);
     tone(500, 1100, 0.25, 'sawtooth', 0.07);
-    announce('A robot dog is jumping at you. Roll!');
+    announce(`${e.type === 'hound' ? 'A robot dog' : e.type === 'stalker' ? 'A stalker' : 'A lamprey'} is jumping at you. Roll!`);
   }
   const k = Math.max(0, Math.min(1, 1 - d / g.to[2])),
-    y0 = floor(e.z) + GROUND.hound.h,
+    y0 = floor(e.z) + GROUND[e.type as GroundType].h,
     y = y0 + (g.to[1] - y0) * k + Math.sin(k * Math.PI) * 3;
   e.ox = g.vx! + (g.to[0] - g.vx!) * k;
   g.up = Math.max(0.01, y - y0);
@@ -228,7 +267,7 @@ function pounce(e: Enemy, dt: number, on: boolean) {
 export function guns(e: Enemy, dt: number, on: boolean) {
   const g = e.gv!;
   g.rec = Math.max(0, (g.rec ?? 0) - dt * 3);
-  if (!on || e.type === 'truck') return false;
+  if (!on || e.type === 'truck' || e.type === 'brood' || e.type === 'lamprey') return false;
   /* shots already on their way out: a burst, or the second barrel */
   if (g.q) {
     g.qt = (g.qt ?? 0) - dt;
@@ -241,9 +280,9 @@ export function guns(e: Enemy, dt: number, on: boolean) {
   if (e.fire <= 0) {
     const hurry = Math.max(0.5, 1 - G.sector * 0.05) * (0.8 + Math.random() * 0.4);
     g.turn = (g.turn ?? 0) + 1;
-    g.q = e.type === 'jeep' || e.type === 'hound' ? 4 + (e.type === 'jeep' ? 1 : 0) : e.type === 'apc' ? 6 : e.type === 'tank' ? 1 : g.turn % 2 ? 2 : 6;
+    g.q = e.type === 'spitter' ? 2 : e.type === 'jeep' || e.type === 'hound' || e.type === 'skiff' || e.type === 'frostfang' ? 4 + (e.type === 'jeep' ? 1 : 0) : e.type === 'apc' ? 6 : e.type === 'tank' || e.type === 'trike' || e.type === 'icecrawler' ? 1 : g.turn % 2 ? 2 : 6;
     g.qt = 0;
-    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9, hound: 2.6 }[e.type as GroundType] * hurry + 0.4 + (e.gw != null ? 2.5 : 0);
+    e.fire = { jeep: 2.6, apc: 3.4, tank: 2.8, heavy: 2.9, truck: 9, hound: 2.6, skiff: 2.5, trike: 2.9, barge: 2.9, frostfang: 2.4, icecrawler: 2.8, stalker: 2.6, crestguard: 2.9, spitter: 2.7, lamprey: 99, brood: 99 }[e.type as GroundType] * hurry + 0.4 + (e.gw != null ? 2.5 : 0);
   }
   return true;
 }
@@ -253,12 +292,16 @@ function shot(e: Enemy, n: number) {
     f = e.gw != null ? G.af : null,
     T = (t: number) => (f ? Math.max(1.1, Math.hypot(X(e.z) + e.ox - f.p[0], Y(e.z) + e.oy - f.p[1], e.z - f.p[2]) / 95) : t),
     to = (t: number): V3 | undefined => f ? (airVel(f).map((v, i) => f.p[i] + v * T(t) + (Math.random() - 0.5) * 12) as V3) : undefined;
-  g.qt = e.type === 'heavy' ? (g.turn! % 2 ? 0.3 : 0.14) : 0.11;
-  if (e.type === 'tank') {
+  g.qt = e.type === 'spitter' ? 0.35 : e.type === 'heavy' || e.type === 'barge' || e.type === 'crestguard' ? (g.turn! % 2 ? 0.3 : 0.14) : 0.11;
+  if (e.type === 'tank' || e.type === 'trike' || e.type === 'icecrawler') {
     shootAt(muzzle(e, 0), 0, T(1.5), 0.5, undefined, to(1.5));
     crunch(0.1, 0.2, 900);
     g.rec = 1;
-  } else if (e.type === 'heavy') {
+  } else if (e.type === 'spitter') {
+    /* two gobs of it, thrown high: one at you, one wide of you */
+    shootAt(muzzle(e, 0), n % 2 ? 0 : (Math.random() < 0.5 ? -9 : 9), T(2.5), 1.2, { rk: true, arc: 7 }, to(2.5));
+    tone(160, 60, 0.3, 'sine', 0.09);
+  } else if (e.type === 'heavy' || e.type === 'barge' || e.type === 'crestguard') {
     /* both cannons in turn; then rockets from the racks on its shoulders */
     if (g.turn! % 2) {
       shootAt(muzzle(e, n % 2), n % 2 ? 2 : -2, T(1.5), 0.5, undefined, to(1.5));

@@ -1,5 +1,9 @@
 /* Drawing the boss. The parts you can shoot (armour blocks, the open core) are solid fluorescent;
    everything else is outline. */
+import { drawWhite } from './whiteout';
+import { drawQueen } from './hiveQueen';
+import { drawWormBoss, throatShut } from './worm';
+import { drawIce } from './ice';
 import { drawMatronBoss, drawNightBoss } from './ark';
 import { drawBastion } from './bossBastion';
 import { levBeam, levFar, levHides, levStands } from './bossLev';
@@ -27,6 +31,7 @@ import { glow } from './canvas';
 import { ico, type Mesh } from './meshes';
 import { circ } from './shapes';
 import { aboveWater, bLines, flushLayers, layers, paint, plates, projV, strokeQ, water, occ } from './bossKit';
+import { heart } from './solid';
 import { milExtras } from './bossMil';
 import { drawCrow } from './bossCrow';
 import { drawVesper } from './bossVesper';
@@ -100,6 +105,10 @@ function bossExtras(b: Boss, fade: number) {
   } else if (b.kind === 'ironclad') drawIronclad(b, fade);
   else if (b.kind === 'maw') drawGunship(b, fade);
   else if (b.kind === 'gyre') drawGyre(b, fade);
+  else if (b.kind === 'devourer') drawWormBoss(b, fade);
+  else if (b.kind === 'icebreaker') drawIce(b, fade);
+  else if (b.kind === 'whiteout') drawWhite(b, fade);
+  else if (b.kind === 'hivequeen') drawQueen(b, fade);
   else if (b.kind === 'widow') {
     drawSpider(b, fade);
     levBeam(b, fade, spiderLens(b), 13);
@@ -152,7 +161,7 @@ function calmLines(from: number) {
   }
 }
 /** the bosses drawn as one solid model, weapons and all: here their weapons only need finding on the screen */
-const solid = (b: Boss) => b.kind === 'nightfall' || b.kind === 'matriarch' || b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad' || b.kind === 'warmachine';
+const solid = (b: Boss) => b.kind === 'icebreaker' || b.kind === 'whiteout' || b.kind === 'hivequeen' || b.kind === 'devourer' || b.kind === 'nightfall' || b.kind === 'matriarch' || b.kind === 'stormcrow' || b.kind === 'vesper' || b.kind === 'gyre' || b.kind === 'bastion' || b.kind === 'reaper' || b.kind === 'hydra' || b.kind === 'kraken' || b.kind === 'maw' || b.kind === 'widow' || b.kind === 'ironclad' || b.kind === 'warmachine';
 /** what its hull hides from you */
 function hides(b: Boss): (p: V3) => boolean {
   const eye = bLocal([C.x, C.y, C.z]);
@@ -313,7 +322,7 @@ function drawBoss() {
   const b = G.boss!,
     dying = b.phase === 'die',
     /* (the Bastion stays solid as it falls, then blows up) */
-    fade = dying && b.kind !== 'bastion' ? Math.max(0, Math.min(1, b.dieT / (b.sunk != null ? 0.7 : 2.2))) : 1;
+    fade = dying && b.kind !== 'bastion' ? Math.max(0, Math.min(1, b.dieT / (b.sunk != null ? 0.7 : b.kind === 'devourer' ? 0.5 : 2.2))) : 1;
   const co = b.def.coreAt ? b.def.coreAt(b) : ([0, 0, 0] as V3),
     cc = cs(...bWorld(co[0], co[1], co[2], 0));
   /* (in the open its middle can be behind you while its bow is still ahead, and nothing's a target until it's drawn) */
@@ -321,11 +330,85 @@ function drawBoss() {
   if (wide) for (const g of [...b.segs, b.core]) g.sx = null;
   if (!rec.all && cc[2] < (wide ? -80 * (b.S || 1) : NEAR * 2)) return;
   const k = (F / Math.max(NEAR * 2, cc[2])) * (b.S || 1);
+  const BCORE = look.core;
+  const coreNow = () => {
+    const ro = 9 + b.open * 6;
+    /* the core: an outline while shielded, solid when open */
+    const spin = b.t * 0.6,
+      cs1 = Math.cos(spin),
+      sn1 = Math.sin(spin),
+      open = b.open,
+      hot = b.core.hit > 0,
+      /* a military boss's core hides behind its doors or hatch until it opens */
+      hid = b.def.mil ? Math.min(1, 0.15 + open * 1.2) : 1;
+    const cr = b.def.cr ?? 1,
+      Qc = projV(BM.core.v, (v) => {
+      const x = (v[0] * cs1 + v[2] * sn1) * cr,
+        z = (-v[0] * sn1 + v[2] * cs1) * cr;
+      const w = bWorld(co[0] + x, co[1] + v[1] * cr, co[2] + z, 0);
+      return cs(w[0], w[1], w[2]);
+    });
+    const sx = W / 2 + (cc[0] / cc[2]) * F,
+      sy = H / 2 - (cc[1] / cc[2]) * F;
+    ctx.globalCompositeOperation = 'lighter';
+    const gr = Math.min(130, (6 + open * 8) * k * cr);
+    ctx.globalAlpha = (0.2 + open * 0.45) * fade * hid;
+    ctx.drawImage(glow(BCORE), sx - gr, sy - gr, gr * 2, gr * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (Qc && open > 0.05) {
+      const pts: [number, number][] = [];
+      for (let i = 0; i < Qc.length; i += 2) pts.push([Qc[i], Qc[i + 1]]);
+      const h = hull(pts);
+      ctx.beginPath();
+      h.forEach((p, n) => (n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      ctx.closePath();
+      const rg = ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(4, 7 * k * cr));
+      rg.addColorStop(0, mixW(BCORE, 0.4));
+      rg.addColorStop(0.5, shade(BCORE, 0.7));
+      rg.addColorStop(1, shade(BCORE, 0.45));
+      ctx.fillStyle = rg;
+      ctx.globalAlpha = Math.min(1, open * 1.2) * fade;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    strokeQ(Qc, BM.core.e, hot ? HIT : BCORE, 2, 0.3 + open * 0.5, (0.45 + open * 0.55) * fade * hid);
+    /* (in VR the open core is solid: a fan from its centre over every edge, so it reads solid from any side) */
+    if (rec.on && Qc && open > 0.05) {
+      const p = rec.parts[rec.parts.length - 1];
+      if (p) {
+        const c = p.v.length;
+        p.v = [...p.v, p.v.reduce((s, v) => [s[0] + v[0] / c, s[1] + v[1] / c, s[2] + v[2] / c] as V3, [0, 0, 0] as V3)];
+        const faces: number[][] = [];
+        for (let i = 0; i < BM.core.e.length; i += 2) faces.push([c, BM.core.e[i], BM.core.e[i + 1]]);
+        Object.assign(p, {
+          faces,
+          fill: shade(BCORE, 0.7 * Math.min(1, open * 1.2) * fade),
+          flash: Math.max(0, (b.core.fl ?? 0) / 0.16) * 0.5,
+        });
+      }
+    }
+    if (open > 0.6 && !dying) {
+      ctx.strokeStyle = BCORE;
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785 + b.t;
+        circ(sx + Math.cos(a) * ro * k * 0.85, sy + Math.sin(a) * ro * k * 0.85, 1.5);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  };
+  /* (a core sorted in among the faces of its hull is covered by whatever of the hull is nearer) */
+  const shut = (b.kind === 'devourer' && (!b.wm || throatShut(b))) || (b.kind === 'gyre' && !!b.orb) || (b.kind === 'warmachine' && b.open < 0.05) || (b.kind === 'bastion' && !!b.core.gone),
+    inside = !rec.on && solid(b) && !shut && cc[2] > NEAR * 2;
+  heart.item = inside ? { d: cc[2] - 6 * (b.def.cr ?? 1) * (b.S || 1), draw: coreNow } : null;
   bossExtras(b, fade);
   const rot = b.rot * b.def.spin,
     rs = b.def.rs,
-    BCOL = look.col,
-    BCORE = look.core;
+    BCOL = look.col;
   for (const g of b.segs) {
     g.sx = null;
     if (g.gone || g.hide || b.dv === 'under') continue;
@@ -401,6 +484,11 @@ function drawBoss() {
   /* (in the open: weapons round the far side of its hull are out of reach, in VR too, and so is a core behind its tower) */
   if (wide && rec.on && occ.test) for (const g of b.segs) if (g.sx != null && occ.test(b.def.pos!(g.i, b))) g.sx = null;
   if (wide && (cc[2] < NEAR * 2 || occ.test?.(co))) return;
+  /* (the Devourer's throat, under the sand) */
+  if (b.kind === 'devourer' && (!b.wm || throatShut(b))) {
+    b.core.sx = null;
+    return;
+  }
   /* (the Gyre, with its plates shut over it) */
   if (b.kind === 'gyre' && b.orb) {
     b.core.sx = null;
@@ -416,75 +504,11 @@ function drawBoss() {
     b.core.sx = null;
     return;
   }
-  const ro = 9 + b.open * 6;
-  /* the core: an outline while shielded, solid when open */
-  const spin = b.t * 0.6,
-    cs1 = Math.cos(spin),
-    sn1 = Math.sin(spin),
-    open = b.open,
-    hot = b.core.hit > 0,
-    /* a military boss's core hides behind its doors or hatch until it opens */
-    hid = b.def.mil ? Math.min(1, 0.15 + open * 1.2) : 1;
-  const cr = b.def.cr ?? 1,
-    Qc = projV(BM.core.v, (v) => {
-    const x = (v[0] * cs1 + v[2] * sn1) * cr,
-      z = (-v[0] * sn1 + v[2] * cs1) * cr;
-    const w = bWorld(co[0] + x, co[1] + v[1] * cr, co[2] + z, 0);
-    return cs(w[0], w[1], w[2]);
-  });
-  const sx = W / 2 + (cc[0] / cc[2]) * F,
-    sy = H / 2 - (cc[1] / cc[2]) * F;
-  ctx.globalCompositeOperation = 'lighter';
-  const gr = Math.min(130, (6 + open * 8) * k * cr);
-  ctx.globalAlpha = (0.2 + open * 0.45) * fade * hid;
-  ctx.drawImage(glow(BCORE), sx - gr, sy - gr, gr * 2, gr * 2);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  if (Qc && open > 0.05) {
-    const pts: [number, number][] = [];
-    for (let i = 0; i < Qc.length; i += 2) pts.push([Qc[i], Qc[i + 1]]);
-    const h = hull(pts);
-    ctx.beginPath();
-    h.forEach((p, n) => (n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-    ctx.closePath();
-    const rg = ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(4, 7 * k * cr));
-    rg.addColorStop(0, mixW(BCORE, 0.4));
-    rg.addColorStop(0.5, shade(BCORE, 0.7));
-    rg.addColorStop(1, shade(BCORE, 0.45));
-    ctx.fillStyle = rg;
-    ctx.globalAlpha = Math.min(1, open * 1.2) * fade;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  strokeQ(Qc, BM.core.e, hot ? HIT : BCORE, 2, 0.3 + open * 0.5, (0.45 + open * 0.55) * fade * hid);
-  /* (in VR the open core is solid: a fan from its centre over every edge, so it reads solid from any side) */
-  if (rec.on && Qc && open > 0.05) {
-    const p = rec.parts[rec.parts.length - 1];
-    if (p) {
-      const c = p.v.length;
-      p.v = [...p.v, p.v.reduce((s, v) => [s[0] + v[0] / c, s[1] + v[1] / c, s[2] + v[2] / c] as V3, [0, 0, 0] as V3)];
-      const faces: number[][] = [];
-      for (let i = 0; i < BM.core.e.length; i += 2) faces.push([c, BM.core.e[i], BM.core.e[i + 1]]);
-      Object.assign(p, {
-        faces,
-        fill: shade(BCORE, 0.7 * Math.min(1, open * 1.2) * fade),
-        flash: Math.max(0, (b.core.fl ?? 0) / 0.16) * 0.5,
-      });
-    }
-  }
-  if (open > 0.6 && !dying) {
-    ctx.strokeStyle = BCORE;
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.6;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = i * 0.785 + b.t;
-      circ(sx + Math.cos(a) * ro * k * 0.85, sy + Math.sin(a) * ro * k * 0.85, 1.5);
-    }
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-  [b.core.sx, b.core.sy] = toScr(sx, sy);
+  /* (already in among its hull, if it's all one model) */
+  if (heart.item || !inside) coreNow();
+  heart.item = null;
+  const cr = b.def.cr ?? 1;
+  [b.core.sx, b.core.sy] = toScr(W / 2 + (cc[0] / cc[2]) * F, H / 2 - (cc[1] / cc[2]) * F);
   b.core.sr = 7 * k * cr;
   b.core.cz = cc[2];
 }

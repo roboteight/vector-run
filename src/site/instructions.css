@@ -1,8 +1,5 @@
 /* The instruction booklet: like the little book that came in a console game's box, in Vector Run's own colours. Pages with a coloured band, a
    number at the foot, and line drawings */
-.nav .brand {
-  margin-right: auto;
-}
 .book {
   width: min(1180px, 100% - 2 * clamp(14px, 4vw, 48px));
   margin: 0 auto;

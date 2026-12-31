@@ -3,7 +3,7 @@
    same turn finishes. With Reduce motion, and in the headset, the view never turns by itself: it only dips to dark. */
 import { W, H } from '../config';
 import { crunch, tone } from '../audio/sfx';
-import { ease } from '../level/track';
+import { ease, isPipe } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Secret } from '../types';
@@ -42,6 +42,12 @@ export function stepDive(rdt: number): boolean {
 }
 /** the wall goes: rock crunches, glass and metal shatter higher, and the pieces fly past you on every side */
 function smash(s: Secret) {
+  /* (a pipe is open already: only the rush of air as you go in) */
+  if (isPipe(s)) {
+    crunch(0.4, 1, 700);
+    tone(320, 70, 0.9, 'sine', 0.12);
+    return;
+  }
   const rock = s.surf === 'canyon',
     still = calm(),
     x = still ? W * (s.side < 0 ? 0.18 : 0.82) : W / 2;

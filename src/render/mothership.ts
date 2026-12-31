@@ -34,11 +34,13 @@ export function lathe(m: Solid, c: V3, R: [number, number, number][], n: number,
   for (let i = 0; i < R.length - 1; i++)
     for (let j = 0; j < n; j++) m.face([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)], [c[0], c[1], c[2] + (R[i][0] + R[i + 1][0]) / 2], col, o(i, j));
 }
+/** the metal of the joints and clamps in what's being drawn (the hive's sand and ice machines have their own) */
+export const joint = { col: STEEL };
 /** a ribbed pipe through some points */
 export function pipe(m: Solid, pts: V3[], r: number, col: string) {
   for (let i = 0; i < pts.length - 1; i++) {
     m.tube(pts[i], pts[i + 1], r, r, 6, col, { lit: 0.42 });
-    m.tube(pts[i + 1], pts[i + 1].map((x, k) => x + (pts[i][k] - x) * 0.12) as V3, r * 1.45, r * 1.45, 6, STEEL, { lit: 0.5 });
+    m.tube(pts[i + 1], pts[i + 1].map((x, k) => x + (pts[i][k] - x) * 0.12) as V3, r * 1.45, r * 1.45, 6, joint.col, { lit: 0.5 });
   }
 }
 /** a row of lit windows from p to q */

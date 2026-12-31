@@ -3,6 +3,8 @@
    it comes at you from ahead, weaving, both guns firing and flattening whatever's in its way, then breaks off to one side. Later on it also
    cuts straight across in front of you. It's one path all the way: it's always ahead of you, and whichever side it goes off, it comes back on that
    side; until the last time, when it pulls away ahead, to where you'll fight it. */
+import { mark as goal } from './goals';
+import { uncount } from './tally';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { orbTime } from '../level/orbs';
@@ -149,6 +151,7 @@ export function stepOrb(dt: number, on: boolean) {
   o.t += dt;
   b.t += dt;
   if ((o.t > o.T && o.kind !== 'arrive') || G.boss || G.af || G.cave || G.train) {
+    if (G.orb!.kind === 'chase') goal('chased');
     G.orb = null;
     return;
   }
@@ -284,6 +287,6 @@ function crush(b: Boss, was: number, on: boolean) {
     }
   if (through && on) radio('copilot', `It went straight through that ${through}!`, 'Nothing slows it down!');
   for (const a of G.traf?.cars ?? []) if (!a.gone && under(a.z, a.x, 2)) (a.gone = 1), burst(a, '#ff9a3d', 12);
-  for (const e of G.en) if (!e.gone && isGround(e.type) && under(e.z, e.ox, 3)) (e.gone = 1), burst(e, '#ff9a3d', 24);
+  for (const e of G.en) if (!e.gone && isGround(e.type) && under(e.z, e.ox, 3)) uncount(e), (e.gone = 1), burst(e, '#ff9a3d', 24);
   if (hit) crunch(0.35, 0.7, 600);
 }

@@ -6,6 +6,7 @@
    so the mech never bobs about while you shoot. Each is an enemy strongpoint with gun turrets. A low one gives way to a couple of seconds' fire; a tall tower can be shot down too, though it's
    armoured and takes sustained heavy fire, so climbing is usually better (it collapses into rubble low
    enough to fly over, for points). Crashing into either costs shield and smashes the building. */
+import { downed } from './tally';
 import { krakenHigh } from './krakenPass';
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -168,6 +169,8 @@ export function hitTower(t: Tower, sx: number, sy: number, dmg: number) {
 /** a building comes down: crashed is true when you flew into it (ball: the Gyre rolled through it) */
 export function topple(t: Tower, crashed: boolean, ball: boolean | 'iron' | 'foot' = false) {
   if (t.gone) return;
+  if (crashed) t.rammed = 1;
+  else if (!ball) downed(t);
   t.gone = 1;
   t.fall = 0;
   t.rc = null;

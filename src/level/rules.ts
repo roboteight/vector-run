@@ -2,7 +2,7 @@
    again with a fresh layout whenever one breaks a rule; `npm run check:levels` tests them over hundreds of layouts.
    Everything is in seconds of flight at full game speed, so a sector lasts as long as intended however fast it is.
 
-   1. Length: 60 s for sector 1, 80 s plain, 120 s with a big battle, or in a besieged city.
+   1. Length: 110 s for sector 1 (Chris, 2026-12-30: 60 was much too short), 80 s plain, 120 s with a big battle, or in a besieged city.
       (10 s more in the Kraken's.) The boss at the end, dogfights and hidden paths come on top.
    2. One big battle a sector: the armoured train or a boss's mid-sector attack, never both, and no more than half of
       it. (A train you overtake isn't a big battle.)
@@ -31,7 +31,7 @@ import { FL, OPEN_SKY, zoneAt } from './track';
 
 export const RULES = {
   /** seconds */
-  first: 60,
+  first: 110,
   plain: 80,
   big: 120,
   war: 180,
@@ -56,12 +56,14 @@ export const RULES = {
 
 /** how many seconds of open ground lead up to the Ironclad, for its entrance */
 export const IRON_VIEW = 19;
+/** and of open ground at the end of the Widow's, to see it walk in over (enemies keep coming meanwhile) */
+export const WIDOW_VIEW = 20;
 /** your speed in sector n */
 export const spdOf = (n: number) => 30 * Math.min(2.2, 1 + (n - 1) * 0.1);
 /** the Gyre's sectors: it's a rolling ball, so there's never any water in them, neither lagoon nor sea */
 export const isDry = (n: number) => BORDER[(n - 1) % BORDER.length] === 'gyre';
 export const SKY = OPEN_SKY;
-const ROOF: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under', 'bay', 'coil', 'works'];
+const ROOF: Biome[] = ['tube', 'hall', 'cave', 'grot', 'bldg', 'under', 'bay', 'coil', 'works'];
 /** what may come at you in the warm-up and as filler: one kind at a time, nothing that holds the track */
 export const LIGHT: EnemyType[] = ['grub', 'wisp', 'jelly', 'manta'];
 export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy', 'hound'];
@@ -69,8 +71,7 @@ export const GROUND_UNITS: EnemyType[] = ['jeep', 'apc', 'tank', 'heavy', 'hound
 /** how far a railway keeps from any city, at either end */
 export const CITY_OFF = 220;
 export type Battle = 'fleet' | 'train' | 'mid' | 'both' | 'pass' | 'crash' | null;
-/** what a sector is built round: the train in every second sector of the first eight, a train to overtake in those
-    between; then a boss's mid-sector attack or, about as often, the train in its place; always the train before the War Machine */
+/** what a sector is built round: the train in most of the first nine, a train to overtake in the third; then a boss's mid-sector attack or, about as often, the train in its place; always the train before the War Machine */
 export function battleOf(seed: number, n: number): Battle {
   if (n === 1) return null;
   const k = ((n - 1) % BORDER.length) + 1,
@@ -81,7 +82,8 @@ export function battleOf(seed: number, n: number): Battle {
   if (isOcean(n)) return 'fleet';
   /* (no railway through a city) */
   if (isCity(n)) return BDEF[kind].mid ? 'mid' : crashSectors(seed).includes(n) ? 'crash' : null;
-  if (k <= 8) return k % 2 ? 'pass' : 'train';
+  /* (the Gyre rolls through its own in place of the train) */
+  if (k <= 9) return k === 3 ? 'pass' : 'train';
   if (rng(seed + n * 7919 + 1313)() < 0.45) return 'train';
   return BDEF[kind].mid ? 'mid' : 'train';
 }
@@ -139,8 +141,8 @@ export function broken(L: Level, n: number): string[] {
     s = (u: number) => (u / v).toFixed(1) + ' s',
     secs = L.len / v,
     want = (n === 1 ? RULES.first : war ? RULES.war : big.length || besieged(n) ? RULES.big : RULES.plain) + (isKraken(n) && big.length ? KRAKEN_ON : 0);
-  /* (orbit and the Ark Citadel are laid out by hand, to a shape of their own: what they keep to is no empty stretches and checkpoints near enough) */
-  const own = isOrbit(n) || isArkIn(n);
+  /* (orbit, the Ark Citadel and the Dune sea are laid out by hand, to a shape of their own: what they keep to is no empty stretches and checkpoints near enough) */
+  const own = isOrbit(n) || isArkIn(n) || !!L.worms || !!L.moon || !!L.cav || !!L.hive;
   if (Math.abs(secs - want) > 1) out.push(`1: ${secs.toFixed(0)} s long, not ${want}`);
   if (war) out.push('2: wrong number of big battles');
   if (!war && big.some((q) => q.end - q.z > L.len * RULES.battleShare + v)) out.push('2: battle over half the sector');
@@ -221,7 +223,8 @@ export function broken(L: Level, n: number): string[] {
   }
   if (!L.reward) out.push('8: nothing after the main event');
   const worst = lulls(L, v)[0];
-  if (worst && worst.b - worst.a > v * RULES.lull) out.push(`7: ${s(worst.b - worst.a)} with no enemies`);
+  /* (in the Dune sea the worm itself fills them, and on the Frozen moon the Icebreaker going by) */
+  if (!L.worms && !L.moon && !L.cav && !L.hive && worst && worst.b - worst.a > v * RULES.lull) out.push(`7: ${s(worst.b - worst.a)} with no enemies`);
   return own ? out.filter((o) => /^[47]:/.test(o)) : out;
 }
 /** the stretches between one enemy and the next, outside battles and breathers, longest first */

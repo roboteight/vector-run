@@ -1,10 +1,20 @@
 /* Bosses: Bastion, Maw, Widow, Reaper, Hydra, Kraken, Vesper and Gyre in the first
    eight sectors, then the five military bosses in sectors 9 to 13. Once every one has been met they
    return bigger and nastier as Prime, then Omega. Each is fought in the open (game/open.ts). */
+import { mark } from './goals';
+import { guideFor } from './krakenShape';
+import { CITY_LOST } from './towers';
+import { isDunes } from '../level/dunes';
+import { startIceFilm, startKeyFilm } from './storyCut';
+import { whiteAim, whiteFire, whiteShot } from './whiteout';
+import { queenFire, queenShot, queenThrow } from './hiveQueen';
+import { queenAim } from './hiveQueenShape';
 import { bears, crowAim, crowFlares, crowFire, pointed } from './crow';
 import { stepList } from './list';
 import { isCBox, isCGat } from './crowShape';
 import { isKneeGun } from './warShape';
+import { bleedOut, bossBleedOut, bossBleeds, bossGout, burstRing, gout, partOff } from './gore';
+import { WORM_DIES } from './worm';
 import { vesperAim, vesperFire } from './vesper';
 import { arkChase, arkGat, isArk, matronAim, matronFire, nightAim, nightFire } from './ark';
 import { ARK_AT, NIGHT_AT } from './arkShape';
@@ -27,7 +37,7 @@ import { X, Y } from '../level/track';
 import { makePu, shootAt } from './combat';
 import { clear } from '../ui/menu';
 import { radio } from '../ui/radio';
-import { isTread, ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, armsOf, LEV_FANS, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, LEV_BAYS, LEV_TORP_Z } from './bossShape';
+import { isTread, isWheel, ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, armsOf, LEV_FANS, levArms, levLast, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, LEV_BAYS, LEV_TORP_Z } from './bossShape';
 import { spawnWave } from './update';
 import { carrierAway } from './carrier';
 import { airOff, airVel, offerBoss, planesFall } from './airfight';
@@ -46,6 +56,8 @@ import { jointOff, kneesLeft, legCheck, legOff, spiderAim, spiderFire } from './
 import { isLeg } from './spiderShape';
 import { aimYou, begin, flyIn, inOpen, leave, moveBoss, OPEN, sendFoe, lobAt } from './open';
 import { warAim, warDoing, warFire } from './warOpen';
+import { wormDoing, wormFire } from './worm';
+import { iceAim, iceFire } from './ice';
 import { T } from './trophies';
 
 export { BDEF, bWorld, look, segPos } from './bossShape';
@@ -113,6 +125,11 @@ export function startBoss(mid = false, from: Boss | null = null) {
     /* (the Kraken, just closed up under its beam) */
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, t0: from.t, spl: from.spl, here: 1 });
     G.kr = null;
+  } else if (from?.kind === 'devourer') {
+    /* (the Devourer, reared up at the end of its trail, with the rings you broke on the way here still broken) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: 0, at: from.at, wm: from.wm, puffs: from.puffs, here: 1 });
+    G.wrm = null;
+    for (const i of G.wormOff ?? []) b.total -= b.segs[i].hp, (b.segs[i].gone = 1 as never);
   } else if (from?.kind === 'widow') {
     /* (the Widow, walked in from the horizon) */
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, legs: from.legs, here: 1 });
@@ -121,9 +138,33 @@ export function startBoss(mid = false, from: Boss | null = null) {
     /* (the Bastion, marched in and planted) */
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hips: from.hips, ty: from.ty, hgt: from.hgt, at: from.at, legs: from.legs, mv: [0, from.mv![1]], gait: from.gait, here: 1 });
     G.wid = null;
+  } else if (from?.kind === 'hydra') {
+    /* (the Hydra, just pulled up between the towers) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, roll: from.roll, pitch: from.pitch, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'vesper') {
+    /* (the Vesper, just come round and braked to a hover) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, roll: from.roll, pitch: from.pitch, tlt: from.tlt, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'stormcrow') {
+    /* (the Storm Crow, just stopped dead in the air) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, roll: from.roll, pitch: from.pitch, noz: from.noz, here: 1 });
+    G.wid = null;
   } else if (from?.kind === 'leviathan') {
     /* (the Leviathan, just up out of the sea) */
     Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hgt: from.hgt, at: from.at, dv: 'up', dvT: from.dvT, spl: from.spl, msE: 1, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'icebreaker') {
+    /* (the Icebreaker, driven in out of the distance) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, at: from.at, mv: [0, from.mv![1]], here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'whiteout') {
+    /* (the Whiteout, just broken out of its ice) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hips: from.hips, hgt: from.hgt, at: from.at, mv: [0, 0], wake: 1, here: 1 });
+    G.wid = null;
+  } else if (from?.kind === 'hivequeen') {
+    /* (the Hive Queen, just come out from among her towers) */
+    Object.assign(b, { z: from.z, ox: from.ox, oy: from.oy, d: from.z - G.z, yaw: from.yaw, hips: from.hips, hgt: from.hgt, at: from.at, mv: [0, from.mv![1]], wake: 1, here: 1 });
     G.wid = null;
   } else if (from?.kind === 'ironclad') {
     /* (the Ironclad, just pulled up with its missile rising) */
@@ -150,7 +191,11 @@ export function startBoss(mid = false, from: Boss | null = null) {
       ? `Warning. ${look.name}, ${def.title}, is back, with every gun replaced and four more fitted. Shoot off its armour blocks, then hit the core whenever it opens.`
       : `Warning. ${look.name}, ${def.title}, is ahead: ${def.intro}. ${OPEN.includes(kind) ? 'Shoot off its weapons' : 'Shoot off its armour blocks'}, then hit the core whenever it opens.`,
   );
-  radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`);
+  if (kind === 'whiteout') radio('copilot', `So that’s what lives down here. ${look.name}!`, 'It’s standing in our only way out. Of course it is.');
+  else if (kind === 'hivequeen') radio('copilot', `So that’s who built all this. ${look.name}!`, 'And she’s between us and the way out. Through her it is.');
+  else if (kind === 'icebreaker') radio('copilot', `That’s ${look.name}!`, 'It’s between us and the way on. Take it apart!');
+  else if (kind === 'devourer') radio('copilot', `${look.name}, dead ahead!`, 'It’s between us and that carrier. Bring it down!');
+  else radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`);
   tone(220, 220, 0.5, 'square', 0.06);
   tone(165, 165, 0.5, 'square', 0.06, 0.55);
   tone(220, 220, 0.5, 'square', 0.06, 1.1);
@@ -238,8 +283,8 @@ function levTick(b: Boss, dt: number) {
     b.sink = 0;
     b.pitch = (b.pitch ?? 0) + (levTrim(b)[1] - (b.pitch ?? 0)) * Math.min(1, dt * 2);
     /* once it's down it dives every so often (never while it can still fly): only over the lagoon, never in the middle of a laser attack, and not once it's
-       stripped (then it stays up to be finished) */
-    if (t > 19 && !b.lz && armour && b.crip === 'down' && b.bayT == null && lakeAhead(b)) {
+       down to its last guns (then it stays up and fights it out) */
+    if (t > 19 && !b.lz && armour && !levLast(b) && b.crip === 'down' && b.bayT == null && lakeAhead(b)) {
       b.dv = 'down';
       b.dvT = 0;
       b.rip = [];
@@ -256,7 +301,13 @@ function levTick(b: Boss, dt: number) {
     if (past(1.6)) levSplash(b, -10, 0.8);
     if (past(2.4)) levSplash(b, 30, 0.7);
     if (past(3.1)) levSplash(b, 50, 0.5);
-    if (k >= 1) {
+    /* (down to its last guns as it went: it gives up the dive and comes straight back up from where it's got to) */
+    if (levLast(b)) {
+      let u = 0;
+      while (u < 1 && 1 - ease(u) > (b.sink ?? 0) / DEEP) u += 0.02;
+      b.dv = 'rise';
+      b.dvT = u * 3.4;
+    } else if (k >= 1) {
       b.dv = 'under';
       b.dvT = 0;
       b.lox = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10);
@@ -270,7 +321,7 @@ function levTick(b: Boss, dt: number) {
     /* and from down there it fires torpedoes out of the compartment on its back: they burst up out of the water
        over where it is and come at you */
     if (past(2.6) || past(6.4) || past(8.6)) levTorps(b);
-    if (t > 10) {
+    if (t > 10 || levLast(b)) {
       b.dv = 'rise';
       b.dvT = 0;
       tone(60, 160, 1.4, 'sawtooth', 0.05);
@@ -465,7 +516,7 @@ function levFans(b: Boss, dt: number) {
       popText(W / 2, H * 0.2 + 22, 'Its turbines are coming at you!', '#ffb44a', 2.4);
       announce(`Two turbines down. ${look.name} is falling, and its last turbines are flying at you. Shoot them or roll clear. Its guns can be hit now.`);
       tone(500, 80, 1.6, 'sawtooth', 0.08);
-      radio('copilot', 'It’s going down! That cracked its armour.', 'Take out its guns, then hit the reactor on its tower.');
+      radio('copilot', 'It’s going down! That cracked its armour.', 'Take out its guns, and its reactor will have to come up for air.');
       LEV_FANS.filter((i) => !b.segs[i].gone).forEach((i, j) => b.rip!.push({ at: b.t + 0.6 + j * 0.55, i, k: 0 }));
     } else b.fanL = lost - 1;
   }
@@ -591,9 +642,11 @@ function levLaser(b: Boss, dt: number) {
       b.lzY = y + Math.max(-sp * dt, Math.min(sp * dt, want - y));
     };
   if (!b.lz) {
-    b.lzE = Math.max(0, (b.lzE ?? 0) - dt * 0.6);
-    turn(0, 0.5);
-    b.lzN = (b.lzN ?? 8) - dt;
+    /* (down to its last guns it stays up on its mast, turned on you, and charges again sooner) */
+    const stay = levLast(b) && (b.dv ?? 'up') === 'up';
+    b.lzE = stay ? Math.min(1, (b.lzE ?? 0) + dt * 0.6) : Math.max(0, (b.lzE ?? 0) - dt * 0.6);
+    turn(stay ? aim : 0, 0.5);
+    b.lzN = stay ? Math.min(5, b.lzN ?? 5) - dt : (b.lzN ?? 8) - dt;
     if (b.lzN <= 0 && b.dv === 'up') {
       b.lz = 'out';
       b.lzT = 0;
@@ -606,9 +659,9 @@ function levLaser(b: Boss, dt: number) {
   b.lzT = (b.lzT ?? 0) + dt;
   const t = b.lzT;
   if (b.lz === 'out') {
-    b.lzE = Math.min(1, t / 1.8);
+    b.lzE = Math.max(b.lzE ?? 0, Math.min(1, t / 1.8));
     turn(aim, 0.8);
-    if (t >= 1.8) {
+    if (b.lzE >= 1) {
       b.lz = 'aim';
       b.lzT = 0;
       tone(300, 1400, 1.5, 'sawtooth', 0.05);
@@ -644,7 +697,7 @@ function levLaser(b: Boss, dt: number) {
       b.lzT = 0;
     }
   } else {
-    b.lzE = Math.max(0, 1 - t / 1.8);
+    if (!levLast(b)) b.lzE = Math.max(0, 1 - t / 1.8);
     if (t >= 1.8) {
       b.lz = undefined;
       b.lzN = 11 + Math.random() * 5;
@@ -724,20 +777,24 @@ export function bossDoing() {
   if (b.kind === 'kraken' && b.phase === 'fight') return krakenDoing(b);
   if (b.kind === 'warmachine') return warDoing(b);
   if (b.kind === 'gyre' && gyreDoing(b)) return gyreDoing(b);
+  if (b.kind === 'devourer' && wormDoing(b)) return wormDoing(b);
   if (b.kind === 'hydra' && splitLeft()) return `shoot ${splitLeft() === 1 ? 'the last drone' : `its ${splitLeft()} drones`}`;
   if (b.ret) return b.ret === 'back' ? 'coming back' : b.ret === 'out' ? 'breaking off' : 'keeping its distance: shoot its planes';
   if (b.kind === 'leviathan') {
     if (b.crip === 'fall') return 'going down';
     const need = 2 - LEV_FANS.filter((i) => b.segs[i]?.gone).length;
     if (!b.crip) return `destroy ${need} turbine${need === 1 ? '' : 's'}`;
+    const n = levArms(b);
+    return `${levLast(b) && coreOpen() ? 'core exposed · ' : ''}${n} weapon${n === 1 ? '' : 's'} left`;
   }
   if (b.kind === 'widow' && b.crip !== 'down') {
     if (b.crip) return 'going down';
     const need = kneesLeft(b);
     return `break ${need} leg${need === 1 ? '' : 's'}, bottom joint first`;
   }
-  if (coreOpen()) return 'core exposed';
-  const n = b.segs.filter((g) => !g.gone && !(b.kind === 'juggernaut' && isTread(g.i))).length;
+  const lost = b.kind === 'vesper' && G.af?.lostN ? ` · towers lost ${G.af.lostN} of ${CITY_LOST}` : '';
+  if (coreOpen()) return `core exposed${lost}`;
+  const n = b.segs.filter((g) => !g.gone && !isWheel(b, g.i)).length;
   return G.af?.bs && n ? `${n} weapon${n === 1 ? '' : 's'} left` : 'core shielded';
 }
 export function bossLeft() {
@@ -746,7 +803,8 @@ export function bossLeft() {
 }
 /** it's gone: the sector is clear */
 function won() {
-  const last = G.boss?.kind === 'matriarch';
+  const last = G.boss?.kind === 'matriarch',
+    keyNext = G.boss?.kind === 'stormcrow' && isDunes(G.sector + 1) && !G.endless;
   G.boss = null;
   planesFall(0, true);
   /* (the Matriarch's reactor takes the Ark Citadel with it: you've still to get out) */
@@ -754,6 +812,8 @@ function won() {
     airOff();
     return startFlee();
   }
+  /* (the Storm Crow was a distraction: the carrier it covered for gets away with the firing key, and you go after it) */
+  if (keyNext && !G.dfOnly && G.af) return startKeyFilm(sectorWon);
   sectorWon();
 }
 /** nothing left at all */
@@ -886,6 +946,14 @@ export function bossStep(dt: number, rdt: number) {
     if (b.phase === 'fight' && b.kind === 'hydra') hydraAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'kraken') krakenAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'warmachine') warAim(b, open, dt);
+    if (b.phase === 'fight' && b.kind === 'icebreaker') iceAim(b, dt);
+    /* dev only: ?boss=icebreaker&film=1 (or stormcrow) goes straight to the film after it */
+    if (import.meta.env.DEV && b.phase === 'fight' && b.t > 2 && !b.mid && (b.kind === 'icebreaker' || b.kind === 'stormcrow') && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film')) return beaten(b);
+    if (b.phase === 'fight' && b.kind === 'whiteout') whiteAim(b, dt);
+    if (b.kind === 'hivequeen') {
+      queenThrow(b);
+      queenAim(b, dt);
+    }
     if (b.phase === 'fight' && b.kind === 'ironclad') {
       ironAim(b, open, dt);
       ironMissile(b, dt);
@@ -1014,17 +1082,23 @@ export function bossStep(dt: number, rdt: number) {
   }
   if (b.phase === 'fight') {
     /* (the Bastion's knees aren't weapons) */
-    const alive = b.segs.filter((g) => !g.gone && !(b.kind === 'bastion' && isKnee(g.i)) && !(b.kind === 'gyre' && isGLeg(g.i)) && !(b.kind === 'juggernaut' && isTread(g.i))),
+    const alive = b.segs.filter((g) => !g.gone && !(b.kind === 'bastion' && isKnee(g.i)) && !(b.kind === 'gyre' && isGLeg(g.i)) && !isWheel(b, g.i)),
       bare = !alive.length,
       /* (with no weapons left its core stays open for good, whatever it's doing) */
       /* (its core stays open for less of the time from the fourth sector) */
-      w = (bare || (isArk(b) ? !!b.hot : b.kind !== 'kraken' && b.kind !== 'warmachine' && b.t % 5.5 > (G.sector > 3 ? 3 : 2.5))) && !(b.kind === 'kraken' && !b.dr) && !(b.kind === 'juggernaut' && !bare) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !b.crip)) && !((b.kind === 'widow' || b.kind === 'gyre') && b.crip !== 'down') && !(b.kind === 'hydra' && splitLeft()) && (bare || (!b.ret && b.ram !== 'go')) && !(b.kind === 'bastion' && (b.downT == null || b.core.gone)) ? 1 : 0;
+      w = (bare || levLast(b) || (isArk(b) ? !!b.hot : b.kind !== 'kraken' && b.kind !== 'warmachine' && b.t % 5.5 > (G.sector > 3 ? 3 : 2.5))) && !(b.kind === 'kraken' && !b.dr) && !((b.kind === 'juggernaut' || b.kind === 'icebreaker') && !bare) && !(b.kind === 'leviathan' && ((b.dv && b.dv !== 'up') || !levLast(b))) && !((b.kind === 'widow' || b.kind === 'gyre') && b.crip !== 'down') && !(b.kind === 'hydra' && splitLeft()) && (bare || (!b.ret && b.ram !== 'go')) && !(b.kind === 'bastion' && (b.downT == null || b.core.gone)) ? 1 : 0;
     b.open += (w - b.open) * Math.min(1, dt * 5);
     if (w && !b.wasOpen && b.core.sx != null) {
       popText(b.core.sx, b.core.sy! - b.core.sr! - 14, 'Core exposed', look.core);
       tone(880, 1320, 0.15, 'triangle', 0.07);
     }
     b.wasOpen = w;
+    /* (the Leviathan, down to its last guns) */
+    if (levLast(b) && !b.lastGo && b.open > 0.3) {
+      b.lastGo = 1;
+      radio('copilot', 'Its reactor’s coming up out of the tower!', 'Hit it, or finish off those last guns. Either will do it!');
+      announce(`${look.name} is down to its last weapons and firing faster. Its core has risen out of its tower. Destroy the core or the last weapon to finish it.`);
+    }
     /* (the Leviathan holds its fire while it dives, is under and comes back up) */
     if (b.kind === 'leviathan' && b.dv && b.dv !== 'up') b.fireT = Math.max(b.fireT, 1.5);
     if (b.kind === 'maw') gunshipHarry(b, dt);
@@ -1078,12 +1152,13 @@ export function bossStep(dt: number, rdt: number) {
         /* in turn: the gun batteries on the side toward you swing onto you and fire flak bursts; the missile cells
            pop open and launch missiles that climb high and plunge onto you; the bow tubes fire torpedoes; the
            hangars open and launch a flight of fighters; the missile turrets on its flanks swing onto you, raise
-           their boxes and ripple six missiles each. Stripped, the gun on its tower sprays */
+           their boxes and ripple six missiles each */
         b.rip = b.rip || [];
         const has = (i: number) => !b.segs[i].gone,
           step = b.emit++ % 5;
-        if (bare) for (let k = 0; k < 8; k++) b.rip.push({ at: b.t + k * 0.09, i: -1, k: 0, sp: (k - 3.5) * 3 });
-        else if (step === 0) {
+        /* (at bay: the gun on its tower joins in with every attack) */
+        if (levLast(b)) for (let k = 0; k < 8; k++) b.rip.push({ at: b.t + k * 0.09, i: -1, k: 0, sp: (k - 3.5) * 3 });
+        if (step === 0) {
           const bat = [0, 1, 2, 3].filter((i) => has(i) && levCanAim(i, levAim(b, levPos(i))));
           bat.forEach((i, j) => {
             const at = b.t + 0.5 + j * 0.35;
@@ -1110,8 +1185,8 @@ export function bossStep(dt: number, rdt: number) {
             b.segs[i].lock = b.t + 3.2 + j * 0.6;
             b.rip!.push({ at: b.t + 0.9 + j * 0.6, i, k: 0 });
           });
-        else b.fireT *= 0.3;
-        b.fireT *= 0.65;
+        else if (!levLast(b)) b.fireT *= 0.3;
+        b.fireT *= levLast(b) ? 0.5 : 0.65;
       } else if (b.kind === 'warmachine') warFire(b, alive);
       else if (b.kind === 'juggernaut') {
         /* in turn: the corner turrets turn on you and fire tracer bursts; the mortar pods lob shells high over
@@ -1154,6 +1229,10 @@ export function bossStep(dt: number, rdt: number) {
       else if (b.kind === 'bastion') bastionFire(b, alive, bare);
       else if (b.kind === 'maw') gunshipFire(b, alive, bare);
       else if (b.kind === 'gyre') gyreFire(b, alive, bare);
+      else if (b.kind === 'devourer') wormFire(b, alive, bare);
+      else if (b.kind === 'icebreaker') iceFire(b, alive, bare);
+      else if (b.kind === 'whiteout') whiteFire(b, alive, bare);
+      else if (b.kind === 'hivequeen') queenFire(b, alive, bare);
       else if (b.kind === 'vesper') vesperFire(b, alive, bare);
       else if (b.kind === 'nightfall') nightFire(b, alive, bare);
       else if (b.kind === 'matriarch') matronFire(b, alive, bare);
@@ -1199,7 +1278,7 @@ export function bossStep(dt: number, rdt: number) {
         }
         /* (a missile from one of the Maw's boxes chases you: one a box each time, two for Prime) */
         const chase = (isArk(b) && arkChase(b, q.i, q.k)) || (b.kind === 'vesper' && [6, 7, 9, 10].includes(q.i) && q.k === 0) || b.kind === 'maw' && isBox(q.i) && q.k < (b.loop ? 2 : 1) || ((b.kind === 'bastion' ? q.i > 0 && q.i < 5 : b.kind === 'reaper' ? q.i === 2 || q.i === 3 : b.kind === 'kraken' ? q.i === 8 : b.kind === 'gyre' ? q.i === 6 || q.i === 7 : b.kind === 'vesper' ? isVPod(q.i) : b.kind === 'stormcrow' ? !!open && isCBox(q.i) : b.kind === 'hydra' && (q.i === 4 || q.i === 5)) && q.k < (b.kind === 'bastion' ? 9 : b.loop ? 2 : 1)),
-          gat = (isArk(b) && arkGat(b, q.i)) || (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
+          gat = (isArk(b) && arkGat(b, q.i)) || (b.kind === 'whiteout' && q.i > 1 && q.i < 4) || (b.kind === 'hivequeen' && (q.i === -1 || q.i === 2 || q.i === 3)) || (b.kind === 'warmachine' && (!q.i || isKneeGun(q.i))) || (b.kind === 'bastion' && q.i > 4) || (b.kind === 'gyre' && isGat(q.i)) || (b.kind === 'widow' && isLeg(q.i)) || (b.kind === 'vesper' && isVGun(q.i)) || (b.kind === 'stormcrow' && !!open && (q.i < 0 || isCGat(q.i))),
           w = milShot(b, q.i, q.k),
           at = bWorld(w.p[0], w.p[1], w.p[2], 0);
         if (w.how === 'rocket')
@@ -1231,6 +1310,8 @@ export function bossStep(dt: number, rdt: number) {
           }
           if (q.k % 2 === 0) tone(190, 70, 0.05, 'square', 0.03);
         } else shootAt(at, q.sp ?? 0, 1.6, 0.8, { tr: true });
+        if (b.kind === 'whiteout') whiteShot(q, G.bul[G.bul.length - 1]);
+        if (b.kind === 'hivequeen') queenShot(q, G.bul[G.bul.length - 1]);
         if (g) {
           g.mf = 0.12;
           g.mk = q.k;
@@ -1259,7 +1340,7 @@ export function bossStep(dt: number, rdt: number) {
     /* dart ships launch once half the armour is gone */
     /* (in the open, planes come from the start and keep coming until it's destroyed) */
     /* (none once the Kraken is down: its drone is the one to go after) */
-    if ((open || alive.length <= Math.ceil((b.def.n * 2) / 3)) && !(b.kind === 'kraken' && b.crip) && b.kind !== 'matriarch') b.minT -= dt;
+    if ((open || alive.length <= Math.ceil((b.def.n * 2) / 3)) && !(b.kind === 'kraken' && b.crip) && b.kind !== 'matriarch') b.minT -= b.kind === 'whiteout' ? dt * 0.6 : dt;
     if (b.minT <= 0) {
       b.minT = Math.max(6.5, 11 - G.sector * 0.45);
       if (open) {
@@ -1302,6 +1383,8 @@ export function bossStep(dt: number, rdt: number) {
     /* a chain of explosions, spaced so there are never more than 3 flashes a second */
     b.dieT -= rdt;
     planesFall(rdt);
+    /* (the Icebreaker: a few blasts, and then the film of it going through the ice) */
+    if (b.kind === 'icebreaker' && b.dieT < 1.4 && G.af && !G.dfOnly) return startIceFilm(won);
     b.nextBoom -= rdt;
     const sinking = founders(b);
     if (sinking) founder(b);
@@ -1310,14 +1393,17 @@ export function bossStep(dt: number, rdt: number) {
       b.nextBoom = sinking ? 0.6 : 0.34;
       const a = Math.random() * 6.283,
         d = Math.random() * b.core.sr! * 3.2;
-      boom(
+      /* (the worm bleeds: it doesn't blow up) */
+      if (b.wm) gout(b.wm);
+      else if (bossBleeds(b)) bossGout(b);
+      else boom(
         b.core.sx + Math.cos(a) * d,
         b.core.sy! + Math.sin(a) * d,
         40,
         [look.col, look.core, '#ff9a2e'][Math.floor(Math.random() * 3)],
         true,
       );
-      crunch(0.3, 0.6, 900);
+      if (!b.wm && !bossBleeds(b)) crunch(0.3, 0.6, 900);
     }
     if (b.dieT <= 0) {
       if (sinking) {
@@ -1325,7 +1411,7 @@ export function bossStep(dt: number, rdt: number) {
         won();
         return;
       }
-      if (b.core.sx != null) {
+      if (b.core.sx != null && !b.wm && !bossBleeds(b)) {
         boom(b.core.sx, b.core.sy!, 60, look.core, true);
         boom(b.core.sx, b.core.sy!, 60, look.col, true);
         G.fx.push({ k: 'ring', x: b.core.sx, y: b.core.sy!, r: 30, gr: 900, col: look.core, t: 0, life: 0.7 });
@@ -1368,6 +1454,7 @@ function breakAway(b: Boss) {
   b.rip = [];
   b.open = 0;
   G.midDone = 1;
+  mark('midOver');
   popText(W / 2, H * 0.2, look.name + ' breaks off!', look.col, 2.4);
   popText(W / 2, H * 0.2 + 22, 'It will be back', look.core, 2.4);
   announce(
@@ -1378,7 +1465,7 @@ function breakAway(b: Boss) {
 
 /** one of the Juggernaut's tracks is broken: it's slower for each, and with all four gone it's stuck where it stands */
 function treadOff(b: Boss) {
-  const left = b.segs.filter((s) => isTread(s.i) && !s.gone).length;
+  const left = b.segs.filter((s) => isWheel(b, s.i) && !s.gone).length;
   popText(W / 2, H * 0.24, left ? 'Track broken: it’s slowing down' : 'It’s stuck!', look.core, 2);
   announce(left ? `Track broken. ${look.name} is slower and turns wide. ${left} left.` : `Its last track is broken. ${look.name} can’t move.`);
   if (!left) radio('copilot', 'It’s stuck! It can’t move!', 'But those guns still work. Finish it off.');
@@ -1412,12 +1499,26 @@ export function bossHit(o: Target) {
       if (b.kind === 'hydra' && isHead(g.i)) headOff(b, g.i);
       leave(kinds[g.i % 10], bWorld(p[0], p[1] + 4, p[2], 0));
     } else G.en.push(makePu(b.z - 2, b.ox + Math.cos(g.a) * 18, b.oy + Math.sin(g.a) * 12, kinds[g.i % 10]));
-    boom(o.sx!, o.sy!, 48, look.col, true);
+    if (b.kind === 'devourer' && b.wm) burstRing(b.wm, g.i);
+    else if (bossBleeds(b)) partOff(b, g.i);
+    else boom(o.sx!, o.sy!, 48, look.col, true);
     popText(o.sx!, o.sy! - 30, '+' + got, '#fff3e6');
     crunch(0.35, 0.7, 800);
     tone(120, 40, 0.4, 'sine', 0.2);
-    const left = b.kind === 'bastion' ? bastionGuns(b) : b.segs.filter((s) => !s.gone && !(b.kind === 'juggernaut' && isTread(s.i))).length;
-    if (b.kind === 'juggernaut' && isTread(g.i)) return treadOff(b);
+    const left = b.kind === 'bastion' ? bastionGuns(b) : b.segs.filter((s) => !s.gone && !isWheel(b, s.i)).length;
+    if (b.mid) mark('midGun');
+    if (isWheel(b, g.i)) mark('tread');
+    if (b.kind === 'matriarch' && g.i >= 7) mark('jaw');
+    if (isWheel(b, g.i)) return treadOff(b);
+    if (b.kind === 'leviathan' && b.crip) {
+      const n = levArms(b);
+      if (n) return announce(`Weapon down. ${n} left.`);
+      if (LEV_FANS.includes(g.i)) return;
+      if (b.phase !== 'fight') return;
+      radio('copilot', 'That was its last gun!', 'The reactor’s going up. It’s finished!');
+      announce(`${look.name}'s last weapon is down, and its reactor is blowing. It is finished.`);
+      return beaten(b);
+    }
     if (b.kind === 'bastion' && isKnee(g.i)) return bastionFall(b, g.i);
     if (b.kind === 'widow' && isLeg(g.i) && !b.crip) return legCheck(b);
     if (b.kind === 'gyre' && isGLeg(g.i) && !b.crip) return gyreLeg(b);
@@ -1443,6 +1544,7 @@ export function bossHit(o: Target) {
   G.score += got;
   popText(o.sx!, o.sy! - 60, '+' + got, look.core);
   if (b.kind === 'bastion' && bastionGuns(b)) return bastionDead(b);
+  if (b.kind === 'leviathan' && b.phase !== 'fight') return;
   beaten(b);
 }
 /** the Leviathan, beaten over water, goes down with all hands: how long that takes */
@@ -1469,11 +1571,19 @@ function founder(b: Boss) {
 function beaten(b: Boss) {
   b.phase = 'die';
   T.boss(b.kind, b.loop);
+  if (b.kind === 'kraken' && b.sky && b.sky.hit == null && guideFor(b) - b.sky.t >= 3) mark('drone');
   T.score();
-  b.dieT = b.kind === 'bastion' ? 1 : b.kind === 'nightfall' ? 7 : founders(b) ? SINKS : 2.2;
+  b.dieT = b.kind === 'bastion' ? 1 : b.kind === 'nightfall' ? 7 : b.kind === 'devourer' ? WORM_DIES : founders(b) ? SINKS : bossBleeds(b) ? 3.4 : 2.2;
   b.nextBoom = 0;
+  if (b.wm) bleedOut();
+  else if (bossBleeds(b)) bossBleedOut(b);
   G.bul = [];
   if (b.kind === 'warmachine') radio('base', 'It got a signal out. Straight up.', 'Nightfall is charging again. You’ll have to go up there and finish it.');
+  if (b.kind === 'stormcrow' && !b.mid) radio('base', 'It was a distraction! A carrier’s hit the base. They’ve got the firing key!', 'If that reaches their hive and comes back armed, Nightfall can burn any city back home.');
+  if (b.kind === 'icebreaker') radio('copilot', 'It’s going through the ice! It’s all going!', 'Hold on! We’re going down with it!');
+  if (b.kind === 'whiteout') radio('copilot', 'It’s gone. And look up there! Stars!', 'That’s the way out, and the carrier’s already through it. Go!');
+  if (b.kind === 'hivequeen') radio('copilot', 'She’s down! Now get us off this planet!', 'The key’s already back home. It’s a long way, so let’s move!');
+  if (b.kind === 'devourer') radio('copilot', 'It’s down! The carrier’s nearly out of the air!', 'Then so are we. Point us at the sky!');
   if (b.kind === 'nightfall') radio('guard', 'Direct hit! It’s breaking up! Wait. What is that behind it?', 'That’s no wreck. That’s a ship.');
   /* some bosses' weapons are yours once they're beaten */
   const won = PRIZE[b.kind];

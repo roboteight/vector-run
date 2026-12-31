@@ -1,7 +1,4 @@
 /* The soundtrack page: each group of sectors with its level and boss songs side by side */
-.nav .brand {
-  margin-right: auto;
-}
 .ost {
   width: min(1080px, 100% - 2 * clamp(16px, 5vw, 64px));
   margin: 0 auto;

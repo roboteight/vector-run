@@ -1,7 +1,4 @@
 /* The Game play page: the scenes in two columns, the first across both */
-.nav .brand {
-  margin-right: auto;
-}
 .reel {
   width: min(1180px, 100% - 2 * clamp(16px, 5vw, 64px));
   margin: 0 auto;

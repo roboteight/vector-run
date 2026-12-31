@@ -11,6 +11,8 @@ import { ctx } from '../dom';
 import { CV_RINGS, CV_TUBES, cvAt, cvWorld } from '../game/carrierShape';
 import { S, shade } from '../settings';
 import { G } from '../state';
+import { Solid } from './solid';
+import { drawThief } from './thief';
 import type { Carrier, V3 } from '../types';
 import { C, cs, toScr } from './camera';
 import { glow } from './canvas';
@@ -273,7 +275,8 @@ function puffs(cv: Carrier) {
       else ctx.moveTo(x, y);
     });
     ctx.closePath();
-    ctx.globalAlpha = p.hot ? 0.9 : 0.82;
+    /* (close to you it thins out, so it never blots out the view) */
+    ctx.globalAlpha = (p.hot ? 0.9 : 0.82) * Math.max(0, Math.min(1, (c[2] - 25) / 110)) * Math.min(1, 95 / ((r / c[2]) * F));
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = edge;
@@ -284,6 +287,38 @@ function puffs(cv: Carrier) {
 }
 
 /** the one you shot down, seen from the rail */
+/** where its hull is on screen, to shoot at */
+function hullTarget(cv: Carrier) {
+  /* with its guns gone, its hull is what you shoot: anywhere inside its outline on screen */
+  const hl = cv.hull;
+  if (hl) {
+    hl.sx = null;
+    const mid = cs(...cvWorld(cv, [0, 0, 0]));
+    if (cv.ph === 'pull' && mid[2] > 30) {
+      const xy = CV_RINGS.flatMap(([z, hw, hh, yc]) =>
+        (
+          [
+            [hw, 0],
+            [-hw, 0],
+            [0, hh],
+            [0, -hh],
+          ] as const
+        ).map(([x, y]) => cs(...cvWorld(cv, [x * 0.85, yc + y * 0.85, z * 0.92]))),
+      )
+        .filter((c) => c[2] > 4)
+        .map(scr);
+      hl.rc = [
+        Math.min(...xy.map((p) => p[0])),
+        Math.min(...xy.map((p) => p[1])),
+        Math.max(...xy.map((p) => p[0])),
+        Math.max(...xy.map((p) => p[1])),
+      ];
+      [hl.sx, hl.sy] = toScr(...scr(mid));
+      hl.sr = 40;
+      hl.cz = mid[2] - 20;
+    }
+  }
+}
 export function drawCarrierWreck() {
   const w = G.wrk,
     was = G.cv;
@@ -301,6 +336,15 @@ export function drawCarrier() {
   const t = performance.now() / 1000,
     calm = S.calm,
     al = Math.min(1, cv.em * 1.6);
+  if (cv.thief) {
+    const m = new Solid((p) => cvWorld(cv, p), !!cv.hull && cv.hull.hit > 0, al * (cv.ph === 'down' ? 0.8 : 1), undefined, 0.3);
+    m.size = 1.1;
+    drawThief(m, calm ? 0 : t, cv.ph === 'down' ? 0 : cv.ph === 'crash' ? 0.5 : 1);
+    m.paint();
+    hullTarget(cv);
+    puffs(cv);
+    return;
+  }
   polys = [];
   marks = [];
   dim = cv.ph === 'down' ? (G.wrk?.c === cv ? 0.8 : 0.3) : cv.ph === 'crash' ? 0.7 : 1;
@@ -488,35 +532,7 @@ export function drawCarrier() {
       }
     } else g.sx = null;
   }
-  /* with its guns gone, its hull is what you shoot: anywhere inside its outline on screen */
-  const hl = cv.hull;
-  if (hl) {
-    hl.sx = null;
-    const mid = cs(...cvWorld(cv, [0, 0, 0]));
-    if (cv.ph === 'pull' && mid[2] > 30) {
-      const xy = CV_RINGS.flatMap(([z, hw, hh, yc]) =>
-        (
-          [
-            [hw, 0],
-            [-hw, 0],
-            [0, hh],
-            [0, -hh],
-          ] as const
-        ).map(([x, y]) => cs(...cvWorld(cv, [x * 0.85, yc + y * 0.85, z * 0.92]))),
-      )
-        .filter((c) => c[2] > 4)
-        .map(scr);
-      hl.rc = [
-        Math.min(...xy.map((p) => p[0])),
-        Math.min(...xy.map((p) => p[1])),
-        Math.max(...xy.map((p) => p[0])),
-        Math.max(...xy.map((p) => p[1])),
-      ];
-      [hl.sx, hl.sy] = toScr(...scr(mid));
-      hl.sr = 40;
-      hl.cz = mid[2] - 20;
-    }
-  }
+  hullTarget(cv);
   /* far to near */
   polys.sort((u, v) => v.d - u.d);
   for (const q of polys) {

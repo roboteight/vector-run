@@ -7,7 +7,7 @@ import { popText } from '../render/fx';
 import { S as PS } from '../settings';
 import { G } from '../state';
 import type { AirFight, Boss, BossSeg, V3 } from '../types';
-import { bLocal, bWorld, isTread, levAim, look } from './bossShape';
+import { bLocal, bWorld, isWheel, levAim, look } from './bossShape';
 import { shootAt } from './combat';
 import { ironArc, ironNose, IRON_POS } from './ironShape';
 import { aimYou } from './open';
@@ -26,7 +26,9 @@ export function ironDrive(b: Boss, f: AirFight, dt: number) {
   const at = b.at!,
     y = b.yaw ?? 0,
     v = (b.mv ??= [0, 0]);
-  if (!b.goal || Math.hypot(b.goal[0] - at[0], b.goal[1] - at[1]) < 30) {
+  /* (the Icebreaker, torn open, comes after you wherever you go) */
+  if (b.xf) b.goal = [f.p[0], f.p[2]];
+  if (!b.goal || (!b.xf && Math.hypot(b.goal[0] - at[0], b.goal[1] - at[1]) < 30)) {
     const a = Math.random() * 6.283,
       r = Math.sqrt(Math.random()) * RANGE;
     b.goal = [f.c[0] + Math.sin(a) * r, f.c[2] + Math.cos(a) * r];
@@ -34,9 +36,10 @@ export function ironDrive(b: Boss, f: AirFight, dt: number) {
   const off = wrap(Math.atan2(at[0] - b.goal[0], at[1] - b.goal[1]) - y),
     /* (parked while the missile goes up) */
     halt = b.phase !== 'fight' || (b.msl ?? 0) > 0,
-    top = halt ? 0 : DRIVE * (Math.abs(off) > 1 ? 0.55 : 1),
+    near = b.goal && b.xf ? Math.hypot(b.goal[0] - at[0], b.goal[1] - at[1]) : 1e9,
+    top = halt || near < 70 ? 0 : DRIVE * (b.xf ? 1.5 : 1) * (Math.abs(off) > 1 ? 0.55 : 1),
     /* (the Juggernaut: slower for every track you've broken, and stuck once they've all gone) */
-    go = b.kind === 'juggernaut' ? [1, 0.7, 0.42, 0.18, 0][b.segs.filter((g) => isTread(g.i) && g.gone).length] : 1,
+    go = [1, 0.7, 0.42, 0.18, 0][b.segs.filter((g) => isWheel(b, g.i) && g.gone).length],
     turn = clamp(off, -STEER * go * dt, STEER * go * dt) * Math.min(1, v[0] / 8);
   /* v: its speed, and how far its wheels have rolled */
   v[0] += clamp(top * go - v[0], -14 * dt, 6 * dt);

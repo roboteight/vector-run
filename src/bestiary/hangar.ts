@@ -2,6 +2,7 @@
    and attacks on a panel to the left, after Chris's own mockups. The game's drawing code makes every frame, so what's here is what's
    in play; this only poses the boss (see fights.ts), flies its shots and turns the camera. The others just drive, fly or
    hover (see their cards' pictures in main.ts, and render/civ.ts). */
+import { XENO } from '../render/xenoCraft';
 import * as THREE from 'three';
 import { CRAFT_R, drawCraft } from '../render/craft';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -39,7 +40,9 @@ interface Unit {
   /** it's afloat: which boat it is, on water with waves in it */
   boat?: BoatKind;
 }
-const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'hound', 'train', 'fort'];
+const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'hound', 'train', 'sandtrain', 'fort'];
+/** units drawn standing on the floor already, whatever of them is under it */
+const sits = (id: string) => id in XENO && !XENO[id].air;
 /** where the boss stands, down the track */
 const BZ = 600,
   FOV = 46,
@@ -55,6 +58,9 @@ interface Shot {
   t: number;
   big: number;
 }
+
+/** the big viewer is drawing: its own camera is set, so nothing drawn in it may bring another */
+export const viewing = { on: false };
 
 export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>) {
   const box = $('viewer'),
@@ -87,7 +93,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       enemy: [...cards].filter(([, c]) => !c.dataset.side).map(([id, c]) => ({
         id,
         name: c.querySelector('h3')!.textContent!.trim(),
-        air: !ON_LAND.includes(id),
+        air: !ON_LAND.includes(id) && !sits(id),
         col: c.querySelector<HTMLElement>('.chip')?.style.getPropertyValue('--c').trim() || '#2ee8ff',
         draw: enemies[id],
         /* (plasma is a hand-built model, this far across) */
@@ -250,7 +256,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       lo = b.min.toArray();
       hi = b.max.toArray();
     } else {
-      setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
+      /* (from far enough back that all of a train is in front of you) */
+      setCam({ x: 0, y: 0, z: u.id.endsWith('train') ? -140 : 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
       /* (a boat's measured without its wake, which trails a long way behind) */
       const b = u.boat;
       for (const p of record(() => (b ? drawBoat(new Solid((q) => [-q[0], q[1], BZ - q[2]]), b, u.col, 0, 0, 'civ', new Solid(() => [0, 0, BZ])) : u.draw(show.t, u.col))))
@@ -272,6 +279,9 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       /* (its waterline stays where it is, whatever is under it) */
       mid[1] = hi[1] / 2;
       show.ground = 0;
+    } else if (sits(u.id)) {
+      show.ground = 0;
+      mid[1] = hi[1] / 2;
     } else show.ground = lo[1] - (u.id.startsWith('hover') ? 5 : u.air ? R * 0.45 : 0);
   }
   /** (a bit of drawing, recorded as shapes in the camera's space) */
@@ -285,11 +295,12 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     G.bul = [];
     look.col = pal || (unit?.col ?? b.def.col);
     look.core = b?.def.core ?? '#ffffff';
-    rec.full = true;
+    rec.full = viewing.on = true;
     startRecording();
     try {
       draw();
     } finally {
+      viewing.on = false;
       const p = stopRecording();
       rec.full = false;
       Object.assign(G, { boss: was.boss, af: was.af, z: was.z, en: was.en, bul: was.bul });
@@ -591,6 +602,36 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     last = next;
   }
 
+  /* (testing: names every model that ignores the camera, so turning and zooming would only move the floor) */
+  if (import.meta.env.DEV)
+    (window as unknown as { __stuck: () => string[] }).__stuck = () => {
+      const keep = [unit, kind] as const,
+        out: string[] = [];
+      /* (a drawing that brings its own camera leaves the viewer's moved) */
+      const try2 = (id: string, draw: () => void) => {
+        setCam({ x: -20, y: 6, z: -90, cy: Math.cos(0.08), sy: Math.sin(0.08), cp: 1, sp: 0, yaw: 0.08, pitch: 0 });
+        const was = cs(3, 4, 50).join(),
+          n = record(draw).length;
+        if (cs(3, 4, 50).join() !== was) out.push(id);
+        else if (!n) out.push(`${id} drew nothing`);
+      };
+      for (const l of Object.values(LISTS))
+        for (const u of l) {
+          unit = u;
+          if (u.boat || u.solid3) continue;
+          try2(u.id, () => u.draw(0.6, u.col));
+        }
+      unit = null;
+      for (const k of BORDER) {
+        kind = k;
+        measure();
+        try2(k, () => bossDraw());
+      }
+      [unit, kind] = keep;
+      measure();
+      return out;
+    };
+
   /* ---------- the panel ---------- */
   const body = $('hg-body'),
     pick = $<HTMLSelectElement>('hg-boss'),
@@ -646,6 +687,16 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     attacks();
     begin(atk);
   }
+  /** the address follows what you're looking at, so every unit has a link you can copy (not on arrival, before you've picked anything) */
+  let linked = false;
+  const link = (key: 'boss' | 'unit', id: string) => {
+    if (!linked) return;
+    const u = new URL(location.href);
+    u.searchParams.delete('boss');
+    u.searchParams.delete('unit');
+    u.searchParams.set(key, id);
+    history.replaceState(null, '', u);
+  };
   /** show one of a group */
   function go(to: Set3, id: string) {
     if (set !== to || !pick.options.length) {
@@ -663,6 +714,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     unit = LISTS[to].find((u) => u.id === id) ?? LISTS[to][0];
     if (to === 'civ' && unit.air) regs.set(unit.id, tailNumber());
     pick.value = unit.id;
+    link('unit', unit.id);
     shots = [];
     booms = [];
     atk = IDLE;
@@ -680,6 +732,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     st = 0;
     atk = IDLE;
     pick.value = k;
+    link('boss', k);
     const d = BDEF[k];
     $('hg-name').textContent = d.name;
     $('hg-aka').textContent = document.querySelector(`[data-boss="${k}"] .aka`)?.textContent ?? '';
@@ -860,6 +913,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     of = one && (['civ', 'friend', 'enemy'] as const).find((k) => LISTS[k].some((u) => u.id === one));
   go('boss', ask && BORDER.includes(ask) ? ask : 'bastion');
   if (of) go(of, one);
+  linked = true;
   if (of || (ask && BORDER.includes(ask))) box.scrollIntoView();
   /* (&alone=1: the one model fills the window, with nothing beside it and the controls folded away) */
   if (q.has('alone')) {

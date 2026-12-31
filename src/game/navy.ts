@@ -2,6 +2,7 @@
    beside you, a skimmer, a corvette and a destroyer. Like everything on the ground they're slower than you: you catch them up and pass over.
    Between them stand the sea fortresses, floating gun platforms: shoot off all five guns and it goes down. Your craft eases off as it comes up to
    one, so there's time to. Hovercraft go on lagoons and open ground as well. Drawn by render/navy.ts. */
+import { mark } from './goals';
 import { FAR, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -194,6 +195,7 @@ export function stepNavy(dt: number, on: boolean) {
       G.score += 2500;
       popText(W / 2, H * 0.24, 'Fortress sunk +2500', '#ffd23d', 2.2);
       announce('Sea fortress sunk. 2500 bonus points.');
+      mark('fort');
       T.score();
       crunch(0.6, 1.2, 500);
       tone(90, 30, 1.4, 'sine', 0.2);

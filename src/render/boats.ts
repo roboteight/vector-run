@@ -78,7 +78,7 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
         if (!o.open) m.face([[-da, ha, za], [da, ha, za], [db, hb, zb], [-db, hb, zb]], [0, 0, za], o.deck ?? trim, { dark: 0.07, lit: 0.16, lw: 0.8, det: fine ? o.top?.(i) : undefined });
       }
       const [z, w, d, f, h] = st[0];
-      m.face([[-f, -draft, w], [f, -draft, w], [d, h, z], [-d, h, z]], [0, 0, z + 1], col, { dark: 0.09, lit: 0.3, det: fine ? louvres(0.08, 0.92, 0.3, 0.9, 0) : undefined });
+      m.face([[-f, -draft, w], [f, -draft, w], [d, h, z], [-d, h, z]], [0, 0, Math.max(z, w) + 1], col, { dark: 0.09, lit: 0.3, det: fine ? louvres(0.08, 0.92, 0.3, 0.9, 0) : undefined });
     },
     /** how wide the deck is, and how high, at z */
     at = (st: Station[], z: number): [number, number] => {
@@ -492,7 +492,7 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
           z1 = 54 - d * 5,
           w = 14.6 - d * 0.35,
           y = 14 + d * 3.5;
-        house({ z0, z1, w, y0: y, y1: y + 3.5, rf: 3.4, rb: 0.8, tp: 0.985 }, d % 2 ? trim : col, { back: louvres(0.06, 0.94, 0.2, 0.7, 1) }, { lw: 0.8, bias: 0.5 + d * 0.1 });
+        house({ z0, z1, w, y0: y, y1: y + 3.5, rf: 3.4, rb: 0.8, tp: 0.985 }, d % 2 ? trim : col, { back: louvres(0.06, 0.94, 0.2, 0.7, 1) }, { lw: 0.8, bias: 0.5 + d * 1.2 });
         ports(w + 0.05, y + 1, z0 + 5, z1 - 6, 1.5, Math.round((z1 - z0) / 3.2), d === 2 ? '#9ff4ff' : LAMP);
         if (fine > 1) both((s) => lines([[[s * (w + 0.9), y + 0.9, z0 + 4], [s * (w + 0.9), y + 0.9, z1 - 5]]], fit, 0.9, 0.7, 1.5));
         /* a curved run of glass at the front of each */

@@ -310,3 +310,27 @@ calm.addEventListener('change', () => {
   start();
 });
 if (calm.matches) requestAnimationFrame(frame);
+
+/* the header shows which part of the page you're in */
+{
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.nav ul a[href^="#"]')],
+    parts = links.map((a) => document.querySelector<HTMLElement>(a.hash));
+  let queued = false;
+  const where = () => {
+    queued = false;
+    const line = innerHeight * 0.35;
+    let on = -1;
+    parts.forEach((p, i) => {
+      const r = p?.getBoundingClientRect();
+      if (r && r.top <= line && r.bottom > line) on = i;
+    });
+    links.forEach((a, i) => (i === on ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  };
+  const soon = () => {
+    if (!queued) requestAnimationFrame(where);
+    queued = true;
+  };
+  addEventListener('scroll', soon, { passive: true });
+  addEventListener('resize', soon);
+  where();
+}

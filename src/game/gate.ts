@@ -2,6 +2,7 @@
    crack it like glass where they land, spreading spider-web cracks, and enough damage shatters it. The pylons are
    its weak points: one down sends a great crack across the pane, both down bring the whole thing down. Fly into
    it whole and you crash through, losing shield. (Shape: level/gate.ts. Drawing: render/gate.ts.) */
+import { mark } from './goals';
 import { F, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -77,7 +78,7 @@ export function hitGate(g: Gate, sx: number, sy: number, dmg: number) {
   tone(2600 - k * 1200, 1800 - k * 900, 0.05, 'triangle', 0.035);
   if (!g.told && g.hp < g.max / 2) {
     g.told = 1;
-    announce('The forcefield is cracking.');
+    announce(g.iris ? 'The door is giving way.' : 'The forcefield is cracking.');
   }
   if (g.hp <= 0) shatter(g, false);
 }
@@ -98,7 +99,7 @@ export function pylonDown(y: GatePylon) {
   g.hp = Math.min(g.hp, g.max * 0.6);
   const left = g.pyl.filter((p) => !p.gone).length;
   if (!left) shatter(g, false);
-  else announce(`${y.side < 0 ? 'Left' : 'Right'} generator down. One more holds the forcefield.`);
+  else announce(g.iris ? `${y.side < 0 ? 'Left' : 'Right'} knot destroyed. One more holds the door shut.` : `${y.side < 0 ? 'Left' : 'Right'} generator down. One more holds the forcefield.`);
 }
 
 /** the pane breaks into flying glass: crashed is true when you flew into it whole (ball: the Gyre rolled through it, so it's none of your doing) */
@@ -106,10 +107,21 @@ export function shatter(g: Gate, crashed: boolean, ball = false) {
   if (g.gone) return;
   g.gone = 1;
   g.broke = 0;
+  if (!crashed && !ball) mark(g.iris ? 'door' : 'gate');
   /* both pylons die with it */
   for (const y of g.pyl) if (!y.gone) {
     y.gone = 1;
     y.down = 0;
+  }
+  if (g.iris) {
+    /* (a living door: it draws back into its rim) */
+    G.score += crashed ? 0 : 250;
+    if (g.sx != null && !crashed) popText(g.sx, g.sy! - 40, 'Door open +250', '#fff3e6', 1.6);
+    if (crashed && !S.calm) G.shake = Math.max(G.shake, 0.4);
+    crunch(0.7, 0.9, crashed ? 700 : 420);
+    tone(260, 70, 0.8, 'sawtooth', 0.1);
+    announce(crashed ? 'You tore through the door.' : 'The door has opened.');
+    return;
   }
   /* pieces: a jittered grid of triangles over the pane, each flying out from where it was */
   const shards: Shard[] = [],
@@ -188,7 +200,8 @@ export function stepGates(dt: number) {
     const d = g.z - G.z;
     if (mode === 'play' && !g.warned && d < WARN && d > 0) {
       g.warned = 1;
-      radio('copilot', 'Forcefield across the track ahead!', 'Shoot out its two generator pylons, or crack the glass until it breaks.');
+      if (g.iris) radio('copilot', 'A wall, right across! And that door’s shut!', 'Shoot the two glowing knots beside it, or the door itself.');
+      else radio('copilot', 'Forcefield across the track ahead!', 'Shoot out its two generator pylons, or crack the glass until it breaks.');
       tone(300, 200, 0.3, 'square', 0.05);
     }
     if (mode === 'play' && d < 1.5 && !g.gone) {

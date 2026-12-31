@@ -1,5 +1,10 @@
 /* The boss viewer's moves: for every boss, the states you can put it in and the attacks you can set off. The poses use the
    same fields the game sets in a fight, so the game's own drawing does the rest. */
+import { S } from '../settings';
+import { turnWheels } from '../game/whiteoutShape';
+import { queenAim } from '../game/hiveQueenShape';
+import { newWorm, rear, throatPos } from '../game/wormShape';
+import { X } from '../level/track';
 import { BASTION_H, bastionArc, CHAMBER, footRest, isKnee } from '../game/bastionShape';
 import { bLocal, levAim } from '../game/bossShape';
 import { ACT, WAR_BASE, WAR_LOW, warLens, type WarAct } from '../game/warShape';
@@ -124,6 +129,14 @@ const swing = (name: string, k: WarAct, arm: number): Attack => ({
     if (!b.segs[arm].gone && a < ACT[k].T) b.wa = { k, t: a };
   },
 });
+/** the Devourer, reared up out of the sand in the viewer and leaning at you, its jaws this wide */
+function rearUp({ b, ground, t }: Show, jaw: number) {
+  const h: V3 = [X(b.z) + b.ox, ground, b.z + 30];
+  b.wm ??= newWorm([h[0], ground - 24, h[2]], () => ground);
+  b.wm.g = () => ground;
+  b.wm.jaw = jaw;
+  rear(b.wm, h, Math.PI, 1, 104, 62, Math.sin(t * 0.9) * 10);
+}
 const CORE: State[] = [{ name: 'Core sealed' }, { name: 'Core open', open: 1 }];
 
 export const FIGHTS: Record<BossKind, Fight> = {
@@ -152,6 +165,24 @@ export const FIGHTS: Record<BossKind, Fight> = {
           beam(s, nightLens());
         },
       },
+    ],
+  },
+  devourer: {
+    states: [
+      { name: 'Reared up, fully armed', pose: (s) => rearUp(s, 0.15) },
+      { name: 'Jaws open', open: 1, pose: (s) => rearUp(s, 1) },
+      { name: 'Every ring broken', open: 1, gone: range(8), pose: (s) => rearUp(s, 1) },
+    ],
+    attacks: [
+      {
+        name: 'Rocks',
+        T: 3.6,
+        pose: (s) => {
+          rearUp(s, s.a < 0.5 || s.a > 1.9 ? 0.15 : 1);
+          for (let k = 0; k < 4; k++) if (s.when(0.6 + k * 0.28)) s.shot(throatPos(s.b), 'ball', { arc: 7, sp: k % 2 ? 8 : 0 });
+        },
+      },
+      { name: 'Spines', T: 3, w: [{ i: [0, 1], n: 11, every: 0.08, at: 0.4, gap: 0.8, sweep: 26 }] },
     ],
   },
   matriarch: {
@@ -630,6 +661,62 @@ export const FIGHTS: Record<BossKind, Fight> = {
           s.b.dash = s.a > 0.6 && s.a < 3.4 ? 1 : 0;
         },
       },
+    ],
+  },
+  icebreaker: {
+    states: [{ name: 'Fully armed' }, { name: 'Tracks broken, stuck', gone: [0, 1, 2, 3] }, { name: 'Torn open, heart bare', open: 1, gone: [4, 5, 6, 7, 8, 9, 10], pose: ({ b }) => (b.xf = 1) }],
+    live: ({ b }) => {
+      b.xf = b.segs.slice(4).every((g) => g.gone) ? 1 : 0;
+      if (b.segs[4]) b.segs[4].yw = clamp(levAim(b, [0, 8, -14]), -2.6, 2.6);
+    },
+    attacks: [
+      { name: 'Deck gun', T: 3.4, pose: (s) => {
+        s.b.chg = s.a < 1.4 ? 1.4 - s.a : 0;
+        for (const k of [0, 1]) if (s.when(1.4 + k * 0.4)) s.fire(4, k);
+      } },
+      { name: 'Watchtowers', T: 3.4, w: [{ i: [5, 6], n: 12, every: 0.1, at: 0.3, gap: 0.05, sweep: 22 }] },
+      { name: 'Quill launchers', T: 4.6, w: [{ i: [7, 8], n: 5, every: 0.25, at: 0.3, gap: 0.15, sweep: 36 }] },
+      { name: 'Ice spears', T: 3.6, w: [{ i: [9, 10], n: 4, every: 0.15, at: 0.5, gap: 0.2, sweep: 14 }] },
+    ],
+  },
+  whiteout: {
+    states: [{ name: 'Fully armed' }, { name: 'Ribs open', open: 1 }, { name: 'In its blizzard', pose: ({ b }) => (b.bzK = 1) }, { name: 'Stripped, heart bare', open: 1, gone: range(6) }],
+    live: ({ b, dt }) => {
+      b.bzK = 0;
+      b.wake = 1;
+      turnWheels(b, dt, S.calm);
+      (b.mv ??= [0, 0])[1] += dt * 11;
+    },
+    attacks: [
+      { name: 'Ice boulders', T: 4.2, w: [{ i: [0, 1], n: 2, every: 0.9, at: 0.5, gap: 0.45, sweep: 8 }] },
+      { name: 'Spinning guns', T: 3.4, w: [{ i: [2, 3], n: 14, every: 0.08, at: 0.4, gap: 0.04, sweep: 22 }] },
+      { name: 'Missile racks', T: 4.4, w: [{ i: [4, 5], n: 4, every: 0.18, at: 0.4, gap: 0.4, sweep: 24 }] },
+      { name: 'Windmill', T: 4, pose: (s) => {
+        if (s.when(0.3)) s.b.mil = 2.6;
+        for (let k = 0; k < 8; k++) if (s.when(1 + k * 0.2)) s.fire(k % 4, 100 + k);
+      } },
+      { name: 'Breath of ice', T: 3.4, w: [{ i: [-1], n: 11, every: 0.11, at: 0.4, gap: 0, sweep: 24 }] },
+    ],
+  },
+  hivequeen: {
+    states: [{ name: 'Fully armed' }, { name: 'Ribs drawn back, sac open', open: 1 }, { name: 'Arms gone', gone: range(4) }, { name: 'Stripped, sac bare', open: 1, gone: range(8) }],
+    live: ({ b, dt }) => {
+      b.wake = 1;
+      queenAim(b, dt);
+      (b.mv ??= [0, 0])[1] += dt * 7;
+      b.hips = b.yaw;
+    },
+    attacks: [
+      { name: 'Egg clutches', T: 4.2, pose: (s) => {
+        for (const i of [0, 1]) {
+          if (s.when(0.4 + i * 0.7)) (s.b.thr ??= [0, 0])[i] = 0.01;
+          for (let k = 0; k < 3; k++) if (s.when(1.05 + i * 0.7 + k * 0.07)) s.fire(i, k);
+        }
+      } },
+      { name: 'Spitting arms', T: 3.4, w: [{ i: [2, 3], n: 12, every: 0.08, at: 0.4, gap: 0.04, sweep: 22 }] },
+      { name: 'Petal volley', T: 3.8, w: [{ i: [4, 5, 6], n: 3, every: 0.1, at: 0.4, gap: 0.28, sweep: 22 }] },
+      { name: 'Lamp seekers', T: 4, w: [{ i: [7], n: 2, every: 0.5, at: 0.5, gap: 0 }] },
+      { name: 'Eggs from the sac', T: 4.4, w: [{ i: [-2], n: 7, every: 0.17, at: 0.4, gap: 0, sweep: 44 }] },
     ],
   },
   juggernaut: {

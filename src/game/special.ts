@@ -45,7 +45,7 @@ export const noSpecials = (): Record<SpecialKind, number> => ({
 function foes(): OnScreen[] {
   return allT().filter(
     (t): t is OnScreen =>
-      live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || !!t.foe || (!!t.core && coreOpen())),
+      live(t) && ((!!t.type && t.type !== 'pu') || !!t.seg || !!t.cg || !!t.tp || !!t.wm || !!t.foe || (!!t.core && coreOpen())),
   );
 }
 

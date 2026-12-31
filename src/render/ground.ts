@@ -1,6 +1,7 @@
 /* The enemy's ground vehicles, built the way the civilians are (civ.ts): clean outlines, fittings in a second colour, lamps, seams and the trim that
    makes each one itself, with red glass and steel so you know whose they are. Each is built facing down the track (z forward), so you see its back
    as you chase it, with a turret that turns to face you. Where they go and what they fire is in game/ground.ts. */
+import { XENO } from './xenoCraft';
 import { ECOL } from '../config';
 import { GROUND, pose, turretYaw } from '../game/groundShape';
 import { S } from '../settings';
@@ -107,7 +108,22 @@ const smoke = (m: Solid, x: number, y: number, z: number, n = 3) => {
 /** a flash at a muzzle */
 const flash = (m: Solid, p: V3, mf: number, r: number) => mf > 0 && m.glow(p, r, '#ffe14d', mf * 9, 1);
 
+/** the hive's sand craft (xenoCraft.ts), whose fronts are at +z in metres to their own scale, set the right way round here */
+const hive = (id: 'skiff' | 'trike' | 'barge' | 'frostfang' | 'icecrawler' | 'stalker' | 'crestguard' | 'spitter' | 'lamprey' | 'brood') => (m: Solid, _t: Solid, e: Enemy, _c: string, fine: boolean) => {
+  const x = XENO[id];
+  x.draw(m.sub((p) => [p[0] * x.k, p[1] * x.k, p[2] * x.k]), S.calm ? 0.6 : e.t, { fine: fine ? 2 : 0, ...(id === 'brood' ? { open: e.gv?.ramp ?? 0 } : id === 'spitter' ? { open: Math.min(1, Math.max(0, 1 - e.fire / 0.9)) } : id === 'stalker' || id === 'lamprey' ? { open: e.gv?.pn != null ? 1 : 0.2, ...(e.gv?.up ? { walk: 0 } : {}) } : {}) });
+};
 const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine: boolean) => void> = {
+  skiff: hive('skiff'),
+  trike: hive('trike'),
+  barge: hive('barge'),
+  frostfang: hive('frostfang'),
+  icecrawler: hive('icecrawler'),
+  stalker: hive('stalker'),
+  crestguard: hive('crestguard'),
+  spitter: hive('spitter'),
+  lamprey: hive('lamprey'),
+  brood: hive('brood'),
   jeep(m, t, e, col, fine) {
     const run = S.calm ? 0 : e.t * 14,
       trim = pale(col),
@@ -505,10 +521,10 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
 };
 
 /** the Guard's colours for the vehicles they drive */
-export const GUARD: Record<GroundType, string> = { jeep: '#7fe3f7', apc: '#5fc9f2', tank: '#63d8e6', heavy: '#5fd9f2', truck: '#8fd4ff', hound: '#5fc9f2' };
+export const GUARD: Record<GroundType, string> = { jeep: '#7fe3f7', apc: '#5fc9f2', tank: '#63d8e6', heavy: '#5fd9f2', truck: '#8fd4ff', hound: '#5fc9f2', skiff: '#5fc9f2', trike: '#5fc9f2', frostfang: '#5fc9f2', icecrawler: '#5fc9f2', stalker: '#5fc9f2', crestguard: '#5fc9f2', spitter: '#5fc9f2', lamprey: '#5fc9f2', brood: '#5fc9f2', barge: '#5fc9f2' };
 /** what makes one the Guard's: white bars across it, a pennant on a tall mast, and a blue lamp */
 function colours(m: Solid, type: GroundType, t: number) {
-  const [w, y, z] = ({ jeep: [1.2, 2.72, 2.4], apc: [1.5, 4.75, -1.6], tank: [1.5, 3.4, -2.2], heavy: [2, 5.2, -3], truck: [1.7, 5.6, -2], hound: [0.9, 5.4, 1.6] } as const)[type],
+  const [w, y, z] = ({ jeep: [1.2, 2.72, 2.4], apc: [1.5, 4.75, -1.6], tank: [1.5, 3.4, -2.2], heavy: [2, 5.2, -3], truck: [1.7, 5.6, -2], hound: [0.9, 5.4, 1.6], skiff: [1, 4, 0], trike: [1, 5, 0], frostfang: [1, 3, 0], icecrawler: [1, 5, 0], stalker: [1, 5, 0], crestguard: [1, 6, 0], spitter: [1, 5, 0], lamprey: [1, 3, 0], brood: [1, 5, 0], barge: [2, 8, 0] } as const)[type],
     f = S.calm ? 0 : Math.sin(t * 9) * 0.25;
   m.lines([0, 0.55].map((d): V3[] => [[-w, y, z - d], [0, y, z + 0.8 - d], [w, y, z - d]]), '#ffffff', 2.2, 1, 3);
   m.lines([[[-w, y - 0.6, z - 1], [-w, y + 3.6, z - 1.2]]], FIT, 1.2, 0.9, 2);

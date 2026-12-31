@@ -217,7 +217,7 @@ export function stepRollWarn(dt: number) {
     if (!l || l.t < LEAD_MIN || l.t > LEAD_MAX || Math.hypot(l.x, l.y) > HIT_R + (b.fan || b.big ? 2.3 : 0)) continue;
     /* roll away from the side it's coming in on (straight at you: either way, so pick one) */
     const dir = l.x > 0.4 ? -1 : l.x < -0.4 ? 1 : Math.random() < 0.5 ? -1 : 1;
-    show(dir, b.fan ? 'Turbine incoming' : b.big ? 'Big missile incoming' : b.trp ? 'Torpedo incoming' : b.rkt ? 'Missile incoming' : b.rl ? 'Rail slug incoming' : 'Incoming fire');
+    show(dir, b.fan ? 'Turbine incoming' : b.ice ? (b.ice === 1 ? 'Boulder incoming' : 'Ice shards incoming') : b.big ? 'Big missile incoming' : b.trp ? 'Torpedo incoming' : b.rkt ? 'Missile incoming' : b.rl ? 'Rail slug incoming' : 'Incoming fire');
     /* (only now and then: not every shot, or it would be all you saw) */
     next = 7 + Math.random() * 5;
     return;

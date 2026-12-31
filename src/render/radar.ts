@@ -25,7 +25,7 @@ const YOU = '#2ee8ff',
   PAL = '#5dff8f',
   EDGE = '#ffd23d';
 
-const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'bldg', 'under', 'bay', 'coil', 'works'];
+const ROOFED: Biome[] = ['tube', 'hall', 'cave', 'grot', 'bldg', 'under', 'bay', 'coil', 'works'];
 /** what's next on the track, in words, when there are no fighters about */
 function routeText(): string {
   if (G.boss || G.cave || G.L.len - G.z < 60) return '';
@@ -167,6 +167,17 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     if (!G.boss && !G.cave) route();
   }
   x.globalAlpha = 1;
+  /* (the towers of the Vesper's fight: small grey squares) */
+  if (f?.towers) {
+    x.strokeStyle = '#a9b4cc';
+    x.lineWidth = 1.2 * u;
+    for (const t of f.towers) {
+      const ex = t.x - f.p[0],
+        ez = t.z - f.p[2];
+      if (Math.hypot(ex, ez) * k > r - 4 * u) continue;
+      x.strokeRect(cx + (ex * c - ez * s) * k - 3 * u, cy - (ex * s + ez * c) * k - 3 * u, 6 * u, 6 * u);
+    }
+  }
   const tick = (p: { x: number; y: number }, dy: number, m: number) => {
     if (Math.abs(dy) < LEVEL) return;
     const o = dy > 0 ? -1 : 1;
@@ -212,6 +223,7 @@ export function drawRadar(x: CanvasRenderingContext2D, cx: number, cy: number, r
     cv = G.cv;
   if (!f && G.orb?.b.z) huge(on(G.orb.b.ox, G.orb.d, 8 * u), 0, false, CARRIER);
   if (!f && G.wid?.b.z) huge(on(G.wid.b.ox, G.wid.b.d, 8 * u), 0, false, CARRIER);
+  if (!f && G.wrm) huge(on(G.wrm.rx, G.wrm.d, 8 * u), 0, false, CARRIER);
   if (!f && G.kr?.b.z) huge(on(G.kr.b.ox, G.kr.d, 8 * u), 0, false, CARRIER);
   if (cv && cv.ph !== 'gone' && cv.em > 0.2) {
     if (f) huge(at(cv.p[0], cv.p[2], 8 * u), cv.p[1] - f.p[1], !!f.lock && 'cg' in f.lock, CARRIER);

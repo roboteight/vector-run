@@ -7,6 +7,7 @@ import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G } from '../state';
 import { radio } from '../ui/radio';
+import { startArkFilm } from './arkFilm';
 
 export const FLEE_T = 26,
   /** how much faster than usual */
@@ -29,6 +30,7 @@ export const rush = () => {
 export const adrift = () => (G.flee ? Math.max(0, G.flee.t - FLEE_T) : 0);
 /** the light of the Ark going up behind you: it swells and dies away over four seconds, once */
 export const blaze = () => {
+  if (G.cut) return 0;
   const u = adrift() - 0.5;
   return u <= 0 || u >= 4.2 ? 0 : u < 0.9 ? u / 0.9 : (1 - (u - 0.9) / 3.3) ** 2;
 };
@@ -65,6 +67,8 @@ export function stepFlee(dt: number): boolean {
   if (past(FLEE_T + 0.5)) {
     G.en = [];
     G.bul = [];
+    /* (seen from outside: game/arkFilm.ts) */
+    if (startArkFilm()) return false;
     crunch(0.4, 3.2, 260);
     tone(64, 26, 3.4, 'sine', 0.22);
     if (!S.calm) G.shake = Math.max(G.shake, 0.3);

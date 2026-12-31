@@ -19,7 +19,13 @@
    buttons and press A. In a dogfight, the left stick steers instead (click it to boost, hold the click to brake) (the only
    stick, with one controller; its click rolls). Choices the flat game puts on buttons (join a dogfight, flee or fight)
    come up on a panel: point and pull the trigger, or push a stick up for the first and down for the second. How to play, on the title and pause menus, shows the controller with each button labelled. */
-import { drawShields, shieldCol, shieldShown } from '../render/shields';
+import { warmth } from '../game/warm';
+import { gore } from '../game/gore';
+import { crackNow, drawCracks } from '../render/cracks';
+import { drawGlass } from '../render/gore';
+import { isDunes } from '../level/dunes';
+import { isMoon } from '../level/moon';
+import { drawShields, shieldCol } from '../render/shields';
 import { flashNow } from '../render/nuke';
 import { fanShape } from '../render/drone';
 import * as THREE from 'three';
@@ -38,9 +44,10 @@ import { cutWords, endCut } from '../game/strikeCut';
 import { creditNow, endFinale, TITLE } from '../game/finale';
 import { leanable } from '../game/update';
 import { C, cs, fromScr, toScr } from '../render/camera';
-import { aimSide, FILLB, paintQueue } from '../render/world';
+import { aimSide, FILLB, inArk, paintQueue, PLATE, WALL } from '../render/world';
 import { P, S, THM } from '../settings';
 import { countGlow, glowEase } from '../render/fx';
+import { sectorName } from '../game/endless';
 import { G, inp, mode } from '../state';
 import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
@@ -48,16 +55,18 @@ import { bossDoing, bossLeft, look } from '../game/boss';
 import { isGun, thrust, youFly } from '../game/airfight';
 import { followText, isBoss, leadAt, pressFollow } from '../game/follow';
 import { drawRadar, radarText } from '../render/radar';
-import { corners, MARK, MARK_CORE, marks, METER_H, meterCol, meters } from '../render/meters';
+import { corners, MARK, MARK_CORE, marks, METER_H, meterCol, meters, rangeNow, strokes } from '../render/meters';
 import { askHop } from '../game/city';
 import { slideNow } from '../game/slide';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
-import { act, CALLOUTS, GUIDE, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
+import { act, CALLOUTS, DETAILS, GUIDE, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
-import { buildArena, penOf, type Brush } from './arena';
+import { buildArena, penOf, type Brush, moonsVR, planetVR } from './arena';
+import { passWay } from '../game/passage';
+import { landOf } from '../level/passage';
 import { heavens } from '../render/ark';
 import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
 
@@ -317,6 +326,7 @@ function wrap(x: CanvasRenderingContext2D, text: string, width: number) {
 const MENU_Z = -2.4,
   MENU_Y = 0;
 let menuP: Panel,
+  paneP: Panel,
   hudP: Panel,
   hudR: Panel,
   /** the radar, low in front of you between the two displays */
@@ -428,7 +438,7 @@ function drawMenu() {
   }
   x.font = `400 ${guide ? 30 : 36}px ${FONT}`;
   x.fillStyle = '#d8f6ff';
-  for (const l of wrap(x, menuNow.text, inner).slice(0, guide ? 11 : 6)) {
+  for (const l of menuNow.text.split('\n').flatMap((t) => wrap(x, t, inner)).slice(0, guide || menuNow.title === DETAILS ? 11 : 8)) {
     x.fillText(l, pad, y);
     y += guide ? 40 : 48;
   }
@@ -445,8 +455,8 @@ function drawMenu() {
     const c = i % menuCols,
       r = { a, x: pad + c * (bw + 20), y, w: bw, h: bh };
     menuRects.push(r);
-    if (menuCols > 1)
-      for (let px = 32; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - 44); px--);
+    /* (a long name in smaller type, so it stays inside its button) */
+    for (let px = menuCols > 1 ? 32 : 40; px > 18 && ((x.font = `600 ${px}px ${FONT}`), x.measureText(label).width > bw - (menuCols > 1 ? 44 : 64)); px--);
     x.beginPath();
     x.roundRect(r.x, r.y, r.w, r.h, 14);
     if (i === hover) {
@@ -577,6 +587,24 @@ function bar(x: CanvasRenderingContext2D, bx: number, y: number, bw: number, k: 
     }
   }
 }
+let paneKey = '';
+/** only redrawn when a crack grows, or while blood is running down it (fifteen times a second is plenty, or three times that while the wipers go) */
+function pane(on: boolean) {
+  const lv = on ? crackNow() : 0,
+    wet = on && (gore.glass.length > 0 || gore.smears.length > 0 || gore.wipe != null),
+    key = `${lv.toFixed(2)}|${wet ? Math.round(performance.now() / (gore.wipe != null ? 22 : 66)) : 0}`;
+  paneP.mesh.visible = on && (lv > 0 || wet);
+  if (!paneP.mesh.visible || key === paneKey) return;
+  paneKey = key;
+  const { x, cv, tex } = paneP;
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.save();
+  x.scale(cv.width / W, cv.height / H);
+  if (wet) drawGlass(x);
+  drawCracks(x, lv);
+  x.restore();
+  tex.needsUpdate = true;
+}
 function drawHud() {
   const sh = G.shield,
     spec = G.ssel && G.sp[G.ssel] ? `${SPEC[G.ssel].name} ×${G.sp[G.ssel]}` : 'None',
@@ -585,7 +613,7 @@ function drawHud() {
     /* (a boss: its name, how much is left of it and what it's up to) */
     air = G.boss && G.boss.phase === 'fight' ? `${look.name}: ${Math.ceil((bossLeft() / G.boss.total) * 20) * 5}% left, ${bossDoing()}` : G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
     msg = (G.cue || askHop() || slideNow() || hot() ? tip() : '') || radioText() || air || tip(),
-    key = `${G.sector}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
+    key = `${sectorName()}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;
   /* left: flight data */
@@ -593,7 +621,7 @@ function drawHud() {
     const { x, cv } = hudP,
       w = cv.width;
     mfd(x, w, cv.height, 'FLIGHT');
-    row(x, w, 100, 'Sector', String(G.sector));
+    row(x, w, 100, G.endless ? 'Endless' : 'Sector', String(G.endless ?? G.sector));
     row(x, w, 150, 'Score', G.score.toLocaleString());
     row(x, w, 200, 'Combo', G.combo > 1 ? `×${G.combo}` : '—', G.combo > 1 ? AMBER : '#ffffff');
     row(x, w, 260, 'Shield', `${sh}/${maxShield()}`, shieldCol(sh));
@@ -753,9 +781,9 @@ const shownEl = (id: string) => {
 function askNow(): Ask | null {
   if (G.cut) {
     const w = cutWords();
-    return w ? { title: w.who, btns: [], big: true, credit: w } : G.cut.t > 0.5 && G.cut.t < 3 ? { title: 'Press A to skip', btns: [] } : null;
+    return w ? { title: w.who, btns: [], big: true, credit: w } : null;
   }
-  if (mode === 'end' && G.fin && G.fin.t < 9) return G.fin.t < TITLE ? { title: 'VICTORY', btns: [], big: true } : { title: 'Press A to skip', btns: [] };
+  if (mode === 'end' && G.fin && G.fin.t < TITLE) return { title: 'VICTORY', btns: [], big: true };
   if (mode === 'end' && G.fin) {
     const c = creditNow(G.fin.t);
     return c && { title: c.who, btns: [], big: true, credit: c };
@@ -823,6 +851,47 @@ function pickRev(h: Hand | undefined): { i: number; at: V3 | null } {
   const at = new THREE.Vector3(x, y, 0.01).applyMatrix4(new THREE.Matrix4().compose(m.position, m.quaternion, m.scale));
   return { i: chamberAt((x / revP.w) * 2, (-y / revP.w) * 2, revTurn), at: [at.x, at.y, at.z] };
 }
+/** a scene is playing: how to skip it stays in view the whole time, under your view. A or X does it at once; so does holding a trigger (or a pinch,
+    with no buttons at all) for most of a second, so a shot you were still firing never does */
+const HOLD = 0.8;
+let holdT = 0,
+  /** both triggers have been let go since it began */
+  loose = false;
+function skipSign(dt: number) {
+  const on = mode === 'end' && !!(G.cut || G.fin);
+  if (!on) {
+    holdT = 0;
+    loose = false;
+    return;
+  }
+  const down = hands.some((h) => h.trig);
+  if (!down) loose = true;
+  holdT = down && loose ? holdT + dt : 0;
+  if (holdT >= HOLD) {
+    holdT = 0;
+    loose = false;
+    buzz(0.4, 50);
+    return G.cut ? endCut() : endFinale();
+  }
+  const { x } = hitP;
+  hitP.mesh.visible = true;
+  x.clearRect(0, 0, 640, 170);
+  x.fillStyle = 'rgba(3, 6, 14, 0.85)';
+  x.fillRect(40, 30, 560, 104);
+  /* (it fills as you hold) */
+  x.fillStyle = 'rgba(46, 232, 255, 0.4)';
+  x.fillRect(40, 30, 560 * (holdT / HOLD), 104);
+  x.strokeStyle = GUN;
+  x.lineWidth = 4;
+  x.strokeRect(40, 30, 560, 104);
+  x.fillStyle = '#ffffff';
+  x.textAlign = 'center';
+  x.font = `700 40px ${FONT}`;
+  x.fillText('Skip: press A', 320, 78);
+  x.font = `600 28px ${FONT}`;
+  x.fillText('or hold the trigger', 320, 116);
+  hitP.tex.needsUpdate = true;
+}
 /** make a choice, by pressing the page's own button for it */
 function answer(a: Ask, i: number) {
   const b = a.btns[i];
@@ -863,6 +932,7 @@ function drawAsk(a: Ask) {
       x.lineWidth = 9;
       x.font = `600 66px ${FONT}`;
       word(c.as, 78, '#ffffff');
+      for (let q = 66; q > 34 && x.measureText(c.more).width > w - 60; ) x.font = `600 ${(q -= 4)}px ${FONT}`;
       word(c.more, 324, '#ffffff');
       x.globalAlpha = 1;
     }
@@ -983,7 +1053,7 @@ function drawGuide() {
     if (p && (dir || p.side)) {
       side = dir || p.side;
       const way = side < 0 ? 'left' : 'right';
-      text = slideNow() ? 'Rockslide' : dir ? `Steering ${way}` : 'Hidden path';
+      text = passWay() ? 'Asteroid' : slideNow() ? 'Rockslide' : dir ? `Steering ${way}` : 'Hidden path';
       sub = dir ? 'Keep holding' : `Hold stick ${way}`;
     }
   }
@@ -1259,12 +1329,13 @@ function buildWorld() {
         flat = (pl: V3[]) => pl.map((v) => new THREE.Vector2(v[0], v[1])),
         all = [B.outer, ...B.holes].flat(),
         tris = THREE.ShapeUtils.triangulateShape(flat(B.outer), B.holes.map(flat)),
-        fc = rgb(fl[k]);
+        fc = rgb(inArk() ? WALL : fl[k]);
       for (const [a, b, c] of tris) fills.tri(all[a], all[b], all[c], fc, 1);
       core.poly(B.outer, lc, al, true);
       /* (its ribbed plates, and the wedge between the mouths) */
+      const web = inArk() ? rgb(PLATE) : lc;
       for (const w of B.web.quads) fills.poly(w, fc, 1);
-      for (const l of B.web.lines) core.add(l[0], l[1], lc, al * (l[2] ?? 1) * 0.7);
+      for (const l of B.web.lines) core.add(l[0], l[1], web, al * (l[2] ?? 1) * 0.7);
       const sel = B.f.s || aimSide(B.f);
       B.holes.forEach((h, i) => {
         const sd = i ? 1 : -1,
@@ -1325,6 +1396,9 @@ function buildSky() {
     prev = v;
     prevZ = z;
   }
+  /* (the moon over the Dune sea) */
+  if (isDunes(landOf(G.L, G.sector))) moonsVR(brush, sk.f);
+  if (isMoon(landOf(G.L, G.sector))) planetVR(brush, sk.f);
 }
 
 /** the dogfight arena, drawn with this scene's batches */
@@ -1398,6 +1472,14 @@ const ROCKET = new THREE.Color('#ffe0c2'),
 
 /** the power meters: flat bars that face you, just above each target */
 function buildMeters() {
+  /* how far off what you're aiming at is, in small figures by your aim */
+  const far = mode === 'play' ? rangeNow() : null;
+  if (far) {
+    const h = inp.dual && !target(inp.ax[1], inp.ay[1]) ? 0 : 1,
+      [x, y] = inp.dual ? [inp.ax[h], inp.ay[h]] : [inp.rx, inp.ry],
+      z = Math.min(60, far.z);
+    for (const [a, b, c, d] of strokes(far.m)) core.add(scr(x + 24 + a * 8, y + 32 - b * 7, z), scr(x + 24 + c * 8, y + 32 - d * 7, z), RANGE, 1.1 * far.a);
+  }
   /* what you can shoot on a boss you're flying round, in corner brackets */
   for (const m of marks()) {
     const col = rgb(m.hit ? HIT : m.core ? MARK_CORE : MARK);
@@ -1430,6 +1512,7 @@ function buildMeters() {
     if (m.arm != null) core.add(at(x0 + m.w * m.arm, -5, 3), at(x0 + m.w * m.arm, h + 5, 3), rgb(ECOL.pu), 1.4 * m.a);
   }
 }
+const RANGE = new THREE.Color('#d6f6ff');
 const METER_BACK = new THREE.Color('#05080c'),
   METER_EDGE = new THREE.Color('#c8d6e0');
 
@@ -1654,8 +1737,10 @@ function buildObjects(gun: V3) {
     glows.add(end, 2.5, gc, 0.8 * fade);
   }
   /* the Furnace's fire or the Cryo lance's beam, from each gun to where you aim; and the guns' glow as they heat up */
-  const hotness = G.heat ?? 0;
-  if (hotness > 0.35) for (const h of hands.length ? hands : [null]) glows.add((h && h.src && h.tip) || gun, 0.12 + hotness * 0.14, rgb(hotness > 0.8 ? '#ffd8b0' : '#ff5a2a'), hotness);
+  for (const [i, h] of hands.length ? [...hands.entries()] : ([[0, null]] as const)) {
+    const k = handWarm(h ? h.c : 0, i);
+    if (k) glows.add((h && h.src && h.tip) || gun, 0.05 + k * 0.07, rgb('#ff3a1c'), k * 0.6);
+  }
   for (const j of G.jet ? [G.jet] : []) {
     const J = JET[j.k],
       c = rgb(J.col),
@@ -2106,13 +2191,15 @@ function buildRoll() {
 }
 
 let lastT = 0;
+/** how red a hand's cannon glows: its own firing, or with the two linked, the aiming hand's does it all */
+const handWarm = (c: number, i: number) => (inp.dual ? warmth(c) : i === aimH || !hands.length ? Math.max(warmth(0), warmth(1)) : 0);
 /** each hand's cannon follows the game: its Mark, recoil, heat, ammunition and lock; a flash at a muzzle that fired */
 function updateGuns(dt: number) {
   hands.forEach((h, i) => {
     /* with a cannon in each hand each recoils on its own; linked, the aiming hand's gun does all the firing */
     const rec = inp.dual ? G.rec[h.c] : i === aimH ? Math.max(G.rec[0], G.rec[1]) : 0,
       locked = mode === 'play' && (inp.dual ? !!target(inp.ax[h.c], inp.ay[h.c]) : i === aimH && !!target());
-    h.gun.update(G.tier, rec, dt, G.ammo, locked, S.calm);
+    h.gun.update(G.tier, rec, dt, G.ammo, locked, S.calm, handWarm(h.c, i));
     /* a barrel roll with the view kept level: the guns spin once round in your hands instead */
     h.gun.root.rotation.z = S.rolls === 'true' ? 0 : -rollTurn();
     if (rec > 0.45 && h.tip && h.grp.visible) {
@@ -2131,7 +2218,8 @@ function frame(t: number) {
   updateGuns(dt);
   fitResolution();
   const play = mode === 'play';
-  if (G.af && G.af.ph !== 'offer') {
+  if (G.cut?.film?.back) heavens(penOf(brush), 1 - G.cut.film.back(G.cut), 0);
+  else if (G.af && G.af.ph !== 'offer') {
     buildArena(brush);
     buildLock();
   } else {
@@ -2149,12 +2237,14 @@ function frame(t: number) {
   /* the menu, or the HUD under your view while you play */
   menuP.mesh.visible = !play && mode !== 'end';
   hudP.mesh.visible = hudR.mesh.visible = play;
-  hitP.mesh.visible = play && !askP.mesh.visible && shieldShown() != null;
+  pane(play && !G.fin && !G.cut);
+  hitP.mesh.visible = play && !G.fin && !G.cut && !askP.mesh.visible;
   if (hitP.mesh.visible) {
     hitP.x.clearRect(0, 0, 640, 170);
     drawShields(hitP.x, 320, 6, 1.9);
     hitP.tex.needsUpdate = true;
   }
+  skipSign(dt);
   radarP.mesh.visible = play && S.radar;
   if (radarP.mesh.visible) {
     radarP.x.clearRect(0, 0, 256, 256);
@@ -2265,6 +2355,12 @@ function setup() {
   hitP.mesh.position.set(0, -0.325, -1.2);
   hitP.mesh.visible = false;
   rig.add(hitP.mesh);
+  /* the glass in front of you, fixed to the cockpit: what cracks as your shields run out, and what alien blood lands on */
+  paneP = panel(3.7, (3.7 * H) / W, 1000, Math.round((1000 * H) / W));
+  paneP.mesh.position.set(0, 0.08, -1.95);
+  paneP.mesh.renderOrder = 4;
+  paneP.mesh.visible = false;
+  rig.add(paneP.mesh);
   noteP = panel(0.9, 0.36, 640, 256);
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);

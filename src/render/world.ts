@@ -1,13 +1,17 @@
 /* The landscape. Every landscape type shares one 16-point cross-section (floor centre, then round anticlockwise),
    so one can morph into the next. Surfaces, scenery and flags go into one queue painted far to near, so nothing
    shows through a wall. */
+import { shape } from '../game/gore';
+import { pipeMouth } from './pipe';
+import { bore, hull, shared, type Bore } from './bore';
+import { tunnelShape } from './sight';
 import { isArkIn } from '../level/orbit';
 import { COL, openness, SEA, seaPoint } from '../game/sea';
 import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
 import { crunch } from '../audio/sfx';
 import { hsh } from '../level/rng';
-import { biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, HOP, HOP_RUN, hopAt, LC, mixAt, OPEN_SKY, sink, streetsAt, X, Y } from '../level/track';
+import { isPipe, biomeAt, BX, CAN, canX, ease, FD, forkAt, groundAt, HOP, HOP_RUN, hopAt, LC, mixAt, OPEN_SKY, sink, streetsAt, X, Y } from '../level/track';
 import { P, S, THM } from '../settings';
 import { G, inp } from '../state';
 import type { Biome, Secret, Fork, V2, V3 } from '../types';
@@ -20,7 +24,14 @@ import { queueGates } from './gate';
 import { queueTowers } from './tower';
 import { queueRails } from './rails';
 import { queueCity } from './city';
+import { landOf } from '../level/passage';
 import { flatPen, heavens } from './ark';
+import { dune, isDunes } from '../level/dunes';
+import { grand } from '../level/caves';
+import { isHive, isMoon, snow } from '../level/moon';
+import { planet } from './ice';
+import { hump, isCityOfBone } from '../level/hive';
+import { MOONS } from './worm';
 import { rec } from './record';
 
 interface Ring {
@@ -253,6 +264,8 @@ const PROF: Record<Biome, { lv: number[]; fv: number[]; long: number[] }> = {
   road: { lv: FLOOR, fv: Array(16).fill(0), long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
   /* secret tunnels: solid rock all round, ridges along every other joint */
   cave: { lv: ONES, fv: ONES, long: [1, 3, 5, 7, 9, 11, 13, 15] },
+  /* an ice cavern: a wide floor, rough walls and a high roof of ice */
+  grot: { lv: ONES, fv: ONES, long: [0, 1, 2, 3, 4, 6, 8, 10, 12, 13, 14, 15] },
   /* a building's hidden floor: window bands along both walls, the floor's edges and the ceiling's light track */
   bldg: { lv: ONES, fv: ONES, long: [2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 14] },
   /* underground: pipes running along both walls and the floor's edges */
@@ -281,6 +294,16 @@ const caveProf = (k: number): V2[] =>
     const r = 1.05 + hsh(k * 7 + 3, j) * 0.4;
     return [x * r * 1.1, y * r * 0.92 + 0.6];
   });
+/** an ice cavern's: the last one opens out to several times the size, round its frozen lake */
+const GROT: V2[] = [[0, -5], [8, -5], [17, -5], [27, -4.4], [38, -2], [47, 10], [44, 26], [26, 39], [0, 44], [-26, 39], [-44, 26], [-47, 10], [-38, -2], [-27, -4.4], [-17, -5], [-8, -5]];
+const grotProf = (k: number, z: number): V2[] => {
+  const g = grand(z);
+  return GROT.map(([x, y], j) => {
+    if (j < 4 || j > 12) return [x * g, y];
+    const r = 1 + hsh(k * 7 + 5, j) * 0.26;
+    return [x * g * r, y < 0 ? y : y * g * r];
+  });
+};
 /** the lagoon surface: the open-range floor, rising and falling in slow swells (still with Reduce motion) */
 function lakeProf(k: number): V2[] {
   const t = S.calm ? 0 : performance.now() / 1000;
@@ -290,9 +313,25 @@ function lakeProf(k: number): V2[] {
       : [u, v],
   );
 }
+const land = () => landOf(G.L, G.sector);
 export function prof16(b: Biome, k: number, z: number): V2[] {
   if (b === 'tube') return T16;
   if (b === 'hall') return H16;
+  if (b === 'field' && isDunes(land())) {
+    /* (the Dune sea: a wider sheet of sand, rolling up either side of the way through) */
+    const w = 2.9;
+    return F16.map(([u, v], j) => (FLOOR[j] ? [u * w, v + dune(u * w, z)] : [u, v]));
+  }
+  if (b === 'field' && isMoon(land())) {
+    /* (the Frozen moon: snowfields between banks and broken ridges) */
+    const w = 2.9;
+    return F16.map(([u, v], j) => (FLOOR[j] ? [u * w, v + snow(u * w, z)] : [u, v]));
+  }
+  if (b === 'field' && isCityOfBone(land())) {
+    /* (the Hive city: ribbed humps like backs, either side) */
+    const w = 2.9;
+    return F16.map(([u, v], j) => (FLOOR[j] ? [u * w, v + hump(u * w, z)] : [u, v]));
+  }
   if (b === 'field') return F16;
   if (b === 'city') return C16;
   if (b === 'road') return R16;
@@ -306,6 +345,7 @@ export function prof16(b: Biome, k: number, z: number): V2[] {
   /* (open water a long way under a suspension bridge) */
   if (b === 'bridge') return lakeProf(k).map(([u, v], j) => (FLOOR[j] ? [u * 4.5, v - 45] : [u, v]));
   if (b === 'cave') return caveProf(k);
+  if (b === 'grot') return grotProf(k, z);
   if (b === 'bldg') return BLDG;
   if (b === 'under') return UNDER;
   if (b === 'space') return VOID;
@@ -316,13 +356,27 @@ export function prof16(b: Biome, k: number, z: number): V2[] {
   return [[(c[6][0] + c[7][0]) / 2, (c[6][1] + c[7][1]) / 2], ...c.slice(7), [0, 80], ...c.slice(0, 7)];
 }
 
+/* (blood lands on the ground and the walls just where they're drawn: between one ring and the next) */
+shape.at = (z) => {
+  const k = Math.floor(z / SP),
+    f = z / SP - k,
+    b = biomeAt(z),
+    [p, q] = [prof16(b, k, k * SP), prof16(b, k + 1, (k + 1) * SP)];
+  return p.map(([u, v], j): V2 => [u + (q[j][0] - u) * f, v + (q[j][1] - v) * f]);
+};
+
+/** the Dune sea's ground is solid, so what's under it doesn't show */
+const SANDY = { lv: FLOOR, fv: FLOOR, long: [0, 1, 2, 3, 4, 12, 13, 14, 15] },
+  profOf = (b: Biome) => (b === 'field' && isHive(G.sector) ? SANDY : PROF[b]);
 const lerpA = <T extends number[]>(a: T, b: T, t: number) => a.map((v, i) => v + (b[i] - v) * t) as T;
 
 /** the Ark's plating, and the seams between its plates: steel, not neon */
-const PLATE = '#6f6276',
-  HULL = '#17131b',
-  SEAM = '#a06a5c',
-  inArk = () => isArkIn(G.sector) && !G.L.sky && !G.fin && S.pal !== 'bone';
+export const PLATE = '#6f6276',
+  /** the solid wall round the mouths where a shaft splits */
+  WALL = '#2c2531';
+const HULL = '#17131b',
+  SEAM = '#a06a5c';
+export const inArk = () => isArkIn(G.sector) && !G.L.sky && !G.fin && S.pal !== 'bone';
 
 /** the line pattern of one landscape style between ring A and ring B, at weight w (cross-fading during a change) */
 function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: number[], q: QItem) {
@@ -347,7 +401,27 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     /* the road: lane dashes, and a faint seam now and then */
     if (k % 2 === 0) for (const j of [1, 15]) L.push([A.p[j], B[j], w * 0.9]);
     if (k % 4 === 0) for (const j of [0, 1, 2, 3, 12, 13, 14, 15]) L.push([B[j], B[(j + 1) % 16], w * 0.22]);
+  } else if (st === 'grot') {
+    /* ice: smooth and clear underfoot, broken facets up the walls and across the roof, with a glint here and there */
+    if (w > 0.5) {
+      if (!q.col && S.pal !== 'bone') q.col = k % 3 ? '#8f8aff' : '#c9c6ff';
+      if (!q.fill && S.pal !== 'bone') q.fill = '#0b0b20';
+    }
+    for (let j = 0; j < 16; j++) {
+      const low = j < 4 || j > 11;
+      if (low) {
+        if (k % 2 === 0) L.push([B[j], B[(j + 1) % 16], w * 0.45]);
+        continue;
+      }
+      if ((j + k) % 2) L.push([A.p[j], B[j + 1], w * 0.5]);
+      if (k % 2 === 0) seg(j);
+    }
+    if (w > 0.5 && q.dz < 150 && hsh(k, 41) > 0) q.nodes.push(B[5 + Math.floor((hsh(k, 43) + 0.5) * 6.9)]);
   } else if (st === 'cave') {
+    if (w > 0.5 && G.L.cav && S.pal !== 'bone') {
+      q.col ??= k % 4 ? '#8f8aff' : '#c9c6ff';
+      q.fill ??= '#0b0b20';
+    }
     /* rough rock: every ring, jagged facets between them, stalactites from the roof and the odd glinting crystal */
     for (let j = 0; j < 16; j++) {
       seg(j);
@@ -445,7 +519,8 @@ function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: numbe
     }
   }
   for (const j of PROF[st].long) {
-    const v = vis(j) * w;
+    /* (never back to a part of the last ring that isn't drawn) */
+    const v = A.lv[j] || A.lv[(j + 15) % 16] ? vis(j) * w : 0;
     if (v > 0.01) L.push([A.p[j], B[j], v]);
   }
   if (w > 0.5 && q.dz < 90) {
@@ -481,7 +556,7 @@ function drawWeb(w: NonNullable<QItem['bulk']>['web']) {
     tracePoly(c);
     ctx.fill();
   }
-  ctx.strokeStyle = P()[w.quads[0][0][2] < 85 ? 1 : 2];
+  ctx.strokeStyle = inArk() ? PLATE : P()[w.quads[0][0][2] < 85 ? 1 : 2];
   ctx.lineWidth = 1.2;
   for (const l of w.lines) {
     ctx.globalAlpha = l[2] ?? 1;
@@ -621,7 +696,7 @@ export function drawSolid(among: [number, () => void][] = []) {
   for (const q of CQ) {
     upTo(q.dz);
     const k = q.dz < 35 ? 0 : q.dz < 85 ? 1 : q.dz < 150 ? 2 : 3;
-    if (q.bulk) drawBulkhead(q.bulk, fills[k]);
+    if (q.bulk) drawBulkhead(q.bulk, inArk() ? WALL : fills[k]);
     if (q.quads.length) {
       ctx.fillStyle = q.fill || fills[k];
       for (let lvl = 4; lvl > 0; lvl--) {
@@ -705,7 +780,8 @@ function forkRing(k: number, f: Fork, prev: Ring | null, PB: Record<number, Ring
       sy = f.v ? wide : thin,
       R = ring(T16.map(([a, c]) => cs(xn + a * sx, cy + c * sy, z)));
     if (prev) CQ.push(tubeQ(prev, R, z));
-    if (u === LC) {
+    /* (at the last ring before it splits, wherever that falls: a fork is never without its wall) */
+    if (u + SP > LC) {
       const holes = [-1, 1].map((sd) => T16.map(([a, c]) => cs(xn + sd * 12 * ox + a, cy + sd * 12 * oy + c, z))),
         lines: Line[] = [];
       for (const pl of [R.p, ...holes]) for (let i = 0; i < 16; i++) lines.push([pl[i], pl[(i + 1) % 16], 1]);
@@ -721,6 +797,86 @@ function forkRing(k: number, f: Fork, prev: Ring | null, PB: Record<number, Ring
     PB[sd] = R;
   }
   return f.s ? PB[f.s] : null;
+}
+
+/* A tunnel that starts out in the open goes into the side of a mountain: one great rock face round its mouth, reaching out to either side as far as
+   you can see. You see it coming from far off. (A crevasse has mountains of its own, above.) */
+const SHUT: Biome[] = ['tube', 'hall', 'grot'],
+  /** how far through the change from open ground to tunnel the mouth stands */
+  MOUTH = 0.8,
+  /** how far off a mountain first shows, faintly, and where it's fully there */
+  HILL_FAR = 900,
+  HILL_IN = 640;
+const openLand = (b: Biome) => OPEN_SKY.includes(b) && b !== 'canyon' && b !== 'space';
+/** open ground on one side of this place and a tunnel on the other: how closed in it is, 0 to 1, or null if it's no such place */
+const shutAt = (m: ReturnType<typeof mixAt>) =>
+  m.b0 === m.b1 ? null : openLand(m.b0) && SHUT.includes(m.b1) ? m.t : SHUT.includes(m.b0) && openLand(m.b1) ? 1 - m.t : null;
+/** the next mouth ahead: the ring it stands at, and the land in front of it */
+let hillFor: { L: unknown; at: { k: number; b: Biome }[] } | null = null;
+function mouths() {
+  if (hillFor?.L === G.L) return hillFor.at;
+  const at: { k: number; b: Biome }[] = [];
+  G.L.zones.forEach((q, i) => {
+    const b = G.L.zones[i - 1]?.b;
+    if (!b || !openLand(b) || !SHUT.includes(q.b) || q.z0 > G.L.len) return;
+    for (let k = Math.floor((q.z0 - 120) / SP); k * SP < q.z0 + 120; k++) {
+      const s = shutAt(mixAt(k * SP));
+      if (s != null && s >= MOUTH && openLand(mixAt(k * SP).b0)) return void at.push({ k, b });
+    }
+  });
+  hillFor = { L: G.L, at };
+  return at;
+}
+function queueHill() {
+  if (G.boss || G.af) return;
+  const h = mouths().find((q) => q.k * SP > C.z + 1);
+  if (!h) return;
+  const { k } = h,
+    z = k * SP,
+    dz = z - C.z;
+  if (dz > HILL_FAR) return;
+  const show = Math.min(1, (HILL_FAR - dz) / (HILL_FAR - HILL_IN)),
+    m = mixAt(z),
+    A = prof16(m.b0, k, z),
+    B = prof16(m.b1, k, z),
+    /* (the ground in front of it: the foot of the face goes down to there) */
+    foot = prof16(h.b, k, z)[3][1] - 1,
+    x0 = X(z),
+    y0 = Y(z),
+    q: QItem = { dz: dz + 0.05, quads: [], lines: [], nodes: [] },
+    /* from the mouth's rim outward, closer together near it */
+    OUT = [0, 0.03, 0.09, 0.2, 0.38, 0.64, 1],
+    /* round the rim from low on the right, over the top, to low on the left */
+    N = 24,
+    rows = OUT.map((f, r) =>
+      Array.from({ length: N + 1 }, (_, i) => {
+        const j = 2 + i / 2,
+          a = Math.floor(j),
+          e = Math.min(14, a + 1),
+          rim = lerpA(lerpA(A[a], B[a], m.t), lerpA(A[e], B[e], m.t), j - a),
+          u = 1 - (2 * i) / N,
+          side = Math.min(1, (1 - Math.abs(u)) / 0.17),
+          /* where this line of the face ends up: along the peaks, or at the foot far out to the side */
+          tx = u * (420 + 320 * Math.abs(u)),
+          ty = foot + (62 + hsh(k + i, 71) * 44 + (i % 2 ? 14 : 0) + 26 * (1 - Math.abs(u))) * side,
+          rough = r && r < OUT.length - 1 ? 1 : 0,
+          x = rim[0] + (tx - rim[0]) * f + (hsh(k + r * 7, i) - 0.5) * 22 * f * rough,
+          y = rim[1] + (ty - rim[1]) * Math.pow(f, 0.62) + (hsh(i, k + r * 5) - 0.5) * 11 * rough * Math.min(1, f * 6);
+        /* (it leans back as it climbs) */
+        return cs(x0 + x, y0 + Math.max(foot, y), z + 62 * Math.pow(f, 0.7) + (hsh(r + i, k) - 0.5) * 10 * rough);
+      }),
+    );
+  /* (too far off for the tunnel itself to be drawn: its mouth is just dark) */
+  if (dz > FAR - SP) q.quads.push([rows[0], show]);
+  for (let r = 0; r + 1 < rows.length; r++)
+    for (let i = 0; i < N; i++) {
+      const [a, b, c, d] = [rows[r][i], rows[r][i + 1], rows[r + 1][i + 1], rows[r + 1][i]];
+      q.quads.push([[a, b, c, d], show]);
+      q.lines.push([d, c, (r + 2 === rows.length ? 1 : 0.6) * show], [a, d, 0.6 * show], (i + r) % 2 ? [a, c, 0.35 * show] : [b, d, 0.35 * show]);
+      /* the lip of the mouth, cut clean */
+      if (!r) q.lines.push([a, b, show]);
+    }
+  CQ.push(q);
 }
 
 function queueTrack() {
@@ -759,14 +915,17 @@ function queueTrack() {
       A = low(prof16(m.b0, k, z), m.b0),
       Bp = m.t > 0 ? low(prof16(m.b1, k, z), m.b1) : A,
       pr = m.t > 0 ? A.map((v, i) => lerpA(v, Bp[i], m.t)) : A;
-    const P0 = PROF[m.b0],
-      P1 = PROF[m.b1],
+    const P0 = profOf(m.b0),
+      P1 = profOf(m.b1),
       solid = (v: number[]) => (rise ? v.map((a, j) => (j > 3 && j < 12 && CANV[j] ? Math.min(1, rock * 5) : a)) : v),
-      lv = solid(m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv),
+      /* (out in front of a tunnel's mouth there's only the ground, running in to it: no walls or roof hanging in the air) */
+      shut = shutAt(m),
+      bare = shut != null && shut < MOUTH,
+      lv = solid(m.t > 0 ? lerpA(P0.lv, P1.lv, m.t) : P0.lv).map((a, j) => (bare && j > 2 && j < 13 ? 0 : a)),
       fv0 = solid(m.t > 0 ? lerpA(P0.fv, P1.fv, m.t) : P0.fv),
       /* a crevasse's floor round a boss is open lines, so the boss shows below it (see arena) */
       ak = m.b0 === 'canyon' || m.b1 === 'canyon' ? arenaK(z) : 0,
-      fv = ak ? fv0.map((a, j) => (CAN_FLOOR.includes(j) ? a * (1 - ak) : a)) : fv0;
+      fv = ak ? fv0.map((a, j) => (CAN_FLOOR.includes(j) ? a * (1 - ak) : a)) : bare ? fv0.map((a, j) => (j > 2 && j < 13 ? 0 : a)) : fv0;
     const cur = ring(
       (vale ? ridged(pr, k, z, sts[0], home) : pr).map(([u, v]) => cs(cx + u, cy + v, z)),
       lv,
@@ -837,7 +996,7 @@ function queueTrack() {
         }
       }
       /* every other tunnel ring is doubled */
-      const tubeIn = (m.b0 === 'tube' || m.b1 === 'tube') && Math.abs(k - 1) % 2 === 0;
+      const tubeIn = !bare && (shutAt(mixAt(z - SP)) ?? 1) >= MOUTH && (m.b0 === 'tube' || m.b1 === 'tube') && Math.abs(k - 1) % 2 === 0;
       if (tubeIn) {
         const z2 = (k - 1) * SP + 1.6,
           mm = mixAt(z2),
@@ -855,6 +1014,7 @@ function queueTrack() {
         styleLines(m.b0, 1 - m.t, k, prev, cur.p, lv, q);
         styleLines(m.b1, m.t, k, prev, cur.p, lv, q);
       }
+      if (bare) q.nodes = [];
       CQ.push(q);
     }
     prev = cur;
@@ -1012,7 +1172,8 @@ function holeLines(q: QItem, a: V3, b: V3, c: V3, d: V3) {
 
 /** the middle of a hidden path's way in: how far across from the rail, and up */
 export function mouthOf(s: Secret): [number, number] {
-  if (['field', 'lake', 'city', 'road'].includes(s.surf)) return [s.side * (s.surf === 'city' ? 15 : 30), 0.5];
+  if (isPipe(s)) return pipeMouth(s);
+  if (['field', 'city', 'road'].includes(s.surf)) return [s.side * (s.surf === 'city' ? 15 : 30), 0.5];
   const k = Math.round(s.z / SP) + 1,
     p = prof16(s.surf, k, k * SP)[SECRET_J[s.side][1]];
   return [p[0], p[1]];
@@ -1022,8 +1183,8 @@ function queueSecrets() {
   const t = S.calm ? 0 : performance.now() / 1000;
   for (const s of G.L.secrets) {
     const dz0 = s.z - C.z;
-    if (dz0 < -SP * 6 || dz0 > FAR + 60 || biomeAt(s.z) !== s.surf) continue;
-    if (['field', 'lake', 'city', 'road'].includes(s.surf)) {
+    if (dz0 < -SP * 6 || dz0 > FAR + 60 || biomeAt(s.z) !== s.surf || isPipe(s)) continue;
+    if (['field', 'city', 'road'].includes(s.surf)) {
       queueBuilding(s, t);
       continue;
     }
@@ -1056,7 +1217,7 @@ function queueSecrets() {
   }
 }
 
-/** a neon office block standing beside the open range (or on the lagoon's shore), lit windows up its face, a
+/** a neon office block standing beside the open range , lit windows up its face, a
     mast on the roof, and a cracked panel of windows low in the wall that faces the track */
 function queueBuilding(s: Secret, t: number) {
   const sd = s.side,
@@ -1184,6 +1345,7 @@ export const queue = (q: QItem) => CQ.push(q);
 export function world() {
   CQ.length = near.length = 0;
   queueTrack();
+  queueHill();
   queueSecrets();
   queueExits();
   queueFlags();
@@ -1195,6 +1357,36 @@ export function world() {
   queueCity();
 }
 
+/** the moon over the Dune sea, low over the horizon */
+export function moons(hy: number) {
+  for (const [b, up, r, lit] of MOONS) {
+    const rel = b - C.yaw,
+      x = W / 2 + Math.tan(rel) * F,
+      y = hy - Math.tan(up) * F,
+      R = r * F;
+    if (Math.abs(rel) > 1.1) continue;
+    const g = ctx.createLinearGradient(x - R * Math.sign(lit), y, x + R * Math.sign(lit), y);
+    g.addColorStop(0, '#8a5a34');
+    g.addColorStop(0.5 + Math.abs(lit) / 2, '#1c0f08');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#f0c48a';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, R, 0, 6.2832);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.globalAlpha *= 0.55;
+    ctx.beginPath();
+    for (const [u, v, q] of [[-0.35, -0.2, 0.2], [0.25, 0.35, 0.14], [0.1, -0.5, 0.1]]) circle(x + u * R, y + v * R, q * R);
+    ctx.stroke();
+    ctx.globalAlpha /= 0.55;
+  }
+}
+function circle(x: number, y: number, r: number) {
+  ctx.moveTo(x + r, y);
+  ctx.arc(x, y, r, 0, 6.2832);
+}
 /** horizon hills, seen across the open range */
 export function hills() {
   const hy = H / 2 + Math.tan(C.pitch) * F,
@@ -1218,6 +1410,8 @@ export function hills() {
     on = true;
   }
   ctx.stroke();
+  if (isDunes(land())) moons(hy);
+  if (isMoon(land())) planet(hy);
   ctx.strokeStyle = p[3];
   ctx.beginPath();
   ctx.moveTo(-200, hy);
@@ -1294,4 +1488,44 @@ export function backdrop() {
     ctx.fillRect(-320, -320, W + 640, H + 640);
     ctx.globalAlpha = 1;
   }
+}
+tunnelShape(prof16 as Parameters<typeof tunnelShape>[0]);
+
+/** (flat view) the opening you can see down the tunnels ahead, ring by ring: see bore.ts */
+const WALLED: Biome[] = ['tube', 'hall', 'cave', 'grot', 'bldg', 'under', 'bay', 'coil', 'works'];
+export function boreAhead() {
+  bore.list = [];
+  bore.on = false;
+  if (G.boss || G.cave || G.dive || G.cut || G.fin) return;
+  const out: Bore[] = [];
+  let open: V2[][] | null = null;
+  for (let k = Math.ceil((C.z + 2) / SP); k * SP < C.z + FAR * 1.6; k++) {
+    const z = k * SP,
+      m = mixAt(z);
+    /* (a mouth into open ground stands part of the way through the change: past it there are no walls) */
+    if (!WALLED.includes(m.b0) || !WALLED.includes(m.b1)) if ((shutAt(m) ?? 0) < MOUTH) continue;
+    const b = WALLED.includes(m.b0) && (m.t < 0.5 || !WALLED.includes(m.b1)) ? m.b0 : m.b1,
+      f = b === 'tube' ? forkAt(z) : null,
+      u = f ? z - f.zc : 0,
+      cx = X(z) - (f?.s && !f.v ? f.s * FD(u) : 0),
+      cy = Y(z) - (f?.s && f.v ? f.s * FD(u) : 0),
+      wide = f && u <= LC ? ease(Math.min(1, u / 20)) : 0,
+      gx = 1 + (f?.v ? 0.5 : 1.4) * wide,
+      gy = 1 + (f?.v ? 1.4 : 0.5) * wide,
+      /* (a little over, so nothing against the wall is shaved; the Ark's walls have bays in them) */
+      over = isArkIn(G.sector) ? 2.5 : 0.4,
+      at = (dx: number, dy: number) =>
+        prof16(b, k, z).map(([x, y]) => {
+          const r = Math.hypot(x, y) || 1;
+          return cs(cx + dx + x * gx * (1 + over / r), cy + dy + y * gy * (1 + over / r), z);
+        }),
+      ways = f && u > LC ? [-1, 1].map((sd) => at(f.v ? 0 : sd * FD(u), f.v ? sd * FD(u) : 0)) : [at(0, 0)];
+    if (ways.some((w) => w.some((c) => c[2] < NEAR))) continue;
+    const holes = ways.map((w) => hull(w.map((c): V2 => [W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F])));
+    open = open ? open.flatMap((o) => holes.map((h) => shared(o, h))).filter((o) => o.length) : holes;
+    out.push({ d: z - C.z, open });
+    if (!open.length) break;
+  }
+  bore.list = out;
+  bore.on = out.length > 0;
 }

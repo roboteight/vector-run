@@ -55,6 +55,7 @@ export function drawWar(b: Boss, fade: number) {
   m.glow([0, -42, 1], 13 * f, R, 0.5);
   const g = -(b.hgt ?? WAR_BASE) + 0.5;
   for (const r of [11, 17]) m.lines([loop(Array.from({ length: 16 }, (_, i): V3 => [Math.cos(i * 0.3927) * r, g, Math.sin(i * 0.3927) * r]))], R, 1.2, 0.35);
+  m.heart();
   m.paint();
 }
 

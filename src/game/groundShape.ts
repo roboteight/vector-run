@@ -20,6 +20,16 @@ export const GROUND: Record<GroundType, Spec> = {
   tank: { h: 2.7, w: 3.2, hold: 42, piv: [0, 3.1, 0.4], muz: [[0, 0.9, -7.4]] },
   heavy: { h: 4.4, w: 5, hold: 56, piv: [0, 5, 1], muz: [[-1.3, 1.5, -11.5], [1.3, 1.5, -11.5], [-3.9, 2.4, -1.5], [3.9, 2.4, -1.5]] },
   hound: { h: 3.6, w: 2, hold: 42, piv: [0, 5.5, -0.2], muz: [[-0.45, 0.45, -3], [0.45, 0.45, -3]] },
+  skiff: { h: 1.9, w: 2.4, hold: 34, piv: [0, 2.4, 0], muz: [[-0.5, 0.2, -3.4], [0.5, 0.2, -3.4]] },
+  trike: { h: 2.6, w: 3, hold: 42, piv: [0, 4.6, 1.4], muz: [[0, 0.4, -3]] },
+  frostfang: { h: 1.9, w: 2.4, hold: 36, piv: [0, 1.9, 0], muz: [[0, 0, -3]] },
+  icecrawler: { h: 2.8, w: 3.4, hold: 46, piv: [0, 4, 0.5], muz: [[0, 0, -4.4]] },
+  stalker: { h: 3.6, w: 2.4, hold: 42, piv: [0, 4, 0], muz: [[-0.4, 0.3, -4], [0.4, 0.3, -4]] },
+  crestguard: { h: 4.6, w: 3.8, hold: 54, piv: [0, 5, 0], muz: [[-1.2, 0.2, -5.4], [1.2, 0.2, -5.4], [-2.4, 3.2, -1], [2.4, 3.2, -1]] },
+  spitter: { h: 3.2, w: 3.6, hold: 50, piv: [0, 3.4, 0], muz: [[0, 0.6, -5]] },
+  lamprey: { h: 1.6, w: 1.6, hold: 36, piv: [0, 1.4, 0], muz: [[0, 0, -2]] },
+  brood: { h: 3, w: 5, hold: 60, piv: [0, 3, 0], muz: [[0, 0, 0]] },
+  barge: { h: 4.6, w: 5.4, hold: 58, piv: [0, 6.4, 0], muz: [[-2, 0.4, -5], [2, 0.4, -5], [-3.4, 1, -1], [3.4, 1, -1]] },
   truck: { h: 3, w: 2.7, hold: 42, piv: [0, 5, 3], muz: [[0, 0, 0]] },
 };
 export const isGround = (t?: EnemyType): t is GroundType => !!t && t in GROUND;

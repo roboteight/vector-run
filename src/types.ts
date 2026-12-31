@@ -9,7 +9,8 @@ export interface Mesh3 {
 }
 
 import type { BoatKind } from './render/boats';
-export type EnemyType = 'grub' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | UnitType | GroundType | SeaType | 'pu';
+import type { Worm } from './game/wormShape';
+export type EnemyType = 'grub' | 'creeper' | 'wisp' | 'imp' | 'orb' | 'worm' | 'dragon' | 'eel' | 'jelly' | 'manta' | 'raider' | 'drone' | 'kami' | UnitType | GroundType | SeaType | 'pu';
 /** the enemy's boats (game/navy.ts), and a gun mounted on a sea fortress */
 export type SeaType = 'wavebike' | 'gunboat' | 'hovercraft' | 'hydrofoil' | 'skimmer' | 'sub' | 'corvette' | 'destroyer' | 'mount';
 /** a sea fortress: where it stands, its guns, and how long ago it was finished off */
@@ -17,9 +18,9 @@ export interface Fort { z: number; x: number; guns: Enemy[]; dead?: number; boom
 /** a ship or boat going about its business: which way it heads, whether it's far off on the horizon, and the ends of its water */
 export interface Ship { k: BoatKind; z: number; x: number; dir: number; far?: 1; lim?: [number, number]; off?: 1 }
 /** the bigger enemy planes (game/fliers.ts) */
-export type UnitType = 'lifter' | 'hornet' | 'vortex' | 'rook';
+export type UnitType = 'lifter' | 'hornet' | 'vortex' | 'rook' | 'sandwasp' | 'carrion' | 'frostmoth' | 'shard';
 /** vehicles that drive on the open range and through grid halls (game/ground.ts) */
-export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck' | 'hound';
+export type GroundType = 'jeep' | 'apc' | 'tank' | 'heavy' | 'truck' | 'hound' | 'skiff' | 'trike' | 'barge' | 'frostfang' | 'icecrawler' | 'stalker' | 'crestguard' | 'spitter' | 'lamprey' | 'brood';
 /** enemies built from a chain of segments that all have to be shot down */
 export type Chain = 'worm' | 'dragon' | 'eel';
 export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke';
@@ -27,7 +28,7 @@ export type SpecialKind = 'seek' | 'swarm' | 'laser' | 'flame' | 'cryo' | 'nuke'
 export type UpKind = 'plate' | 'cool' | 'aim' | 'racks' | 'mags' | 'cap';
 export type FuseKind = 'storm' | 'fire' | 'spear';
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'nova' | 'inv' | 'mag' | SpecialKind;
-export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'bldg' | 'under' | 'city' | 'road' | 'bridge' | 'space' | 'bay' | 'coil' | 'works';
+export type Biome = 'tube' | 'hall' | 'field' | 'canyon' | 'lake' | 'cave' | 'grot' | 'bldg' | 'under' | 'city' | 'road' | 'bridge' | 'space' | 'bay' | 'coil' | 'works';
 export type Mode = 'title' | 'play' | 'pause' | 'clear' | 'over' | 'end';
 export type BossKind =
   | 'nightfall'
@@ -42,6 +43,10 @@ export type BossKind =
   | 'gyre'
   | 'ironclad'
   | 'stormcrow'
+  | 'devourer'
+  | 'icebreaker'
+  | 'whiteout'
+  | 'hivequeen'
   | 'juggernaut'
   | 'leviathan'
   | 'warmachine';
@@ -93,6 +98,10 @@ export interface Target {
   pk?: 1;
   /** a gun on the enemy carrier */
   cg?: 1;
+  /** a tall tower in the Vesper's fight */
+  sk?: 1;
+  /** a ring on the Devourer, or its throat, on the rail */
+  wm?: 1;
   /** a gun, hut, drone or the reactor on the armoured train (see TrainPart) */
   tp?: 1;
   /** a target bigger than a point: its outline on the unrolled screen [x0, y0, x1, y1], hit anywhere inside */
@@ -114,11 +123,19 @@ export interface Decoy extends Target {
 export type OnScreen = Target & { sx: number; sy: number; sr: number; cz: number };
 
 export interface Enemy extends Target {
+  /** (a Roof creeper) seconds since it let go of the roof */
+  crp?: number;
+  /** around while a boss was up, so it isn't counted (game/tally.ts) */
+  nt?: 1;
+  /** drawn as a very old friend (render/oldDrone.ts) */
+  old?: 1;
   /** racked in the Ark's docking bay (game/docks.ts): which way it faces; once it sets off, how long ago and from where */
   dk?: { yaw: number; t?: number; z?: number };
   /** one of the fighters after the airliner: it stays until it's shot down (or for a good while) */
   raid?: 1;
   /** its nerve (game/nerve.ts): its full strength, the strength it runs at (0: never), and once it does, for how long */
+/** (in space: how long it has been close in front of you) */
+  near?: number;
   nv?: { hp: number; at?: number; t?: number; life?: number };
   /** seconds left alight, and how deep the chill is (game/jets.ts) */
   burn?: number;
@@ -135,7 +152,7 @@ export interface Enemy extends Target {
   type: EnemyType;
   /** a ground vehicle: which way it's steering, pulling off (and how fast sideways), shots left in this burst and
       when the next goes, its turn of weapons, recoil and muzzle flash, and the troop carrier's ramp */
-  gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: 1;
+  gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: number;
     /** in a convoy: its row, from the back; and whether it got away */
     con?: number; lost?: 1; on?: 1;
     /** a robot dog: how long since it stopped to pounce, how far off the ground it is, how far its nose is up, and where it's jumping to (across, up) from how far off */
@@ -158,6 +175,8 @@ export interface Enemy extends Target {
   chg?: number;
   told?: 1;
   brood?: number;
+  /** (a Burrower) dug into the sand at the side of the track: it never moves. How far it has sprung open, 0 to 1 */
+  nest?: number;
   kids?: number;
   shot?: 1;
   fierce?: 1;
@@ -239,6 +258,10 @@ export interface Flare {
 export interface Bullet extends Target {
   /** the Ironclad's big missile: large, chases you, takes a few hits to shoot down */
   big?: 1;
+  /** ice thrown at you: 1 a boulder, 2 a shard */
+  ice?: 1 | 2;
+  /** the Hive Queen's: an egg, or a spine off her crest */
+  egg?: 1 | 2;
   /** a lift fan thrown at you in the open: when it's due to reach you */
   due?: number;
   /** (and the curve it's on till then, clear of the boss's hull: where it starts, and the point it swings out and up to) */
@@ -366,7 +389,7 @@ export interface CityBit extends Target {
   /** how many street crossings come before it */
   k?: number;
   ct: 1;
-  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light' | 'slab';
+  kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light' | 'slab' | 'ice';
   foe?: 1;
   x: number;
   y: number;
@@ -380,6 +403,54 @@ export interface CityBit extends Target {
   /** (traffic lights) which side of the avenue it stands on, and seconds since it was brought down */
   sd?: -1 | 1;
   fall?: number;
+}
+/** one length of an arch of ice on the Frozen moon (game/iceArch.ts): which arch, which length, and whether it has come down */
+export interface IceBit extends CityBit {
+  arch: IceForm;
+  i: number;
+  landed?: 1;
+  /** it has hit an enemy */
+  struck?: 1;
+}
+/** ice standing on the Frozen moon. An arch can be shot down: its lengths, seconds since it was first hit, since it broke, the length that
+    broke, and whether it broke too near to be allowed to hit you */
+export interface IceForm {
+  z: number;
+  k: 'arch' | 'spire' | 'ribs';
+  /** big enough to be seen from far off */
+  far?: 1;
+  x: number;
+  s: number;
+  a: number;
+  bits?: IceBit[];
+  shed?: number;
+  fall?: number;
+  from?: number;
+  safe?: boolean;
+}
+/** ice in the Ice caves (game/caveIce.ts): a stalactite, which can be shot off the roof; a stalagmite (way: one that stands in your way); or a lump
+    of the roof that comes down in the cave-in. How high it stands, seconds since it began to fall, and how far down it has come */
+export interface CaveIce {
+  z: number;
+  k: 'tite' | 'mite' | 'rock';
+  x: number;
+  s: number;
+  h: number;
+  a: number;
+  way?: 1;
+  bit?: CaveBit;
+  fall?: number;
+  dy?: number;
+  down?: 1;
+  /** you've gone by it; it broke too near to be allowed to hit you; and it has hit an enemy */
+  past?: 1;
+  safe?: boolean;
+  struck?: number;
+  /** it's going to pieces: for how long, how far it had fallen when it did, and whether it broke on the floor (from its tip up) */
+  crum?: { t: number; dy: number; land: boolean };
+}
+export interface CaveBit extends CityBit {
+  cave: CaveIce;
 }
 export interface Span extends Omit<CityBit, 't'> {
   t?: number;
@@ -400,12 +471,15 @@ export interface Span extends Omit<CityBit, 't'> {
   hold?: -1 | 1;
   sag?: number;
   told?: 1;
+  /** the lumps of it that have already landed on a vehicle */
+  struck?: number[];
 }
 /** a piece of a broken air bridge: where it is across the bridge, how long it has been dropping, and how far it has come */
 export interface Slab extends CityBit {
   u: number;
   drop?: number;
   dy: number;
+  struck?: 1;
   seed: number;
 }
 /** a car: its model, speed, and which way it goes (along the road, or across on a side street) */
@@ -479,6 +553,8 @@ export interface Wav {
 }
 
 export interface Level {
+  /** the seed it was laid out from */
+  seed?: number;
   /** how long its last stretch is, if longer than usual */
   tail?: number;
   /** (and how much of the end is kept quiet for a boss's entrance) */
@@ -535,6 +611,29 @@ export interface Level {
   orbs?: { z: number; kind: 'far' | 'chase' | 'cross'; done?: 1 }[];
   /** where the Kraken is seen on its way to its fight (level/kraks.ts) */
   kraks?: { z: number; kind: 'shadow' | 'smash'; done?: 1 }[];
+  /** the Dune sea (level/dunes.ts): where the worm turns up, and what stands in the sand */
+  worms?: { z: number; kind: 'far' | 'swim' | 'leap' | 'maw'; done?: 1 }[];
+  /** the Frozen moon (level/moon.ts): where the Icebreaker crosses and the side it goes off to, and the ice */
+  moon?: {
+    cross: number; side: number; crossed?: 1; said?: number;
+    ice: IceForm[];
+  };
+  /** the Hive city (level/hive.ts): its towers and bridges of bone, and the stretch where the carrier with the key is caught */
+  hive?: { sc: IceForm[]; cv: number; end: number; side: 1 | -1; met?: 1; down?: 1; from?: V3; z1?: number; /** (the carrier: how far through its weaving it is, and how hard it has been hit) */ sw?: number; wild?: number };
+  /** the Ice caves (level/caves.ts): the ice in them, and where the cave-in starts and ends */
+  cav?: { ice: CaveIce[]; z0: number; z1: number; say?: number; next?: number };
+  /** what else stands on the hive's open worlds (level/land.ts) */
+  land?: import('./level/land').Land[];
+  /** a flight from one world to the next (level/passage.ts): no boss, and no number of its own */
+/** (a world you've come down to from space) where the ground has finished rising to meet you: see level/descend.ts */
+  fall?: number;
+  pas?: import('./level/passage').Passage;
+  /** how much of its story you've heard */
+  said?: number;
+  /** where the tunnel the worm bored starts and ends */
+  bore?: [number, number];
+  bored?: 1;
+  sand?: { z: number; k: 'ribs' | 'wreck'; x: number; s: number; a: number; /** seconds since the worm went through it, and which way it was going */ t?: number; go?: number }[];
   /** the stretch it does that in, in place of a train */
   chase?: { z: number; end: number; open: number };
   /** where you catch up with a supply convoy, and where it gets away */
@@ -647,6 +746,8 @@ export interface Pack extends Target {
     rail), z along the track from its front face. */
 export interface Tower extends Target {
   tw: 1;
+  /** you flew into it */
+  rammed?: 1;
   /** (in a city) how much further down the street is than open ground */
   dn?: number;
   z: number;
@@ -680,6 +781,8 @@ export interface Gate extends Target {
   /** its outline, and the lines of its hexagonal lattice */
   out: V2[];
   hex: [V2, V2][];
+  /** (the Hive city) a door that opens like an iris, held shut by two living knots */
+  iris?: 1;
   /** its extent: half its width, its floor and its top */
   hw: number;
   bot: number;
@@ -725,7 +828,7 @@ export interface Secret {
   z: number;
   side: -1 | 1;
   /** the surface it is hidden in: rock (canyon) leads into a cave; a tube or hall wall, or a building beside
-      the open range, leads into a building's hidden floor */
+      the open range, leads into a building's hidden floor; over water (lake, bridge) it's a giant open pipe */
   surf: Biome;
   /** the hard part of the main track that the hidden path goes round */
   skip: 'warden' | 'ambush';
@@ -864,6 +967,8 @@ export interface BossCore extends Target {
   max: number;
 }
 export interface Boss {
+  /** (the Leviathan) what its reactor had left when it began to burn out */
+  lastGo?: number;
   /** it has come in on its own and is fought where it stands (the Gyre) */
   here?: 1;
   /** (the War Machine) seconds to its next big move and its next Vortex */
@@ -935,6 +1040,17 @@ export interface Boss {
   gunT?: number;
   gunN?: number;
   wasOpen: number;
+  /** (the Whiteout) how far out of its block of ice it is; its shoulder wheels: how far round, how much a windmill, where they're turning to and
+      seconds to the next turn; seconds left of a windmill; seconds into a pound; the cracks it has made in the lake; its blizzard, seconds to the
+      next change and how thick it is */
+  wake?: number;
+  whl?: { a: number; w: number; to: number; next?: number }[];
+  mil?: number;
+  pnd?: number;
+  crk?: { x: number; z: number; t: number; a: number }[];
+  blow?: boolean;
+  bzT?: number;
+  bzK?: number;
   dieT: number;
   nextBoom: number;
   emit: number;
@@ -1055,6 +1171,21 @@ export interface Boss {
   rla?: number;
   tw?: number;
   from?: number;
+  /** (the Devourer) its body; what it's doing and for how long; how far up it is and which way it leans; its hole, its next, and its leap; sand in the air */
+  wm?: Worm;
+  wp?: 'up' | 'aim' | 'over' | 'under';
+  wpT?: number;
+  wpE?: number;
+  /** (on its card in the viewer) */
+  card?: 1;
+  /** which of its attacks it used last */
+  wpN?: number;
+  lean?: number;
+  hole?: V3;
+  next?: V3;
+  arc?: { a: V3; p: V3; b: V3 };
+  bit?: 1;
+  puffs?: { p: V3; t: number }[];
   rams?: number;
   /** it can't turn until then (b.t): it's just landed */
   stun?: number;
@@ -1091,6 +1222,10 @@ export interface Boss {
   bared?: 1;
 /** the Bastion: which way its hips and legs point, how long it's been bracing, and whether that barrage has gone */
   hips?: number;
+  /** (the Hive Queen) how far through a throw each great arm is, the throws to come, and how far she has come down on her legs */
+  thr?: [number, number];
+  thw?: { at: number; i: number }[];
+  low?: number;
   brc?: number;
   volley?: 1;
   /** (the Bastion) which way its hips pointed last frame */
@@ -1114,6 +1249,9 @@ export interface Boss {
   turN?: number;
   /** (the Maw) its speed across the arena, the seconds left of a gun run, and to the next */
   mv?: V2;
+  /** (the Vesper, over a city) up over the rooftops, and seconds till it changes */
+  top?: 1;
+  lvT?: number;
   dash?: number;
   /** (the Ironclad) its big missile: how far raised (0 to 1), seconds to the next, and that this one has gone */
   msl?: number;
@@ -1133,12 +1271,19 @@ export interface Boss {
   segs: BossSeg[];
   core: BossCore;
   total: number;
+  /** (the Whiteout) the copilot has pointed out its blizzard, and its pound */
+  bzS?: 1;
+  pnS?: 1;
 }
 
 export interface Checkpoint {
+  /** which running order of sectors it was saved in (2: with the Dune sea) */
+  v?: number;
   sp?: Partial<Record<SpecialKind, number>>;
   up?: Partial<Record<UpKind, number>>;
   seed: number;
+  /** the seed its sector was laid out from */
+  lay?: number;
   sector: number;
   score: number;
   bombs: number;
@@ -1150,11 +1295,21 @@ export interface Checkpoint {
   boss: boolean;
   /** the start of a sector, banked when the boss before it fell */
   start?: boolean;
+  /** (the start of one you fly to first) that you've made the flight; or, part-way through the flight, which one it is */
+  landed?: boolean;
+  pas?: import('./level/passage').PassTo;
   /** boss airstrikes earned, and kills toward the next */
   air?: number;
   airK?: number;
   /** satellite strikes left, and the lasting cheats that were on */
   sats?: number;
+  /** the Devourer's rings already broken */
+  worm?: number[];
+  /** enemies shot down and missed so far this sector */
+  /** how slow the sector had been played at its slowest */
+  pace?: number;
+  tly?: { hit: number; df: number; miss: Record<string, number>; part?: 1 };
+  gl?: import('./game/goals').Marks;
   unstop?: boolean;
   loaded?: boolean;
   helped?: boolean;
@@ -1169,6 +1324,18 @@ export interface Dust {
 
 /** One run in progress (also used, not live, as the attract-mode backdrop behind the title menu). */
 /** what trophies need to know about the current run */
+/** a sector's count of enemies shot down and missed (game/tally.ts): what's in view now and for how long, what has been counted, and the result */
+export interface Tally {
+  hit: number;
+  /** dogfighters shot down, counted on their own */
+  df: number;
+  miss: Record<string, number>;
+  seen: Map<object, number>;
+  done: WeakSet<object>;
+  /** part of the sector wasn't counted */
+  part?: 1;
+  end?: { all: number; pct: number; was?: number; nb?: boolean };
+}
 export interface RunTrack {
   /** lost a shield this sector */
   hit: boolean;
@@ -1176,6 +1343,8 @@ export interface RunTrack {
   cp: boolean;
   /** used the skip-to-boss cheat */
   cheat: boolean;
+  /** the slowest game speed it's been played at since the sector began */
+  pace: number;
   /** special weapons fired this run */
   used: SpecialKind[];
 }
@@ -1248,7 +1417,113 @@ export interface AirAlly {
 }
 /** a dogfight off the rail: the offer (aim up to accept), flying out to the arena, the fight, then back to the rail.
     The arena is a disc of open sky: c its middle, R its radius, floor and ceil the heights you're held between */
+/** a tall tower in the Vesper's fight (game/towers.ts): where, its place on the city's grid, half its width and depth, its height now and when it was
+    whole, and the strength it has left; where it's been hit (which side, how far along it, how high), the middle of all that damage (dw: how much),
+    and which way that side faces; cut: it has snapped, and this is the stump */
+export interface Skyscraper extends Target {
+  sk: 1;
+  x: number;
+  z: number;
+  i: number;
+  j: number;
+  w: number;
+  d: number;
+  h: number;
+  full: number;
+  max: number;
+  seed: number;
+  scars: { p: V3; r: number }[];
+  dw: number;
+  dy: number;
+  dir: V2;
+  cut?: 1;
+}
+/** the top of one coming down: the tower it was, from this height up. It sinks into the break (eat: metres of it gone so far, v: how fast), leaning (a)
+    over the side that was hit; next: where the next few floors burst */
+export interface TowerTop {
+  t: Skyscraper;
+  y0: number;
+  len: number;
+  dir: V2;
+  a: number;
+  eat: number;
+  v: number;
+  next: number;
+  age: number;
+}
+/** a piece of a building in the air: its middle, its speed, half its size each way, how far it has turned and how fast, and its tower's colour */
+export interface TowerBlock {
+  p: V3;
+  v: V3;
+  s: V3;
+  a: V2;
+  va: V2;
+  col: string;
+  seed: number;
+}
+/** rubble (how wide, how high), a chunk in the air, and a puff of dust */
+export interface Rubble {
+  x: number;
+  z: number;
+  r: number;
+  h: number;
+  i?: number;
+  j?: number;
+}
+export interface Chunk {
+  p: V3;
+  v: V3;
+  r: number;
+  a: number;
+  t: number;
+}
+export interface TowerDust {
+  p: V3;
+  r: number;
+  t: number;
+}
+/** a car in the streets under the Vesper's fight: which way its street runs, where along it, which way it's going and how far to the side, its speed
+    and heading; out: seconds since it was crushed */
+export interface StreetCar {
+  k: CarKind2;
+  ns: boolean;
+  line: number;
+  s: number;
+  dir: number;
+  off: number;
+  v: number;
+  max: number;
+  h: number;
+  col: number;
+  t: number;
+  wait?: number;
+  out?: number;
+}
 export interface AirFight {
+  /** (the Vesper's) its tall towers; how long one has hidden you from it, and whether you've been told; when it next brings one down; and seconds
+      until you can be warned of one ahead again */
+  towers?: Skyscraper[];
+  /** how many towers the enemy has brought down: too many, and the city is lost */
+  lostN?: number;
+  tops?: TowerTop[];
+  blocks?: TowerBlock[];
+  /** where pieces have landed since the streets were last told */
+  fell?: V2[];
+  fellT?: number;
+  heaps?: Rubble[];
+  chunks?: Chunk[];
+  dust?: TowerDust[];
+  /** (and in its streets, game/below.ts) the traffic, the blockade and the crossing it holds, and what you've been told */
+  cars?: StreetCar[];
+  block?: Enemy[];
+  hold?: V2;
+  toldB?: 1;
+  toldC?: 1;
+  freed?: 1;
+  hidT?: number;
+  hidTold?: 1;
+  wreckT?: number;
+  tallT?: number;
   /** a boss fought in the open (game/open.ts): you fly free, or you're carried round it in a ring; and whether it's a lagoon */
   bs?: 'free' | 'ring';
   /** the boss is down: seconds until the next of its planes falls */
@@ -1260,6 +1535,8 @@ export interface AirFight {
   open?: boolean;
   /** it's in orbit, with nothing below; or inside the Ark Citadel, in its reactor hall */
   space?: boolean;
+  /** (or a cavern of ice) */
+  grot?: boolean;
   hall?: boolean;
   /** which way Nightfall was as it died: the Ark Citadel is out there behind it */
   seen?: number;
@@ -1412,6 +1689,9 @@ export interface Game {
   /** the film of Nightfall charging, while it plays (game/strikeCut.ts) */
   cut?: import('./game/strikeCut').Cut;
   tr?: RunTrack;
+  tly?: Tally;
+  /** what this sector's goals have counted so far (game/goals.ts) */
+  gl?: import('./game/goals').Marks;
   seed: number;
   sector: number;
   score: number;
@@ -1447,6 +1727,9 @@ export interface Game {
   shx: number;
   shy: number;
   rec: [number, number];
+  /** how red each cannon glows from firing, 0 to 1, and how long since it last fired. It's only for show (heat, further down, is what locks them) */
+  warm?: [number, number];
+  warmS?: [number, number];
   side: number;
   dust: Dust[];
   mz: V2[][];
@@ -1497,10 +1780,14 @@ export interface Game {
   dkz?: number;
   dkt?: number;
   dkSaid?: 1 | 0;
+  /** which of the Hive city's own you've been warned about */
+  hvSaid?: { stalker?: 1; crestguard?: 1; spitter?: 1; brood?: 1 };
   /** set while you are inside a secret tunnel */
   cave?: Cave | null;
   /** satellite strikes left this sector (one per sector), and one in progress */
   sats: number;
+  /** how many finds have come out of the ice (game/iceArch.ts) */
+  dug?: number;
   sat?: Sat | null;
   /** the ARMED supply drop on its way in: seconds since it was called */
   /** care packages falling or sliding in, and how many of the level's drops have come */
@@ -1566,6 +1853,8 @@ export interface Game {
   cvL?: object;
   /** Dogfight mode from the menu: carrier after carrier, nothing else */
   dfOnly?: number;
+  /** Endless mode: how many sectors in you are, from 1 (game/endless.ts) */
+  endless?: number;
   /** its layouts are open sky from end to end */
   sky?: boolean;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */
@@ -1608,9 +1897,20 @@ export interface Game {
   } | null;
   /** the Widow on the horizon, walking to where it's fought (game/widowFar.ts): seconds, where you were when it was first seen, and the side it comes from */
   /** (or the Ironclad driving in: its dust, how far till the next puff, and the gun post it goes through; or the Leviathan: how far through its breach) */
-  wid?: { b: Boss; t: number; z0: number; side: number; dust?: { x: number; y: number; z: number; t: number; r: number }[]; next?: number; wall?: Tower; go?: number } | null;
+  wid?: { b: Boss; t: number; z0: number; side: number; dust?: { x: number; y: number; z: number; t: number; r: number }[]; next?: number; wall?: Tower; go?: number;
+    /** (the Icebreaker: where it crosses, if it's only going by; and the ridge it goes through, each lump with how long ago it broke) */
+    pass?: number; ridge?: { x: number; z: number; s: number; a: number; y?: number; t?: number }[]; wall0?: 1; fell?: number;
+    /** (the Storm Crow: how far it leans, and what it leaves in the sky: r, how high the roofs are) */
+    lean?: number; sky?: { r: number; trail: { l: V3; r: V3; t: number }[]; flare: { p: V3; v: V3; t: number }[]; ring: { p: V3; n: V3; t: number } | null; next?: number; said?: 1 } } | null;
   /** the side it went off to: it always comes back on the same side */
   orbSide?: number;
+  /** the Devourer on the rail (game/worm.ts): its body, what it's doing and for how long, the side it's on, where its head is (across, ahead, over the
+      sand), its rings or throat to shoot, sand in the air, the hole it's using, and the barge it's after; and the rings broken so far */
+  wrm?: {
+    w: Worm; kind: 'ridge' | 'far' | 'swim' | 'leap' | 'maw' | 'arrive'; t: number; side: number; rx: number; d: number; h: number; go: number; fire: number;
+    tg: Target[]; puffs: { p: V3; t: number }[]; from?: V3; fromW?: V3; hole?: V3; barge?: { x: number; z: number; t: number }; told?: number;
+  } | null;
+  wormOff?: number[];
   /** the airliner coming down over the city (game/crash.ts): seconds; where you were when it began, and where it hits; the side that burns; its
       place and how it leans; its fire and smoke; the fighters after it; when they next hit a car, and the shot */
   crash?: {
@@ -1655,6 +1955,8 @@ export interface CarrierGun extends Target {
 /** the enemy carrier: a huge, bulbous airship that comes through a portal in the sky, launches fighters and
     Screamers from tubes on its sides, and leaves through another portal once its guns are gone */
 export interface Carrier {
+  /** the one that stole the firing key, and that you follow between worlds: it has a shape of its own (render/thief.ts) */
+  thief?: 1;
   /** pull: guns gone, getting ready to leave; crash: shot down and falling; down: wrecked on the ground */
   ph: 'portal' | 'emerge' | 'wait' | 'fight' | 'pull' | 'crash' | 'down' | 'leave' | 'gone';
   t: number;

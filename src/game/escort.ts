@@ -1,6 +1,7 @@
 /* The escort over the suspension bridge: a Guard convoy drives the deck ahead of you, and enemy blockades stand in its way. It stops at each until both
    gun posts are down, then drives on. Fly past one still standing and the convoy rams its own way through, which costs it a vehicle.
    The bridge and its blockades are laid out in level/convoy.ts and level/city.ts; the blockades' guns are the city roadblocks' (city.ts). */
+import { mark } from './goals';
 import { ECOL, H, W } from '../config';
 import { tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -57,6 +58,7 @@ export function stepEscort(dt: number, on: boolean) {
     if (through) radio('base', all ? 'The whole convoy is across. Outstanding, Guard Vector One!' : `${through} of ${COLUMN.length} vehicles made it across.`, all ? 'They owe you one.' : 'Good work out there.');
     else radio('base', 'The convoy is cut off. They’re turning back.', 'We’ll find them another way.');
     announce(through ? `${through} of ${COLUMN.length} vehicles made it across the bridge. ${pts} bonus points.` : 'A blockade is still standing. The convoy is turning back.');
+    if (all) mark('escort');
     if (all) tone(523, 1046, 0.5, 'triangle', 0.09);
   }
   if (G.boss || G.cave || !live.length || G.z > b.z1 + 60) G.esc = null;

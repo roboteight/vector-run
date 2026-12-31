@@ -1,10 +1,13 @@
 /* Trophies: accomplishments in bronze, silver, gold and platinum, kept in this browser.
    Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
+import { endGoals, STARS } from './goals';
+import { endTally } from './tally';
 import { tone } from '../audio/sfx';
 import { END } from '../config';
 import { BORDER } from './bossShape';
 import { $, announceTrophy } from '../dom';
+import { S as SET } from '../settings';
 import { G, mode } from '../state';
 import type { BossKind, Enemy, RunTrack, SpecialKind } from '../types';
 
@@ -27,6 +30,12 @@ interface Def {
   /** counting trophies: which lifetime counter, and the target */
   stat?: Stat;
   need?: number;
+  /** not named until it's earned, and not needed for the platinum */
+  secret?: 1;
+  /** for playing fast, and not needed for the platinum either */
+  fast?: 1;
+  /** a line about it, once it's earned */
+  note?: string;
 }
 
 /** (the ones for bosses past the end of the game wait until there's a way to earn them) */
@@ -49,6 +58,10 @@ export const TROPHIES: Def[] = ([
   { id: 'widow', name: 'Off its legs', goal: 'Destroy the Widow.', tier: 'silver' },
   { id: 'reaper', name: 'Harvest over', goal: 'Destroy the Reaper.', tier: 'silver' },
   { id: 'hydra', name: 'No more heads', goal: 'Destroy the Hydra.', tier: 'silver' },
+  { id: 'icebreaker', name: 'Cracked it', goal: 'Destroy the Icebreaker.', tier: 'silver' },
+  { id: 'whiteout', name: 'Snow joke', goal: 'Destroy the Whiteout.', tier: 'silver' },
+  { id: 'hivequeen', name: 'Off with her crown', goal: 'Destroy the Hive Queen.', tier: 'silver' },
+  { id: 'devourer', name: 'Hard to swallow', goal: 'Destroy the Devourer.', tier: 'silver' },
   { id: 'kraken', name: 'Release the Kraken', goal: 'Destroy the Kraken.', tier: 'silver' },
   { id: 'vesper', name: 'Lights out', goal: 'Destroy the Vesper.', tier: 'silver' },
   { id: 'gyre', name: 'Wrecking Ball', goal: 'Destroy the Gyre.', tier: 'silver' },
@@ -62,6 +75,9 @@ export const TROPHIES: Def[] = ([
   { id: 'train', name: 'End of the line', goal: 'Destroy an armoured train before it gets away.', tier: 'silver' },
   { id: 'mk4', name: 'Storm gatling', goal: 'Charge your cannons all the way to Mk IV.', tier: 'silver' },
   { id: 'clean', name: 'Untouchable', goal: 'Clear a sector without losing a shield.', tier: 'silver' },
+  { id: 'sweep', name: 'Clean sweep', goal: 'Shoot down every enemy in a sector.', tier: 'gold' },
+  { id: 'mains', name: 'Mission accomplished', goal: 'Reach the main goal of every sector.', tier: 'gold' },
+  { id: 'stars', name: 'Written in the stars', goal: `Earn all ${STARS} goal stars.`, tier: 'gold' },
   { id: 'kills', name: 'Pest control', goal: 'Destroy 500 enemies.', tier: 'silver', stat: 'kills', need: 500 },
   {
     id: 'soaks',
@@ -73,7 +89,7 @@ export const TROPHIES: Def[] = ([
   },
   { id: 'arsenal', name: 'Full arsenal', goal: 'Fire four different special weapons in one run.', tier: 'silver' },
   { id: 'prime', name: 'Prime suspect', goal: 'Destroy a Prime boss, the second time round.', tier: 'gold' },
-  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 31 onward).', tier: 'gold' },
+  { id: 'omega', name: 'End of the alphabet', goal: 'Destroy an Omega boss (sector 39 onward).', tier: 'gold' },
   { id: 'score', name: 'Six figures', goal: 'Score 100,000 points in one run.', tier: 'gold' },
   {
     id: 'iron',
@@ -81,7 +97,12 @@ export const TROPHIES: Def[] = ([
     goal: 'Clear the first four sectors without retrying from a checkpoint.',
     tier: 'gold',
   },
-  { id: 'all', name: 'Vector master', goal: 'Earn every other trophy.', tier: 'platinum' },
+  { id: 'fast125', name: 'Pedal down', goal: 'Clear a sector with Game speed at 125% or faster.', tier: 'bronze', fast: 1 },
+  { id: 'fast150', name: 'Time and a half', goal: 'Clear a sector with Game speed at 150% or faster.', tier: 'silver', fast: 1 },
+  { id: 'fast200', name: 'Double time', goal: 'Clear a sector with Game speed at 200%.', tier: 'gold', fast: 1 },
+  { id: 'fastend', name: 'Over in a blur', goal: 'Destroy the Matriarch with Game speed at 200%.', tier: 'gold', fast: 1 },
+  { id: 'cameo', name: 'Was that a TIE fighter!?', goal: 'Shoot down a fighter that looks a little familiar.', tier: 'silver', secret: 1, note: 'Yes. Ripped off from Star Wars, with love and apologies.' },
+  { id: 'all', name: 'Vector master', goal: 'Earn every other trophy. The secret one and the four for game speed are optional.', tier: 'platinum' },
 ] as Def[]).filter((t) => !(t.id === 'prime' && END <= BORDER.length) && !(t.id === 'omega' && END <= BORDER.length * 2));
 
 /* ---------- saved progress ---------- */
@@ -110,7 +131,11 @@ export const progress = () => ({ got: { ...S.got }, stats: { ...S.stats } });
 export const earned = () => TROPHIES.filter((t) => S.got[t.id]).length;
 
 /* ---------- the per-run record (reset by makeRun) ---------- */
-export const newTrack = (): RunTrack => ({ hit: false, cp: false, cheat: false, used: [] });
+export const newTrack = (): RunTrack => ({ hit: false, cp: false, cheat: false, pace: 9, used: [] });
+/** called every step of play: how slow this sector has been played at its slowest */
+export const keepPace = () => {
+  if (G.tr) G.tr.pace = Math.min(G.tr.pace, +SET.speed || 1);
+};
 
 /** only real play counts */
 const counts = () => G && G.live && mode === 'play' && !G.tr?.cheat;
@@ -124,7 +149,7 @@ function unlock(id: string) {
   if (!d) return;
   toast(d);
   /* the platinum: everything else */
-  if (id !== 'all' && TROPHIES.every((t) => t.id === 'all' || S.got[t.id])) unlock('all');
+  if (id !== 'all' && TROPHIES.every((t) => t.id === 'all' || t.secret || t.fast || S.got[t.id])) unlock('all');
 }
 function bump(stat: Stat, id: string, by = 1) {
   if (!counts()) return;
@@ -138,6 +163,7 @@ function bump(stat: Stat, id: string, by = 1) {
 export const T = {
   kill(e: Enemy) {
     unlock('first');
+    if (e.old) unlock('cameo');
     bump('kills', 'kills');
     if (e.sq && --e.sq.left <= 0) unlock('squad');
   },
@@ -167,14 +193,21 @@ export const T = {
   hit: () => G.tr && (G.tr.hit = true),
   boss(kind: BossKind, loop: number) {
     unlock(kind);
+    if (kind === 'matriarch' && G.tr!.pace >= 2) unlock('fastend');
     if (loop >= 1) unlock('prime');
     if (loop >= 2) unlock('omega');
   },
   /** the boss is down and the sector is clear */
   cleared() {
     if (!G.tr) return;
+    if (endTally()) unlock('sweep');
+    /* (after the percentage, which some of them ask for) */
+    const g = endGoals();
+    if (g.mains) unlock('mains');
+    if (g.all) unlock('stars');
     if (!G.tr.hit) unlock('clean');
-    if (G.sector >= 4 && !G.tr.cp) unlock('iron');
+    for (const k of [125, 150, 200]) if (G.tr.pace * 100 >= k && G.tr.pace < 9) unlock(`fast${k}`);
+    if (G.sector >= 4 && !G.tr.cp && !G.endless) unlock('iron');
   },
 };
 
@@ -215,16 +248,18 @@ export function trophyList(): HTMLElement {
   const ul = document.createElement('ul');
   ul.className = 'trophies';
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  /* (testing: ?earned=cameo shows one as earned, without saving it) */
+  const show = import.meta.env.DEV ? new URLSearchParams(location.search).get('earned') : null;
   for (const t of TROPHIES) {
-    const at = S.got[t.id],
+    const at = S.got[t.id] ?? (show === t.id ? Date.now() : undefined),
       li = document.createElement('li');
     li.className = `tier-${t.tier}${at ? ' got' : ''}`;
     const status = at
       ? `${TIER_NAME[t.tier]} · earned ${fmt.format(at)}`
       : `${TIER_NAME[t.tier]} · locked${t.stat ? ` · ${Math.min(S.stats[t.stat], t.need!).toLocaleString()} of ${t.need!.toLocaleString()}` : ''}`;
     li.innerHTML = `${CUP}<span><b></b> <span class="goal"></span><small></small></span>`;
-    li.querySelector('b')!.textContent = t.name;
-    li.querySelector('.goal')!.textContent = t.goal;
+    li.querySelector('b')!.textContent = t.secret && !at ? 'Secret trophy' : t.name;
+    li.querySelector('.goal')!.textContent = !at ? (t.secret ? 'Keep your eyes open.' : t.goal) : t.note ? `${t.goal} ${t.note}` : t.goal;
     li.querySelector('small')!.textContent = status;
     ul.append(li);
   }

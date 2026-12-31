@@ -1,5 +1,9 @@
 /* Boss definitions and geometry, kept apart from the boss's behaviour so the renderer (and the enemy
    viewer, bestiary.html) can draw a boss without pulling in the game's menus and HUD. */
+import { isCrest, isGreat, isSmall, queenBox, queenMuzzle, queenPos, TAIL as STING_Q, UP as UP_QUEEN, WOMB } from './hiveQueenShape';
+import { HEART as HEART_WHITE, isArm as isYetiArm, isSpin, UP as UP_WHITE, whiteAt, whiteBox, whiteMuzzle, whitePos } from './whiteoutShape';
+import { ringPos, throatPos } from './wormShape';
+import { HEART, ICE_BOX, ICE_POS, iceMuzzle, isIceTrack } from './iceShape';
 import { CROW_BOX, crowCore, crowMuzzle, CROW_N, CROW_POS, isCBox, isCPod, isHow } from './crowShape';
 import { isVPod, VESPER_BOX, vesperCore, vesperMuzzle, VESPER_POS } from './vesperShape';
 import { bastionBox, bastionCore, BASTION_H, bastionMuzzle, bastionPos } from './bastionShape';
@@ -80,7 +84,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     base: STAND,
     cr: 0.8,
     /* (each of a leg's three joints takes a little less than a gun) */
-    hard: (i) => (isLeg(i) ? 0.95 : isTurret(i) ? 2.4 : 1.2),
+    hard: (i) => (isLeg(i) ? 1.1 : isTurret(i) ? 2.4 : 1.2),
     pos: (i, b) => spiderPos(i, b),
     box: (i) => SPIDER_BOX(i),
     coreAt: () => SPIDER_CORE,
@@ -181,6 +185,85 @@ export const BDEF: Record<BossKind, BossDef> = {
     pos: (i, b) => gyrePos(i, b),
     box: (i) => gyreBox(i),
     coreAt: (b) => gyreCore(b),
+  },
+  icebreaker: {
+    dist: 1.8,
+    name: 'Icebreaker',
+    title: 'The Glacier Eater',
+    col: '#8f8cff',
+    core: '#ff62c8',
+    n: 11,
+    hard: (i) => (isIceTrack(i) ? 1.5 : i === 4 ? 1.4 : 1),
+    ang: (i) => [200, 340, 160, 20, 270, 250, 290, 120, 60, 230, 310][i],
+    rs: 1,
+    spin: 0,
+    intro:
+      'a hull like a glacier on four tracks you can break to slow it down, with a great gun on its deck, a gun on each watchtower, launchers in the quills at its back and a rack of ice spears either side of its jaws. Take off its guns and it tears itself open and comes straight for you, with its heart bare',
+    mil: 'ground',
+    base: 20.3,
+    cr: 0.62,
+    pos: (i) => ICE_POS[i],
+    box: (i) => ICE_BOX[i],
+    coreAt: () => HEART,
+  },
+  whiteout: {
+    dist: 1.8,
+    name: 'Whiteout',
+    title: 'The Thing in the Ice',
+    col: '#a9a4ff',
+    core: '#ff62c8',
+    n: 6,
+    hard: (i) => (isYetiArm(i) ? 1.35 : 1),
+    ang: (i) => [200, 340, 160, 20, 110, 70][i],
+    rs: 1,
+    spin: 0,
+    intro:
+      'a towering ape of bone and machine, with a cannon arm and a spinning gun on each shoulder and a rack of missiles either side of its hump. It throws boulders you can shoot, pounds the lake until ice bursts up at you, and hides in its own blizzard with only its eyes showing. Take off its weapons and its heart is bare behind its ribs',
+    mil: 'ground',
+    base: UP_WHITE + 0.3,
+    cr: 0.6,
+    pos: (i, b) => whitePos(i, b),
+    box: (i) => whiteBox(i),
+    coreAt: () => HEART_WHITE,
+  },
+  hivequeen: {
+    dist: 1.8,
+    name: 'Hive Queen',
+    title: 'The Mother of the Swarm',
+    col: '#ff2a75',
+    core: '#ffb13d',
+    n: 8,
+    hard: (i) => (isGreat(i) ? 1.35 : i === STING_Q ? 1.2 : 1),
+    ang: (i) => [200, 340, 230, 310, 150, 90, 30, 70][i],
+    rs: 1,
+    spin: 0,
+    intro:
+      'as tall as her own towers, on six legs, with a great arm and a small one each side, petals round her face that fire in volleys and a lamp on a stalk that sends seekers. Her arms throw eggs you can shoot. Take off her arms, petals and lamp, then the glowing sac she carries under her',
+    mil: 'ground',
+    base: UP_QUEEN + 0.3,
+    cr: 0.85,
+    pos: (i, b) => queenPos(i, b),
+    box: (i) => queenBox(i),
+    coreAt: () => WOMB,
+  },
+  devourer: {
+    dist: 1.8,
+    name: 'Devourer',
+    title: 'The Hunger Under the Sand',
+    col: '#d98a3a',
+    core: '#ff5a2e',
+    n: 8,
+    ang: (i) => i * 45,
+    rs: 1,
+    spin: 0,
+    intro:
+      'a worm hundreds of metres long that rears up out of its hole to spit rock and spines, then throws itself over you and comes up somewhere else. Break the glowing rings round its body, and shoot down its throat whenever its jaws open',
+    mil: 'ground',
+    base: 40,
+    cr: 0.7,
+    pos: (i, b) => ringPos(i, b),
+    box: () => [14, 12, 14],
+    coreAt: (b) => throatPos(b),
   },
   ironclad: {
     dist: 1.75,
@@ -326,10 +409,11 @@ export const BDEF: Record<BossKind, BossDef> = {
     mesh: (i, b) => (i === 10 ? turnY(LEV_MESH[10], b.lzY ?? 0) : i >= 15 ? levMslMesh(b, i) : LEV_MESH[i]),
     /* (a carrier: as big beside you as the Widow is) */
     sz: 1.8,
-    coreAt: () => [0, 16, -22.6],
+    /* (shut away down inside its tower; it rises out of the top, in sight from every side) */
+    coreAt: (b) => [0, 16 + 12 * Math.min(1, b.open), -11],
     /* (its turbines are what hold it up: bringing two down is the first half of the fight, not a few shots) */
     /* (its guns are the heart of the fight after that) */
-    hard: (i) => (LEV_FANS.includes(i) ? 4 : 1.8),
+    hard: (i) => (LEV_FANS.includes(i) ? 5.5 : 2.5),
   },
 };
 /* ---------- solids for the military bosses' armour ---------- */
@@ -440,6 +524,23 @@ export function milShot(
     const p = vesperMuzzle(b, i, k);
     return isVPod(i) ? { p, how: 'rocket', arc: 4, T: 2.5 } : { p, how: 'tracer' };
   }
+  if (b.kind === 'hivequeen') {
+    const p = queenMuzzle(b, i, k);
+    return i === -2 ? { p, how: 'rocket', arc: 13 + Math.random() * 4, T: 3 } : i === -1 || isSmall(i) ? { p, how: 'tracer' } : isGreat(i) ? { p, how: 'rocket', arc: 8, T: 2.6 } : isCrest(i) ? { p, how: 'rocket', arc: 3, T: 2.3 } : { p, how: 'missile' };
+  }
+  if (b.kind === 'whiteout') {
+    if (i === -2) return { p: b.crk?.[k] && G.af ? bLocal([b.crk[k].x, G.af.ground + 2, b.crk[k].z]) : whiteAt(0, 0.4, 3), how: 'rocket', arc: 11, T: 2.3 };
+    const p = whiteMuzzle(b, i, k);
+    return k > 99 ? { p, how: 'rocket', arc: 5, T: 2.5 } : i < 0 || isSpin(i) ? { p, how: 'tracer' } : i < 2 ? { p, how: 'rocket', arc: 9, T: 2.7 } : { p, how: 'rocket', arc: 15 + Math.random() * 4, T: 3.2 };
+  }
+  if (b.kind === 'icebreaker') {
+    const p = iceMuzzle(b, i, k);
+    return i === 4 ? { p, how: 'rail' } : i < -1 ? { p, how: 'rocket', arc: 18 + Math.random() * 5, T: 3.4 } : i === 7 || i === 8 ? { p, how: 'rocket', arc: 13 + Math.random() * 4, T: 3.2 } : i > 8 ? { p, how: 'rocket', arc: 3, T: 2.4 } : { p, how: 'tracer' };
+  }
+  if (b.kind === 'devourer') {
+    if (i < 0) return { p: throatPos(b), how: 'rocket', arc: 7, T: 2.6 };
+    return { p: ringPos(i, b), how: 'tracer' };
+  }
   if (b.kind === 'gyre') {
     const p = gyreMuzzle(b, i, k);
     return isGPod(i) ? { p, how: 'rocket', arc: 5, T: 2.6 } : i > 9 ? { p, how: 'rocket', arc: 15 + Math.random() * 4, T: 3.2 } : { p, how: 'tracer' };
@@ -484,6 +585,8 @@ export function milShot(
 /** its armour: four gun turrets on the corners of its deck, and two mortar pods either side of the main turret */
 /** its four track units: breaking them isn't needed to beat it, but each one slows it, and with all four gone it can't move */
 export const isTread = (i: number) => i > 7;
+/** one of a boss's tracks: worth breaking, but not one of its weapons */
+export const isWheel = (b: Boss, i: number) => (b.kind === 'juggernaut' && isTread(i)) || (b.kind === 'icebreaker' && isIceTrack(i));
 const JUG_TREAD = boxMesh([1.4, 5, 11.5]);
 const JUG_POS: V3[] = [
   [-18, -1, -21],
@@ -583,7 +686,7 @@ function jugBox(a: number): Mesh3 {
 /** boss order by sector: sector n gets BORDER[(n - 1) % BORDER.length], each one new, then they all return as
     Prime and later Omega. The military bosses take sectors 9 to 13: Ironclad, Storm Crow, Juggernaut, Leviathan and War Machine; then
     out in orbit, Nightfall, and inside the Ark Citadel, the Matriarch */
-export const BORDER: BossKind[] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'kraken', 'leviathan', 'warmachine', 'nightfall', 'matriarch'];
+export const BORDER: BossKind[] = ['bastion', 'maw', 'reaper', 'hydra', 'juggernaut', 'vesper', 'gyre', 'ironclad', 'widow', 'stormcrow', 'devourer', 'icebreaker', 'whiteout', 'hivequeen', 'kraken', 'leviathan', 'warmachine', 'nightfall', 'matriarch'];
 /** which version a sector's boss is: 0 the first meeting, 1 Prime, 2 Omega */
 export const bossLoop = (sector: number) => Math.floor((sector - 1) / BORDER.length);
 /** how many weapons (or blocks) a boss has in that version: Prime and Omega Maws carry five more, Vespers three, Storm Crows four */
@@ -722,6 +825,12 @@ function turned(P: [number, number][], n: number): Mesh3 {
 }
 /** the turbines among its armour pieces */
 export const LEV_FANS = [11, 12, 13, 14];
+/** the weapons it still has, not counting its turbines */
+export const levArms = (b: Boss) => b.segs.filter((g) => !g.gone && !LEV_FANS.includes(g.i)).length;
+/** down to its last few weapons: its core comes out while they fire faster, and it stays up. Either the core or the last gun finishes it, so you're
+    never left with a hull that can't fight back (Chris: "boring fighting it after you've killed off all the guns") */
+export const LAST_GUNS = 4;
+export const levLast = (b: Boss) => b.kind === 'leviathan' && b.crip === 'down' && levArms(b) <= LAST_GUNS;
 /** the Leviathan's guns are armoured until two of its turbines are gone and it comes down: they take only ARMOURED of any damage, and
     never fall below WORN of their strength (its reactor stays shut) */
 export const ARMOURED = 0.25,
@@ -895,19 +1004,21 @@ export const LEV_BAYS = [-34, -10];
 export const LEV_TORP_Z = 5;
 
 /** the ones that took an ordinary player, without cheats, far longer than the rest */
-const EASED: Partial<Record<BossKind, number>> = { widow: 0.75, gyre: 0.45, vesper: 0.55, kraken: 0.8, leviathan: 0.5, hydra: 0.85, juggernaut: 0.65 };
+const EASED: Partial<Record<BossKind, number>> = { widow: 0.8, gyre: 0.45, vesper: 0.55, kraken: 0.8, leviathan: 0.5, hydra: 0.85, juggernaut: 0.65, icebreaker: 0.7, whiteout: 0.8, hivequeen: 0.8 };
 /** and all of them stand up to more as the run goes on: a good player with a big gun was going through the later ones in seconds */
 const HARDER = (kind: BossKind, n: number) => (kind === 'stormcrow' ? 0.65 : kind === 'bastion' && n <= BORDER.length ? 1.7 : 1.1 + Math.min(12, n - 1) * 0.02);
-/** and a core that gives way sooner than the usual, once the guns are gone */
-const CORE: Partial<Record<BossKind, number>> = { leviathan: 0.6 };
+/** and a core that gives way sooner than the usual. (The Leviathan's comes out while it still has guns, so it's a real target) */
+const CORE: Partial<Record<BossKind, number>> = { leviathan: 0.45, widow: 0.66, icebreaker: 0.6, whiteout: 0.6, hivequeen: 0.6 };
 /** how many hits a boss of sector n takes: each armour piece, and its core. A tough one has more of both, and a boss's
     first, mid-sector attack is half as strong again, since it only has to be driven off. (Nearly every boss has a third
     to a half as much armour again as it first had.) */
-export function bossHits(kind: BossKind, n: number, mid = false, more = 1): [number, number] {
-  const def = BDEF[kind],
+export function bossHits(kind: BossKind, sector: number, mid = false, more = 1): [number, number] {
+  /* (the Kraken and all after it are as strong as they were before the hive's worlds went in ahead of them) */
+  const n = BORDER.indexOf(kind) > BORDER.indexOf('hivequeen') ? sector - 4 : sector,
+    def = BDEF[kind],
     /* (and the War Machine's core, once it's open, is out of reach through every dive) */
     /* (the Kraken's core is what its drone is made of, and there are only seconds to shoot that down: it stays as strong as it was at sector 6) */
     /* (the Gyre spends half its fight shut, when nothing hurts it: what you can hit gives way sooner) */
     tough = (def.tough ?? 1) * (EASED[kind] ?? 1) * HARDER(kind, n) * (mid ? 1.6 : 1) * (def.n > 10 ? 1.3 : n < 3 ? 1.4 : 1.55) * more;
-  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(n)))) * tough), Math.round((Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(n) ? 0.45 : 1))) * (CORE[kind] ?? 1))];
+  return [Math.round((8 + n * 2) * Math.min(1, 7 / (kind === 'widow' ? 14 : kind === 'bastion' ? 8 : kind === 'gyre' ? 9 : kind === 'juggernaut' ? 8 : kind === 'icebreaker' ? 8 : kind === 'warmachine' ? 12 : armsOf(kind, bossLoop(sector)))) * tough), Math.round((Math.round((30 + (kind === 'kraken' ? n - 5 : n) * 10) * tough * (kind === 'warmachine' ? 0.44 : /* (Maw Prime's took far too long) */ kind === 'maw' && bossLoop(sector) ? 0.45 : 1))) * (CORE[kind] ?? 1))];
 }

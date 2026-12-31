@@ -6,6 +6,7 @@ import type { Biome, EnemyType, Level, V2, Wave } from '../types';
 import { makeGate } from './gate';
 import { rng } from './rng';
 import { spdOf } from './rules';
+import { SP } from '../config';
 import { LC } from './track';
 
 const kindOf = (n: number) => BORDER[(n - 1) % BORDER.length];
@@ -54,7 +55,7 @@ export function orbital(L: Level, seed: number, n: number): Level {
   });
   const zt = (t: number) => Math.round(B + v * t);
   if (ark) {
-    for (const t of [23, 71]) L.forks.push({ zc: zt(t), v: r() < 0.5 ? 1 : 0, s: null, rich: r() < 0.5 ? -1 : 1, warned: 0 });
+    for (const t of [23, 71]) L.forks.push({ zc: Math.round(zt(t) / SP) * SP, v: r() < 0.5 ? 1 : 0, s: null, rich: r() < 0.5 ? -1 : 1, warned: 0 });
     L.gates = [zt(19.5), zt(67.5)].map((z) => makeGate(z, 'tube', n));
   }
   /* (no carrier, so no dogfight, in either: Chris, 2026-12-28.) Care packages instead: these are the hardest stretches in the game */

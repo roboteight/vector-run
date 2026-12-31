@@ -109,6 +109,7 @@ export function drawGyre(b: Boss, fade: number) {
       }
       if ((b.segs[i].mf ?? 0) > 0) w.glow([0, 0, -9], 6, '#ffc46a', 0.6, 4);
     }
+  m.heart();
   m.paint();
 }
 /** what its plates uncover: the deck on top, the turning ring beneath, pipes and wires */

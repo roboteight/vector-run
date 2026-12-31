@@ -5,7 +5,7 @@ import { WAR_BASE, WAR_LOW } from '../game/warShape';
 import './style.css';
 import { F, H, TYPES, W } from '../config';
 import { armsOf, BDEF, BORDER, bossHits, bossLoop, look } from '../game/bossShape';
-import { makeCarrier } from '../game/carrierShape';
+import { makeCarrier, makeThief } from '../game/carrierShape';
 import { floor, GROUND } from '../game/groundShape';
 import { makeCars, PITCH } from '../game/trainShape';
 import { drawCarrier } from '../render/carrier';
@@ -29,7 +29,9 @@ import { Solid } from '../render/solid';
 import { drawTurret, FORT_COL, fortress } from '../render/navy';
 import { FORT_GUNS } from '../game/navyShape';
 import { drawMothership, MS } from '../render/mothership';
-import { startHangar } from './hangar';
+import { XENO } from '../render/xenoCraft';
+import { rec } from '../render/record';
+import { startHangar, viewing } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
@@ -48,10 +50,14 @@ const G = {
 } as unknown as Game;
 setG(G);
 /** the plain camera, at the origin looking straight down the track */
-const home = () => setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
+const home = () => {
+  if (!viewing.on) setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
+};
 home();
 /** look at a place from a distance, round it by yaw and from above by tilt, while something is drawn */
 function from(at: V3, dist: number, yaw: number, tilt: number, draw: () => void) {
+  /* (in the big viewer you move the camera: turning, and zooming in and out) */
+  if (viewing.on) return draw();
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
     cp = Math.cos(tilt),
@@ -64,7 +70,7 @@ function from(at: V3, dist: number, yaw: number, tilt: number, draw: () => void)
 /** the pose every still picture is drawn at */
 const STILL_T = 0.6;
 /** the cards that take a wide strip instead of a square */
-const WIDE = new Set(['worm', 'dragon', 'eel', 'warden', 'train', 'carrier', 'mothership']);
+const WIDE = new Set(['worm', 'dragon', 'eel', 'warden', 'train', 'sandtrain', 'carrier', 'thief', 'mothership']);
 /** a still's file name, shared by the generator and the page */
 const stillName = (id: string, loop = 0, open = false, reach = false) =>
   `${id}${id in BDEF ? '-' + ['base', 'prime', 'omega'][loop] : ''}${open ? '-open' : ''}${reach ? '-reach' : ''}`;
@@ -241,7 +247,8 @@ for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex',
     e.hit = hitFx ? 0.1 : 0;
     G.en = [e];
     G.bul = [];
-    drawObjects();
+    /* (its card shows it from one side and a little below, wings and jets and all) */
+    from([e.ox, -0.6, e.z], reach(3.9), 0.75, -0.12, drawObjects);
   };
 }
 /** one of the convoy's vehicles, standing where the friendly models stand */
@@ -272,7 +279,7 @@ for (const [id, k, side] of [...FOE_BOATS.map((k) => [k, k, 'foe'] as const), ..
 /* a sea fortress, its five guns swinging */
 ENEMY.fort = (t) =>
   from([0, 5.4, 60], reach(12), 2.7 + Math.sin(t * 0.4) * 0.5, 0.26, () => {
-    const k = 0.5,
+    const k = viewing.on ? 1 : 0.5,
       m = new Solid((p) => [p[0] * k, p[1] * k, 60 + p[2] * k]);
     m.size = k;
     fortress(m, FORT_COL, true, false, t);
@@ -298,12 +305,14 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
 {
   /* the armoured train: its engine and the first cars behind it, from up alongside */
   const cars = makeCars(8, false, () => 60).slice(0, 4);
-  ENEMY.train = (t) => {
+  const show = (sand: boolean) => (t: number) => {
     for (const c of cars) for (const p of c.parts) p.hit = hitFx ? 0.1 : 0;
     G.train = { ph: 'fight', t, z: 60, v: 30, adv: 0, sg: 0, surges: 0, side: 1, cars, q: [], boomT: 0, total: 1 };
-    from([0, -1, 60 - PITCH * 1.9], 104, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, drawTrain);
+    from([0, -1, 60 - PITCH * 1.9], 104, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, () => drawTrain(sand));
     G.train = null;
   };
+  ENEMY.train = show(false);
+  ENEMY.sandtrain = show(true);
 }
 {
   /* the enemy carrier, out of its portal */
@@ -315,6 +324,14 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
     for (const g of cv.guns) g.hit = hitFx ? 0.1 : 0;
     G.cv = cv;
     from(at, 165, 0, 0.16, drawCarrier);
+    G.cv = null;
+  };
+  /* and the one that takes the firing key */
+  const th = makeThief(at, 0.5);
+  ENEMY.thief = (t) => {
+    th.yaw = 2.2 + Math.sin(t * 0.35) * 0.4;
+    G.cv = th;
+    from(at, 185, 0, 0.2, drawCarrier);
     G.cv = null;
   };
 }
@@ -334,6 +351,32 @@ const giant = (k: number, card: number, r: number, yaw: number, tilt: number, up
   else from([0, up, 60], reach(r), yaw + Math.sin(t * 0.3) * 0.25, tilt, go);
 };
 /** 0 to 1 and back over T seconds, resting at each end */
+/* the hive's machines for the worlds still to come: life size in the big viewer, each scaled to fill its card */
+for (const [id, x] of Object.entries(XENO)) {
+  let fit: [number, number, number] | null = null;
+  ENEMY[id] = (t, col?: string) => {
+    if (col) return giant(x.k, 1, 1, 0, 0, 0, (m, u) => x.draw(m, u, {}))(t, col);
+    if (!fit) {
+      const lo = [1e9, 1e9, 1e9],
+        hi = [-1e9, -1e9, -1e9];
+      /* (measured away from any recording under way: these points aren't part of the picture) */
+      const was = rec.on;
+      rec.on = false;
+      x.draw(new Solid((p) => {
+        for (let i = 0; i < 3; i++) {
+          lo[i] = Math.min(lo[i], p[i]);
+          hi[i] = Math.max(hi[i], p[i]);
+        }
+        return [0, 0, 60];
+      }), STILL_T, {});
+      rec.on = was;
+      fit = [Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+    }
+    const [r, y, z] = fit,
+      s = 11.4 / r;
+    giant(x.k, s, 7.6, -0.62, 0.2, 0, (m, u) => x.draw(m.sub((p) => [p[0], p[1] - y, p[2] - z]), u, {}))(t);
+  };
+}
 const swing = (t: number, T: number) => Math.max(0, Math.min(1, 0.5 - 0.9 * Math.cos(((t + T * 0.32) / T) * 6.2832)));
 /* the mothership, its bow doors sliding open and shut */
 ENEMY.mothership = giant(MS, 0.42, 8, -0.8, 0.26, 0, (m, t) => drawMothership(m, t, { door: swing(t, 16) }));
@@ -362,6 +405,10 @@ const FRAME: Record<BossKind, [number, number]> = {
   kraken: [66, -6],
   vesper: [76, 4],
   gyre: [60, -14],
+  devourer: [92, -10],
+  icebreaker: [58, 6],
+  whiteout: [56, -6],
+  hivequeen: [80, -6],
   ironclad: [40, 0],
   stormcrow: [84, 4],
   juggernaut: [42, 0],

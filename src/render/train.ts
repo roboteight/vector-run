@@ -14,11 +14,14 @@ import { drawDrone, SCREAMER } from './drone';
 import { rec } from './record';
 import { dets, louvres, piping, rotY, seams, Solid, type Det, type Look } from './solid';
 
-const COL = TRAIN_COL,
-  GUN = '#ffc35a',
+/** its colours: hot orange under cold steel plates; and out in the desert, rust under sun-bleached bone */
+const PLAIN = [TRAIN_COL, '#ffc35a', '#a9c0ea'],
+  DESERT = ['#e2643c', '#ffc35a', '#efe0bd'],
   CORE = '#ff3d6e',
-  /** the bolted-on armour: cold steel against the train's hot orange */
-  STEEL = '#a9c0ea';
+  CANVAS = '#b98a55';
+let [COL, GUN, STEEL] = PLAIN,
+  /** is this the desert one? */
+  sandy = false;
 
 function underframe(m: Solid, run: number, L: number) {
   m.box([-2.9, 2.9, -L + 0.2, L - 0.2], 1.2, 2.1, COL, { dark: 0.08, lit: 0.2 }, { left: piping(0.35), right: piping(0.35) });
@@ -83,6 +86,58 @@ function cheeks(g: Solid, w: number, h: number, z0: number, z1: number, gap: num
     g.block(r(gap, w + 0.5, z0 - 0.5, z0), -0.2, r(gap, w + 0.1, z0 - 0.1, z0 + 0.4), h, STEEL, o, { back: bolts });
     g.block(r(w + 0.15, w + 0.6, z0, z1), -0.2, r(w - 0.2, w + 0.25, z0 + 0.4, z1 - 0.3), h, STEEL, o, { left: bolts, right: bolts });
   }
+}
+
+/** what the desert train carries: sand flaps over the wheels, rib bones arched over its back, water drums and rolled canvas, and sand
+    thrown up behind the wheels */
+const RIBS: Partial<Record<TrainCar['kind'], [number, number[]]>> = { gat: [6.6, [-8.6, -1.4, 1.4, 8.6]], msl: [4.6, [-8.8, 8.8]], can: [4.8, [-8.8, -6.4]], loco: [8.1, [3.2, 5.4]] };
+function desertKit(m: Solid, c: TrainCar, L: number, t: number, o: Look) {
+  const seen = facing(c),
+    end = c.kind === 'flat' ? 4.6 : 4;
+  for (const s of seen) {
+    const n = Math.round(L / 3.4),
+      w = (2 * L - 1.6) / n,
+      r = (a: number, b: number, z0: number, z1: number): [number, number, number, number] => (s > 0 ? [a, b, z0, z1] : [-b, -a, z0, z1]);
+    /* canvas flaps, ragged along the bottom, swinging a little */
+    for (let i = 0; i < n; i++) {
+      const z = 0.8 - L + i * w,
+        k = S.calm ? 0 : Math.sin(t * 5 + i * 1.7) * 0.18;
+      m.block(r(end + 0.35 + k, end + 0.55 + k, z + 0.1, z + w - 0.1), i % 2 ? 0.15 : 0.45, r(end + 0.1, end + 0.3, z, z + w), 2, CANVAS, { dark: 0.12, lit: 0.34, ...o, bias: 1.4 }, { left: seams(0.33, 0.66), right: seams(0.33, 0.66) });
+    }
+    /* water drums strapped along its side, between the plates and the flaps */
+    if (c.kind !== 'loco')
+      for (const z of c.kind === 'flat' ? [-L * 0.55, L * 0.3] : [-6.6, 3.4]) {
+        m.tube([s * (end + 0.9), 2.9, z], [s * (end + 0.9), 2.9, z + 3], 0.85, 0.85, 8, COL, { dark: 0.12, lit: 0.36, ...o, bias: 2 });
+        for (const q of [0.7, 2.3]) m.tube([s * (end + 0.9), 2.9, z + q - 0.12], [s * (end + 0.9), 2.9, z + q + 0.12], 0.95, 0.95, 8, STEEL, { ...o, bias: 2.3 });
+      }
+  }
+  /* the ribs of something enormous, bolted on for armour */
+  const [y, at] = RIBS[c.kind] ?? [0, []];
+  for (const z of at)
+    for (const s of [-1, 1]) {
+      const P: V3[] = [[s * 4.3, 2.4, z], [s * 4.5, y * 0.72, z - 0.3], [s * 3.3, y + 1.1, z - 0.8], [s * 1.2, y + 1.9, z - 1.2]];
+      for (let i = 0; i < 3; i++) m.tube(P[i], P[i + 1], 0.52 - i * 0.11, 0.41 - i * 0.11, 6, STEEL, { dark: 0.16, lit: 0.44, ...o, bias: 2.2 });
+    }
+  if (c.kind === 'gat' || c.kind === 'msl') for (const z of [-9, 9]) m.tube([-2, y + 0.35, z * 0.86], [2, y + 0.35, z * 0.86], 0.5, 0.5, 7, CANVAS, { ...o, bias: 1 });
+  if (c.kind === 'loco') {
+    /* a great split plough to throw the dunes aside, tusks over it, tall sand filters by the cab and two lamps */
+    for (const s of [-1, 1]) {
+      const r = (a: number, b: number, z0: number, z1: number): [number, number, number, number] => (s > 0 ? [a, b, z0, z1] : [-b, -a, z0, z1]);
+      m.block(r(0.05, 5.6, 14.6, 15.6), 0.1, r(0.05, 4.4, 16.6, 17.2), 5.2, STEEL, { dark: 0.14, lit: 0.4, ...o, bias: 0.6 }, { front: dets(bolts, seams(0.33, 0.66)), left: bolts, right: bolts });
+      m.block(r(0.05, 2.4, 15.6, 19.2), 0.1, r(0.05, 0.9, 16.8, 18), 4.2, COL, { ...o, bias: 0.8 }, { left: seams(0.5), right: seams(0.5) });
+      const T: V3[] = [[s * 3, 5.4, 12.4], [s * 5.2, 5.2, 16], [s * 4.6, 7, 19.6], [s * 2.8, 9.6, 21]];
+      for (let i = 0; i < 3; i++) m.tube(T[i], T[i + 1], 0.8 - i * 0.24, 0.56 - i * 0.24, 7, STEEL, { dark: 0.16, lit: 0.46, ...o, bias: 1.4 });
+      m.tube([s * 2.9, 7.4, -7.6], [s * 2.9, 11.6, -7.6], 0.8, 0.8, 8, COL, { ...o, bias: 1.2 });
+      m.tube([s * 2.9, 11.6, -7.6], [s * 2.9, 12.6, -7.6], 1.25, 0.9, 8, STEEL, { ...o, bias: 1.4 });
+      if (c.wreck == null) m.glow([s * 2, 6.6, 10.6], 1.5, '#ffd98a', 0.6, 1);
+    }
+  }
+  if (!S.calm && c.wreck == null)
+    for (const s of seen)
+      for (let i = 0; i < 4; i++) {
+        const k = (t * 1.5 + i / 4 + c.z * 0.001) % 1;
+        m.glow([s * (end + 0.6 + k * 3), 0.4 + k * 2.4, L - 2 - i * (L * 0.5) - k * 7], 1.4 + k * 2.6, '#d9a45c', 0.3 * (1 - k), 1.6);
+      }
 }
 
 function gunPart(m: Solid, c: TrainCar, p: TrainPart, t: number) {
@@ -213,6 +268,7 @@ function drawCar(c: TrainCar) {
       if (bare) r.glow([0, 5.4, -11], 5 + (S.calm ? 0 : Math.sin(t * 8) * 0.6), CORE, 0.8, 2);
     }
   }
+  if (sandy) desertKit(m, c, L, t, o);
   for (const q of c.parts) if (live(q) && q.kind !== 'drone' && q.kind !== 'eng') gunPart(m, c, q, t);
   if (burnt) {
     /* gutted and burning */
@@ -265,8 +321,10 @@ function place(q: TrainPart, at: (p: V3) => V3) {
   ctx.globalAlpha = 1;
 }
 
-export function drawTrain() {
+export function drawTrain(desert = !!G.L.worms) {
   if (!G.train) return;
+  sandy = desert;
+  [COL, GUN, STEEL] = desert ? DESERT : PLAIN;
   for (const c of [...G.train.cars].sort((a, b) => b.z - a.z)) {
     const d = c.z - G.z;
     if (d < -14 || d > FAR + 20) for (const q of c.parts) q.sx = null;

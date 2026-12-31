@@ -1,5 +1,5 @@
-/* Your shields, shown low down for a moment each time you lose one, clear of where you aim: the cell you lost breaks off, and
-   the number left is written out. The flat view draws it just above the bottom left buttons; the headset just above the radar
+/* Your shields, always on screen low down, clear of where you aim: faint while all's well, and at full strength for a moment each time
+   you lose one (the cell you lost breaks off) and all the time on your last. The number left is written out. The flat view draws it just above the bottom left buttons; the headset just above the radar
    (vr/vr.ts). The small row in the corner is always there (ui/hud.ts). */
 import { maxShield } from '../game/upgrades';
 import { H, W } from '../config';
@@ -10,7 +10,9 @@ import { meterCol } from './meters';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif',
   SHOW = 1.9,
-  FADE = 0.35;
+  FADE = 0.35,
+  /** how strongly they show when nothing's just hit you */
+  REST = 0.75;
 /** seconds since the last hit while it's showing, or null */
 export function shieldShown(): number | null {
   const t = G.hitAt ? (performance.now() - G.hitAt) / 1000 : 9;
@@ -21,8 +23,8 @@ export const shieldCol = (n: number) => meterCol(n <= 1 ? 0.1 : n <= maxShield()
 
 /** centred on cx, its top at y; u is its scale (1 on the flat view) */
 export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, u = 1) {
-  const t = shieldShown();
-  if (t == null) return;
+  const hit = shieldShown(),
+    t = hit ?? 9;
   const max = maxShield(),
     n = Math.max(0, G.shield),
     w = 46 * u,
@@ -31,7 +33,7 @@ export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, 
     x0 = cx - (max * w + (max - 1) * g) / 2,
     col = shieldCol(n);
   x.save();
-  x.globalAlpha = Math.min(1, (SHOW - t) / FADE);
+  x.globalAlpha = n <= 1 ? 1 : REST + (1 - REST) * Math.max(0, Math.min(1, (SHOW - t) / FADE));
   x.fillStyle = '#000000d8';
   x.fillRect(x0 - 16 * u, y, cx * 2 - 2 * x0 + 32 * u, 78 * u);
   x.strokeStyle = col;
@@ -41,7 +43,7 @@ export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, 
   x.textAlign = 'center';
   x.textBaseline = 'middle';
   x.fillStyle = '#ffffff';
-  x.fillText(n > 1 ? `Hit! ${n} shields left` : n ? 'Hit! Last shield' : 'Shields gone', cx, y + 22 * u);
+  x.fillText(n > 1 ? `${hit == null ? '' : 'Hit! '}${n} shields left` : n ? `${hit == null ? '' : 'Hit! '}Last shield` : 'Shields gone', cx, y + 22 * u);
   const a0 = x.globalAlpha;
   for (let i = 0; i < max; i++) {
     const bx = x0 + i * (w + g),
@@ -64,7 +66,6 @@ export function drawShields(x: CanvasRenderingContext2D, cx: number, y: number, 
 
 /** the flat view's: the same size on any screen, just above the left buttons (or at the foot of the picture, where they sit below it) */
 export function drawShieldsLow(x: CanvasRenderingContext2D) {
-  if (shieldShown() == null) return;
   const b = cv.getBoundingClientRect(),
     top = document.querySelector('.btns.l')?.getBoundingClientRect().top ?? b.bottom,
     k = W / Math.max(1, b.width),

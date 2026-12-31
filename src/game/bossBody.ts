@@ -1,5 +1,8 @@
 /* The solid parts of the bosses drawn as one solid model, as simple shapes: what you bounce off, and what hides a weapon on the far
    side from you. Boss frame. Used by the game (open.ts) and the drawing (render/boss.ts). */
+import { whiteRods } from './whiteoutShape';
+import { queenRods } from './hiveQueenShape';
+import { wormRods } from './wormShape';
 import type { Boss, V3 } from '../types';
 import { MK, NK, ribAng } from './arkShape';
 import { bLegAt, lower } from './bastionShape';
@@ -94,6 +97,17 @@ export function solids(b: Boss): [V3, V3, number][] {
       [[14, -8, -20], [14, -8, 26], 9],
       [[-8, 3, 5], [8, 3, 5], 11],
     ];
+  if (b.kind === 'icebreaker')
+    return [
+      [[0, -6, -30], [0, -6, 28], 13],
+      [[-20.8, -13, -30], [-20.8, -13, 30], 7],
+      [[20.8, -13, -30], [20.8, -13, 30], 7],
+      [[0, 4, -12], [0, 4, 14], 12],
+      [[0, -4, -30], [0, -6, -56], 8],
+    ];
+  if (b.kind === 'whiteout') return whiteRods(b);
+  if (b.kind === 'hivequeen') return queenRods(b);
+  if (b.kind === 'devourer') return wormRods(b);
   if (b.kind === 'gyre') {
     const o: [V3, V3, number][] = [[[-4, 0, 0], [4, 0, 0], BALL - 1]];
     if (legsOut(b) > 0.5)
@@ -137,6 +151,9 @@ const EGG: Partial<Record<Boss['kind'], [V3, V3]>> = {
   maw: [[0, -0.5, 0], [5.8, 6.6, 24]],
   bastion: [[0, 2.5, 0], [12.5, 11.5, 10]],
   ironclad: [[0, -13.5, 8], [28, 6, 38]],
+  icebreaker: [[0, -5, -4], [11, 6.5, 32]],
+  whiteout: [[0, 3, 0], [14, 13, 8]],
+  hivequeen: [[0, -5, -14], [8, 11, 15]],
   juggernaut: [[0, -9, 2], [24, 5.5, 34]],
   kraken: [[0, 8, 0], [13, 15, 14]],
   hydra: [[0, 1, 1], [18, 10.5, 17]],

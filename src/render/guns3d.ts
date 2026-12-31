@@ -75,6 +75,7 @@ export function drawGuns3d(
   dip: number,
   mz: [number, number][][],
   calm = false,
+  warm: number[] = [0, 0],
 ): HTMLCanvasElement | null {
   if (!setup()) return null;
   const r = renderer!,
@@ -98,7 +99,7 @@ export function drawGuns3d(
     const ang = rest.angleTo(want);
     if (ang > SWING) want.lerp(rest, 1 - SWING / ang).normalize();
     g.root.lookAt(v.copy(g.root.position).sub(want));
-    g.update(tier, rec[i] ?? 0, dt, ammo, locked, calm);
+    g.update(tier, rec[i] ?? 0, dt, ammo, locked, calm, warm[i]);
   });
   scene.updateMatrixWorld();
   r.render(scene, cam);

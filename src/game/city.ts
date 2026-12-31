@@ -1,23 +1,30 @@
 /* What goes on in a city and beside an expressway: traffic that keeps its lanes and stops at the lights; rooftop guns
    and enemy roadblocks; jumpers who throw themselves at you from a roof; and low air bridges you go over or duck under.
    Laid out in level/city.ts, drawn in render/city.ts. */
+import { mark } from './goals';
+import { downed } from './tally';
+import { caveDown, caveTargets } from './caveIce';
+import { passDown, passTargets } from './passage';
+import { archDown, iceTargets } from './iceArch';
 import { blockadeDown, blockadeMissed } from './escort';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { covered, isCity, LANES, roadX, STREET, takeStreet } from '../level/city';
 import { biomeAt, BX, hopOff, LOW, openSky, streetsAt, X, Y, zoneAt } from '../level/track';
+import { hsh } from '../level/rng';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { aimX, G, inp, mode } from '../state';
-import type { Slab, Car, CarKind2, CityBit, Enemy, Game, Hop, Span, V3, RoadBlock } from '../types';
+import type { Slab, Car, CarKind2, CaveBit, CityBit, Enemy, Game, Hop, Span, V3, RoadBlock, IceBit } from '../types';
 import { hint } from '../ui/hints';
 import { onAir, radio } from '../ui/radio';
 import { rollNow } from '../ui/rollWarn';
 import { blastAt } from './blast';
-import { LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
+import { dropped, LIES, lights, SAG, sagAt, TOPPLE } from './cityShape';
+import { GROUND, isGround } from './groundShape';
 import { civLen, tailNumber } from './civShape';
-import { hurt, shootAt } from './combat';
+import { hurt, kill, live, shootAt } from './combat';
 import { maxShield } from './upgrades';
 
 /** what's on the roads, and how common each is (emergency vehicles only now and then) */
@@ -31,7 +38,7 @@ const TOUGH: Record<CarKind2, number> = { coupe: 2, muscle: 2, camper: 4, farmtr
 export function cityTargets(): CityBit[] {
   const c = G.L.city,
     up = (o: CityBit) => !o.gone && o.sx != null;
-  return [...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars]), ...c.spans.flatMap((s) => s.slabs ?? [])] : []), ...(G.traf?.cars ?? [])].filter(up);
+  return [...iceTargets(), ...caveTargets(), ...passTargets(), ...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars]), ...c.spans.flatMap((s) => s.slabs ?? [])] : []), ...(G.traf?.cars ?? [])].filter(up);
 }
 
 /* ---------- traffic ---------- */
@@ -77,9 +84,9 @@ function traffic(dt: number) {
       dir = ln[i] > 0 ? 1 : -1;
     if (b === 'city') {
       if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
-      /* now and then one that flies, between you and the buildings */
+      /* now and then one that flies: just over the street lamps, well below the roofs (level with those, it looked parked on them) */
       const [main, ...others] = streetsAt(G.L, z);
-      if (Math.random() < 0.16) T.cars.push(car(Math.random() < 0.5 ? 'hover' : 'hoverpod', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), -4 + Math.random() * 9, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
+      if (Math.random() < 0.16) T.cars.push(car(Math.random() < 0.5 ? 'hover' : 'hoverpod', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), LOW.city! + 8.5 + Math.random() * 2.5, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
       T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main }));
       /* (and the next streets', round a crossing) */
       for (const o of others) {
@@ -345,9 +352,13 @@ function siege(on: boolean) {
 /** something in the city has been shot to pieces */
 export function cityDown(o: CityBit) {
   if (o.gone) return;
+  if ((o as Partial<CaveBit>).cave) return G.L.pas ? passDown(o as CaveBit) : caveDown(o as CaveBit);
+  if (o.kind === 'ice') return archDown(o as IceBit);
+  downed(o);
+  if (o.foe && (o.kind === 'msl' || o.kind === 'flak' || o.kind === 'art')) mark('roof');
   o.gone = 1;
-  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25, light: 40, slab: 75 }[o.kind],
-    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5, light: 2.5, slab: 6 }[o.kind];
+  const pts = { msl: 300, flak: 250, art: 400, post: 250, bar: 30, dish: 40, tank: 60, span: 350, car: 25, light: 40, slab: 75, ice: 75 }[o.kind],
+    size = { msl: 8, flak: 7, art: 10, post: 7, bar: 3, dish: 3.5, tank: 7, span: 14, car: 5, light: 2.5, slab: 6, ice: 6 }[o.kind];
   G.score += pts;
   popText(o.sx ?? W / 2, (o.sy ?? H / 2) - (o.kind === 'span' ? 10 : (o.sr ?? 8)) - 8, `+${pts}`, '#fff3e6');
   blastAt(BX(o.z) + o.x, Y(o.z) + o.y + 1.2, o.z, size);
@@ -427,6 +438,41 @@ function hang(s: Span) {
   s.slabs = [-9, 0, 9].map((d, i): Slab => ({ ct: 1, kind: 'slab', foe: 1, x: x + d, y: s.y, z: s.z + s.d / 2, hp: 2, max: 2, hit: 0, t: 0, sx: null, u: x + d, dy: 0, seed: s.seed + 60 + i }));
   radio('copilot', 'Wreckage hanging over us!', 'Shoot the pieces down or swing between them.');
 }
+/** a falling piece at x across the avenue and y up lands on the enemy vehicle under it, if there is one: enough to finish a light one, and
+    badly hurt the rest */
+const CRUSH = 8,
+  h01 = (a: number, b: number) => hsh(a, b) + 0.5;
+function squash(z: number, deep: number, x: number, y: number, wide: number, dmg: number) {
+  for (const e of G.en) {
+    if (!isGround(e.type) || !live(e)) continue;
+    const g = GROUND[e.type];
+    if (Math.abs(e.z - z) > deep + 5 || Math.abs(e.ox - x) > wide + g.w || Math.abs(e.oy - y) > g.h + 2) continue;
+    mark('crush');
+    e.hp -= dmg;
+    e.hit = 0.2;
+    popText(e.sx, e.sy - 26, 'Crushed!', '#ffd23d', 1.2);
+    crunch(0.5, 0.7, 500);
+    if (e.hp <= 0) kill(e);
+    return true;
+  }
+  return false;
+}
+/** what comes off a skybridge lands on the enemy vehicles below: the lumps of one brought down, or (one end giving way) the bits it sheds. Each does it once */
+function rain(s: Span) {
+  const t = s.fall ?? (s.hold ? s.sag : undefined),
+    whole = s.fall != null;
+  if (t == null || t > 3) return;
+  /* (the same lumps, falling the same way, as render/city.ts draws) */
+  for (let i = 0; i < (whole ? 9 : 7); i++) {
+    if ((!whole && i % 2) || s.struck?.includes(i)) continue;
+    const u = whole ? (i - 4) * 3.55 : (i - 3) * 4.6,
+      h = s.y - LOW.city! - 1,
+      q = dropped(t, u, h, h01(s.seed + (whole ? 21 : 22), whole ? i * 4 : i));
+    /* (once it's lying in the street it's only rubble, to drive round) */
+    if (q.out <= 0 || t > Math.sqrt(h / 19) + 0.8) continue;
+    if (squash(s.z + s.d / 2, s.d / 2, u, s.y - q.drop, whole ? 1.8 : 0.9, whole ? CRUSH : CRUSH / 2)) (s.struck ??= []).push(i);
+  }
+}
 function slabsFall(s: Span, dt: number, on: boolean) {
   if (!s.slabs) return;
   const dz = s.z + s.d / 2 - G.z,
@@ -445,6 +491,7 @@ function slabsFall(s: Span, dt: number, on: boolean) {
       b.dy = (G_FALL * b.drop * b.drop) / 2;
     }
     b.y = s.y - b.dy;
+    if (on && b.drop != null && !b.struck && squash(b.z, 1.8, b.x, b.y, SLAB_R, CRUSH)) b.struck = 1;
     /* (into the street) */
     if (b.y < LOW.city! - 6) b.gone = 1;
     if (on && dz < 1.5 && dz > -2.5 && Math.abs(b.x - (G.off || 0)) < SLAB_R + 0.8 && Math.abs(b.y - (G.lift || 0)) < SLAB_R + 1) {
@@ -474,6 +521,7 @@ function bridges(dt: number, on: boolean) {
     if (s.fall != null) s.fall += dt;
     if (on) giveWay(s, dt);
     slabsFall(s, dt, on);
+    if (on) rain(s);
   }
   const next = on ? bridgeAhead(2.6) : null;
   if (next && G.duck?.s !== next) for (const k of [1, -1] as const) if (aimed(k)) G.duck = { s: next, dir: k };

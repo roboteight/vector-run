@@ -1,5 +1,7 @@
 /* Support from base: friendly squadrons that fly in to help now and then, the boss airstrike you earn by
    destroying enemies, and the satellite strike you can call once a sector. */
+import { byFriend, downed } from './tally';
+import { isHive } from '../level/moon';
 import { overSpan, spanNear } from './span';
 import { ALLY, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -210,7 +212,7 @@ function fireAlly(s: Ally, strike: boolean) {
   if (t.core && !coreOpen()) return;
   t.hp -= dmg;
   t.hit = 0.12;
-  if (t.hp <= 0) kill(t);
+  if (t.hp <= 0) byFriend(() => kill(t));
 }
 
 /* ---------- dogfights ---------- */
@@ -259,7 +261,8 @@ export function dogPos(e: Enemy, lag = 0) {
 
 /** raiders have come in over open ground: a friendly squadron tangles with them */
 export function startDogfight(n: number) {
-  if (G.dog) return;
+  /* (nobody followed you to the hive's worlds) */
+  if (G.dog || isHive(G.sector)) return;
   /* (the three already flying with you break off to fight: there are never any more of them) */
   const up = G.wing?.ships ?? [];
   G.wing = null;
@@ -341,7 +344,7 @@ export function stepDog(dt: number) {
         if (Math.random() < 0.3) {
           t.hp -= 1;
           t.hit = 0.12;
-          if (t.hp <= 0) kill(t);
+          if (t.hp <= 0) byFriend(() => kill(t));
         }
       }
     }
@@ -480,7 +483,7 @@ export function stepSat(dt: number) {
   for (const o of G.en as Enemy[])
     if (!o.gone && o.type !== 'pu' && o.z < front + 4) {
       if (live(o)) kill(o);
-      else o.gone = 1;
+      else downed(o), (o.gone = 1);
     }
   for (const b of G.bul) if (b.z < front + 4) b.gone = 1;
   /* and whatever stands in your way: towers, forcefields, low bridges and the city's guns */

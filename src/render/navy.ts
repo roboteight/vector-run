@@ -145,7 +145,7 @@ function drawShip(q: Ship) {
     sea = !!G.L.sea && q.z >= G.L.sea.z0;
   afloat(q.k, shade(bone() ? '#efe7da' : col, on), civ ? 'civ' : 'foe', q.x, q.z, q.dir > 0 ? 0 : Math.PI, q.far ? 1 : 1.4, 0, q.far ? 0 : dz < 90 ? 2 : 1, false, sea && !q.far ? null : SEA);
 }
-/** the ships far off: behind everything else */
+/** the ships far off (for the headset, which has real depth) */
 export function drawFarShips() {
   for (const q of G.L.sea?.ships ?? []) if (q.far) drawShip(q);
 }
@@ -153,6 +153,8 @@ export function drawFarShips() {
 export function seaScenery(): [number, () => void][] {
   const out: [number, () => void][] = [];
   for (const q of [...(G.L.sea?.ships ?? []), ...(G.L.boats ?? [])]) if (!q.far && !q.off && q.z > C.z - 40 && q.z < C.z + FAR) out.push([q.z - C.z, () => drawShip(q)]);
+  /* (the great ones far off too, each at its nearest end, so the waves beyond it stay behind its hull) */
+  if (!rec.on) for (const q of G.L.sea?.ships ?? []) if (q.far && !q.off) out.push([q.z - C.z - BOATS[q.k].len / 2, () => drawShip(q)]);
   const z = G.L.sea?.br;
   if (z && z > C.z - 24 && z < C.z + 720) out.push([z - C.z, () => drawSpan(z)]);
   return out;

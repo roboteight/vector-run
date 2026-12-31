@@ -163,5 +163,6 @@ export function drawReaper(b: Boss, fade: number) {
       w.block(lr(s, Math.abs(x) - 0.6, Math.abs(x) + 1.4, z - 7.4, z + 7.4), y - 5, lr(s, Math.abs(x) - 2.6, Math.abs(x) - 0.8, z - 6.4, z + 6.4), y + 5, EDGE, { dark: 0.14, lit: 0.42, lw: 1.3, bias: 6 }, { left: dets(cross, seams(0.5)), right: dets(cross, seams(0.5)) });
     }
   }
+  m.heart();
   m.paint();
 }

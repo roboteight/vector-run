@@ -1,25 +1,26 @@
 /* Care packages: before an enemy-heavy stretch (laid out in level/generate.ts), base drops a crate by parachute
    onto the rail ahead, the way the ARMED cheat's chest comes in. It lands and slides down the track at you; shoot
-   it open (3 hits, or 1 while it's still falling: a mid-air bonus), or fly into it, to get what's inside straight away, with nothing more to collect:
+   it open (3 hits, or 1 while it's still falling: a mid-air bonus) to get what's inside early. You never miss one: any you
+   don't shoot is drawn in to you as it reaches you, and is yours just the same (Chris: a mouse isn't sure enough to lose one over):
    - first-aid (white, with a red cross): 2 shield cells
    - ammunition (gold, stencilled AMMO): your cannon's shots refilled and half again, or Mk II cannons if you
      only have the Mk I
-   Which one comes is picked as it drops, more likely first-aid when your shield is low. Miss it and it slides
-   past you. Where there's a roof overhead (a tunnel, a hall, underground) it can't come by parachute: a hatch
+   Which one comes is picked as it drops, more likely first-aid when your shield is low. Where there's a roof overhead (a tunnel, a hall, underground) it can't come by parachute: a hatch
    opens in the floor ahead and the crate rises out of it on a scissor lift, and waits there for you to pass.
    Roadside crates are the same two kinds standing on the ground off to the left or right of the rail, wherever
    the sky is open, at random through every level; and all through a boss fight one comes along every few
-   seconds (sooner when your ammo runs low), so you never run dry against a boss. Shoot them open as they go by.
+   seconds (sooner when your ammo runs low), so you never run dry against a boss. They're drawn in to you as they go by, too.
    Out in the open (a dogfight, or a boss fought there) there's no track to bring them to you, so health or ammo
-   floats ahead of you as a small coin, off to one side, for a while: one shot takes it, or fly into it.
-   The ARMED cheat's ammo chest floats there the same way (as a chest), and is yours if you reach it, too.
+   floats ahead of you as a small coin, off to one side, for a while: one shot takes it, or fly into it, or it comes to you by itself.
+   The ARMED cheat's ammo chest floats there the same way (as a chest). Whatever is still about when a boss falls is yours as well.
    (Drawing: render/support.ts.) */
+import { isHive, isMoon } from '../level/moon';
 import { magazine, maxShield } from './upgrades';
 import { AID_COL, CHEST_FALL, H, TIER, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { boom, popText } from '../render/fx';
-import { G, mode } from '../state';
+import { G } from '../state';
 import type { Pack, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { isArkIn, isOrbit } from '../level/orbit';
@@ -72,7 +73,7 @@ function openCrate(kind: Pack['kind']) {
   G.packs.push({ pk: 1, kind, t: 0, x: 0, hp: 1, hit: 0, sd: side, wp: ahead(side) });
   const what = kind === 'aid' ? 'Health' : kind === 'ammo' ? 'Ammo' : 'Ammo chest';
   popText(W / 2, H * 0.3, `${what}: shoot it`, kind === 'aid' ? AID_COL : AMMO_COL, 2);
-  announce(`${what} floating ahead, to the ${side < 0 ? 'left' : 'right'}. Shoot it, or fly into it.`);
+  announce(`${what} floating ahead, to the ${side < 0 ? 'left' : 'right'}. Shoot it, or it comes to you.`);
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -89,8 +90,7 @@ function stepOpen(dt: number, on: boolean) {
       k = Math.min(1, go / far);
     for (let i = 0; i < 3; i++) p.wp[i] += (to[i] - p.wp[i]) * k;
     const near = Math.hypot(p.wp[0] - f.p[0], p.wp[1] - f.p[1], p.wp[2] - f.p[2]) < TAKE;
-    if (near || (p.t > HANG && p.kind === 'chest')) openPack(p);
-    else if (p.t > HANG) p.gone = 1;
+    if (near || p.t > HANG) take(p);
   }
   if (!on || f.ph !== 'fight' || G.nk || G.boss?.phase === 'die') return;
   /* round a boss, one every 8 to 11 seconds; in a dogfight, half as often. Sooner if you're running out of ammo */
@@ -112,8 +112,18 @@ export function dropChest(): number | undefined {
   return zw;
 }
 
-/** on the rail, how close you have to pass to take a crate by flying into it */
-const CATCH = 4.4;
+/** on the rail, how far ahead a crate starts being drawn in to you, and how fast */
+const PULL = 36,
+  PULL_K = 9;
+/** taken without a shot: it's yours, just as if you'd shot it, though with no mid-air bonus */
+function take(p: Pack) {
+  p.sx = null;
+  openPack(p, true);
+}
+/** every crate still about is yours: a boss has fallen, or the track's about to change */
+export function takeAll() {
+  for (const p of G.packs) if (!p.gone) take(p);
+}
 /** hits to break a crate open */
 const PACK_HP = 3;
 const AMMO_COL = '#ffd23d';
@@ -131,8 +141,10 @@ function refit() {
 }
 
 function dropPack() {
-  const dry = lastLeg() && (G.tier < FIT.tier || G.ammo < 20),
-    aidP = G.shield <= 2 ? 0.75 : dry || G.shield >= maxShield() ? 0.15 : 0.5,
+  const hive = isHive(G.sector),
+    /* (nobody can resupply you on the hive's worlds, so what you find there is mostly ammo while your guns are poor) */
+    dry = (lastLeg() || hive) && (G.tier < FIT.tier || G.ammo < 20),
+    aidP = hive && G.tier < 2 ? 0 : G.shield <= 2 ? 0.75 : dry || G.shield >= maxShield() ? 0.15 : 0.5,
     kind: Pack['kind'] = Math.random() < aidP ? 'aid' : 'ammo',
     p: Pack = { pk: 1, kind, t: 0, x: (Math.random() - 0.5) * 5, hp: PACK_HP, hit: 0 };
   /* under a roof, it comes up through the floor instead */
@@ -141,15 +153,18 @@ function dropPack() {
   const sky = p.zw == null;
   G.packs.push(p);
   const what = kind === 'aid' ? 'first-aid kit' : 'ammo crate';
-  radio(
+  /* (nobody can send you anything on the hive's worlds: it's from a wreck in the sand) */
+  if (hive && (G.pi ?? 0) > 2) popText(W / 2, H * 0.3, kind === 'aid' ? 'First-aid kit ahead' : 'Ammo crate ahead', AMMO_COL, 1.8);
+  else if (hive) radio('copilot', `There’s ${kind === 'aid' ? 'a first-aid kit' : 'an ammo crate'} ${G.L.pas ? 'drifting in all this' : isMoon(G.sector) || G.L.cav ? 'frozen into that ice' : G.L.hive ? 'caught in those bones' : 'from one of those wrecks'}!`, 'One of ours. Shoot it open, or just fly on and we’ll scoop it up.');
+  else radio(
     'base',
     sky ? `Base to Guard Vector One, ${what} inbound!` : `Base to Guard Vector One, ${what} coming up through the floor!`,
-    sky ? 'Heavy contacts ahead. Shoot the crate open before it slides past you.' : 'Heavy contacts ahead. Shoot it open before you pass it.',
+    sky ? 'Heavy contacts ahead. Shoot the crate open early, or scoop it up as you pass.' : 'Heavy contacts ahead. Shoot it open early, or scoop it up as you pass.',
   );
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
-/** every frame: drops coming due, crates falling and sliding in, and missed ones going past */
+/** every frame: drops coming due, crates falling and sliding in, and each one taken as it reaches you */
 export function stepPacks(dt: number, on: boolean) {
   const L = G.L,
     out = !!flying();
@@ -176,24 +191,20 @@ export function stepPacks(dt: number, on: boolean) {
       sideCrate(G.z + BOSS_AHEAD, true);
     }
   }
+  if (G.boss?.phase === 'die') takeAll();
   for (const p of G.packs) {
     /* (the rail's own crates wait while you're away in the open) */
     if (out && !p.wp) continue;
     p.t += dt;
     p.hit = Math.max(0, p.hit - dt);
     if (p.wp) {
-      /* back on the rail: one still hanging out there is left behind (the ammo chest is yours) */
-      if (!out && !p.gone) {
-        if (p.kind === 'chest') openPack(p);
-        else p.gone = 1;
-      }
-    } else if (!p.gone && p.kind === 'chest' && packAt(p)[0] <= 1.5) openPack(p);
-    else if (!p.gone && packAt(p)[0] < 1.5 && on && Math.hypot(p.x - (G.off || 0), packAt(p)[1] - (G.lift || 0)) < CATCH) {
-      /* flown into: it's yours, just as if you'd shot it */
-      openPack(p);
-    } else if (!p.gone && packAt(p)[0] < 1.5) {
-      p.gone = 1;
-      if (mode === 'play' && p.gz == null) announce(`The ${p.kind === 'aid' ? 'first-aid kit' : 'ammo crate'} ${p.zw == null ? 'slid' : 'went'} past.`);
+      /* back on the rail: one still hanging out there is yours */
+      if (!out && !p.gone) take(p);
+    } else if (!p.gone) {
+      const d = packAt(p)[0];
+      /* (the last of the way it slides across to you, wherever it was) */
+      if (d < PULL && p.kind !== 'chest') p.x += ((G.off || 0) - p.x) * Math.min(1, dt * PULL_K);
+      if (d < 1.5) take(p);
     }
     if (p.open != null) p.open += dt;
   }
@@ -201,10 +212,21 @@ export function stepPacks(dt: number, on: boolean) {
   G.packs = G.packs.filter((p) => !p.gone || (p.open != null && p.open < 0.6) || (p.zw != null && p.zw > G.z));
 }
 
-/** shot open: what's inside goes straight to you */
-export function openPack(p: Pack) {
+/** the next cannon up, with plenty of shots for it, added to what you have left. (For the ice moon, where the basic gun isn't enough) */
+export function heavier(): string {
+  if (G.tier < 4) {
+    G.tier++;
+    G.chg = 0;
+  }
+  /* (three magazines' worth, on top of whatever's left: from Chris, more shots for the upgraded guns) */
+  G.ammo = Math.min(magazine(G.tier) * 6, G.ammo + magazine(G.tier) * 3);
+  return `${TIER[G.tier]!.name}, ${G.ammo} shots`;
+}
+
+/** opened (shot, or taken as it reached you): what's inside goes straight to you */
+export function openPack(p: Pack, taken = false) {
   if (p.gone) return;
-  const air = packFalling(p);
+  const air = !taken && packFalling(p);
   p.gone = 1;
   p.open = 0;
   const x = p.sx ?? W / 2,
@@ -226,7 +248,8 @@ export function openPack(p: Pack) {
       G.tier = FIT.tier;
       G.ammo = magazine(G.tier) * 2;
       msg = `Ammo: ${TIER[G.tier]!.name}, ${G.ammo} shots`;
-    } else if (G.tier === 1) {
+    } else if (G.L.moon) msg = `Ammo: ${heavier()}`;
+    else if (G.tier === 1) {
       G.tier = 2;
       G.chg = 0;
       G.ammo = magazine(2);

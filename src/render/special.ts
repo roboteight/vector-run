@@ -1,4 +1,5 @@
 /* Drawing the special weapons (missiles, the laser beam) and the deflector shield overlay. */
+import { warmth } from '../game/warm';
 import { GUN, H, W } from '../config';
 import { ctx } from '../dom';
 import { S } from '../settings';
@@ -6,7 +7,7 @@ import { G, inp } from '../state';
 import type { Missile, V2, V3 } from '../types';
 import { cs, pj, toScr } from './camera';
 import { glow } from './canvas';
-import { JET, nozzles } from '../game/jets';
+import { JET } from '../game/jets';
 
 /** (a missile flying through a dogfight) where it and its trail are on the screen now, if they're in front of you */
 function onScreen(m: Missile) {
@@ -143,13 +144,13 @@ export function drawLaser() {
 /** the Furnace's cone of flame or the Cryo lance's beam, from each cannon to the reticle; and the cannons' own glow as
     they heat up */
 export function drawJet() {
-  const hot = G.heat ?? 0;
-  if (hot > 0.35) {
+  if (warmth(0) || warmth(1)) {
     ctx.globalCompositeOperation = 'lighter';
-    for (const m of nozzles()) {
-      const r = 26 + 34 * hot;
-      ctx.globalAlpha = (hot - 0.35) * 1.1;
-      ctx.drawImage(glow(hot > 0.85 ? '#fff0d8' : hot > 0.6 ? '#ff8a3d' : '#ff4a2a'), m[0] - r, m[1] - r, r * 2, r * 2);
+    for (const i of [0, 1]) {
+      const k = warmth(i),
+        r = 22 + 26 * k;
+      ctx.globalAlpha = k * 0.6;
+      for (const m of G.mz[i] ?? []) ctx.drawImage(glow('#ff3a1c'), m[0] - r, m[1] - r, r * 2, r * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

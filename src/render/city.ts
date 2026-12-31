@@ -1,11 +1,13 @@
 /* Drawing the city and the expressway. Streets, buildings, bridges, wires, lamps and lights go into the landscape's
    paint queue (so the headset draws them too); cars, rooftop guns, roadblocks and jumpers are solid models drawn after
    it, left out when a building is in front of them. Layout: level/city.ts; behaviour: game/city.ts. */
+import { towerCell } from '../game/towerSight';
 import { CLOUD, planeAt } from '../game/crash';
 import { FALL_T } from '../level/crash';
 import { drawCloud } from './nuke';
 import { airSize } from '../game/civShape';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
+import { cvAt, cvWorld } from '../game/carrierShape';
 import { CRACK_T, crumbled, dropped, FALLER, heaped, LIES, lights, SAG, sagAt } from '../game/cityShape';
 import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
@@ -13,6 +15,7 @@ import { biomeAt, BX, groundAt, LOW, streetsAt, X, Y } from '../level/track';
 import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { Block, Car, CityBit, Hop, Span, V3 } from '../types';
+import { through } from './bore';
 import { C, cs, toScr } from './camera';
 import { civCol, drawCiv } from './civ';
 import { hidden, near } from './hide';
@@ -772,7 +775,7 @@ export function drawCity() {
     if (q[2] > -30) L.push([q[2], drawPlane]);
   }
   L.sort((a, b) => b[0] - a[0]);
-  for (const [, f] of L) f();
+  for (const [d, f] of L) through(d, f);
   if (k) drawAfter();
 }
 /** the airliner coming down (game/crash.ts): burnt black once it's a wreck */
@@ -799,9 +802,21 @@ function drawAfter() {
 /** the city under a dogfight: one building to each cell of the ground grid (30 across), low enough to fly over, with
     towers only out past the edge of the combat area. Null for a street or a square */
 export function airBlock(i: number, j: number) {
-  if (i % 4 === 0 || j % 5 === 0 || h01(i * 3, j * 7) < 0.12) return null;
+  if (i % 4 === 0 || j % 5 === 0 || h01(i * 3, j * 7) < 0.12 || towerCell(i, j)) return null;
   const f = G.af!,
     out = Math.hypot(i * 30 + 15 - f.c[0], j * 30 + 15 - f.c[2]) > f.R + 25,
     r = h01(i, j);
-  return { x0: i * 30 + 4 + r * 3, x1: i * 30 + 27 - r * 4, z0: j * 30 + 4 + r * 2, z1: j * 30 + 26, h: out ? 18 + h01(j, i) * 52 : 3 + h01(j, i) * 7.5, lit: r };
+  const h = out ? 18 + h01(j, i) * 52 : 3 + h01(j, i) * 7.5;
+  return { x0: i * 30 + 4 + r * 3, x1: i * 30 + 27 - r * 4, z0: j * 30 + 4 + r * 2, z1: j * 30 + 26, h: Math.min(h, crushedTo(i * 30 + 15, j * 30 + 15)), lit: r };
+}
+/** a carrier coming down on the city flattens what's under it: how high anything there can still stand */
+function crushedTo(x: number, z: number) {
+  const c = G.cv;
+  if (!c || (c.ph !== 'crash' && c.ph !== 'down')) return Infinity;
+  const dx = x - c.p[0],
+    dz = z - c.p[2],
+    on = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
+  if (Math.abs(on) > 68 || Math.abs(dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)) > cvAt(on)[0] + 14) return Infinity;
+  const [, hh, yc] = cvAt(on);
+  return Math.max(0.6 + h01(x, z) * 1.6, cvWorld(c, [0, yc - hh, Math.max(-56, Math.min(56, on))])[1] - G.af!.ground);
 }

@@ -5,6 +5,9 @@
    Everything about the boss is still kept in track terms (b.z along the track, b.ox and b.oy off its line), so its model,
    its weapons and your aim work out here as they do on the rail: this only decides where it is and which way it faces.
    Fighters fly in to help it. */
+import { whiteMove } from './whiteout';
+import { queenMove } from './hiveQueen';
+import { pickPlane } from './fliers';
 import { planeSpd } from './fliers';
 import { isArk, MATRON_H, matronFly, NIGHT_H, nightFly } from './ark';
 import { bastionFeet, bastionWalk } from './bastion';
@@ -37,9 +40,11 @@ import { STAND } from './spiderShape';
 import { crowFly } from './crow';
 import { vesperFly } from './vesper';
 import { warRoam } from './warOpen';
+import { wormMove } from './worm';
+import { MID } from './wormShape';
 
 /** the bosses fought in the open so far */
-export const OPEN: Boss['kind'][] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine', 'nightfall', 'matriarch'];
+export const OPEN: Boss['kind'][] = ['bastion', 'maw', 'widow', 'reaper', 'hydra', 'kraken', 'vesper', 'gyre', 'ironclad', 'stormcrow', 'juggernaut', 'leviathan', 'warmachine', 'nightfall', 'matriarch', 'devourer', 'icebreaker', 'whiteout', 'hivequeen'];
 /** the fight in the open, if one is on (past the choice) */
 export const inOpen = (): AirFight | null => (G.af?.bs && G.af.ph !== 'offer' ? G.af : null);
 
@@ -65,7 +70,7 @@ export function placeBoss(f: AirFight) {
     b.at = [f.c[0] + Math.sin(f.yaw) * 130, f.c[2] + Math.cos(f.yaw) * 130];
     b.yaw = wrap(f.yaw);
   }
-  settle(b, f, b.kind === 'nightfall' ? NIGHT_H : b.kind === 'matriarch' ? MATRON_H : b.kind === 'gyre' ? BALL * (b.S || 1) : b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'bastion' ? BASTION_H * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'stormcrow' ? 46 : b.kind === 'vesper' ? 32 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'hydra' ? 33 : b.kind === 'kraken' ? HOVER + WATER : b.kind === 'ironclad' ? rides(b) : b.here && b.hgt ? b.hgt : 7);
+  settle(b, f, b.kind === 'devourer' ? MID : b.kind === 'nightfall' ? NIGHT_H : b.kind === 'matriarch' ? MATRON_H : b.kind === 'gyre' ? BALL * (b.S || 1) : b.kind === 'widow' ? STAND * (b.S || 1) : b.kind === 'bastion' ? BASTION_H * (b.S || 1) : b.kind === 'maw' ? 27 : b.kind === 'stormcrow' ? 46 : b.kind === 'vesper' ? 32 : b.kind === 'reaper' ? 17.5 * (b.S || 1) : b.kind === 'hydra' ? 33 : b.kind === 'kraken' ? HOVER + WATER : b.kind === 'ironclad' ? rides(b) : b.here && b.hgt ? b.hgt : 7);
 }
 /** how high a vehicle's middle is over the ground */
 const rides = (b: Boss) => ((b.def.base ?? 0) - 0.3) * (b.S || 1);
@@ -76,14 +81,19 @@ export function ringFor(b: Boss | null): { y: number; r: number; look: number } 
   if (b?.kind === 'widow') return b.crip ? { y: 44, r: 135, look: 18 } : { y: 58, r: 175, look: 62 };
   if (b?.kind === 'bastion') return { y: 40, r: 104, look: 33 };
   if (b?.kind === 'gyre') return b.crip ? { y: 40, r: 108, look: 20 } : { y: 48, r: 128, look: 34 };
+  if (b?.kind === 'devourer') return { y: 52, r: 175, look: 48 };
   if (b?.kind === 'maw') return { y: 38, r: 105, look: 28 };
   if (b?.kind === 'stormcrow') return { y: 50, r: 140, look: 46 };
-  if (b?.kind === 'vesper') return { y: 48, r: 118, look: 34 };
+  /* (among the towers it climbs over the rooftops and drops back to the streets, and you go with it) */
+  if (b?.kind === 'vesper') return b.hgt != null && G.af?.towers ? { y: Math.max(38, Math.min(168, b.hgt + 15)), r: 118, look: b.hgt + 2 } : { y: 48, r: 118, look: 34 };
   if (b?.kind === 'kraken') return { y: b.crip ? 36 : 40, r: 108, look: b.crip ? 28 : 26 };
   if (b?.kind === 'hydra') return { y: 46, r: 150, look: 32 };
   if (b?.kind === 'reaper') return { y: 36, r: 100, look: 16 };
   if (b?.kind === 'ironclad') return { y: 34, r: 98, look: 14 };
   if (b?.kind === 'warmachine') return { y: 50, r: 165, look: 50 };
+  if (b?.kind === 'hivequeen') return { y: 48, r: 138, look: 40 };
+  if (b?.kind === 'whiteout') return { y: 48, r: 128, look: 42 };
+  if (b?.kind === 'icebreaker') return { y: 50, r: 128, look: 22 };
   if (b?.kind === 'juggernaut') return { y: 38, r: 112, look: 15 };
   /* (the Leviathan: clear of its bow as it turns, further out round the bigger ones) */
   if (b?.kind === 'leviathan') return { y: 54, r: Math.min(250, 118 * (b.S || 1)), look: b.crip ? 14 : 28 };
@@ -122,6 +132,11 @@ export function moveBoss(b: Boss, h: number, dt: number) {
     strikes(b, dt);
     return;
   }
+  if (b.kind === 'devourer') {
+    settle(b, f, wormMove(b, f, dt));
+    strikes(b, dt);
+    return;
+  }
   if (b.kind === 'gyre') {
     settle(b, f, gyreMove(b, f, dt));
     gyreFeet(b, f, dt);
@@ -134,7 +149,17 @@ export function moveBoss(b: Boss, h: number, dt: number) {
     strikes(b, dt);
     return;
   }
-  if (b.kind === 'ironclad' || b.kind === 'juggernaut') {
+  if (b.kind === 'hivequeen') {
+    settle(b, f, queenMove(b, f, dt));
+    strikes(b, dt);
+    return;
+  }
+  if (b.kind === 'whiteout') {
+    settle(b, f, whiteMove(b, f, dt));
+    strikes(b, dt);
+    return;
+  }
+  if (b.kind === 'ironclad' || b.kind === 'juggernaut' || b.kind === 'icebreaker') {
     ironDrive(b, f, dt);
     settle(b, f, rides(b));
     strikes(b, dt);
@@ -237,6 +262,7 @@ function partPush(b: Boss, p: V3): number | null {
 
 /** a fighter or a Screamer flies out into the arena from p, and joins the fight */
 export function sendFoe(p: V3, yaw: number, type: Enemy['type'], split = false) {
+  if ((G.L.worms || G.L.moon || G.L.hive) && type === 'raider') type = pickPlane('raider');
   const f = inOpen();
   if (!f || (!split && G.en.filter((e) => e.ap && !e.gone).length >= MOST)) return;
   const e: Enemy = {
@@ -385,8 +411,8 @@ export function begin(b: Boss) {
   b.t = 0;
   const lev = b.kind === 'leviathan',
     wid = b.kind === 'widow';
-  popText(W / 2, H * 0.24, lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : b.kind === 'warmachine' ? 'Shoot off its arms' : 'Shoot its weapons', look.col, 2.6);
-  popText(W / 2, H * 0.24 + 22, lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'warmachine' ? 'Then its halo. Then watch out: it changes' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : b.kind === 'nightfall' ? 'Its reactor opens after its beam' : b.kind === 'matriarch' ? 'Then her jaws. Her reactor opens after her beam' : 'then its reactor, when it rises', look.core, 2.6);
+  popText(W / 2, H * 0.24, b.kind === 'hivequeen' ? 'Take off her arms, petals and lamp' : b.kind === 'whiteout' ? 'Take off its arms and racks' : b.kind === 'devourer' ? 'Break its glowing rings' : lev ? 'Shoot off two of its turbines' : wid ? 'Break its legs, bottom joint first' : b.kind === 'kraken' ? 'Shoot off its arms' : b.kind === 'gyre' ? 'Shoot off its two guns' : b.kind === 'warmachine' ? 'Shoot off its arms' : 'Shoot its weapons', look.col, 2.6);
+  popText(W / 2, H * 0.24 + 22, b.kind === 'hivequeen' ? 'then the glowing sac under her' : b.kind === 'whiteout' ? 'then its heart, behind its ribs' : b.kind === 'icebreaker' ? 'then its heart. Break its tracks to slow it' : b.kind === 'devourer' ? 'and shoot down its throat when it opens' : lev ? 'Its guns are armoured until it falls' : wid ? 'Lose four legs and it falls' : b.kind === 'bastion' ? 'Break a knee and it falls. Then its reactor opens' : b.kind === 'warmachine' ? 'Then its halo. Then watch out: it changes' : b.kind === 'gyre' ? 'Then it opens up: break three knees' : b.kind === 'maw' ? 'then its reactor, behind the rotor' : b.kind === 'stormcrow' ? 'then its reactor, on its back, behind the cockpit' : b.kind === 'vesper' ? 'Rotors forward means it’s coming at you' : b.kind === 'reaper' ? 'then its reactor, in the ribs at its back' : b.kind === 'hydra' ? 'Each head splits into two drones' : b.kind === 'kraken' ? 'Roll when it reaches for you' : b.kind === 'nightfall' ? 'Its reactor opens after its beam' : b.kind === 'matriarch' ? 'Then her jaws. Her reactor opens after her beam' : 'then its reactor, when it rises', look.core, 2.6);
   const first = b.kind === 'warmachine' ? ' Shoot off its four arms and the missile boxes on its shoulders. Then the halo behind it wakes: shoot off its six blades. After that it changes shape.' : lev ? ' Shoot off two of its turbines first: its guns are armoured until it falls.' : wid ? ' Break its legs one joint at a time, from the bottom up: with four legs gone it falls, and its reactor can open. You can fly between its legs.' : '';
   if (b.kind === 'stormcrow')
     return announce(

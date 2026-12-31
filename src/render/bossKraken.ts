@@ -261,6 +261,7 @@ export function drawKraken(b: Boss, fade: number) {
   }
   /* Prime and Omega: a crown of horns */
   if (b.loop && !gone) for (let i = 0; i < 6; i++) m.tube([Math.cos(i * 1.047) * 7, 21, Math.sin(i * 1.047) * 8], [Math.cos(i * 1.047) * 13, 29 + b.loop * 2, Math.sin(i * 1.047) * 14], 1.6, 0.1, 5, K, { lit: 0.5, bias: 4 });
+  m.heart();
   m.paint();
   if (sea && (b.dv === 'down' || b.dv === 'rise' || (gone && !b.sky))) {
     /* rings spreading where it meets the water */

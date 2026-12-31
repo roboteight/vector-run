@@ -1,5 +1,5 @@
 /* The carrier you shot down in a dogfight. Back on the rail it's lying beside the track ahead of you, broken and burning, and you fly past it. */
-import { biomeAt, dX, groundAt, X, Y } from '../level/track';
+import { biomeAt, dX, groundAt, LOW, X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Carrier, V3 } from '../types';
@@ -35,7 +35,7 @@ export function leaveWreck() {
   const side = c.p[0] < X(c.p[2]) ? -1 : 1,
     w: Carrier = { ...c, t: 0, hull: undefined, puffs: [], yaw: Math.atan(dX(z)) + Math.PI - side * 0.45, list: side * 0.2, p: [X(z) + side * SIDE, 0, z] };
   /* its nose is dug into the ground (or it lies half under, over water) */
-  w.p[1] = Y(z) + (biomeAt(z) === 'lake' ? WATER : groundAt(z)) - (cvWorld(w, [0, -14, 40])[1] - w.p[1]) - 3;
+  w.p[1] = Y(z) + (biomeAt(z) === 'lake' ? WATER : biomeAt(z) === 'city' ? LOW.city! : groundAt(z)) - (cvWorld(w, [0, -14, 40])[1] - w.p[1]) - (biomeAt(z) === 'city' ? 7 : 3);
   G.wrk = { c: w, t: 0 };
   /* what stood there went down with it */
   const under = (a: number, b: number, x0: number, x1: number) => b > z - LONG && a < z + LONG && (side > 0 ? x1 > SIDE - WIDE && x0 < SIDE + WIDE : x0 < WIDE - SIDE && x1 > -SIDE - WIDE);
@@ -44,7 +44,8 @@ export function leaveWreck() {
   if (C) {
     /* (and what stood between it and the street, so you can see it) */
     const clear = (a: number, b: number, x0: number, x1: number) => under(a, b, x0, x1) || (b > z - LONG - 90 && a < z + LONG && (side > 0 ? x1 > 9 && x0 < SIDE + WIDE : x0 < -9 && x1 > -SIDE - WIDE));
-    C.blocks = C.blocks.filter((b) => !clear(b.z, b.z + b.d, b.x0, b.x1));
+    /* (they're lying there in heaps, not gone: an empty gap looked wrong) */
+    for (const b of C.blocks) if (clear(b.z, b.z + b.d, b.x0, b.x1)) b.fell = 60;
     C.guns = C.guns.filter((g) => !clear(g.z, g.z, g.x, g.x));
     C.props = C.props.filter((g) => !clear(g.z, g.z, g.x, g.x));
   }

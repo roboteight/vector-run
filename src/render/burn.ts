@@ -3,7 +3,8 @@ import { F, H, W } from '../config';
 import { S } from '../settings';
 import { G } from '../state';
 import type { Boss, V3 } from '../types';
-import { cs, toScr } from './camera';
+import { through } from './bore';
+import { C, cs, toScr } from './camera';
 import { glow } from './canvas';
 import { ctx } from '../dom';
 
@@ -59,7 +60,7 @@ export function drawBurn(under: boolean) {
         r = Math.min(190, (w.r + k * 20) * q[2] * 1.3);
       /* (lit orange from below at first, then ash grey, so it shows against a dark sky) */
       ctx.globalAlpha = 0.5 * (1 - k) * Math.min(1, w.t * 6);
-      ctx.drawImage(glow(k < 0.18 ? '#a0522d' : '#8d8480'), q[0] - r, q[1] - r, r * 2, r * 2);
+      through(w.p[2] - C.z, () => ctx.drawImage(glow(k < 0.18 ? '#a0522d' : '#8d8480'), q[0] - r, q[1] - r, r * 2, r * 2));
     }
     ctx.restore();
     return;
@@ -73,7 +74,7 @@ export function drawBurn(under: boolean) {
     if (w.k === 'fire') {
       const r = Math.min(110, w.r * (1 - k * 0.6) * q[2]);
       ctx.globalAlpha = 0.7 * (1 - k);
-      ctx.drawImage(glow(k < 0.35 ? '#ffd27a' : '#ff6a1f'), q[0] - r, q[1] - r, r * 2, r * 2);
+      through(w.p[2] - C.z, () => ctx.drawImage(glow(k < 0.35 ? '#ffd27a' : '#ff6a1f'), q[0] - r, q[1] - r, r * 2, r * 2));
       continue;
     }
     const e = at([w.p[0] - w.v[0] * 0.05, w.p[1] - w.v[1] * 0.05, w.p[2] - w.v[2] * 0.05]);
@@ -84,7 +85,7 @@ export function drawBurn(under: boolean) {
     ctx.beginPath();
     ctx.moveTo(q[0], q[1]);
     ctx.lineTo(e[0], e[1]);
-    ctx.stroke();
+    through(w.p[2] - C.z, () => ctx.stroke());
   }
   if (b) arcs(b);
   for (const f of b?.flr ?? []) {

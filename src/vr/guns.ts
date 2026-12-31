@@ -179,9 +179,9 @@ interface Spin {
       a y spinner's parts are built round x = X0 */
   axis?: 'y';
   x?: number;
-  /** how it turns: rate times the firing spin, plus idle radians a second at rest */
+  /** how it turns: rate times the barrels' spin, plus this many radians a second while it's firing */
   rate: number;
-  idle: number;
+  run: number;
 }
 interface MarkDef {
   k: Kit;
@@ -310,24 +310,24 @@ const DEFS: MarkDef[] = (() => {
   cyl(radar, X0 + 3, X0 + 18, 0, 0, 4, 1, [], true);
   return [
     { k: k1, spins: [], mz: [[266, -14]] },
-    { k: k2, spins: [{ k: s2, y: -2, rate: 1, idle: 0 }], mz: [[270, -2]] },
+    { k: k2, spins: [{ k: s2, y: -2, rate: 1, run: 0 }], mz: [[270, -2]] },
     {
       k: k3,
       spins: [
-        { k: r3a, y: 0, rate: 0.3, idle: 1.4 },
-        { k: r3b, y: 0, rate: -0.3, idle: -1.4 },
+        { k: r3a, y: 0, rate: 0.3, run: 1.4 },
+        { k: r3b, y: 0, rate: -0.3, run: -1.4 },
       ],
       mz: [[280, 0]],
     },
     {
       k: k4,
       spins: [
-        { k: s4a, y: -22, rate: 1, idle: 0.5 },
-        { k: s4b, y: 20, rate: -1, idle: -0.5 },
-        { k: sh4a, y: -22, rate: -0.35, idle: -1.8 },
-        { k: sh4b, y: 20, rate: 0.35, idle: 1.8 },
-        { k: drum, y: 80, rate: 0.12, idle: 0.6 },
-        { k: radar, y: -68, axis: 'y', x: 176, rate: 0.05, idle: 2.4 },
+        { k: s4a, y: -22, rate: 1, run: 0.5 },
+        { k: s4b, y: 20, rate: -1, run: -0.5 },
+        { k: sh4a, y: -22, rate: -0.35, run: -1.8 },
+        { k: sh4b, y: 20, rate: 0.35, run: 1.8 },
+        { k: drum, y: 80, rate: 0.12, run: 0.6 },
+        { k: radar, y: -68, axis: 'y', x: 176, rate: 0.05, run: 2.4 },
       ],
       mz: [
         [278, -22],
@@ -365,6 +365,23 @@ const MARKS = DEFS.map((d) => ({
   mz: d.mz,
 }));
 
+/** glowing red as it's fired, from the muzzle back toward your hand: one amount for a whole gun, shared by its edges and its faces */
+type Warm = { value: number };
+const ALONG = `float warmK(float z) {
+  float w = smoothstep(${(-zOf(70)).toFixed(4)}, ${(-zOf(275)).toFixed(4)}, -z);
+  return clamp(uWarm * 1.7 - (1.0 - w) * 1.55, 0.0, 1.0);
+}`;
+/** a line material's lines turn red with it */
+function warmLines(m: LineMaterial, u: Warm) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uWarm = u;
+    s.vertexShader = `uniform float uWarm;\n${ALONG}\n${s.vertexShader}`.replace(
+      /vColor\.xyz = [^;]+;/,
+      (q) => `${q}\n float wk = warmK(position.y < 0.5 ? instanceStart.z : instanceEnd.z);\n vColor.xyz = mix(vColor.xyz, mix(vec3(0.6, 0.02, 0.015), vec3(1.0, 0.1, 0.05), wk), min(1.0, wk * 1.6));`,
+    );
+  };
+  m.customProgramCacheKey = () => 'warm';
+}
 /** the dark faces: they hide what's behind the gun, and sit back a touch so the edges draw cleanly on them */
 const FILL = new THREE.MeshBasicMaterial({
   color: 0x03060e,
@@ -393,11 +410,13 @@ export class Gun {
   private readonly pulseMat: LineMaterial;
   private readonly lights: THREE.MeshBasicMaterial[] = [];
   private readonly lockMat = new THREE.MeshBasicMaterial({ color: LOCK_OFF });
+  private readonly warm: Warm = { value: 0 };
   private heat = 0;
   private spinV = 0;
   private spinA = 0;
-  /** seconds of turning at rest (held while Reduce motion is on) */
-  private idleT = 0;
+  /** how far its gears, shrouds, drum and dish have run: they only turn while it fires (held while Reduce motion is on) */
+  private runT = 0;
+  private drive = 0;
   private pulsePh = 0;
   private tier = 1;
 
@@ -405,11 +424,19 @@ export class Gun {
     this.edgeMat = lineMat(2.5, false);
     this.glowMat = lineMat(4, true);
     this.pulseMat = lineMat(3, true);
+    for (const m of [this.edgeMat, this.glowMat, this.pulseMat]) warmLines(m, this.warm);
+    const fill = FILL.clone();
+    fill.onBeforeCompile = (s) => {
+      s.uniforms.uWarm = this.warm;
+      s.vertexShader = `uniform float uWarm;\nvarying float vWarm;\n${ALONG}\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWarm = warmK(position.z);');
+      s.fragmentShader = `varying float vWarm;\n${s.fragmentShader}`.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb += vec3(0.2, 0.004, 0.003) * vWarm * vWarm;');
+    };
+    fill.customProgramCacheKey = () => 'warmfill';
     this.root.add(this.body);
     this.marks = MARKS.map((m) => {
       const grp = new THREE.Group(),
         add = (b: Built, to: THREE.Group) => {
-          to.add(new THREE.Mesh(b.fill, FILL));
+          to.add(new THREE.Mesh(b.fill, fill));
           const e = new LineSegments2(b.edge, this.edgeMat);
           e.frustumCulled = false;
           to.add(e);
@@ -455,8 +482,9 @@ export class Gun {
   }
 
   /** follow the game: the Mark, recoil (0 to 1, as G.rec), the ammunition, whether this gun is locked on and
-      whether Reduce motion is on (then nothing turns at rest and the pulse holds steady) */
-  update(tier: number, rec: number, dt: number, ammo: number, locked: boolean, calm = false) {
+      whether Reduce motion is on (then the pulse holds steady), and how red it glows */
+  update(tier: number, rec: number, dt: number, ammo: number, locked: boolean, calm = false, warm = 0) {
+    this.warm.value = warm;
     const t = Math.min(4, Math.max(1, tier));
     if (t !== this.tier) {
       this.marks[this.tier - 1].grp.visible = false;
@@ -472,15 +500,20 @@ export class Gun {
     this.edgeMat.color.setRGB(1 + h * 0.6, 1 + h * 0.3, 1);
     this.glowMat.color.setRGB(1 + h * 1.6, 1 + h * 0.15, 1 - h * 0.55);
     /* the cables' pulse: a slow throb at rest, quicker as the gun heats (under 3 a second, so never a flash) */
-    if (!calm) this.idleT += dt;
+    /* (its gears catch as it fires, and stop soon after) */
+    const firing = rec > 0.04;
+    this.drive += ((firing ? 1 : 0) - this.drive) * Math.min(1, dt * (firing ? 9 : 3.5));
+    if (!firing && this.drive < 0.03) this.drive = 0;
+    if (!calm) this.runT += dt * this.drive * 1.6;
     this.pulsePh += dt * (calm ? 0 : 3 + h * 9);
     const pb = calm ? 0.8 : 0.55 + 0.45 * Math.sin(this.pulsePh);
     this.pulseMat.color.setRGB(pb * (1 + h * 1.4), pb * (1 + h * 0.1), pb * (1 - h * 0.5));
     /* a rotary spins up while it fires and winds down after */
-    this.spinV += (rec * 40 - this.spinV) * Math.min(1, dt * (rec > 0 ? 6 : 1.2));
+    this.spinV += (rec * 40 - this.spinV) * Math.min(1, dt * (rec > 0 ? 6 : 2.6));
+    if (!firing && this.spinV < 0.4) this.spinV = 0;
     this.spinA += this.spinV * dt;
     for (const { g, d } of this.marks[t - 1].spins) {
-      const a = this.spinA * d.rate + this.idleT * d.idle;
+      const a = this.spinA * d.rate + this.runT * d.run;
       if (d.axis === 'y') g.rotation.y = a;
       else g.rotation.z = a;
     }

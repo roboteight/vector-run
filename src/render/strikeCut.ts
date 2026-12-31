@@ -1,13 +1,16 @@
 /* The film of Nightfall charging (game/strikeCut.ts): the whole height of the beam, and the satellite at the top of it */
+import { drawArrive } from './arriveFilm';
 import { NK } from '../game/arkShape';
 import { BDEF } from '../game/bossShape';
 import { cutCam, cutCharge, cutSpace, HIGH } from '../game/strikeCut';
 import { S } from '../settings';
 import { G } from '../state';
 import type { V3 } from '../types';
+import { drawArkFilm } from './arkFilm';
 import { setCam } from './camera';
 import { drawNightfall } from './nightfall';
 import { Solid } from './solid';
+import { drawStory } from './storyCut';
 
 /** the film's camera, in place of yours */
 export function filmCam() {
@@ -15,6 +18,9 @@ export function filmCam() {
   setCam({ x, y, z, cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), yaw, pitch });
 }
 export function drawFilm() {
+  if (G.cut!.film?.k === 'ark') return drawArkFilm(G.cut!);
+  if (G.cut!.film?.k === 'arrive') return drawArrive(G.cut!);
+  if (G.cut!.film) return drawStory(G.cut!);
   const c = G.cut!,
     ch = cutCharge(c),
     sp = cutSpace(c),

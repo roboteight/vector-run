@@ -6,6 +6,7 @@
 import { F, H, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { beamAt } from '../game/beam';
+import { towerBetween } from '../game/towerSight';
 import { bLocal, bWorld, FAN_CASE, FAN_D, FAN_R, LEV_FANS, LEV_MSL, levMslAt, levMslPt, levMslTube, treadDrop, TREAD_R, TREAD_UP, levCell, levLaserAt, levLaserTip, waterAt, levPos, levYaw, LEV_TK, LEV_BAYS, LEV_TORP_Z, look } from '../game/bossShape';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
@@ -450,7 +451,16 @@ export function levBody(b: Boss, fade: number) {
     { dark: 0.35, lit: 0.2, edge: C1, lw: 0.9 },
   );
   const sway = calm ? 0 : Math.sin(t * 1.7) * 0.5;
-  bLines(
+  /* down to its last guns: the top of the tower stands open, and the reactor rides up out of it on a ram, held in four claws */
+  const up = Math.min(1, b.open),
+    cy = 16 + 12 * up;
+  if (up > 0.1) {
+    plates(cylY(0, -11, 19, Math.max(20, cy - 4.5), 1.7, 8), [0, 20, -11], C1, fade, { dark: 0.2, lit: 0.5, lw: 1.2 });
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+      bLines([[[x * 1.2, cy - 5, -11 + z * 1.2], [x * 4.6, cy - 3.2, -11 + z * 4.6], [x * 5, cy + 1.6, -11 + z * 5]]], 0, C1, 2.4, 0.6, fade);
+    glowAt([0, 22, -11], 5, C2, 0.35 * up * fade);
+  }
+  if (up < 0.1) bLines(
     [
       [
         [0, 22, -15],
@@ -472,8 +482,8 @@ export function levBody(b: Boss, fade: number) {
     0.3,
     fade,
   );
-  glowAt([sway, 29.2, -10.5], 1.2, '#ff3030', (calm ? 0.6 : 0.4 + Math.sin(t * 4) * 0.3) * fade);
-  const op = b.open * 2.7;
+  if (up < 0.1) glowAt([sway, 29.2, -10.5], 1.2, '#ff3030', (calm ? 0.6 : 0.4 + Math.sin(t * 4) * 0.3) * fade);
+  const op = 0;
   for (const s of [-1, 1])
     plates(
       [
@@ -489,7 +499,7 @@ export function levBody(b: Boss, fade: number) {
       fade,
       { dark: 0.16, lit: 0.42, lw: 1.2 },
     );
-  glowAt([0, 16, -22.4], 4, C2, (0.08 + b.open * 0.4) * fade);
+  glowAt([0, 16, -22.4], 4, C2, 0.08 * fade);
   bLines(
     [-1, 1].flatMap((s): V3[][] =>
       [13.5, 16, 18.5].map((y): V3[] => [
@@ -988,7 +998,10 @@ export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 1
     zt = G.z + G.v * 0.3,
     far = G.af?.bs ? beamAt(b, from) : null,
     /* (in the open it carries on past you to the water, or out of sight) */
-    k0 = far ? Math.min(4, far[1] < from[1] - 1 ? (from[1] - land(0)) / (from[1] - far[1]) : 4) : 1,
+    k1 = far ? Math.min(4, far[1] < from[1] - 1 ? (from[1] - land(0)) / (from[1] - far[1]) : 4) : 1,
+    /* (a tower in the way stops it) */
+    wall = far ? towerBetween(from, [from[0] + (far[0] - from[0]) * k1, from[1] + (far[1] - from[1]) * k1, from[2] + (far[2] - from[2]) * k1]) : null,
+    k0 = wall ? k1 * wall[1] : k1,
     to: V3 = far ? [from[0] + (far[0] - from[0]) * k0, from[1] + (far[1] - from[1]) * k0, from[2] + (far[2] - from[2]) * k0] : [X(zt) + (b.lzB ?? 0) + (b.lzD ?? 1) * (b.lzS ?? 0), Y(zt) + (G.lift || 0) - 1.5, zt],
     k = Math.min(1, (b.lzT ?? 0) / 0.15) * Math.min(1, (1.8 - (b.lzT ?? 0)) / 0.25),
     fl = S.calm ? 1 : 0.85 + Math.random() * 0.15;
@@ -996,7 +1009,7 @@ export function levBeam(b: Boss, fade: number, tip: V3 = levLaserTip(b), gun = 1
   wGlow(from, 8 + thick, '#ffffff', k * fade);
   wGlow(from, 12 + thick * 4, look.core, 0.6 * k * fade);
   /* where it strikes the water: a burst of steam */
-  if (far && k0 >= 4) return;
+  if (far && (wall || k0 >= 4)) return;
   const hit: V3 = [to[0], land(to[2]) + 0.5, to[2]];
   wGlow(hit, 6, '#ffffff', 0.6 * k * fade);
   for (let i = 0; i < 4; i++) {

@@ -1,5 +1,5 @@
 /* The soundtrack: recorded tracks (made with Gemini), streamed from /music rather than built into the page.
-   Every two sectors (and each of the last three) have a level track and the faster boss-rush track made to go with it; dogfights have their own.
+   Every two sectors or so have a level track and the faster boss-rush track made to go with it; dogfights have their own.
    Two players crossfade, so a track never stops before the next one starts. In a tunnel, hall or cave the music
    echoes and reverberates off the walls (audio/tunnel.ts) until you come out. If a track can't be played
    (offline before it was ever heard, say), the synthesised score in music.ts plays instead. */
@@ -18,9 +18,9 @@ export interface Track {
   /** where it plays */
   use: string;
 }
-/** which sector each pair of tracks starts at: two sectors to a pair, one each for the three before orbit, and the last pair for the
-    last two, so all nine are heard in the fifteen sectors (after that, round again) */
-const STARTS = [1, 3, 5, 7, 9, 11, 12, 13, 14];
+/** which sector each pair of tracks starts at: two sectors to a pair, one from the Kraken to the War
+    Machine, and the last pair for the last two, so all nine are heard in the nineteen sectors (after that, round again) */
+const STARTS = [1, 3, 5, 7, 9, 11, 13, 15, 18];
 /** each group's level track and boss-rush track: always the two that were made to go together */
 export const SECTOR_TRACKS: [Track, Track][] = [
   ['01-terminal-velocity-breach', 'Terminal Velocity Breach', '01-locked-on-target-boss', 'Locked On Target'],
@@ -34,7 +34,8 @@ export const SECTOR_TRACKS: [Track, Track][] = [
   ['09-mothership-breach', 'Mothership Breach', '09-the-final-health-bar-boss', 'The Final Health Bar'],
 ].map(([lf, lt, bf, bt], g) => {
   const a = STARTS[g],
-    s = a < 11 || a === 14 ? `sectors ${a} and ${a + 1}` : `sector ${a}`;
+    z = (STARTS[g + 1] ?? 20) - 1,
+    s = z === a ? `sector ${a}` : z === a + 1 ? `sectors ${a} and ${z}` : `sectors ${a} to ${z}`;
   return [
     { file: lf, title: lt, use: `Level, ${s}` },
     { file: bf, title: bt, use: `Boss rush, ${s}` },
@@ -42,23 +43,25 @@ export const SECTOR_TRACKS: [Track, Track][] = [
 });
 /** the pair for a sector */
 export function pairFor(sector: number): [Track, Track] {
-  const n = ((Math.max(1, sector) - 1) % 15) + 1;
+  const n = ((Math.max(1, sector) - 1) % 19) + 1;
   let g = 0;
   while (g < STARTS.length - 1 && STARTS[g + 1] <= n) g++;
   return SECTOR_TRACKS[g];
 }
-/** the ending: sector 13's level track comes back */
+/** the ending: the War Machine's level track comes back */
 export const ENDING_TRACK: Track = { ...SECTOR_TRACKS[7][0], use: 'The ending' };
 export const DOGFIGHT_TRACK: Track = { file: 'dogfight-banking-toward-the-sun', title: 'Banking Toward the Sun', use: 'Dogfights' };
 
 /** where the music sounds closed in */
-const INSIDE: Biome[] = ['tube', 'hall', 'cave', 'under', 'bldg', 'bay', 'coil', 'works'];
+const INSIDE: Biome[] = ['tube', 'hall', 'cave', 'grot', 'under', 'bldg', 'bay', 'coil', 'works'];
 const FADE = 1.4;
 
 interface Deck {
   el: HTMLAudioElement;
   g: GainNode;
   file: string;
+  /** goes up with every song put on it */
+  n?: number;
 }
 let T: {
   decks: [Deck, Deck];
@@ -82,7 +85,8 @@ export function wantTrack(): Track | null {
   /* (the music carries on over a dogfight offer, the film of the satellite, and over the Sector clear screen into the next sector) */
   if (mode !== 'play' && mode !== 'clear' && !G.cut && !throughPause()) return null;
   const pair = pairFor(G.sector);
-  if (G.af && !G.af.bs && G.af.ph !== 'offer') return DOGFIGHT_TRACK;
+  /* (only while it's on: not over its offer, nor on the way back with every bandit down. A story film may borrow its open space: that's no dogfight either) */
+  if (G.af && !G.af.bs && !G.cut && (G.af.ph === 'in' || G.af.ph === 'fight')) return DOGFIGHT_TRACK;
   /* (clear of the Ark: the ending's song comes in, and carries straight on through the flight home) */
   if (adrift() > 0.8) return ENDING_TRACK;
   if (G.flee || (G.boss && G.boss.phase !== 'flee') || (G.train && G.train.ph !== 'out')) return pair[1];
@@ -190,34 +194,68 @@ function tracksTick() {
         () => (retry = performance.now() + 1000),
       );
   } else if (performance.now() > retry) {
-    /* the next track starts on the other deck and fades in as this one fades out: the old one never stops
-       before the new one is playing */
-    const old = cur,
-      nx = T.decks[T.cur ? 0 : 1];
+    /* the next track starts on the other deck and fades in as this one fades out */
+    const nx = T.decks[T.cur ? 0 : 1];
     T.cur = T.cur ? 0 : 1;
-    nx.file = want.file;
-    nx.el.setAttribute('data-file', want.file);
-    nx.el.src = `/music/${want.file}.mp3`;
-    nx.g.gain.cancelScheduledValues(now);
-    nx.g.gain.setValueAtTime(0, now);
-    nx.el.play().then(
-      () => {
-        if (nx.file !== want.file || !T) return;
-        const t = a.currentTime;
-        nx.g.gain.setTargetAtTime(1, t, FADE / 3);
-        old.g.gain.setTargetAtTime(0, t, FADE / 3);
-        window.setTimeout(() => {
-          if (T && T.decks[T.cur] !== old) old.el.pause();
-        }, FADE * 1000 + 400);
-        T.ok = true;
-        tracksVolume();
-      },
-      () => {
-        /* (not allowed to start yet: try again in a moment; a file that can't load is marked failed) */
-        nx.file = '';
-        if (T) T.cur = T.cur ? 0 : 1;
-        retry = performance.now() + 1000;
-      },
-    );
+    fading = 0;
+    start(nx, want.file, a);
   }
+  settle(a);
+}
+
+/** when the song that's wanted was asked for (null once it's playing), and when the other one began to fade */
+let asked: number | null = null,
+  fading = 0;
+/** how long a song has to start: after this the old one fades anyway, and the new one is asked for again (seconds) */
+const LATE = 4;
+/** put a song on a deck. Whatever that deck was loading before no longer matters */
+function start(d: Deck, file: string, a: AudioContext) {
+  const n = (d.n = (d.n ?? 0) + 1);
+  asked = performance.now();
+  d.file = file;
+  d.el.setAttribute('data-file', file);
+  d.el.src = `/music/${file}.mp3`;
+  d.g.gain.cancelScheduledValues(a.currentTime);
+  d.g.gain.setValueAtTime(0, a.currentTime);
+  d.el.play().then(
+    () => {
+      /* (it loaded too late, and something else is wanted by now) */
+      if (d.n !== n || !T || T.decks[T.cur] !== d) return;
+      asked = null;
+      T.ok = true;
+      tracksVolume();
+    },
+    () => {
+      /* (not allowed to start yet: try again in a moment; a file that can't load is marked failed) */
+      if (d.n !== n || !T || T.decks[T.cur] !== d) return;
+      d.file = '';
+      asked = null;
+      retry = performance.now() + 1000;
+    },
+  );
+}
+/** every tick: the song that's wanted is the one you hear, and the other fades and stops, whatever order they loaded in */
+function settle(a: AudioContext) {
+  if (!T) return;
+  const now = performance.now(),
+    cur = T.decks[T.cur],
+    old = T.decks[T.cur ? 0 : 1],
+    late = asked != null && now - asked > LATE * 1000;
+  if (asked == null && !cur.el.paused && cur.g.gain.value < 0.98) cur.g.gain.setTargetAtTime(1, a.currentTime, FADE / 3);
+  /* (the old song plays on until the new one starts, but never for long: silence is better than the wrong song) */
+  if (old.file && (fading || (asked == null ? !cur.el.paused : late))) {
+    fading ||= now;
+    old.g.gain.setTargetAtTime(0, a.currentTime, FADE / 3);
+    /* (let go of its file as well: a browser only keeps a few open at once, and the next song needs one) */
+    if (now - fading > FADE * 1000 + 400) drop(old);
+  }
+  if (late) start(cur, cur.file, a);
+}
+function drop(d: Deck) {
+  d.n = (d.n ?? 0) + 1;
+  d.file = '';
+  d.el.pause();
+  d.el.removeAttribute('data-file');
+  d.el.removeAttribute('src');
+  d.el.load();
 }

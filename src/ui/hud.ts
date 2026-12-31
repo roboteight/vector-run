@@ -1,5 +1,6 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
+import { sectorName } from '../game/endless';
 import { shieldCol } from '../render/shields';
 import { trainLeft } from '../game/train';
 import { engineBare } from '../game/trainShape';
@@ -58,7 +59,7 @@ function shipLeft() {
   return c.ph === 'crash' ? ' · Carrier going down' : '';
 }
 export function hud() {
-  hs('sec', G.sector, (v) => (el.sector.textContent = `Sector ${v}`));
+  hs('sec', sectorName(), (v) => (el.sector.textContent = v));
   hs('sc', G.score, (v) => (el.score.textContent = v.toLocaleString()));
   hs('cb', G.combo, (v) => (el.combo.textContent = v > 1 ? `×${v}` : ''));
   hs(

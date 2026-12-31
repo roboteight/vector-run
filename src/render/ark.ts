@@ -83,9 +83,14 @@ const STARS = Array.from({ length: 260 }, (_, i) => {
   /** the world below: which way it is, how far down, and how much of the sky it fills */
   WORLD = { brg: 0.5, up: -0.98, r: 0.92 };
 const away = (brg: number, up: number, R: number): V3 => cs(C.x + Math.sin(brg) * Math.cos(up) * R, C.y + Math.sin(up) * R, C.z + Math.cos(brg) * Math.cos(up) * R);
+const gone = () => (G.L.pas ? Math.min(1, Math.max(0, G.z / G.L.len)) ** 0.7 : 0);
 /** a point on the world's face: rho from its middle (0) to its rim (1), round it by a */
 function onWorld(rho: number, a: number, R: number): V3 {
-  const { brg, up, r } = WORLD,
+  /* (flying to another world, the one you left shrinks away below and behind) */
+  const away = gone(),
+    brg = WORLD.brg,
+    up = WORLD.up + 0.34 * away,
+    r = WORLD.r * (1 - 0.62 * away),
     g = Math.asin(Math.sin(r) * rho),
     [s, c] = [Math.sin(g), Math.cos(g)],
     /* the middle's direction, and two at right angles to it */
@@ -106,9 +111,28 @@ export function heavens(p: Pen, k = 1, w = k) {
   k = w;
   const rim = ring(1),
     band = [1, 0.985, 0.95, 0.86, 0.7, 0].map(ring),
-    cols = ['#4b7be0', '#24479c', '#122a66', '#0a1a45', '#071232'];
+    /* (whose world it is: ours, or on the later flights the desert asteroid's or the ice moon's) */
+    ice = G.L.pas && G.L.pas.to !== 'dunes',
+    sand = G.L.pas?.to === 'moon',
+    bone = G.L.pas?.to === 'home',
+    pale = sand ? '#ffe0a8' : '#e2dfff',
+    cols = bone ? ['#a58fc4', '#7d6a86', '#57485f', '#382e3e', '#241c28'] : sand ? ['#d9a45c', '#a8743a', '#7a5128', '#54371c', '#382413'] : ice ? ['#b7b2ff', '#8580d8', '#5e58b0', '#403b86', '#2b2762'] : ['#4b7be0', '#24479c', '#122a66', '#0a1a45', '#071232'];
   for (let j = 0; j < 5; j++) for (let i = 0; i < N; i++) p.poly([band[j][i], band[j][i + 1], band[j + 1][i + 1], band[j + 1][i]], cols[j], k);
-  for (let i = 0; i < N; i++) p.line(rim[i], rim[i + 1], '#a9c4ff', 0.9 * k);
+  for (let i = 0; i < N; i++) p.line(rim[i], rim[i + 1], ice ? pale : '#a9c4ff', 0.9 * k);
+  if (ice) {
+    /* (craters, and no lights at all) */
+    for (let i = 0; i < 16; i++) {
+      const h = (n: number) => Math.abs(Math.sin((i + 1) * n) * 9137.7) % 1,
+        q = 0.03 + h(5.1) * 0.07,
+        a = h(7.1) * 6.283,
+        rho = 0.15 + h(3.3) * 0.72;
+      for (let j = 0; j < 9; j++) {
+        const e = (g: number) => onWorld(rho + Math.cos(g) * q, a + (Math.sin(g) * q) / rho, R - 4);
+        p.line(e((j / 9) * 6.283), e(((j + 1) / 9) * 6.283), pale, 0.5 * k);
+      }
+    }
+    return;
+  }
   /* lines of cities, and coasts */
   for (let i = 0; i < 90; i++) {
     const h = (n: number) => Math.abs(Math.sin((i + 1) * n) * 9137.7) % 1,
@@ -177,6 +201,7 @@ export function drawNightBoss(b: Boss, fade: number) {
     has = (i: number) => !b.segs[i]?.gone;
   m.size = NK;
   drawNightfall(m, b.t, { open: b.jw ?? 1, charge: b.lz === 'aim' ? Math.min(1, (b.lzT ?? 0) / 2.2) : b.lz === 'fire' ? 1 : b.hot ? 0.4 : 0, fine: 1, has, lit: (i) => (b.segs[i]?.hit ?? 0) > 0 });
+  m.heart();
   m.paint();
   levBeam(b, fade, nightLens(), -1, 4.2);
 }
@@ -192,6 +217,7 @@ export function drawMatronBoss(b: Boss, fade: number) {
     has: (i) => !b.segs[i]?.gone,
     lit: (i) => (b.segs[i]?.hit ?? 0) > 0,
   });
+  m.heart();
   m.paint();
   levBeam(b, fade, throat(), -1, 2.6);
 }

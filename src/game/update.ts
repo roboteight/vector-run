@@ -1,12 +1,23 @@
 /* One simulation step. dt is game time (scaled by the speed option); rdt is real time. */
+import { arrive as arriveBy, legTo } from './arriveFilm';
+import { stepWarm } from './warm';
+import { keepGoals, mark, sayGoals } from './goals';
+import { keepTally, stepTally } from './tally';
 import { bayAt, DASH, doorsAt, isArkIn } from '../level/orbit';
-import { isFlier, isPlane, pickPlane } from './fliers';
+import { cameo, isFlier, isPlane, pickPlane } from './fliers';
 import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
 import { arrive, arrived, stepOrb } from './orb';
 import { krakenReady, stepKrak } from './krakenPass';
+import { hint } from '../ui/hints';
+import { caveRush, caveWay, stepCaves } from './caveIce';
+import { stepArches } from './iceArch';
+import { stepArrivals } from './arrivals';
+import { landed, passWay, runOn, stepPassage } from './passage';
 import { stepWidow, widowReady } from './widowFar';
 import { stepWreck } from './carrierWreck';
+import { stepChase } from './hiveCity';
+import { stepWorm, wormReady } from './worm';
 import { rush, stepFlee } from './flee';
 import { BORDER } from './bossShape';
 import { keysFly } from './fly';
@@ -19,14 +30,16 @@ import type { Enemy, Secret, V2, Wave } from '../types';
 import { $, announce } from '../dom';
 import { crunch, tone } from '../audio/sfx';
 import { seaAt } from './sea';
-import { openSky, biomeAt, canFree, dX, ease, FD, floorAt, hopAt, LC, X, Y } from '../level/track';
+import { burrows, dune } from '../level/dunes';
+import { isPipe, openSky, biomeAt, canFree, dX, ease, FD, floorAt, groundAt, hopAt, LC, X, Y } from '../level/track';
 import { cs, toScr } from '../render/camera';
 import { boom, popText, stepFx } from '../render/fx';
 import { P, S } from '../settings';
 import { aimX, aimY, G, inp, mode } from '../state';
 import { bossStep, sectorWon, startBoss } from './boss';
 import { fire, foeAt, target, HEAD_HP, hurt, kill, landBolt, live, makePu, rate, rolling, ROLL_OUT, ROLL_T, shoot } from './combat';
-import { devParam, saveCp, gear } from './run';
+import { devParam, enter, saveCp, sectorCp, gear } from './run';
+import { sectorName } from './endless';
 import { CODES } from './cheats';
 import { stepHelp } from './help';
 import { stepTour } from './tour';
@@ -132,7 +145,7 @@ function fillIn(dt: number) {
     end = c ? c.s.c0 + c.s.len - 25 : G.L.len - 60,
     list = c ? c.s.waves : G.L.waves;
   if ((fillT -= dt) > 0) return;
-  if (G.boss || G.flee || G.cv || G.orb || G.kr || G.enter || G.rise || G.dive || (G.train && G.train.ph !== 'dead') || overFleet({ z: G.z, type: 'grub', offs: [] })) return;
+  if (G.boss || G.flee || ((G.L.moon || G.L.hive) && (!!G.wid || G.z > G.L.len - G.v * 14)) || G.cv || G.orb || G.kr || (G.wrm && G.wrm.kind !== 'ridge') || (G.L.worms && G.z > G.L.len - G.v * 13) || G.enter || G.rise || G.dive || (G.train && G.train.ph !== 'dead') || overFleet({ z: G.z, type: 'grub', offs: [] })) return;
   if (crowd() > 1 || G.en.some((e) => !e.gone && !e.dk && e.type === 'raider' && e.z < G.z + 6)) return;
   for (let i = c ? c.wi : G.wi; i < list.length && list[i].z < G.z + SPAWN + G.v * 0.8; i++) if (list[i].type !== 'pu') return;
   /* (clear of buildings, forcefields and forks, as the level's own waves are) */
@@ -157,8 +170,16 @@ function fillIn(dt: number) {
       : n > 1 && openSky(z) && k % 3 === 2 && G.wid?.b.kind !== 'leviathan'
         ? { z, type: 'raider', offs: [[-4, 2.5], [4, 3.5]], hd: true, boss: 1 }
         : k % 3 === 1
-          ? { z, type: 'wisp', offs: row(2, 6) }
-          : { z, type: 'grub', offs: row(3, 4.5) },
+          ? G.L.hive ? { z, type: 'brood', offs: [[k % 2 ? 13 : -13, 0]] } : { z, type: 'wisp', offs: G.L.worms ? burrows(k, b === 'cave') : row(2, 6) }
+          : G.L.cav
+            ? biomeAt(z) === 'grot' ? { z, type: 'frostfang', offs: row(2, 14, 0) } : { z, type: 'creeper', offs: [[k % 2 ? 4 : -4, 0]] }
+          : G.L.hive
+            ? { z, type: 'stalker', offs: [[k % 2 ? 9 : -9, 0]] }
+          : G.L.moon
+            ? { z, type: 'frostfang', offs: row(2, 14, 0) }
+          : G.L.worms
+            ? { z, type: 'skiff', offs: row(2, 14, 0) }
+            : { z, type: 'grub', offs: row(3, 4.5) },
   );
   fillT = 1.2;
 }
@@ -232,13 +253,15 @@ export function spawnWave(w: Wave) {
     const st = Math.random() * 6,
       sq = w.to ? { left: w.offs.length } : undefined,
       /* one raid a sector, where no carrier comes, loops wide round you with your squadron after it */
-      dog = loops(w),
+      dog = loops(w) && !G.L.worms && !G.L.moon && !G.L.hive,
       /* most other raids come at you head-on, from far down the track; the rest up from behind */
       head = w.type === 'raider' && headOn(w);
+    /* (between worlds, never more than two fighters at once: there's plenty else to see) */
+    if (G.L.pas && (w.type === 'raider' || w.type === 'shard') && G.en.filter((e) => !e.gone && (e.type === 'raider' || e.type === 'shard')).length + w.offs.length > 2) return;
     const pack = w.mini ? { n: w.offs.length, left: w.offs.length } : null;
     w.offs.forEach((o, i) => {
       /* (now and then one of a flight of raiders is something else) */
-      const type = w.type === 'raider' && !w.boss ? pickPlane('raider', true) : w.type;
+      const type = w.type === 'raider' && !G.L.pas && (!w.boss || G.L.worms || G.L.moon || G.L.hive) ? pickPlane('raider', true) : w.type;
       G.en.push({
         type,
         z: w.z + (w.dz ? w.dz[i] : w.type === 'imp' ? i * 7 : 0),
@@ -264,15 +287,20 @@ export function spawnWave(w: Wave) {
         /* rays cross from the side they start on; jellies rise from below */
         ...(w.type === 'manta' ? { side: -o[0], ox: o[0] * 34, bx: o[0] * 34 } : {}),
         ...(w.type === 'jelly' ? { oy: o[1] - 12 } : {}),
+        /* (Burrowers lie still in the sand, a few metres one from the next, and fire one after another) */
+        ...(w.type === 'wisp' && G.L.worms ? { nest: 0, hold: 0, hp: 1, z: w.z + i * 8, fire: 0.25 + i * 0.45 } : {}),
+        /* (creepers hang from the roof of a tunnel, or from the tip of an icicle in a cavern) */
+        ...(w.type === 'creeper' ? { oy: biomeAt(w.z) === 'grot' ? 12 : 1.5, by: 0, fire: 0.6 + Math.random() } : {}),
         /* enemy fighters come up from behind you and pull ahead into a loose line abreast */
         ...(w.type === 'raider'
           ? head
-            ? { z: G.z + 260 + i * 14, hold: 27 + i * 6, head: 1 as const }
+            ? { z: G.z + 260 + i * 14, hold: (G.L.pas ? 46 : 27) + i * 6, head: 1 as const }
             : { z: G.z - 22 - i * 9, hold: 27 + i * 6 }
           : {}),
         /* (strung out round the loop a second apart, so they come past one after another) */
         ...(dog ? { dog: 1 as const, t: 0, ph: st + i * 1.1 } : {}),
         /* (Wardens hold the track together, then dive at you one by one) */
+        ...cameo(type),
         ...(pack ? { wd: { i, pack }, t: i * 1.7, hold: 54 + (i % 2) * 5 } : {}),
         life: 0,
         hit: 0,
@@ -439,6 +467,11 @@ function moveEnemies(dt0: number, on: boolean) {
     e.hit = Math.max(0, e.hit - dt);
     /* lost its nerve: fighters break off and climb away, the rest make off down the track */
     const away = nerve(e);
+    /* (in space, with rocks to steer round and the carrier to keep in sight, nothing sits in front of you for long) */
+    if (G.L.pas && !away && !e.esc && e.type !== 'pu' && !e.ap && e.hp > 0 && e.z - G.z < 85) {
+      e.near = (e.near ?? 0) + dt;
+      if (e.near > (e.type === 'raider' ? 8 : 5)) breakOff(e);
+    }
     if (away && !e.gv && !e.ap && !e.esc) {
       if (isFlier(e.type) || (e.type === 'drone' && e.life > 1)) breakOff(e);
       else flee(e, dt);
@@ -609,6 +642,30 @@ function moveEnemies(dt0: number, on: boolean) {
       e.ox = e.bx + e.side! * 68 * p;
       e.oy = e.by + Math.sin(Math.PI * Math.min(1, p)) * 4 + Math.sin(e.t * 4.5) * 0.3;
       if (p >= 1.2) e.gone = 1;
+    } else if (e.nest != null) {
+      /* dug in: it springs open as you come near, and stays exactly where it is */
+      e.nest = Math.min(1, e.nest + (e.z - G.z < 175 ? dt * 2.4 : 0));
+      e.oy = groundAt(e.z) + (biomeAt(e.z) === 'field' ? dune(e.ox, e.z) : 0) + 2.4;
+    } else if (e.type === 'creeper') {
+      const left = e.z - G.z;
+      if (e.crp == null) {
+        /* (it looks round at you, then lets go) */
+        if (on && left < G.v * 1.45) {
+          e.crp = 0;
+          tone(1500, 500, 0.25, 'sawtooth', 0.04);
+          hint('creeper', 'Creepers drop from the roof as you pass under. Shoot them, or roll clear.', 'Creepers drop from the roof as you pass under. Shoot them, or roll clear.', () => false);
+        }
+      } else {
+        /* dropping, it comes for you, then holds its line for the last of the way, so a late roll gets you clear */
+        e.crp += dt;
+        const k = Math.min(1, e.crp / 0.45);
+        e.z += (G.v - 36) * k * dt;
+        if (left > 15) {
+          const q = Math.min(1, dt * 2.8 * k);
+          e.ox += ((G.off || 0) - e.ox) * q;
+          e.oy += ((G.lift || 0) - 1.5 - e.oy) * q;
+        }
+      }
     } else if (e.type === 'jelly') {
       /* lantern jellies rise from below, then pulse and drift */
       if (e.z < G.z + e.hold) {
@@ -683,7 +740,7 @@ function moveEnemies(dt0: number, on: boolean) {
       }
     }
     const d = e.z - G.z;
-    if (on && !away && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && !e.wd && !e.idx && !e.sub) {
+    if (on && !away && !e.ap && !e.gv && d > 18 && d < 150 && e.life < stay(e) && e.type !== 'pu' && e.type !== 'imp' && e.crp == null && (e.nest ?? 1) >= 1 && !e.wd && !e.idx && !e.sub) {
       e.fire -= dt;
       if (e.fire <= 0) {
         if (isPlane(e.type)) {
@@ -776,8 +833,13 @@ function checkpoints() {
       f.hit = 1;
       G.cp = {
         seed: G.seed,
+        lay: G.L.seed,
         sector: G.sector,
         ...gear(),
+        ...(L.pas ? { pas: L.pas.to } : {}),
+        tly: keepTally(),
+        pace: G.tr?.pace,
+        gl: keepGoals(),
         z: f.z,
         n: f.n,
         of: L.nflags,
@@ -822,6 +884,8 @@ export function leanable(): { side: number } | null {
   if (s) return { side: s.side };
   const r = slideNow();
   if (r) return { side: -r.s };
+  const m = caveWay() ?? passWay();
+  if (m) return { side: -Math.sign(m.x) || 1 };
   return G.L.forks.some((f) => !f.v && !f.s && f.zc - G.z > -2 && f.zc - G.z < 160) ? { side: 0 } : null;
 }
 /** which way to lean: only while a hidden path is coming up, toward the side you're steering (arrow keys or
@@ -830,7 +894,7 @@ function leanWant() {
   if (mode !== 'play' || G.boss || G.cave) return 0;
   const s = G.L.secrets.find((s) => !s.done && s.z - G.z > -4 && s.z - G.z < 140);
   /* (a rockslide: over to whichever side you steer, all the way) */
-  if (!s) return slideNow() ? steerSide() : 0;
+  if (!s) return slideNow() || caveWay() || passWay() ? steerSide() : 0;
   /* gently at first, then fully as the wall comes up */
   /* (more from the start in VR, where a slight drift is hard to notice) */
   const lo = vr.on ? 0.65 : 0.35,
@@ -903,13 +967,15 @@ function secrets(on: boolean, dt: number) {
       const where =
           s.surf === 'canyon'
             ? `Cracked rock, ${side} wall.`
-            : ['field', 'lake', 'city', 'road'].includes(s.surf)
+            : isPipe(s)
+              ? `A giant open pipe, in the water on the ${side}.`
+            : ['field', 'city', 'road'].includes(s.surf)
               ? `Cracked windows in the building on the ${side}.`
               : s.surf === 'tube'
                 ? `A cracked hatch, ${side} wall.`
                 : `Cracked windows, ${side} wall.`,
         what = s.skip === 'warden' ? 'the Wardens' : 'an ambush';
-      radio('base', 'Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to break in and skip ${what}.`);
+      radio('base', 'Base to Guard Vector One, a hidden path has been found ahead.', `${where} Aim ${side} to ${isPipe(s) ? 'fly in' : 'break in'} and skip ${what}.`);
     }
     const last = G.z >= s.z - 4;
     if (last || G.z >= s.z - diveRoom()) {
@@ -939,13 +1005,16 @@ function enterCave(s: Secret) {
   const rock = s.surf === 'canyon',
     what = s.skip === 'warden' ? 'the Wardens' : 'the ambush';
   G.enter = { t: 0, side: s.side, rock };
-  popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : 'Going underground!', rock ? ECOL.pu : GUN, 1.8);
+  popText(W / 2, H * 0.22, rock ? 'Secret tunnel!' : isPipe(s) ? 'Into the pipe!' : 'Going underground!', rock ? ECOL.pu : GUN, 1.8);
   announce(
     rock
       ? `You smashed through the rock into a secret tunnel. Fight your way through; it comes out past ${what}.`
+      : isPipe(s)
+        ? `You flew into the giant pipe. It runs down under the water. Fight your way through; it comes out past ${what}.`
       : `You smashed through the wall into a building. Its floor ramps down into a tunnel underground. Fight your way through; it comes out past ${what}.`,
   );
   T.secret();
+  mark('secret');
 }
 /** out the other side: back on the main track further down, with a bonus and a special weapon just ahead */
 function exitCave() {
@@ -1068,7 +1137,7 @@ export function update(dt: number, rdt: number) {
       const to = !G.flee && G.z < bayAt(G.sector) ? DASH : 1;
       G.ease = (G.ease ?? 1) + (to - (G.ease ?? 1)) * Math.min(1, dt * 1.4);
     }
-    G.z += G.v * (G.ease ?? 1) * rush() * dt;
+    G.z += G.v * (G.ease ?? 1) * rush() * caveRush() * dt;
   }
   if (G.flee && stepFlee(rdt)) {
     G.flee = null;
@@ -1078,6 +1147,8 @@ export function update(dt: number, rdt: number) {
     $('#hud').style.opacity = '';
     return;
   }
+  /* (the film of the Ark's end has begun: nothing else happens this step) */
+  if (G.cut) return;
   if (!air && !G.boss) lost();
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
@@ -1116,7 +1187,7 @@ export function update(dt: number, rdt: number) {
       /* in a dogfight a shot can come from any side: it hits you if it passes close, wherever you are */
       if (airHit(b, on)) b.gone = 1;
     } else if (b.z <= G.z + 0.6) {
-      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0) - (G.flo?.[1] ?? 0)) < (b.fan ? 5.5 : 3.2)) hurt();
+      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0) - (G.flo?.[1] ?? 0)) < (b.fan || b.ice === 1 ? 5.5 : 3.2)) hurt();
       b.gone = 1;
     }
   }
@@ -1130,6 +1201,8 @@ export function update(dt: number, rdt: number) {
     }
   }
   G.bo = G.bo.filter((b) => !b.done);
+  stepTally(dt);
+  sayGoals(dt, on);
   G.en = G.en.filter((e) => !e.gone);
   G.bul = G.bul.filter((b) => !b.gone);
   stepFx(rdt);
@@ -1193,6 +1266,7 @@ export function update(dt: number, rdt: number) {
   G.inv = Math.max(0, G.inv - dt);
   G.hurt = Math.max(0, G.hurt - rdt);
   G.shake = Math.max(0, G.shake - rdt);
+  stepWarm(rdt);
   G.rec = G.rec.map((r) => Math.max(0, r - rdt * 7)) as [number, number];
   G.ct -= dt;
   if (G.ct <= 0) G.combo = 0;
@@ -1218,6 +1292,24 @@ export function update(dt: number, rdt: number) {
   if (G.orb || !air) stepOrb(dt, on);
   stepKrak(dt, on);
   stepWidow(dt, on);
+  stepArrivals(on);
+  stepPassage(dt, on);
+  /* (down on the ice moon: there it is, getting away) */
+  if (G.L.moon && !G.boss) runOn(8);
+  /* (the far end of a flight between worlds: straight down into the sector it leads to) */
+  if (landed()) {
+    sectorCp(G.sector, true);
+    enter();
+    G.afk = 1;
+    popText(W / 2, H * 0.22, sectorName(), ECOL.pu, 2);
+    announce(`${sectorName()}.`);
+    if (!G.endless) arriveBy(legTo(G.sector));
+    return;
+  }
+  if (!air) stepArches(dt, on);
+  if (!air) stepCaves(dt, on);
+  stepWorm(dt, on);
+  if (!air) stepChase(dt, on);
   if (!air) stepWreck(dt);
   if (!air) stepArtillery(dt, on);
   stepTowers(dt, rdt, on);
@@ -1251,7 +1343,7 @@ export function update(dt: number, rdt: number) {
       const zb = biomeAt(G.z + 20);
       if (zb !== G.zb) {
         if (G.zb && !G.boss) {
-          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : zb === 'tube' && isArkIn(G.sector) ? 'Service shaft' : BIOME[zb];
+          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : zb === 'tube' && G.cave && isPipe(G.cave.s) ? 'Undersea pipe' : zb === 'tube' && isArkIn(G.sector) ? 'Service shaft' : zb === 'cave' && G.L.bore ? 'The worm’s tunnel' : zb === 'cave' && G.L.cav ? 'Ice tunnel' : zb === 'grot' && G.L.cav && G.z / G.v > 90 ? 'The frozen lake' : zb === 'field' && G.L.hive ? 'Hive city' : zb === 'field' && G.L.moon ? 'Frozen moon' : zb === 'space' && G.L.pas ? 'Deep space' : BIOME[zb];
           popText(W / 2, 96, place, P()[0]);
           announce(`Entering ${place}.`);
         }
@@ -1260,19 +1352,19 @@ export function update(dt: number, rdt: number) {
     }
     /* checkpoints and the boss wait while you are off the main track in a secret tunnel */
     /* (Dogfight mode has none: your place in the main game stays as it was) */
-    if (!G.cave && !air && !G.dfOnly) checkpoints();
+    if (!G.cave && !air && !G.dfOnly && !G.endless) checkpoints();
     /* a boss never turns up while you're climbing over something or about to meet a building or forcefield: it
        waits until you're clear */
     const clear = !air && !G.clFor && Math.abs(G.lift || 0) < 1 && !obstacleNear();
     if (clear && !G.boss && !G.cave && !G.dfOnly && G.L.mid && !G.midDone && G.z >= G.L.mid.z && G.z < G.L.mid.end) startBoss(true);
     if (G.dfOnly && !air && G.z >= G.L.len) railAgain();
-    if (clear && !G.boss && !G.flee && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
+    if (clear && !G.L.pas && !G.boss && !G.flee && !G.cave && G.z >= G.L.len && (!G.train || G.train.ph === 'dead')) {
       G.train = null;
       /* (the Gyre rolls in first, and is fought from where it stops) */
       /* (and the Kraken is there already, closing up as you reach it) */
       const kind = BORDER[(G.sector - 1) % BORDER.length],
-        ball = kind === 'kraken' ? krakenReady() : kind === 'widow' || kind === 'ironclad' || kind === 'bastion' || kind === 'leviathan' ? widowReady() : arrived();
-      if (kind === 'kraken') ball && startBoss(false, ball);
+        ball = kind === 'devourer' ? wormReady() : kind === 'kraken' ? krakenReady() : kind === 'widow' || kind === 'maw' || kind === 'reaper' || kind === 'hydra' || kind === 'vesper' || kind === 'stormcrow' || kind === 'ironclad' || kind === 'icebreaker' || kind === 'whiteout' || kind === 'hivequeen' || kind === 'bastion' || kind === 'leviathan' ? widowReady() : arrived();
+      if (kind === 'kraken' || kind === 'devourer') ball && startBoss(false, ball);
       else if (kind !== 'gyre' || ball) startBoss(false, ball);
       else if (!G.orb) arrive();
     }
