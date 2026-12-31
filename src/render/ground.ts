@@ -184,7 +184,7 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
     }
     flash(t, [0, 0.5, -3.5], e.gv!.mf ?? 0, 1.8);
   },
-  /* the robot dog (once the War Machine's own shape, now the size of a small tank): an armoured hull slung on four legs whose knees bend back */
+  /* the Buzz Hound (once the War Machine's own shape, now the size of a small tank): an armoured hull slung on four legs whose knees bend back */
   hound(m, t, e, col, fine) {
     const g = e.gv!,
       trim = pale(col),
@@ -193,7 +193,7 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
       still = g.pn != null && g.pn > 0.45,
       a0 = e.t * (S.calm ? 6 : 13),
       /* (its back rises and falls as it runs, and sinks as it crouches) */
-      y = 4.1 + (still ? 0 : Math.sin(a0 * 2) * 0.14) - down * 1.2,
+      y = 4.1 + (still ? 0 : Math.sin(a0 * 2) * 0.06) - down * 1.2,
       k = kit(m, 1.45, 3.4, -3.4),
       B = (p: V3): V3 => [p[0], p[1] + y, p[2]];
     /* the hull: a deep chest, a narrower waist, and haunches */
@@ -213,12 +213,15 @@ const DRAW: Record<GroundType, (m: Solid, t: Solid, e: Enemy, col: string, fine:
     m.face([B([-0.66, 0.75, 5.36]), B([0.66, 0.75, 5.36]), B([0.6, 1.12, 5.14]), B([-0.6, 1.12, 5.14])], B([0, 0.9, 4]), GLASS, { dark: 0.7, lit: 0.3, bias: 2.2 });
     if (g.pn != null) m.glow(B([0, 0.95, 5.5]), 1.6, '#ff4a5e', 0.8, 3);
     for (const s of [-1, 1]) m.tube(B([s * 0.45, 1.4, 4.2]), B([s * 0.62, 2.25, 3.7]), 0.2, 0.03, 5, trim, { bias: 1 });
-    /* the legs: thigh, shin and paw, two and two as it runs; stretched out as it jumps */
+    /* the legs: thigh, shin and paw. It trots like a real four-legged robot (from Chris): opposite corners step together, each paw planted and pushed
+       straight back, then picked up smartly and swung forward, while its back stays level; stretched out as it jumps */
     for (const z of [2.25, -2.3])
       for (const s of [-1, 1]) {
-        const ph = a0 + (z > 0 ? 0 : 2.4) + (s > 0 ? 0 : 0.7),
+        const ph = (((a0 / TAU + (z * s > 0 ? 0 : 0.5)) % 1) + 1) % 1,
+          sw = Math.max(0, (ph - 0.54) / 0.46),
+          go = ph < 0.54 ? 1 - (ph / 0.54) * 2 : sw * sw * (3 - 2 * sw) * 2 - 1,
           h: V3 = [s * 1.6, y - 0.1, z],
-          f: V3 = air ? [s * 1.7, y - 1.7, z + (z > 0 ? 2.6 : -2.6)] : still ? [s * (1.75 + down * 0.35), 0.28, z + (z > 0 ? 0.7 : -0.3)] : [s * 1.7, 0.28 + Math.max(0, Math.sin(ph)) * 1.2, z + Math.cos(ph) * 1.75],
+          f: V3 = air ? [s * 1.7, y - 1.7, z + (z > 0 ? 2.6 : -2.6)] : still ? [s * (1.75 + down * 0.35), 0.28, z + (z > 0 ? 0.7 : -0.3)] : [s * 1.7, 0.28 + Math.sin(sw * Math.PI) * 1.05, z - 0.2 + go * 1.5],
           dy = f[1] - h[1],
           dz = f[2] - h[2],
           L = Math.min(4.25, Math.hypot(dy, dz)),

@@ -18,7 +18,7 @@ const NAMES: Partial<Record<Enemy['type'], string>> = {
   grub: 'horned crystal', creeper: 'roof creeper', wisp: 'spike mine', imp: 'dart ship', orb: 'spiked hulk', worm: 'neon worm',
   dragon: 'dragon', eel: 'giant eel', jelly: 'lantern jelly', manta: 'glider ray', raider: 'raider fighter', drone: 'screamer', kami: 'jumper',
   lifter: 'broodlifter', hornet: 'stinger', vortex: 'vortex', rook: 'rook', sandwasp: 'sand wasp', carrion: 'carrion ray', frostmoth: 'frost moth',
-  shard: 'shard', jeep: 'gun jeep', apc: 'troop carrier', tank: 'light tank', heavy: 'heavy tank', truck: 'supply truck', hound: 'robot dog',
+  shard: 'shard', jeep: 'gun jeep', apc: 'troop carrier', tank: 'light tank', heavy: 'heavy tank', truck: 'supply truck', hound: 'Buzz Hound',
   stalker: 'stalker', crestguard: 'crestguard', spitter: 'spitter', lamprey: 'lamprey', brood: 'brood pod', skiff: 'dune skiff', trike: 'scorpion trike', barge: 'dune barge', frostfang: 'frost fang', icecrawler: 'glacier crawler', wavebike: 'wave bike',
   gunboat: 'gunboat', hovercraft: 'hovercraft', hydrofoil: 'hydrofoil', skimmer: 'skimmer', sub: 'attack sub', corvette: 'missile corvette',
   destroyer: 'destroyer', mount: 'fortress gun',

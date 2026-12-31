@@ -2,7 +2,7 @@
    lit organs, skin stretched between spars, tendons where a machine would have pistons. This file has the parts they share and the
    ones that walk; render/xenoCraft.ts has the ones that drive, fly and burrow. Each is drawn in its model's own units, facing +z,
    standing on y 0; XENO gives the metres to each. */
-import { footAt, hand, RIDE, STING } from '../game/hiveQueenShape';
+import { footAt, hand, RIDE, shoulder, STING } from '../game/hiveQueenShape';
 import type { V3 } from '../types';
 import { bone, curve, spike } from './matriarch';
 import { hoop, lathe, pipe } from './mothership';
@@ -56,6 +56,55 @@ export function claws(m: Solid, c: V3, n: number, len: number, spread: number, P
     spike(s, k, [Math.sin(a) * len * 1.05, -len * 0.14, Math.cos(a) * len], len * 0.1, P.l, 4);
   }
 }
+/** long fingers (or toes): plain round tubes, the same thickness all along, gently bent, with rounded ends (the Hive Queen's, from Chris: no points).
+    curl: how far each one bends down along its length; thumb: one more, set apart on this side; d: which way they point (a foot's, out from her body);
+    heel: a short one behind */
+function fingers(m: Solid, c: V3, n: number, len: number, spread: number, curl: (i: number) => number, P: Pal, thumb = 0, d: V3 = [0, -0.12, 1], heel = 0) {
+  const r = len * 0.058,
+    s = on(m, c, d),
+    /* (one skin over the whole finger, rather than a tube with ends for every joint: she has forty-two of them) */
+    N = thumb && len > 2 ? 5 : 4,
+    S = thumb && len > 2 ? 8 : 6,
+    one = (a: number, long: number, x: number, cu: number) => {
+      let q: V3 = [x, 0, len * 0.04],
+        b = 0.34;
+      const l = long / N,
+        fwd = (e: number): V3 => [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)],
+        /* a ring round the finger, square to the way it points there */
+        ring = (at: V3, e: number, R: number) =>
+          Array.from({ length: S }, (_, k): V3 => {
+            const t = (k / S) * TAU,
+              u = Math.cos(t) * R,
+              v = Math.sin(t) * R;
+            return [at[0] + Math.cos(a) * u - Math.sin(a) * Math.sin(e) * v, at[1] + Math.cos(e) * v, at[2] - Math.sin(a) * u - Math.cos(a) * Math.sin(e) * v];
+          }),
+        rows: [V3, V3[]][] = [[q, ring(q, b, r)]];
+      for (let j = 0; j < N; j++) {
+        const e = 0.34 - (j * cu * 2) / (N + 1);
+        q = add(q, fwd(e), l);
+        b = j < N - 1 ? e - cu / (N + 1) : e;
+        rows.push([q, ring(q, b, r)]);
+      }
+      /* (and a rounded end) */
+      const tip = add(q, fwd(b), r * 0.75);
+      rows.push([tip, ring(tip, b, r * 0.55)]);
+      for (let j = 0; j + 1 < rows.length; j++) {
+        const [A, B] = [rows[j], rows[j + 1]],
+          mid = add(A[0], add(B[0], A[0], -1), 0.5);
+        for (let k = 0; k < S; k++) s.face([A[1][k], A[1][(k + 1) % S], B[1][(k + 1) % S], B[1][k]], mid, P.b, { lit: 0.5 });
+      }
+      s.face(rows[rows.length - 1][1], q, P.b, { lit: 0.5 });
+    };
+  /* the palm they grow from */
+  lathe(s, [0, 0, 0], [[-len * 0.12, len * 0.08, len * 0.08], [len * 0.02, len * 0.19, len * 0.12], [len * 0.12, len * 0.15, len * 0.09]], 8, P.a, () => ({ lit: 0.44 }));
+  for (let i = 0; i < n; i++) {
+    const k = n > 1 ? i / (n - 1) - 0.5 : 0;
+    /* (a closed hand's fingers lie side by side) */
+    one(k * spread, len * (1 - Math.abs(k) * 0.24), k * len * (thumb ? 0.42 : 0.3), curl(i));
+  }
+  if (thumb) one(thumb * 1.25, len * 0.62, thumb * len * 0.12, curl(n));
+  if (heel) one(Math.PI, len * 0.6, 0, curl(n));
+}
 /** where a foot is in its stride: planted and pushed back, then lifted forward */
 export function stride(t: number, ph: number, len: number, lift: number): V3 {
   const k = (((t + ph) % 1) + 1) % 1;
@@ -64,7 +113,7 @@ export function stride(t: number, ph: number, len: number, lift: number): V3 {
   return [0, Math.sin(u * Math.PI) * lift, len * (u * 2 - 1)];
 }
 /** a jointed leg from hip to foot: its knee goes toward `bend`, its hock (that far off the ground) behind the foot */
-export function leg(m: Solid, hip: V3, foot: V3, L: [number, number], r: number, bend: V3, P: Pal, o: { hock?: number; back?: number; toes?: number; claw?: number; col?: string; fine?: number } = {}) {
+export function leg(m: Solid, hip: V3, foot: V3, L: [number, number], r: number, bend: V3, P: Pal, o: { hock?: number; back?: number; toes?: number; claw?: number; /** long round fingers for claws: how far they curl, and which side the thumb's on */ curl?: (i: number) => number; thumb?: number; /** a foot: its toes point this way */ out?: V3; col?: string; fine?: number } = {}) {
   const hk = o.hock ?? 0,
     an: V3 = [foot[0], foot[1] + hk, foot[2] - (o.back ?? hk * 0.6)],
     v = add(an, hip, -1),
@@ -87,7 +136,8 @@ export function leg(m: Solid, hip: V3, foot: V3, L: [number, number], r: number,
     const q = r * 1.05;
     pipe(m, [add(hip, pole, -q), add(lerp(knee, hip, 0.12), pole, -q * 1.3), add(lerp(an, knee, 0.2), pole, -q * 0.7)], r * 0.17, P.s);
   }
-  claws(m, foot, o.toes ?? 3, o.claw ?? r * 3, 1.15, P);
+  if (o.curl) fingers(m, foot, o.toes ?? 3, o.claw ?? r * 3, o.out ? 1.5 : 0.3, o.curl, P, o.thumb, o.out, o.out ? 1 : 0);
+  else claws(m, foot, o.toes ?? 3, o.claw ?? r * 3, 1.15, P);
 }
 /** a backbone through some points with the body hung on it: dark hide, its ribs outside, a blade on each joint */
 export function trunk(m: Solid, pts: V3[], R: (k: number) => number, P: Pal, o: { n?: number; ribs?: number; fine?: number; open?: number; blade?: number; flat?: number; lit?: number } = {}) {
@@ -211,6 +261,10 @@ export interface Pose {
   /** (the Whiteout in its fight) how far through a stride it is, which way its hips point from its body, and its shoulder wheels */
   step?: number;
   hips?: number;
+  /** where a place on the ground is, once its body has leaned */
+  flat?: (p: V3) => V3;
+  /** how far its head has dropped with its step, 0 to 1 */
+  nod?: number;
   wheel?: (s: number) => { a: number; w: number };
   torn?: number;
   /** (the Hive Queen in her fight) which way she's walking from the way she faces, how far each great arm is drawn back, how far her crest is
@@ -438,7 +492,13 @@ const queen: Draw = (m, t, o) => {
     for (let i = 0; i < 3; i++) {
       const z = 0.85 - i * 1.35;
       const st = stride(w, (i + (s > 0 ? 0 : 1)) * 0.5, 0.55, 0.7);
-      leg(m, [s * 1.2, y - 0.25, z], add(footAt(s, i), [st[2] * ds, st[1], st[2] * dc]), [4.3, 5.7], 0.36, [s * 0.2, 1, 0], P, { toes: 3, claw: 1.1, fine });
+      /* (from Chris: her feet point out from her body, the way each leg reaches, not all straight ahead) */
+      const ft = footAt(s, i),
+        out: V3 = [ft[0] - s * 1.2, 0, (ft[2] - z) * 0.8],
+        /* (and her toes bend as she walks: they curl under as the foot comes up, one after another, and open again to land) */
+        up = st[1] / 0.7,
+        toes = (j: number) => 0.92 + up * (0.85 - st[2] * 1.1 + 0.25 * Math.sin(j * 1.3));
+      leg(m, [s * 1.2, y - 0.25, z], add(ft, [st[2] * ds, st[1] + 0.62, st[2] * dc]), [4.3, 5.7], 0.36, [s * 0.2, 1, 0], P, { toes: 3, claw: 1.9, curl: toes, out, fine });
     }
   }
   /* what hangs under her */
@@ -449,6 +509,8 @@ const queen: Draw = (m, t, o) => {
     for (let j = 0; j < 4; j++) m.tube(f(j / 4), f((j + 1) / 4), 0.08 - j * 0.014, 0.066 - j * 0.014, 5, i % 2 ? P.b : P.a, { lit: 0.44 });
     m.glow(f(1), 0.32, P.l, 0.4);
   }
+  /* her fists work as she walks: each finger loosens and closes again in turn, in time with her steps */
+  const grip = (s: number) => (j: number) => 1.85 + 0.42 * Math.sin(w * TAU + (s > 0 ? 0 : Math.PI) - j * 0.6);
   /* her trunk: low, and stretched out toward you */
   const T: V3[] = [[0, y + 0.1, 0.4], [0, y + 1.1, 1.4], [0, y + 2.1, 2.6], [0, y + 2.7, 3.7]],
     up = (k: number) => curve(T, k);
@@ -456,12 +518,12 @@ const queen: Draw = (m, t, o) => {
   for (const s of [-1, 1]) {
     /* great arms, then a small pair folded at her chest */
     const gi = s > 0 ? 0 : 1;
-    const sh = add(up(0.78), [s * 0.75, 0, 0]),
+    const sh = add(shoulder(s), [0, br - low * 2.5, 0]),
       hd: V3 = o.boss ? add(hand(s, op, o.lift?.(gi) ?? 0), [0, Math.sin(t * 1.4 + s) * 0.12 - low * 3.4, 0]) : add(hand(s, op, 0), [0, Math.sin(t * 1.4 + s) * 0.15, 0]);
     if (off(gi)) stump(m, sh, add(sh, [s * 0.9, -0.3, 0.5]), 0.24, P);
-    else leg(part(m, gi), sh, hd, [2.2, 2.7], 0.27, [s, 0.7, -0.4], P, { toes: 4, claw: 1.25, fine });
+    else leg(part(m, gi), sh, hd, [3.1, 3.3], 0.29, [s * 0.8, 0.9, -0.5], P, { toes: 4, claw: 2.6, curl: grip(s), thumb: -s, fine });
     if (off(gi + 2)) stump(m, add(up(0.48), [s * 0.6, 0, 0.35]), add(up(0.48), [s * 0.9, -0.2, 0.8]), 0.13, P);
-    else leg(part(m, gi + 2), add(up(0.48), [s * 0.6, 0, 0.35]), [s * (0.6 + op * 0.4), y + 0.6 + Math.sin(t * 2 + s) * 0.1, 4.3], [1.15, 1.5], 0.13, [s, -0.4, 0], P, { toes: 3, claw: 0.55 });
+    else leg(part(m, gi + 2), add(up(0.48), [s * 0.6, 0, 0.35]), [s * (0.6 + op * 0.4), y + 0.6 + Math.sin(t * 2 + s) * 0.1, 4.3], [1.15, 1.5], 0.13, [s, -0.4, 0], P, { toes: 3, claw: 1.2, curl: grip(-s), thumb: -s });
   }
   /* her face: a round boss with a ring of eyes and a ring of teeth, and nothing like a skull */
   const h = on(m, up(1), [Math.sin(t * 0.6) * 0.14, -0.1 + op * 0.1, 1]);

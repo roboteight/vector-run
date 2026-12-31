@@ -1,7 +1,7 @@
 /* The boss viewer's moves: for every boss, the states you can put it in and the attacks you can set off. The poses use the
    same fields the game sets in a fight, so the game's own drawing does the rest. */
 import { S } from '../settings';
-import { turnWheels } from '../game/whiteoutShape';
+import { heft, turnWheels, UP } from '../game/whiteoutShape';
 import { queenAim } from '../game/hiveQueenShape';
 import { newWorm, rear, throatPos } from '../game/wormShape';
 import { X } from '../level/track';
@@ -685,7 +685,15 @@ export const FIGHTS: Record<BossKind, Fight> = {
       b.bzK = 0;
       b.wake = 1;
       turnWheels(b, dt, S.calm);
-      (b.mv ??= [0, 0])[1] += dt * 11;
+    },
+    feet: (s) => {
+      const b = s.b;
+      s.slide = 13 * b.S;
+      (b.mv ??= [0, 0])[1] += s.dt * 13 * s.walk;
+      /* (it leans over the foot it's standing on, and sinks onto it) */
+      const dip = heft(b, S.calm ? 0 : s.walk, 1);
+      b.hgt = UP - dip;
+      b.oy -= dip * b.S;
     },
     attacks: [
       { name: 'Ice boulders', T: 4.2, w: [{ i: [0, 1], n: 2, every: 0.9, at: 0.5, gap: 0.45, sweep: 8 }] },

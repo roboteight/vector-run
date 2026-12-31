@@ -1,6 +1,6 @@
 :root {
   --reticle: image-set(url('/cursors/reticle.png') 1x, url('/cursors/reticle@2x.png') 2x) 20 20, crosshair;
-  --hand: image-set(url('/cursors/hand.png') 1x, url('/cursors/hand@2x.png') 2x) 13 4, pointer;
+  --hand: image-set(url('/cursors/point.png') 1x, url('/cursors/point@2x.png') 2x) 3 3, pointer;
   color-scheme: dark;
   --bg: #0b0203;
   --ink: #ffdcd8;
@@ -780,6 +780,28 @@ button {
 }
 button:hover {
   filter: brightness(1.12);
+}
+/* on the menus, the button you're over lights up (from Chris): an outlined one fills with red, a filled one brightens, and both glow */
+@media (prefers-reduced-motion: no-preference) {
+  #menu :is(#mb button, #mx) {
+    /* (a gradual fade, in and out) */
+    transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
+  }
+}
+@media (hover: hover) {
+  #menu #mb button:hover {
+    background: var(--red);
+    border-color: #ffb0a8;
+    color: #140203;
+    filter: none;
+    box-shadow: 0 0 18px #ff3b3bb0;
+  }
+  #menu #mx:hover,
+  #menu #mb .row.main:first-child button:first-child:hover,
+  #menu #mb .row.picks button:hover,
+  #menu #mb > button:first-child:hover {
+    background: #ff8a80;
+  }
 }
 :focus-visible {
   outline: 3px solid var(--hi);

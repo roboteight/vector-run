@@ -41,6 +41,8 @@ interface Unit {
   boat?: BoatKind;
 }
 const ON_LAND = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'hound', 'train', 'sandtrain', 'fort'];
+/** the ones on wheels, tracks or legs */
+const ROAD = ['jeep', 'apc', 'tank', 'heavy', 'truck', 'hound', 'sledge', 'gjeep', 'gtank', 'gapc', 'gtruck'];
 /** units drawn standing on the floor already, whatever of them is under it */
 const sits = (id: string) => id in XENO && !XENO[id].air;
 /** where the boss stands, down the track */
@@ -59,10 +61,44 @@ interface Shot {
   big: number;
 }
 
+/** hand over a picture as a file */
+function download(blob: Blob | null, name: string) {
+  if (!blob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vector-run-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+/** how fast the auto-orbit goes round, and every card with it */
+export const ORBIT = 0.35;
+/** a palette on something drawn in its own colours: whatever is near its main colour takes the new hue, and its steel, lamps and glass keep theirs */
+const hues = new Map<string, string>();
+function recolour(parts: Part[], own: string, to: string) {
+  const o = { h: 0, s: 0, l: 0 },
+    c = new THREE.Color(),
+    h0 = c.set(own).getHSL(o).h,
+    n = c.set(to).getHSL({ h: 0, s: 0, l: 0 }).h,
+    turn = (x: string) => {
+      const k = own + to + x;
+      let y = hues.get(k);
+      if (y == null) {
+        if (hues.size > 6000) hues.clear();
+        c.set(x).getHSL(o);
+        const d = Math.abs(o.h - h0);
+        hues.set(k, (y = o.s > 0.22 && Math.min(d, 1 - d) < 0.09 ? '#' + c.setHSL(n, o.s, o.l).getHexString() : x));
+      }
+      return y;
+    };
+  for (const p of parts) {
+    p.col = turn(p.col);
+    if (p.fill) p.fill = turn(p.fill);
+  }
+}
 /** the big viewer is drawing: its own camera is set, so nothing drawn in it may bring another */
 export const viewing = { on: false };
 
-export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>, savePic: (id: string, loop: number) => void) {
+export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemies: Record<string, (t: number) => void>, friends: Record<string, (t: number) => void>) {
   const box = $('viewer'),
     bay = $('bay'),
     canvas = $<HTMLCanvasElement>('hg-cv'),
@@ -106,7 +142,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
         col: civCol(id) ?? '#58c8ff',
         draw(t, col) {
           const k = airSize(id),
-            m = new Solid((p) => [p[0] * k, p[1] * k, BZ + p[2] * k]);
+            /* (facing you, like everything else here: they're built facing down the track) */
+            m = new Solid((p) => [-p[0] * k, p[1] * k, BZ - p[2] * k]);
           drawCiv(m, id, col, 2, t * 9, t, regs.get(id));
           m.paint();
         },
@@ -317,7 +354,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     if (unit) {
       show.t += dt;
       if (unit.boat) slip(dt * Math.min(BOATS[unit.boat].v, R * 1.6));
-      else if (set === 'civ' && !unit.air) slip(-dt * 9);
+      /* (whatever drives or runs has the floor going by under it; the Buzz Hound's keeps pace with its paws) */
+      else if ((set === 'civ' && !unit.air) || ROAD.includes(unit.id)) slip(dt * (unit.id === 'hound' ? 11.5 : 9));
       return;
     }
     const b = show.b,
@@ -553,18 +591,20 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
       }
   }
 
-  function paint() {
+  /** draw it (pic: for a saved picture, the model alone on black, this many pixels square) */
+  function paint(pic = 0) {
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
-    const dpr = Math.min(2, devicePixelRatio || 1),
-      w = Math.round(r.width * dpr),
-      h = Math.round(r.height * dpr),
+    const dpr = pic ? pic / 460 : Math.min(2, devicePixelRatio || 1),
+      w = pic || Math.round(r.width * dpr),
+      h = pic || Math.round(r.height * dpr),
+      withYou = beside && !pic,
       /* (it sits in the middle of what the panel leaves free) */
-      free = matchMedia('(max-width: 900px)').matches || body.hidden ? 0 : 344 * dpr,
+      free = pic || matchMedia('(max-width: 900px)').matches || body.hidden ? 0 : 344 * dpr,
       fit = Math.min(1, (w - free) / h),
-      near = close && beside,
+      near = close && withYou,
       look0 = near ? you() : mid,
-      reach = near ? CRAFT_R * 1.15 : beside ? Math.max(R, X0 - you()[0] + CRAFT_R) : R,
+      reach = near ? CRAFT_R * 1.15 : withYou ? Math.max(R, X0 - you()[0] + CRAFT_R) : R,
       dist = ((reach * 1.02) / Math.tan(((FOV / 2) * Math.PI) / 180) / fit) * eye.zoom,
       cy = Math.cos(eye.yaw),
       sy = Math.sin(eye.yaw),
@@ -577,12 +617,13 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     stage!.camera.setViewOffset(w, h, -free / 2, 0, w, h);
     setCam({ x: look0[0] - dist * cp * sy, y, z: look0[2] - dist * cp * cy, cy, sy, cp, sp, yaw: eye.yaw, pitch: -eye.tilt });
     const parts = record(() => {
-      floor();
+      if (!pic) floor();
       const from = rec.parts.length;
       if (!unit) bossDraw();
       else if (!unit.solid3) unit.draw(show.t, pal || unit.col);
-      if (unit ? !unit.air && !unit.solid3 && !unit.boat : !f().air && !f().sea) contact(from);
-      if (beside && unit?.id !== 'craft') drawCraft(you(), 0, show.t);
+      if (unit && pal && set !== 'civ') recolour(rec.parts.slice(from), unit.col, pal);
+      if (!pic && (unit ? !unit.air && !unit.solid3 && !unit.boat : !f().air && !f().sea)) contact(from);
+      if (withYou && unit?.id !== 'craft') drawCraft(you(), 0, show.t);
       if (!unit) fly();
     });
     const next = batch(parts, dpr, mats, face, dots, spare);
@@ -637,8 +678,10 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     pick = $<HTMLSelectElement>('hg-boss'),
     playBtn = $('hg-play'),
     orbit = $<HTMLInputElement>('hg-orbit');
-  /** the names in the group showing */
-  const roll = (): [string, string][] => (set === 'boss' ? BORDER.map((k) => [k, BDEF[k].name]) : LISTS[set].map((u) => [u.id, u.name]));
+  /** the names in the group showing, from A to Z (from Chris; "The" doesn't count) */
+  const az = (n: string) => n.replace(/^The /, '');
+  const roll = (of = set): [string, string][] =>
+    (of === 'boss' ? BORDER.map((k): [string, string] => [k, BDEF[k].name]) : LISTS[of].map((u): [string, string] => [u.id, u.name])).sort((a, b) => az(a[1]).localeCompare(az(b[1]), 'en', { numeric: true }));
   /** a set of keys: real radio buttons */
   function keys(id: string, names: string[], on: number, choose: (i: number) => void, off: (i: number) => boolean = () => false) {
     const at = $(id);
@@ -702,10 +745,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     if (set !== to || !pick.options.length) {
       set = to;
       pick.replaceChildren(...roll().map(([v, n]) => new Option(n, v)));
-      /* (versions, conditions and attacks are for bosses; enemies keep their own colours) */
+      /* (only bosses have versions, conditions and attacks; every other control works on everything) */
       for (const x of bay.querySelectorAll<HTMLElement>('[data-for=boss]')) x.hidden = to !== 'boss';
-      $('hg-dye').hidden = to === 'enemy' || to === 'friend';
-      $('hg-save').hidden = to === 'civ';
     }
     for (const r of document.querySelectorAll<HTMLInputElement>('[name=hg-set]')) r.checked = r.value === String(SETS.indexOf(to));
     if (to === 'boss') {
@@ -778,7 +819,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     remodel();
   });
   const SETS: Set3[] = ['boss', 'enemy', 'friend', 'civ'];
-  keys('hg-set', ['Bosses', 'Enemies', 'Friendly', 'Civilians'], 0, (i) => go(SETS[i], SETS[i] === 'boss' ? kind : LISTS[SETS[i] as 'civ'][0].id));
+  keys('hg-set', ['Bosses', 'Enemies', 'Friendly', 'Civilians'], 0, (i) => go(SETS[i], SETS[i] === 'boss' ? kind : roll(SETS[i])[0][0]));
   pick.addEventListener('change', () => go(set, pick.value));
   const turn = (d: number) => {
     const n = pick.options.length;
@@ -879,7 +920,12 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     { passive: false },
   );
   /* (the civilians have no cards, so no picture to save) */
-  $('hg-save').addEventListener('click', () => savePic(unit?.id ?? kind, unit ? 0 : loop));
+  $('hg-save').addEventListener('click', () => {
+    /* (whatever you're looking at, from where you're looking, in the colour you've picked) */
+    paint(2048);
+    canvas.toBlob((blob) => download(blob, unit?.name ?? BDEF[kind].name), 'image/png');
+    paint();
+  });
   const full = $('hg-full'),
     hint = () => {
       const on = document.fullscreenElement === bay;
@@ -937,7 +983,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     then = now;
     if (seen && !document.hidden && (playing || orbit.checked)) {
       if (playing) pose(dt);
-      if (orbit.checked) eye.yaw = wrap(eye.yaw + dt * 0.35);
+      if (orbit.checked) eye.yaw = wrap(eye.yaw + dt * ORBIT);
       paint();
     }
     requestAnimationFrame(tick);

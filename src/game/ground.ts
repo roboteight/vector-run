@@ -21,16 +21,16 @@ import { floor, GROUND, pose, turretYaw } from './groundShape';
 /** how fast they drive, as a share of your own speed; and how far ahead you first see them */
 const PACE = 0.6,
   JEEP = 0.7,
-  /** a robot dog stops, spins round and crouches this long, this many seconds before you reach it; then it jumps at you */
+  /** a Buzz Hound stops, spins round and crouches this long, this many seconds before you reach it; then it jumps at you */
   SPIN = 0.75,
   POUNCE = 1.9,
   /** and how many seconds its jump takes */
   JUMP = 1.15,
   SEEN = 215,
-  /** (a robot dog starts nearer and runs a little slower, so its jump isn't long in coming) */
+  /** (a Buzz Hound starts nearer and runs a little slower, so its jump isn't long in coming) */
   DOG = 0.55,
   DOG_SEEN = 150;
-/** these jump at you: robot dogs, and the hive's stalkers and lampreys */
+/** these jump at you: Buzz Hounds, and the hive's stalkers and lampreys */
 const HOPS = (t: string) => t === 'hound' || t === 'stalker' || t === 'lamprey';
 const DRIVE = ['field', 'grot', 'hall', 'canyon', 'city'];
 /** how far from the middle they keep, between walls */
@@ -76,7 +76,7 @@ export function spawnGround(w: Wave) {
     radio('copilot', 'Gun jeeps on the road ahead!', 'They will swing their guns round on you as you catch them up. Take them out.');
     tone(300, 420, 0.3, 'sawtooth', 0.05);
   } else if (type === 'hound') {
-    radio('copilot', 'Robot dogs on the road ahead!', 'They’ll turn and jump at us. Shoot them down, or roll clear.');
+    radio('copilot', 'Buzz Hounds on the road ahead!', 'They’ll turn and jump at us. Shoot them down, or roll clear.');
     tone(520, 180, 0.35, 'sawtooth', 0.06);
   } else if (type === 'stalker') {
     if (!G.hvSaid?.stalker) radio('copilot', 'Something on four legs, dead ahead!', 'It’s turning round. It’s going to jump! Shoot it, or roll clear.');
@@ -146,7 +146,7 @@ function stepDrive(e: Enemy, dt: number, on: boolean) {
     d > 0 &&
     ((b === 'city' && (covered(G.L, e.z + 25) || G.L.hops?.some((h) => e.z > h.z - 25 && e.z < h.z + h.len) || G.L.city?.roads.some((r) => !r.done && r.z > e.z && r.z < e.z + 30))) || biomeAt(e.z + 30) !== b || G.L.gates.some((q) => !q.gone && q.z > e.z - 2 && q.z < e.z + 22) || !!G.boss)
   ) {
-    /* (a robot dog doesn't: it stops where it is, turns, and waits for you) */
+    /* (a Buzz Hound doesn't: it stops where it is, turns, and waits for you) */
     if (e.type === 'brood') g.leave = undefined;
     else if (HOPS(e.type) && d > 20) g.pn = 0;
     else g.leave = 1;
@@ -234,7 +234,7 @@ function pods(e: Enemy, dt: number, on: boolean) {
   tone(500, 180, 0.25, 'sawtooth', 0.05);
   if (g.out === 1) announce('The pods have opened. Something is climbing out.');
 }
-/** a robot dog's pounce: it stops, spins round to face you and crouches; then it jumps at where you were as it left the ground, so roll or slide clear */
+/** a Buzz Hound's pounce: it stops, spins round to face you and crouches; then it jumps at where you were as it left the ground, so roll or slide clear */
 function pounce(e: Enemy, dt: number, on: boolean) {
   const g = e.gv!,
     t = (g.pn = g.pn! + dt),
@@ -253,7 +253,7 @@ function pounce(e: Enemy, dt: number, on: boolean) {
     g.vx = e.ox;
     popText(e.sx ?? W / 2, (e.sy ?? H / 2) - 30, 'Roll!', ECOL[e.type], 1);
     tone(500, 1100, 0.25, 'sawtooth', 0.07);
-    announce(`${e.type === 'hound' ? 'A robot dog' : e.type === 'stalker' ? 'A stalker' : 'A lamprey'} is jumping at you. Roll!`);
+    announce(`${e.type === 'hound' ? 'A Buzz Hound' : e.type === 'stalker' ? 'A stalker' : 'A lamprey'} is jumping at you. Roll!`);
   }
   const k = Math.max(0, Math.min(1, 1 - d / g.to[2])),
     y0 = floor(e.z) + GROUND[e.type as GroundType].h,

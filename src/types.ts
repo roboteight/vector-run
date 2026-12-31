@@ -155,7 +155,7 @@ export interface Enemy extends Target {
   gv?: { yw: number; leave?: 1; lt?: number; wait?: number; vx?: number; q?: number; qt?: number; n?: number; turn?: number; rec?: number; mf?: number; ramp?: number; out?: number;
     /** in a convoy: its row, from the back; and whether it got away */
     con?: number; lost?: 1; on?: 1;
-    /** a robot dog: how long since it stopped to pounce, how far off the ground it is, how far its nose is up, and where it's jumping to (across, up) from how far off */
+    /** a Buzz Hound: how long since it stopped to pounce, how far off the ground it is, how far its nose is up, and where it's jumping to (across, up) from how far off */
     pn?: number; up?: number; pt?: number; to?: [number, number, number];
     /** a gun on a sea fortress: whose, where on it, and whether it's one of the light ones */
     fort?: Fort; at?: V3; side?: 1 };
@@ -1241,6 +1241,8 @@ export interface Boss {
   /** seconds since it blew up: a small mushroom cloud stands where it fell */
   cloud?: number;
   legs?: { now: V3; at: V2; from: V2; to: V2; t: number }[];
+  /** (the Whiteout) how far its head has dropped with its step, 0 to 1 */
+  nod?: number;
   wreck?: { a: V3; m: V3; b: V3; t: number }[];
   /** (the Widow) seconds until its leg miniguns next fire */
   kgT?: number;

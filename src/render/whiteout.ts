@@ -48,6 +48,16 @@ export function drawWhite(b: Boss, fade: number) {
     fine: b.d > 330 ? 0 : 2,
     open: Math.max(b.open ?? 0, b.pnd != null ? 0.8 : 0),
     step: (b.mv?.[1] ?? 0) / STRIDE,
+    /* (hidden in its blizzard, its eyes hold still, so its head does too) */
+    nod: (b.nod ?? 0) * (1 - k),
+    /* (its feet stay flat on the ice while the rest of it leans over them) */
+    flat: b.phase === 'die' || (!b.roll && !b.pitch) ? undefined : (p) => {
+      let [x, y, z] = [-p[0] * U, p[1] * U - (b.hgt ?? UP), -p[2] * U];
+      const [cr, sr, cp, sp] = [Math.cos(b.roll ?? 0), Math.sin(b.roll ?? 0), Math.cos(b.pitch ?? 0), Math.sin(b.pitch ?? 0)];
+      [x, y] = [x * cr + y * sr, y * cr - x * sr];
+      [y, z] = [y * cp + z * sp, z * cp - y * sp];
+      return [-x / U, (y + UP) / U, -z / U];
+    },
     hips: -wrap((b.hips ?? b.yaw ?? 0) - (b.yaw ?? 0)),
     wheel: (s) => wheels(b)[s > 0 ? 0 : 1],
     gone: (i) => !!b.segs[i]?.gone,

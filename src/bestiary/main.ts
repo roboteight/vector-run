@@ -31,7 +31,7 @@ import { FORT_GUNS } from '../game/navyShape';
 import { drawMothership, MS } from '../render/mothership';
 import { XENO } from '../render/xenoCraft';
 import { rec } from '../render/record';
-import { startHangar, viewing } from './hangar';
+import { ORBIT, startHangar, viewing } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
 
@@ -54,10 +54,14 @@ const home = () => {
   if (!viewing.on) setCam({ x: 0, y: 0, z: 0, cy: 1, sy: 0, cp: 1, sp: 0, yaw: 0, pitch: 0 });
 };
 home();
+/** every card's model turns the same way (from Chris: consistently): it starts facing you, then goes steadily all the way round, at the big viewer's
+    own auto-orbit speed. This is how far round it is now */
+let turned = 0;
 /** look at a place from a distance, round it by yaw and from above by tilt, while something is drawn */
 function from(at: V3, dist: number, yaw: number, tilt: number, draw: () => void) {
   /* (in the big viewer you move the camera: turning, and zooming in and out) */
   if (viewing.on) return draw();
+  yaw += turned;
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
     cp = Math.cos(tilt),
@@ -191,8 +195,8 @@ for (const [id, r] of [
   };
 }
 {
-  /* a raider, seen from behind and banking as it weaves */
-  const e = enemy('raider', reach(7.5), { oy: -1.6 });
+  /* a raider, banking as it weaves */
+  const e = enemy('raider', reach(7.5), { oy: -1.6, dk: { yaw: Math.PI - 0.6 } as Enemy['dk'] });
   ENEMY.raider = (t) => {
     e.t = t;
     e.ang = Math.sin(t * 1.1) * 0.35;
@@ -203,11 +207,10 @@ for (const [id, r] of [
   };
 }
 /* the bigger planes, turned a little to show their shape, their attacks winding up now and then */
-for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex', 12.6, 2.7], ['rook', 14, 0.6]] as [UnitType, number, number][]) {
+for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex', 12.6, 2.7], ['rook', 14, 2.6]] as [UnitType, number, number][]) {
   const d = reach(r);
   ENEMY[k] = (t) => {
-    home();
-    drawUnit(k, [0, k === 'lifter' ? -5 : 0, d], Math.sin(t * 1.1) * 0.12, t, hitFx, yaw + Math.sin(t * 0.4) * 0.35, 0.12, Math.max(0, Math.sin(t * 0.9 - 1)));
+    drawUnit(k, [0, k === 'lifter' ? -5 : 0, d], Math.sin(t * 1.1) * 0.12, t, hitFx, yaw, 0.12, Math.max(0, Math.sin(t * 0.9 - 1)));
   };
 }
 {
@@ -252,12 +255,12 @@ for (const [k, r, yaw] of [['lifter', 26, 2.5], ['hornet', 6.6, 2.5], ['vortex',
   };
 }
 /** one of the convoy's vehicles, standing where the friendly models stand */
-const ours = (id: GroundType, t: number) => drawGround(enemy(id, 60, { t, oy: GROUND[id].h - 2.6, gw: 0, gv: { yw: 0 } }), undefined, true);
+const ours = (id: GroundType, t: number) => drawGround(enemy(id, 60, { t, oy: GROUND[id].h - 2.6, gw: Math.PI, gv: { yw: 0 } }), undefined, true);
 /* your side: your craft, a Guard fighter, a Sledge, the convoy and the supply crates */
 const FRIEND: Record<string, [number, number, number, (t: number) => void]> = {
   craft: [7.4, 0.62, 0.2, (t) => drawCraft([0, 0, 60], 0, t)],
-  guard: [6.4, 0.62, 0.2, (t) => void drawGuard([0, 0, 60], 0, t, 1)],
-  sledge: [10.5, 0.62, 0.26, (t) => drawSledge([0, -2.6, 60], 0, { yaw: 3.1416 + Math.sin(t * 0.5) * 0.4, up: 0.3, mf: 0 }, t * 3)],
+  guard: [6.4, 0.62, 0.2, (t) => void drawGuard([0, 0, 60], 0, t, 1, Math.PI)],
+  sledge: [10.5, 0.62, 0.26, (t) => drawSledge([0, -2.6, 60], 0, { yaw: 3.1416 + (viewing.on ? Math.sin(t * 0.5) * 0.4 : 0), up: 0.3, mf: 0 }, t * 3)],
   gjeep: [7, 0.62, 0.26, (t) => ours('jeep', t)],
   gtank: [8.6, 0.62, 0.26, (t) => ours('tank', t)],
   gapc: [8, 0.62, 0.26, (t) => ours('apc', t)],
@@ -269,7 +272,7 @@ const FRIEND: Record<string, [number, number, number, (t: number) => void]> = {
 for (const [id, k, side] of [...FOE_BOATS.map((k) => [k, k, 'foe'] as const), ...Object.entries(OUR_BOATS).map(([id, k]) => [id, k, 'ours'] as const)]) {
   const s = 13 / BOATS[k].len;
   ENEMY[id] = (t) =>
-    from([0, 0.6, 60], reach(6), 2.5 + Math.sin(t * 0.5) * 0.35, 0.24, () => {
+    from([0, 0.6, 60], reach(6), 2.5, 0.24, () => {
       const m = new Solid((p) => [p[0] * s, p[1] * s, 60 + p[2] * s]);
       m.size = s;
       drawBoat(m, k, side === 'ours' ? OUR_COL : BOATS[k].col, 2, t, side);
@@ -278,7 +281,7 @@ for (const [id, k, side] of [...FOE_BOATS.map((k) => [k, k, 'foe'] as const), ..
 }
 /* a sea fortress, its five guns swinging */
 ENEMY.fort = (t) =>
-  from([0, 5.4, 60], reach(12), 2.7 + Math.sin(t * 0.4) * 0.5, 0.26, () => {
+  from([0, 5.4, 60], reach(12), 2.7, 0.26, () => {
     const k = viewing.on ? 1 : 0.5,
       m = new Solid((p) => [p[0] * k, p[1] * k, 60 + p[2] * k]);
     m.size = k;
@@ -290,16 +293,16 @@ ENEMY.fort = (t) =>
     });
     m.paint();
   });
-for (const [id, [r, yaw, tilt, draw]] of Object.entries(FRIEND)) ENEMY[id] = (t) => from([0, 0, 60], reach(r), yaw + Math.sin(t * 0.5) * 0.7, tilt, () => draw(t));
-/* the vehicles on a turntable, their turrets swinging */
+for (const [id, [r, yaw, tilt, draw]] of Object.entries(FRIEND)) ENEMY[id] = (t) => from([0, 0, 60], reach(r), yaw, tilt, () => draw(t));
+/* the vehicles, facing you (they're built facing down the track, the way you chase them) */
 for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.2], ['heavy', 10, 2.2], ['truck', 6.6, 1.4], ['hound', 6.4, 1.8]] as const) {
-  const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: 0 } });
+  const e = enemy(id, 60, { oy: floor(60) + GROUND[id as GroundType].h, gv: { yw: Math.PI } });
   ENEMY[id] = (t) => {
     e.t = t;
     e.hit = hitFx ? 0.1 : 0;
     G.en = [e];
     G.bul = [];
-    from([0, floor(60) + up, 60], reach(r), 0.62 + Math.sin(t * 0.5) * 0.9, 0.3, drawObjects);
+    from([0, floor(60) + up, 60], reach(r), 0.62, 0.3, drawObjects);
   };
 }
 {
@@ -308,7 +311,7 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
   const show = (sand: boolean) => (t: number) => {
     for (const c of cars) for (const p of c.parts) p.hit = hitFx ? 0.1 : 0;
     G.train = { ph: 'fight', t, z: 60, v: 30, adv: 0, sg: 0, surges: 0, side: 1, cars, q: [], boomT: 0, total: 1 };
-    from([0, -1, 60 - PITCH * 1.9], 104, -0.95 + Math.sin(t * 0.4) * 0.22, 0.2, () => drawTrain(sand));
+    from([0, -1, 60 - PITCH * 1.9], 104, -0.95, 0.2, () => drawTrain(sand));
     G.train = null;
   };
   ENEMY.train = show(false);
@@ -319,8 +322,8 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
   const at: V3 = [0, 0, 300],
     cv = makeCarrier(at, 0.5, 8);
   Object.assign(cv, { ph: 'fight', em: 1, p: at });
-  ENEMY.carrier = (t) => {
-    cv.yaw = 2.2 + Math.sin(t * 0.35) * 0.4;
+  ENEMY.carrier = () => {
+    cv.yaw = 2.2;
     for (const g of cv.guns) g.hit = hitFx ? 0.1 : 0;
     G.cv = cv;
     from(at, 165, 0, 0.16, drawCarrier);
@@ -328,8 +331,8 @@ for (const [id, r, up] of [['jeep', 5, 1.2], ['apc', 6.2, 1.5], ['tank', 6.8, 1.
   };
   /* and the one that takes the firing key */
   const th = makeThief(at, 0.5);
-  ENEMY.thief = (t) => {
-    th.yaw = 2.2 + Math.sin(t * 0.35) * 0.4;
+  ENEMY.thief = () => {
+    th.yaw = 2.2;
     G.cv = th;
     from(at, 185, 0, 0.2, drawCarrier);
     G.cv = null;
@@ -348,7 +351,7 @@ const giant = (k: number, card: number, r: number, yaw: number, tilt: number, up
     m.paint();
   };
   if (life) go();
-  else from([0, up, 60], reach(r), yaw + Math.sin(t * 0.3) * 0.25, tilt, go);
+  else from([0, up, 60], reach(r), yaw, tilt, go);
 };
 /** 0 to 1 and back over T seconds, resting at each end */
 /* the hive's machines for the worlds still to come: life size in the big viewer, each scaled to fill its card */
@@ -402,7 +405,7 @@ const FRAME: Record<BossKind, [number, number]> = {
   widow: [92, -24],
   reaper: [50, 0],
   hydra: [56, 2],
-  kraken: [66, -6],
+  kraken: [84, -6],
   vesper: [76, 4],
   gyre: [60, -14],
   devourer: [92, -10],
@@ -506,12 +509,18 @@ function drawBoss(c: BossCard, t: number) {
   G.boss = B;
   /* (the military machines are seen from a little to one side and above, turning: head-on they're hard to read) */
   if (B.def.mil) {
-    B.yaw = 0.7 + Math.sin(B.t * 0.45) * 0.4;
+    B.yaw = 0.8;
     from([0, 0, B.z], B.z, 0, 0.2, bossDraw);
-  } else bossDraw();
+  } else from([0, 0, B.z], B.z, 0, 0, bossDraw);
   G.boss = null;
 }
 
+
+/* the ones drawn straight ahead of the plain camera: how far off their middles are, so the camera can go round them too */
+for (const [id, d] of Object.entries({ grub: reach(3.4), wisp: reach(3.4), imp: reach(2.6), orb: reach(3.9), jelly: reach(4.6), manta: reach(4.4), worm: 15, dragon: 25, eel: 56, raider: reach(7.5), lifter: reach(26), hornet: reach(6.6), vortex: reach(12.6), rook: reach(14), warden: reach(7.2), drone: reach(8.5) })) {
+  const draw = ENEMY[id];
+  ENEMY[id] = (t) => from([0, 0, d], d, 0, 0, () => draw(t));
+}
 
 /* the live models need WebGL; without it the cards show their still pictures */
 const stage = makeStage(),
@@ -530,8 +539,6 @@ interface Card {
   wide: boolean;
   name: string;
   visible: boolean;
-  /** (a boss) which version its saved picture shows */
-  version?: (loop: number) => void;
 }
 const cards: Card[] = [];
 for (const el of document.querySelectorAll<HTMLElement>('.card')) {
@@ -541,14 +548,18 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     kind = el.dataset.boss as BossKind | undefined,
     name = el.querySelector('h3')!.textContent!.trim();
   let draw: Draw,
-    version: Card['version'],
     file = () => stillName(id!);
   if (kind) {
     const c: BossCard = { kind, loop: 0, open: false, reach: false, b: makeBoss(kind, 0) };
     file = () => stillName(kind);
-    version = (n) => (c.loop = n);
     draw = (t) => drawBoss(c, t);
   } else draw = ENEMY[id!];
+  const still = draw;
+  draw = (t) => {
+    turned = (t - STILL_T) * ORBIT;
+    still(t);
+    turned = 0;
+  };
   const card: Card = {
     el,
     canvas,
@@ -560,7 +571,6 @@ for (const el of document.querySelectorAll<HTMLElement>('.card')) {
     wide: el.classList.contains('wide'),
     name,
     visible: true,
-    version,
   };
   cards.push(card);
 }
@@ -597,24 +607,6 @@ function paintSome() {
   const on = cards.filter((c) => c.visible),
     t0 = performance.now();
   for (let i = 0; i < on.length && (!i || performance.now() - t0 < 14); i++) paintCard(on[turn++ % on.length]);
-}
-
-/** export a 2048-pixel picture on pure black (the worm card exports wide) */
-function save(c: Card) {
-  if (!c.draw3 || !stage) return;
-  const h = 2048,
-    w = c.wide ? Math.round((h * 0.9 * W) / (0.6 * H)) : h;
-  render3(c, w, h);
-  stage.renderer.domElement.toBlob((blob) => download(blob, c.name), 'image/png');
-  paint();
-}
-function download(blob: Blob | null, name: string) {
-  if (!blob) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `vector-run-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* only animate the cards on screen */
@@ -680,15 +672,7 @@ if (!stage) {
 }
 
 /* the big 3D viewer, and a way to it from every card */
-startHangar(makeBoss, ENEMY, Object.fromEntries(Object.entries(FRIEND).map(([id, f]) => [id, f[3]])), (id, loop) => {
-  /* its card's own picture, large and on pure black (a boss in the version you're looking at) */
-  const c = cards.find((k) => id === (k.el.dataset.boss ?? k.el.dataset.id));
-  if (!c) return;
-  c.version?.(loop);
-  save(c);
-  c.version?.(0);
-  paint();
-});
+startHangar(makeBoss, ENEMY, Object.fromEntries(Object.entries(FRIEND).map(([id, f]) => [id, f[3]])));
 
 let last = performance.now(),
   acc = 0;

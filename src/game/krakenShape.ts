@@ -26,7 +26,8 @@ export function armAt(b: Boss, i: number, u: number): V3 {
   const t = b.t + (b.t0 ?? 0),
     fast = b.ram === 'go' ? 3.4 : 1,
     slap = b.segs?.[i]?.out ?? 0,
-    r = 13 + u * 33 + Math.sin(u * 3.1416) * 4,
+    /* (half as long again as in the model, from Chris: they looked short for so big a body) */
+    r = 13 + u * 50 + Math.sin(u * 3.1416) * 5,
     /* (on its way through the water it swims as an octopus does: mantle first, its arms streaming out behind, spreading wide and then
        snapping shut to drive it on) */
     away = b.swim,
@@ -38,7 +39,7 @@ export function armAt(b: Boss, i: number, u: number): V3 {
     const c = Math.cos(armA(i)),
       n = Math.sin(armA(i)),
       w = Math.sin(t * 3 - u * 4 + i * 1.3) * 2.6 * u;
-    return [c * (13 + u * (away * 27 - 5)) + w, -2 + n * u * 2, -n * 12 * (1 - u) + u * (52 - away * 17)];
+    return [c * (13 + u * (away * 38 - 5)) + w, -2 + n * u * 2, -n * 12 * (1 - u) + u * (76 - away * 24)];
   }
   if (k <= 0 || !G.af || !grabbers(b).includes(i)) return p;
   /* stretching out to where you are, arching over, one either side of you */

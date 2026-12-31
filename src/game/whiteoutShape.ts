@@ -63,7 +63,26 @@ export function whiteRods(b: Boss): [V3, V3, number][] {
 }
 /** how far through its entrance it breaks out of the ice, and a full stride, in metres */
 export const OUT_AT = 0.55,
-  STRIDE = 26;
+  STRIDE = 25;
+/** which foot it's standing on as it walks: 0 with both down, up to 1 with all its weight on its left, -1 on its right (step: how far through a
+    stride it is, as xeno.ts's stride() counts it) */
+export function stance(step: number): number {
+  const air = (ph: number) => {
+    const k = (((step + ph) % 1) + 1) % 1;
+    return k < 0.62 ? 0 : Math.sin(((k - 0.62) / 0.38) * Math.PI);
+  };
+  return air(0.5) - air(0);
+}
+/** its weight going over from foot to foot (from Chris: like the Bastion): how far it leans to the side and sinks, for how fast it's walking, 0 to 1 */
+export function heft(b: Boss, walk: number, e: number): number {
+  const on = stance((b.mv?.[1] ?? 0) / STRIDE) * walk,
+    ty = (b.yaw ?? 0) - (b.hips ?? b.yaw ?? 0);
+  b.roll = (b.roll ?? 0) + (on * 0.13 * Math.cos(ty) - (b.roll ?? 0)) * e;
+  b.pitch = (b.pitch ?? 0) - on * 0.13 * Math.sin(ty) * e;
+  /* (its head drops a moment after the rest of it, and comes back up last) */
+  b.nod = (b.nod ?? 0) + (Math.abs(stance((b.mv?.[1] ?? 0) / STRIDE - 0.05)) * walk - (b.nod ?? 0)) * Math.min(1, e * 1.3);
+  return Math.abs(on) * 3;
+}
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** its shoulder wheels: each now and then turns half way to swap its arms over, and both whirl when it means them to */
 export function turnWheels(b: Boss, dt: number, calm: boolean) {

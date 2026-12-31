@@ -115,6 +115,12 @@ export function drawYeti(m: Solid, t: number, o: Pose = {}) {
   const whole = m,
     [ch, sh] = [Math.cos(o.hips ?? 0), Math.sin(o.hips ?? 0)];
   if (o.hips) m = whole.sub((p) => [p[0] * ch + p[2] * sh, p[1], p[2] * ch - p[0] * sh]);
+  const down = (p: V3): V3 => {
+      if (!o.flat) return p;
+      const q = o.flat([p[0] * ch + p[2] * sh, p[1], p[2] * ch - p[0] * sh]);
+      return [q[0] * ch - q[2] * sh, q[1], q[2] * ch + q[0] * sh];
+    },
+    sole = o.flat ? m.sub(down) : m;
   const pel = m.sub((p) => [p[0], p[1] + hipY, p[2]]);
   pel.tube([-1.75, 0, 0], [1.75, 0, 0], 0.62, 0.62, 10, P.s, { lit: 0.5 });
   lathe(pel, [0, 0.05, 0], [[-1.15, 0.5, 0.45], [-0.6, 1.15, 0.8], [0.5, 1.2, 0.82], [1.1, 0.6, 0.5]], 10, P.a, (_, j) => ({ dark: 0.08, lit: 0.38, det: fine ? (j % 2 ? louvres(0.12, 0.88, 0.2, 0.8, 3) : seams(0.5)) : undefined }));
@@ -122,19 +128,19 @@ export function drawYeti(m: Solid, t: number, o: Pose = {}) {
   fur(pel, [0, -0.5, 1.12], [1.1, 0, 0], [0, -1, 0.12], 5, 1.1, 0.13, 2);
   for (const s of [-1, 1]) {
     const hip: V3 = [s * 1.75, hipY, 0],
-      f = add([s * 1.95, 0.32, 0.55], stride(w, s > 0 ? 0 : 0.5, 0.85, 0.75));
+      f = add([s * 1.95, 0.32, 0.55], stride(w, s > 0 ? 0 : 0.5, 1.1, 0.95));
     m.tube(add(hip, [-s * 0.35, 0, 0]), add(hip, [s * 0.5, 0, 0]), 0.98, 0.98, 12, P.a, { lit: 0.42, det: fine ? seams(0.5) : undefined });
     hoop(on(m, add(hip, [s * 0.5, 0, 0]), [1, 0, 0]), [0, 0, 0], 0.82, 0.13, 0.1, 12, 0, P.b, { lit: 0.52 });
     m.tube(add(hip, [s * 0.48, 0, 0]), add(hip, [s * 0.66, 0, 0]), 0.42, 0.32, 8, P.l, { dark: 0.28, lit: 0.42 });
-    leg(m, hip, f, [2.35, 2.2], 0.66, [s * 0.12, 0.1, 1], P, { hock: 1.5, back: 1.15, toes: 0, claw: 0, fine });
+    leg(m, hip, down(f), [2.35, 2.2], 0.66, [s * 0.12, 0.1, 1], P, { hock: 1.5, back: 1.15, toes: 0, claw: 0, fine });
     /* the foot: a pad with three great talons, and a spur behind */
-    lathe(m, add(f, [0, -0.02, 0.1]), [[-0.8, 0.34, 0.18], [-0.2, 0.68, 0.3], [0.6, 0.78, 0.26], [1, 0.5, 0.16]], 9, P.a, (_, j) => ({ dark: 0.09, lit: 0.42, det: fine && j % 2 ? seams(0.5) : undefined }));
-    claws(m, add(f, [0, -0.02, 0.8]), 3, 1.35, 1.25, P, [0, -0.1, 1]);
-    spike(m, add(f, [0, 0, -0.6]), add(f, [0, -0.18, -1.7]), 0.2, P.l);
+    lathe(sole, add(f, [0, -0.02, 0.1]), [[-0.8, 0.34, 0.18], [-0.2, 0.68, 0.3], [0.6, 0.78, 0.26], [1, 0.5, 0.16]], 9, P.a, (_, j) => ({ dark: 0.09, lit: 0.42, det: fine && j % 2 ? seams(0.5) : undefined }));
+    claws(sole, add(f, [0, -0.02, 0.8]), 3, 1.35, 1.25, P, [0, -0.1, 1]);
+    spike(sole, add(f, [0, 0, -0.6]), add(f, [0, -0.18, -1.7]), 0.2, P.l);
     /* a coat over each hip and shin, and the pack on the hip */
     fur(m, add(hip, [s * 0.35, 0.25, 0.75]), [0.9, 0, -0.5 * s], [s * 0.12, -1, 0.35], 4, 1.25, 0.15, 2);
     fur(m, add(hip, [s * 0.3, 0.2, -0.75]), [0.9, 0, 0.4 * s], [s * 0.1, -1, -0.4], 4, 1.25, 0.15, 2);
-    fur(m, add(f, [0, 1.35, -0.75]), [0.8, 0, 0], [0, -0.8, -0.55], 3, 0.9, 0.13, 2);
+    fur(m, add(down(f), [0, 1.35, -0.75]), [0.8, 0, 0], [0, -0.8, -0.55], 3, 0.9, 0.13, 2);
     const k = add(hip, [s * 0.62, 0.95, 0.35]);
     m.tube(add(hip, [s * 0.4, 0.5, 0.1]), k, 0.2, 0.18, 6, P.s, { lit: 0.5 });
     m.block([k[0] - 0.42, k[0] + 0.42, k[2] - 0.6, k[2] + 0.62], k[1] - 0.3, [k[0] - 0.36, k[0] + 0.36, k[2] - 0.5, k[2] + 0.62], k[1] + 0.42, P.a, { lit: 0.44 }, fine ? { left: louvres(0.15, 0.85, 0.2, 0.8, 3), right: louvres(0.15, 0.85, 0.2, 0.8, 3) } : {});
@@ -223,9 +229,11 @@ export function drawYeti(m: Solid, t: number, o: Pose = {}) {
     }
   }
   /* ---- the head, slung low and forward: a skull with a heavy brow, horns of ice, tusks, and a jaw that drops ---- */
-  const n0: V3 = [0, hipY + 3.45, 0.95],
-    hd: V3 = [Math.sin(t * 0.6) * 0.2, -0.12 + op * 0.12, 1],
-    n1 = add(n0, [0, 0.45, 1.25]),
+  const nod = o.nod ?? 0,
+    n0: V3 = [0, hipY + 3.45, 0.95],
+    /* (with each step its head drops and its chin dips) */
+    hd: V3 = [Math.sin(t * 0.6) * 0.2, 0.02 + op * 0.12 - nod * 0.46, 1],
+    n1 = add(n0, [0, 0.55 - nod * 0.75, 1.25 + nod * 0.12]),
     /* (a big head: its face has to read from a long way off) */
     HS = 1.42;
   bone(m, [add(n0, [0, -0.2, -0.6]), add(n0, [0, 0.15, 0.2]), n1], 0.85, 0.66, 5, P.a, [0.3, 0.6, 0.9], 9);

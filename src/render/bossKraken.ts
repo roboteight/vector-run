@@ -183,7 +183,7 @@ export function drawKraken(b: Boss, fade: number) {
       const A = armRoot(i);
       m.tube([A[0] * 0.82, -1.5, A[2] * 0.82], [A[0] * 1.08, -2.2, A[2] * 1.08], 4.2, 3.7, 7, STEEL, { dark: 0.08, lit: 0.32, bias: 2 });
       /* (in the headset, fewer pieces to each arm, to keep it smooth) */
-      const N = rec.on ? 7 : 9,
+      const N = rec.on ? 9 : 12,
         last = g.gone ? 2 : N,
         P = Array.from({ length: N + 1 }, (_, k) => armAt(b, i, k / N));
       /* bundles of wire from the mantle to the arm, slack, with a pulse running down one */
@@ -203,7 +203,7 @@ export function drawKraken(b: Boss, fade: number) {
         n.tube(mix(P[k], P[k + 1], 0.08), mix(P[k], P[k + 1], 0.86), r, r2, 6, k % 2 ? BLUE : C, { dark: 0.09, lit: 0.34, bias: 1 });
         /* a bright ring at each joint, armour on top of every other one, and a sucker below */
         n.tube(mix(P[k], P[k + 1], 0.86), mix(P[k], P[k + 1], 1.06), r2 * 0.75, r2 * 0.75, 5, PINK, { dark: 0.1, lit: 0.42 });
-        if (k % 2 === 0 && k < (rec.on ? 3 : 7)) {
+        if (k % 2 === 0 && k < (rec.on ? 5 : 9)) {
           const c = mix(P[k], P[k + 1], 0.45);
           n.box([c[0] - r * 0.7, c[0] + r * 0.7, c[2] - r * 0.7, c[2] + r * 0.7], c[1] + r * 0.75, c[1] + r * 1.25, PINK, { dark: 0.13, lit: 0.42, bias: 2 });
         }

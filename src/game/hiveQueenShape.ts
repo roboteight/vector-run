@@ -18,7 +18,9 @@ export const isGreat = (i: number) => i < 2,
 export const queenAt = (x: number, y: number, z: number): V3 => [-x * U, y * U - UP, -z * U];
 const side = (i: number) => (i % 2 ? -1 : 1);
 /** where a great hand is (s: which side): op how open she is, up how far it has drawn back to throw */
-export const hand = (s: number, op: number, up: number): V3 => [s * (2.9 + op * 0.8 + up * 0.7), RIDE + 0.5 + op * 0.9 + up * 3.2, 5.9 + op * 0.4 - up * 2.4];
+export const hand = (s: number, op: number, up: number): V3 => [s * (5 + op * 0.4 + up * 0.3), RIDE + 0.7 + op * 0.7 + up * 3.2, 5.6 + op * 0.3 - up * 2];
+/** the shoulder it hangs from: low and wide, so the arm goes round her petals, not through them (from Chris) */
+export const shoulder = (s: number): V3 => [s * 1.35, RIDE + 1.2, 1.7];
 export const small = (s: number, op: number): V3 => [s * (0.8 + op * 0.4), RIDE + 0.5, 4.6];
 /** her stalk, up off her back and over her, with a lit bulb on the end of it like a lamp */
 export const STING: V3[] = [[0, RIDE + 0.4, -2.4], [0, RIDE + 1.6, -5], [0, RIDE + 5, -6], [0, RIDE + 8, -3.4], [0, RIDE + 7.4, -0.4]];
@@ -44,7 +46,7 @@ export const queenMuzzle = (b: Boss, i: number, k: number): V3 => {
 /** where a foot stands (s: which side, i: front to back) */
 export const footAt = (s: number, i: number): V3 => {
   /* (spread wide and low, like a crab's: from Chris) */
-  return [s * (6.3 + (i === 1 ? 1.3 : 0)), 0.12, 4.1 - i * 4];
+  return [s * (6.3 + (i === 1 ? 1.3 : 0)), 0.12, 1.9 - i * 3.4]; // (the front pair stand back from her arms)
 };
 /** her limbs, as rods you can't shoot or fly through: ends and thickness */
 export function queenRods(b: Boss): [V3, V3, number][] {
@@ -55,7 +57,7 @@ export function queenRods(b: Boss): [V3, V3, number][] {
         knee: V3 = [f[0] * 0.66, RIDE + 1.9, (f[2] + 0.85 - i * 1.35) / 2];
       out.push([queenAt(s * 1.2, RIDE - 0.25, 0.85 - i * 1.35), queenAt(...knee), 2.6], [queenAt(...knee), queenAt(...f), 2.4]);
     }
-  for (const i of [0, 1]) if (!b.segs[i]?.gone) out.push([queenAt(side(i) * 0.8, RIDE + 2.1, 3), queenAt(...place(i, b)), 2.6]);
+  for (const i of [0, 1]) if (!b.segs[i]?.gone) out.push([queenAt(...shoulder(side(i))), queenAt(...place(i, b)), 2.6]);
   return out;
 }
 /** her great arms' throws, each frame */

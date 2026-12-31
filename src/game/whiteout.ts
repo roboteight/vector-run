@@ -13,7 +13,7 @@ import { G } from '../state';
 import type { AirFight, Boss, BossSeg, Bullet } from '../types';
 import { radio } from '../ui/radio';
 import { armsOf, BDEF, bossLoop, look } from './bossShape';
-import { OUT_AT, STRIDE, turnWheels, UP } from './whiteoutShape';
+import { heft, OUT_AT, stance, STRIDE, turnWheels, UP } from './whiteoutShape';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -118,8 +118,14 @@ export function whiteMove(b: Boss, f: AirFight, dt: number): number {
     lean = !pound ? 0 : p < HITS ? 0.2 * ease(p / 0.7) - 0.62 * ease((p - 0.85) / (HITS - 0.85)) : -0.42 * (1 - ease((p - HITS) / (POUND - HITS))),
     e = Math.min(1, dt * (pound ? 16 : 5));
   b.pitch = (b.pitch ?? 0) + (lean - (b.pitch ?? 0)) * e;
-  b.roll = (b.roll ?? 0) + ((PS.calm ? 0 : Math.sin((v[1] / STRIDE) * 6.283) * 0.045 * (v[0] / WALK)) - (b.roll ?? 0)) * Math.min(1, dt * 5);
-  b.hgt = UP - (lean < 0 ? -lean * 16 : 0);
+  const dip = heft(b, PS.calm || pound ? 0 : Math.min(1, v[0] / WALK), Math.min(1, dt * 8));
+  /* each foot comes down hard */
+  const was = stance((v[1] - v[0] * dt) / STRIDE);
+  if (!still && was && !stance(v[1] / STRIDE)) {
+    tone(50, 24, 0.34, 'sine', 0.11);
+    if (!PS.calm && b.d < 110) G.shake = Math.max(G.shake ?? 0, 0.08);
+  }
+  b.hgt = UP - (lean < 0 ? -lean * 16 : 0) - dip;
   return b.hgt * S;
 }
 

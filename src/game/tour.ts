@@ -106,7 +106,7 @@ export const SCENES: Scene[] = [
       ['worm', 'Neon worm', 2],
       ['dragon', 'Rose dragon', 4],
       ['eel', 'Giant eel', 8],
-      ['hound', 'Robot dogs', 3],
+      ['hound', 'Buzz Hounds', 3],
       ['creeper', 'Roof creepers', 13],
     ] as const
   ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),

@@ -66,7 +66,7 @@ Where a tunnel forks, steer or aim left or right (or up or down, for forks that 
 - Neon worms: a snaking chain of segments; shoot every one for a bonus.
 - Barrel rolls (Z / X, or flick a VR thumbstick): a dragon's or giant eel's body slips past you while you spin.
 - Decoy flares: when you're down to your last two shields and four or more shots are closing in, your craft fires a salvo on its own (3 a sector) and the incoming fire chases the flares instead of you.
-- Ground units (gun jeeps, troop carriers, light and heavy tanks, robot dogs that turn and pounce) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
+- Ground units (gun jeeps, troop carriers, light and heavy tanks, Buzz Hounds that turn and pounce) on open range, in halls and in mountain passes, and an armoured train that runs on a railway beside the track through some sectors.
 - VR dogfights and boss fights (src/vr/arena.ts, vr.ts): choices on a panel, left-stick steering, level horizon, eased turns and darkened edges.
 - The Gyre's sector: in place of a train it rolls by again and again, shut tight: first far off (for the story: it doesn't attack), then coming at you from ahead, more often as the fight gets near. Whichever side it leaves on, it comes back on that side. The Guard and the Sledges open fire on it (src/level/orbs.ts, src/game/orb.ts).
 - Bestiary, the model viewer (bestiary.html; src/bestiary/hangar.ts, fights.ts): bosses, enemies, friendly units and civilians in 3D, with the bosses' versions, states and attacks.
