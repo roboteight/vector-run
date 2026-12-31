@@ -79,7 +79,7 @@ export function stepWhite(dt: number, on: boolean) {
     tone(300, 60, 1.6, 'sawtooth', 0.14);
     tone(70, 28, 1.4, 'sine', 0.2);
     if (!PS.calm) G.shake = Math.max(G.shake, 0.5);
-    announce('It breaks out of the ice: a towering ape of bone and machine with four arms.');
+    announce('It breaks out of the ice: a towering mech built like a yeti with four arms.');
   }
 }
 

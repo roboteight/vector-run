@@ -218,7 +218,7 @@ export const BDEF: Record<BossKind, BossDef> = {
     rs: 1,
     spin: 0,
     intro:
-      'a towering ape of bone and machine, with a cannon arm and a spinning gun on each shoulder and a rack of missiles either side of its hump. It throws boulders you can shoot, pounds the lake until ice bursts up at you, and hides in its own blizzard with only its eyes showing. Take off its weapons and its heart is bare behind its ribs',
+      'a towering mech built like a yeti, with a cannon arm and a spinning gun on each shoulder and a rack of missiles either side of its hump. It throws boulders you can shoot, pounds the lake until ice bursts up at you, and hides in its own blizzard with only its eyes showing. Take off its weapons and its reactor is bare behind its ribs',
     mil: 'ground',
     base: UP_WHITE + 0.3,
     cr: 0.6,

@@ -1,4 +1,4 @@
-/* The Whiteout: the ice caves' yeti (from Chris's model), an ape of bone and machine in a coat of ice. Its hips are great drums the legs
+/* The Whiteout: the ice caves' yeti (from Chris's model), a mech built like one, in a coat of ice. Its hips are great drums the legs
    turn in, and each shoulder is a wheel with an arm at either end of it: a clawed cannon arm and a spinning gun. A wheel can turn half
    way to swap its arms over, or keep turning and make a windmill of them. Drawn in its own units, facing +z, standing on y 0. */
 import { armAt, FORE, SH } from '../game/whiteoutShape';

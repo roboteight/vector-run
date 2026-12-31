@@ -586,6 +586,160 @@ button {
   border-radius: 6px;
   cursor: var(--hand);
 }
+/* the title screen: your run on top, then the modes, then the rest, with help and settings in the bottom corners */
+#menu.home {
+  place-items: stretch;
+}
+/* (paused: the game's own buttons and readouts don't show through behind the menu's) */
+.screen:has(#menu.home:not([hidden])) #hud,
+.screen:has(#menu.home:not([hidden])) ~ #hud {
+  visibility: hidden;
+}
+.home .card {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* (the title and the rows sit in the middle: as much room above them as below, less the corner buttons' own height) */
+.home .card::before {
+  content: '';
+  flex: 1 1 0;
+}
+@media (min-width: 641px) and (min-height: 700px) {
+  .home .card::before {
+    flex-basis: 58px;
+  }
+}
+.home #mb {
+  flex: 1 0 auto;
+  align-self: stretch;
+  display: grid;
+  grid-template: auto auto auto 1fr / auto 1fr;
+  gap: 14px 10px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.row.main,
+.row.leave,
+.row.modes,
+.row.quiet {
+  grid-column: 1 / -1;
+}
+.row.main {
+  gap: 14px;
+}
+.row.main button {
+  font-size: 19px;
+  padding: 0.6em 1.5em;
+}
+/* (where a row wraps, its lines aren't squeezed together) */
+#mb .row:not(.main, .leave) {
+  row-gap: 14px;
+}
+.row.modes {
+  display: grid;
+  /* (all four the same size, on one line or two by two) */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  width: min(100%, 56rem);
+  margin-inline: auto;
+}
+.row.modes button {
+  padding: 0.6em 0.7em;
+}
+.row.modes small {
+  color: inherit;
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.row.quiet button,
+.row.foot-l button,
+.row.foot-r button {
+  font-size: 15px;
+  padding-inline: 1em;
+}
+/* (Trophies and What's new: the same size as each other) */
+.row.quiet button {
+  width: 10rem;
+}
+.row.foot-l,
+.row.foot-r {
+  grid-row: 4;
+  align-self: end;
+}
+.row.foot-l {
+  grid-column: 1;
+}
+.row.foot-r {
+  grid-column: 2;
+  justify-content: flex-end;
+}
+/* the pause menu's two rows: every button the same size */
+.home:has(.leave) .row:is(.main, .leave) {
+  gap: 14px;
+}
+.home:has(.leave) .row:is(.main, .leave) button {
+  /* (three always fit on a line, in a narrower window too) */
+  width: min(15rem, (100% - 28px) / 3);
+  min-height: 50px;
+  padding: 0.45em 0.6em;
+  font-size: 17px;
+}
+/* (only the first button of all is filled: the one to press) */
+.home .row:not(:first-child) button {
+  background: #0b0203d9;
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .row.modes {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .home #mb {
+    gap: 12px 8px;
+  }
+  .row.main button {
+    width: 100%;
+    font-size: 17px;
+  }
+  .home:has(.leave) .row:is(.main, .leave) button {
+    width: 100%;
+  }
+  .row.modes {
+    grid-template-columns: 1fr 1fr;
+  }
+  .row.foot-l,
+  .row.foot-r {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .row.foot-r {
+    grid-row: 5;
+  }
+}
+/* Level select: the sectors in columns, in order */
+#mb.levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  gap: 8px;
+}
+#mb.levels button {
+  text-align: left;
+  padding-inline: 0.9em;
+  font-size: 15px;
+}
+#mb.levels button:last-child {
+  grid-column: 1 / -1;
+  text-align: center;
+}
 #mb button + button {
   background: transparent;
   color: var(--ink);
@@ -1231,6 +1385,30 @@ select {
   max-height: min(40vh, 300px);
   padding: 4px 14px 10px;
   text-align: left;
+}
+/* (the keys fit in two columns, so there's nothing to scroll) */
+@media (min-width: 760px) {
+  .card:has(.keys) {
+    max-width: 46rem;
+  }
+  .guide.keys {
+    max-height: min(56vh, 370px);
+    font-size: 14px;
+  }
+  .guide.keys dl {
+    display: block;
+    columns: 2;
+    column-gap: 28px;
+  }
+  .guide.keys dt {
+    float: left;
+    clear: left;
+    width: 9.5em;
+  }
+  .guide.keys dd {
+    margin: 0 0 6px 10em;
+    break-inside: avoid;
+  }
 }
 .guide h3 {
   margin: 16px 0 6px;

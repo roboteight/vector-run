@@ -112,11 +112,13 @@ export const goalsNow = () =>
     .join('\n');
 
 /* ---------- stars ---------- */
-const KEY = 'vector-run-stars';
+const KEY = 'vector-run-stars',
+  /** (won in Level select: shown there, but the trophies for stars are for the story's) */
+  SOLO = 'vector-run-stars-solo';
 /** a bit for each goal, by boss */
-const saved = (): Partial<Record<string, number>> => {
+const saved = (key = KEY): Partial<Record<string, number>> => {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const v = JSON.parse(localStorage.getItem(key) || 'null');
     return v && typeof v === 'object' ? v : {};
   } catch {
     return {};
@@ -124,6 +126,7 @@ const saved = (): Partial<Record<string, number>> => {
 };
 const ALL = BORDER.slice(0, END),
   bits = (n: number) => (n & 1) + ((n >> 1) & 1) + ((n >> 2) & 1);
+export const starsOf = (k: string) => bits((saved()[k] ?? 0) | (saved(SOLO)[k] ?? 0));
 export const STARS = ALL.length * 3;
 export const stars = () => ALL.reduce((a, k) => a + bits(saved()[k] ?? 0), 0);
 
@@ -134,7 +137,8 @@ export function endGoals(): { mains: boolean; all: boolean } {
   last = null;
   if (!L.length || !G.gl) return { mains: false, all: false };
   const got = L.map((g) => g.ok(count)),
-    b = saved(),
+    key = G.solo ? SOLO : KEY,
+    b = saved(key),
     k = kind(),
     was = b[k] ?? 0,
     now = got.reduce((a, x, i) => a | (x ? 1 << i : 0), was),
@@ -143,7 +147,7 @@ export function endGoals(): { mains: boolean; all: boolean } {
   if (!kept) return { mains: false, all: false };
   b[k] = now;
   try {
-    localStorage.setItem(KEY, JSON.stringify(b));
+    localStorage.setItem(key, JSON.stringify(b));
   } catch {
     /* storage blocked */
   }
@@ -155,7 +159,7 @@ export function goalText(): string {
   if (!last || !L.length) return '';
   const l = last;
   return `${L.map((g, i) => `${l.got[i] ? '★ Done' : '☆ Missed'}: ${g.say}.`).join('\n')}\n${
-    l.kept ? `Stars: ${stars()} of ${STARS}${l.fresh ? `, ${l.fresh} new` : ''}.` : 'Cheats were used, so no stars this time.'
+    l.kept && G.solo ? 'These stars show in Level select. The trophies for stars are for the ones you win in Story mode.' : l.kept ? `Stars: ${stars()} of ${STARS}${l.fresh ? `, ${l.fresh} new` : ''}.` : 'Cheats were used, so no stars this time.'
   }\n`;
 }
 

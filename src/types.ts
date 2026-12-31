@@ -1314,6 +1314,8 @@ export interface Checkpoint {
   loaded?: boolean;
   helped?: boolean;
   cheat?: boolean;
+  /** what you came into the sector with, to start it again (title screen: Sector X: new run) */
+  st?: Partial<Checkpoint>;
 }
 
 export interface Dust {
@@ -1855,6 +1857,10 @@ export interface Game {
   dfOnly?: number;
   /** Endless mode: how many sectors in you are, from 1 (game/endless.ts) */
   endless?: number;
+  /** Level select: one sector on its own, which leaves the saved story alone (game/levels.ts) */
+  solo?: number;
+  /** what you came into this sector with */
+  g0?: Partial<Checkpoint>;
   /** its layouts are open sky from end to end */
   sky?: boolean;
   /** the screen dips dark for a moment as you leave or rejoin the rail (1 dark, fading to 0) */

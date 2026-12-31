@@ -127,6 +127,7 @@ const bests = (): Record<string, number> => {
     return {};
   }
 };
+export const bestOf = (k: string): number | undefined => bests()[k];
 /** the fewest enemies that make a full score worth a trophy */
 const ENOUGH = 10;
 /** the sector is over: work out the score. True for every single one shot down */

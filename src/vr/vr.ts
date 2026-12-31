@@ -61,7 +61,7 @@ import { slideNow } from '../game/slide';
 import { hot } from '../game/heat';
 import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
-import { act, CALLOUTS, DETAILS, GUIDE, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
+import { act, CALLOUTS, DETAILS, GUIDE, LEVELS, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
 import { Gun } from './guns';
 import { buildArena, penOf, type Brush, moonsVR, planetVR } from './arena';
@@ -362,7 +362,7 @@ function ctrlPic() {
 }
 
 /** the screens you can close by shooting outside them, as a click outside does on the flat screen */
-const shuts = () => !kb.open && (menuNow.title === GUIDE || menuNow.title === OPTIONS);
+const shuts = () => !kb.open && [GUIDE, OPTIONS, LEVELS].includes(menuNow.title);
 let menuV = -1,
   menuCols = 1;
 function drawMenu() {
@@ -2042,7 +2042,7 @@ function pollInput(): V3 {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
       if (press(5) && kb.open) closeKeyboard();
-      else if (press(5) && (menuNow.title === GUIDE || menuNow.title === OPTIONS)) act('back');
+      else if (press(5) && [GUIDE, OPTIONS, LEVELS].includes(menuNow.title)) act('back');
       else if (press(5) && mode === 'pause') act('resume');
     }
     const sx = gp.axes[2] ?? 0,

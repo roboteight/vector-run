@@ -503,6 +503,12 @@ kbd {
   padding: 4px 18px 18px;
   border-top: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
 }
+/* (beside its picture the text takes the room that's left, and wraps) */
+.full .info,
+.bossgrid .info {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .full .info {
   border-top: 0;
   border-left: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
@@ -568,7 +574,11 @@ kbd {
   .roster > li.full {
     flex-direction: column;
   }
+  .roster > li.full img {
+    flex: none;
+  }
   .full .info {
+    flex: 1 0 auto;
     border-left: 0;
     border-top: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
   }
@@ -713,6 +723,7 @@ kbd {
     flex-direction: column;
   }
   .bossgrid .info {
+    flex: 1 0 auto;
     border-left: 0;
     border-top: 1px solid color-mix(in srgb, var(--c) 22%, transparent);
   }

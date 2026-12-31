@@ -1,5 +1,5 @@
-/* Living things bleed; machines blow up (from Chris). A creature of the hive's that's shot down bursts into lumps and blood (bloodyDeath), the Hive Queen, the
-   Whiteout and the Matriarch bleed from every part you shoot off (bossBleeds), and so does the Devourer: every shot that lands on a ring squirts a little; a broken ring bursts open and goes on pumping for a while, then dribbles; and when
+/* Living things bleed; machines blow up (from Chris). A creature of the hive's that's shot down bursts into lumps and blood (bloodyDeath), the Hive Queen
+   and the Matriarch bleed from every part you shoot off (bossBleeds), and so does the Devourer: every shot that lands on a ring squirts a little; a broken ring bursts open and goes on pumping for a while, then dribbles; and when
    it dies it bleeds from end to end as it comes down. Blood flies in the world itself, falls, and pools on the sand, or splashes the walls of a tunnel (drawn in render/gore.ts). */
 import { crunch, tone } from '../audio/sfx';
 import { H, TYPES, W } from '../config';
@@ -43,7 +43,8 @@ let run: unknown = null,
 /** what bleeds. The rest are vehicles, aircraft and mines, and still go up in a fireball */
 const LIVING = new Set<EnemyType>(['stalker', 'crestguard', 'spitter', 'lamprey', 'brood', 'creeper', 'sandwasp', 'carrion', 'frostmoth', 'jelly', 'manta', 'worm', 'dragon', 'eel']);
 export const bleeds = (e: { type?: EnemyType; nest?: number; ap?: unknown }) => !!e.type && !e.ap && (LIVING.has(e.type) || (e.type === 'wisp' && e.nest != null));
-export const bossBleeds = (b: Boss | null) => b?.kind === 'hivequeen' || b?.kind === 'whiteout' || b?.kind === 'matriarch';
+/** (not the Whiteout: it's built like an animal, but it's a mech, from Chris) */
+export const bossBleeds = (b: Boss | null) => b?.kind === 'hivequeen' || b?.kind === 'matriarch';
 const hot = new WeakMap<object, number>(),
   R = Math.random;
 const most = () => (PS.calm ? 70 : vr.on ? 130 : 230);

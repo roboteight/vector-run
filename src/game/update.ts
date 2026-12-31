@@ -836,6 +836,7 @@ function checkpoints() {
         lay: G.L.seed,
         sector: G.sector,
         ...gear(),
+        st: G.g0,
         ...(L.pas ? { pas: L.pas.to } : {}),
         tly: keepTally(),
         pace: G.tr?.pace,

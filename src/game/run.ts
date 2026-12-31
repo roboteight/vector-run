@@ -22,12 +22,15 @@ import { G, setG } from '../state';
 import type { Checkpoint, Level } from '../types';
 import { toastsOff } from '../ui/toasts';
 import { radioOff } from '../ui/radio';
+import { reachedNow } from './reached';
 import { noSpecials } from './special';
 import { maxShield } from './upgrades';
 import { tourSector, waveIs } from './tour';
 
 const CP_KEY = 'vector-run-checkpoint';
 export const saveCp = (c: Checkpoint) => {
+  /* (a sector from Level select keeps its checkpoints to itself) */
+  if (G?.solo) return;
   try {
     localStorage.setItem(CP_KEY, JSON.stringify({ ...c, v: 5 }));
   } catch {
@@ -408,6 +411,7 @@ export function enter(L: Level = layout()) {
     v: 30 * Math.min(2.2, 1 + (G.sector - 1) * 0.1),
   });
   G.bombs = Math.max(G.bombs, 2);
+  reachedNow();
   /* a fresh load of decoy flares each sector */
   G.flares = FLARES;
   G.fl = [];
@@ -463,6 +467,7 @@ export function enter(L: Level = layout()) {
   airOff();
   G.df = 0;
   G.de = 1;
+  G.g0 = gear();
 }
 
 /** everything a checkpoint banks besides its place: score, cannons, every kind of ammo, and the lasting cheats */
@@ -512,12 +517,32 @@ export const uncheated = (c: Checkpoint): Checkpoint => ({
   helped: false,
   ...(c.loaded ? { tier: 1, ammo: 0, sp: noSpecials(), sats: 1, bombs: Math.min(1, c.bombs ?? 1) } : {}),
 });
+/** the sector a checkpoint is in, from its start, with what you came into it with (one from an older version: with what the checkpoint has) */
+export const sectorStart = (c: Checkpoint): Checkpoint => ({
+  ...c,
+  worm: undefined,
+  ...c.st,
+  st: undefined,
+  pas: undefined,
+  lay: undefined,
+  tly: undefined,
+  gl: undefined,
+  /* (part-way through the flight to it: the flight too) */
+  landed: !c.pas,
+  z: 0,
+  n: 0,
+  of: 0,
+  boss: false,
+  start: true,
+});
 /** restart at a checkpoint with the score, cannons, ammo and novas from when it was passed, with every shield */
 export function fromCp(c: Checkpoint) {
   /* (part-way through a sector, it has to be the layout it was saved in) */
+  const solo = G.solo;
   lay = c.start ? null : (c.lay ?? c.seed);
   via = c.pas ?? (c.start && !c.landed ? passageTo(c.sector) : null);
   makeRun(c.seed, c.sector, c.score, 5, true, c.bombs ?? 1, c.tier || 1);
+  G.solo = solo;
   if (G.tr) G.tr.pace = c.start ? 9 : (c.pace ?? 0);
   G.up = { ...c.up };
   G.ammo = c.ammo ?? G.ammo;
@@ -529,10 +554,12 @@ export function fromCp(c: Checkpoint) {
   G.loaded = c.loaded;
   G.helped = c.helped;
   G.shield = maxShield();
+  if (c.st) G.g0 = c.st;
   if (c.sp) {
     G.sp = { ...noSpecials(), ...c.sp };
     G.ssel = SPECIALS.find((k) => G.sp[k] > 0) ?? null;
   }
+  if (!c.st && c.start) G.g0 = gear();
   G.cp = c;
   /* a retry doesn't count toward Iron run, and the sector so far doesn't count toward Untouchable */
   G.tr = { ...G.tr!, cp: true, hit: true, cheat: !!c.cheat };

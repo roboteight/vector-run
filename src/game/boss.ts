@@ -191,7 +191,7 @@ export function startBoss(mid = false, from: Boss | null = null) {
       ? `Warning. ${look.name}, ${def.title}, is back, with every gun replaced and four more fitted. Shoot off its armour blocks, then hit the core whenever it opens.`
       : `Warning. ${look.name}, ${def.title}, is ahead: ${def.intro}. ${OPEN.includes(kind) ? 'Shoot off its weapons' : 'Shoot off its armour blocks'}, then hit the core whenever it opens.`,
   );
-  if (kind === 'whiteout') radio('copilot', `So that’s what lives down here. ${look.name}!`, 'It’s standing in our only way out. Of course it is.');
+  if (kind === 'whiteout') radio('copilot', `So that’s what’s guarding this place. ${look.name}!`, 'It’s standing in our only way out. Of course it is.');
   else if (kind === 'hivequeen') radio('copilot', `So that’s who built all this. ${look.name}!`, 'And she’s between us and the way out. Through her it is.');
   else if (kind === 'icebreaker') radio('copilot', `That’s ${look.name}!`, 'It’s between us and the way on. Take it apart!');
   else if (kind === 'devourer') radio('copilot', `${look.name}, dead ahead!`, 'It’s between us and that carrier. Bring it down!');

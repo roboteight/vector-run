@@ -137,8 +137,8 @@ export const keepPace = () => {
   if (G.tr) G.tr.pace = Math.min(G.tr.pace, +SET.speed || 1);
 };
 
-/** only real play counts */
-const counts = () => G && G.live && mode === 'play' && !G.tr?.cheat;
+/** only real play counts, and only in Story mode (from Chris): not Level select, Endless or Dogfight mode */
+const counts = () => G && G.live && mode === 'play' && !G.tr?.cheat && !G.solo && !G.endless && !G.dfOnly;
 
 function unlock(id: string) {
   if (S.got[id] || !counts()) return;
