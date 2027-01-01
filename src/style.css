@@ -657,18 +657,42 @@ button {
   color-scheme: light;
 }
 .acct .discord {
+  display: flex;
+  align-items: center;
   width: 260px;
-  min-height: 44px;
-  border: 2px solid #4752c4;
+  height: 40px;
+  min-height: 0;
+  padding: 0 2px;
+  border: 0;
   border-radius: 4px;
-  background: #4752c4;
-  color: #fff;
-  font: inherit;
-  font-size: 16px;
+  background: #202124;
+  color: #e8eaed;
+  font: 500 14px/1 'Google Sans', Roboto, Arial, sans-serif;
+  letter-spacing: 0.25px;
+  text-transform: none;
   cursor: pointer;
 }
+.acct .discord svg {
+  flex: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 3px 0 0 3px;
+  background: #fff;
+  fill: #5865f2;
+}
+.acct .discord span {
+  flex: 1;
+  text-align: center;
+}
 .acct .discord:hover {
-  border-color: #fff;
+  background: #3c4043;
+}
+@media (forced-colors: active) {
+  .acct .discord {
+    border: 1px solid ButtonText;
+  }
 }
 .acct p {
   margin: 0;

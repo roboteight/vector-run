@@ -70,3 +70,22 @@ test('when the accounts server refuses, it says so and you can try again', async
   await expect(page.locator('.acct p')).toContainText('Signing in didn’t work.');
   await expect(page.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
 });
+
+test('its button is laid out like Google\'s: the same size and colours, and a logo beside the words', async ({ page }) => {
+  await page.goto('/play#account');
+  const b = page.getByRole('button', { name: 'Sign in with Discord', exact: true }),
+    logo = b.locator('svg');
+  await expect(b).toBeVisible();
+  /* (Google's own, measured: 260 by 40, its logo on a white 36px square) */
+  const at = (await b.boundingBox())!,
+    mark = (await logo.boundingBox())!;
+  expect([at.width, at.height, mark.width, mark.height]).toEqual([260, 40, 36, 36]);
+  await expect(b).toHaveCSS('background-color', 'rgb(32, 33, 36)');
+  await expect(b).toHaveCSS('color', 'rgb(232, 234, 237)');
+  await expect(logo).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await b.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(b).toBeFocused();
+  expect(await b.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe('none');
+});
