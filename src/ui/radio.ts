@@ -4,6 +4,7 @@
 import { crunch, tone } from '../audio/sfx';
 import { callLeft, clipFor, hushCall, sayCall, sayOver } from '../audio/voice';
 import { $, announce } from '../dom';
+import { chat, chatOff } from './chat';
 
 /** who's talking. Each keeps to its own kind of news, so you know what a call is about from the voice alone:
     - copilot: what's ahead of you and what's on your tail (obstacles, fighters and vehicles coming at you)
@@ -122,6 +123,7 @@ function next() {
   if (waiting.length) waitT = window.setTimeout(next, 150);
 }
 function put(who: Who, line: string, detail: string, how: 'now' | 'scene' | '' = '') {
+  chat(WHO[who], `${line} ${detail}`.trim(), '#2ee8ff', how !== '');
   const el = $('#h-radio');
   el.innerHTML = '<small></small><b></b><span></span>';
   el.querySelector('small')!.textContent = WHO[who];
@@ -175,5 +177,6 @@ export function radioOff() {
   waiting = [];
   held = shown = 0;
   hushCall();
+  chatOff();
   $('#h-radio').hidden = true;
 }

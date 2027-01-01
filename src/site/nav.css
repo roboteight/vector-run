@@ -1,4 +1,5 @@
-/* The header every page of the site shares: simar-ui's app bar, whose links fold away behind a Menu button on a narrow screen (site/bar.ts). */
+/* The header every page of the site shares: simar-ui's top nav, which stays at the top as you scroll. Its links fold away behind a hamburger on a
+   narrow screen (site/bar.ts). */
 /* ---------- top bar ---------- */
 .nav {
   position: fixed;
@@ -20,6 +21,7 @@
   --cyan: #2ee8ff;
   --cyan-hi: #c9fbff;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --top-nav-height: 64px;
 }
 .brand {
   display: flex;
@@ -41,9 +43,9 @@
 }
 /* Play now sits at the top right on every page, whatever else is in the header */
 /* (and never gives up any of its width) */
-.nav > .key {
+.nav .top-nav__actions {
   flex: none;
-  margin-left: auto;
+  gap: 12px;
 }
 .nav ul {
   display: flex;
@@ -52,24 +54,36 @@
   margin: 0 auto 0 0;
   padding: 0;
 }
-.nav ul a {
+/* (each link is a key, as simar-ui has them, but only its words show until you're over it or on it) */
+.nav ul .key {
+  --k-top: transparent;
+  --k-bottom: transparent;
+  border: 0;
+  background: none;
+  box-shadow: none;
   color: var(--dim);
-  text-decoration: none;
   font: 0.85rem 'Share Tech Mono', ui-monospace, monospace;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   min-height: 0;
   padding: 0;
 }
-.nav ul a:hover {
-  text-decoration: none;
+.nav ul .key:hover {
   color: var(--ink);
+  background: none;
+  box-shadow: none;
+}
+.nav ul .key,
+.nav ul .key:hover,
+.nav ul .key[aria-current] {
+  transform: none;
+  translate: none;
 }
 @media (max-width: 1380px) {
   .nav ul {
     gap: 13px;
   }
-  .nav ul a {
+  .nav ul .key {
     font-size: 0.76rem;
     letter-spacing: 0.02em;
   }
@@ -82,17 +96,17 @@
     gap: 8px;
   }
 }
-.nav ul a {
+.nav ul .key {
   position: relative;
 }
 /* where you are: blue, with a small light under it, so it isn't told by colour alone (no underline: from Chris) */
-.nav ul a[aria-current] {
+.nav ul .key[aria-current] {
   box-shadow: none;
   font-weight: 400;
   color: var(--cyan);
   text-shadow: 0 0 10px #2ee8ff99;
 }
-.nav ul a[aria-current]::after {
+.nav ul .key[aria-current]::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -104,35 +118,29 @@
   border-top-color: currentColor;
 }
 @media (forced-colors: active) {
-  .nav ul a[aria-current]::after {
+  .nav ul .key[aria-current]::after {
     border: 3px solid Highlight;
     margin-left: -3px;
   }
 }
 
-/* the Menu button: three bars (its name is there for screen readers) */
-.appbar__menu {
+.top-nav__menu {
   padding: 0;
   background: none;
   box-shadow: none;
 }
-.appbar__menu .key {
-  display: inline-flex;
+.top-nav__menu .key {
   align-items: center;
   justify-content: center;
   width: 40px;
   min-height: 40px;
-  padding: 0;
   border-width: 1.5px;
 }
-.appbar__menu .key span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.top-nav__menu [aria-expanded='false'] .icon--menu,
+.top-nav__menu [aria-expanded='true'] .icon--close {
+  display: block;
 }
-.appbar__menu svg {
+.top-nav__menu svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -148,24 +156,12 @@
     background: #060102f7;
     border-bottom: 1px solid #2ee8ff66;
   }
-  .nav > .key {
-    margin-left: 0;
-  }
-  .nav > .appbar__menu {
-    margin-left: auto;
-  }
-  .nav .appbar__nav {
-    max-height: calc(100vh - 76px);
-    overflow-y: auto;
-  }
-  .nav .appbar__nav ul {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-    gap: 0 16px;
+  .nav[data-open] .top-nav__list {
+    gap: 0;
     margin: 0;
     padding: 4px;
   }
-  .nav .appbar__nav a {
+  .nav .top-nav__list .key {
     display: flex;
     align-items: center;
     min-height: 44px;
@@ -174,7 +170,7 @@
     letter-spacing: 0.08em;
   }
   /* (the light that marks where you are points at the name from the left) */
-  .nav ul a[aria-current]::after {
+  .nav ul .key[aria-current]::after {
     top: 50%;
     bottom: auto;
     left: 2px;
@@ -206,7 +202,7 @@
   .nav {
     position: static;
   }
-  .nav nav {
+  .nav .top-nav__list {
     order: 1;
     width: 100%;
   }

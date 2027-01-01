@@ -53,6 +53,7 @@ npm run format     # Prettier
 | Deflector shield (on/off) | E | Deflector button |
 | Fire special weapon | F | Special button |
 | Switch special weapon | Q | Swap button |
+| Read the last messages (phones) | | Chat button on the left |
 | Nova bomb | B | Nova button |
 | Music on/off | M | Options menu |
 | Pause | Esc or P | |

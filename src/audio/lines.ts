@@ -336,7 +336,7 @@ export const LINES: Record<string, string> = {
   "base-65": "No names over the radio!",
   "base-66": "No names!",
   "base-67": "Guard Vector One, armoured train coming up beside you, and it's hauling something huge! Find out what it is!",
-  "base-68": "Apologies are like assholes, Captain!",
+  "base-68": "Apologies are for assholes, Captain.",
   "base-69": "The train's gone. The carrier's gone. And we've lost a pilot. That's our worst day since this war began, Guard Vector One.",
   "guard-54": "Break, break! Its escort's all over us! All callsigns, stay on those fighters!",
   "guard-55": "Solid copy, Commander. Then we make them pay for it.",

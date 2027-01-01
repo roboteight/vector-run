@@ -118,7 +118,8 @@ export function hud() {
   hs('bm', G.bombs, (v) => {
     el.bomb.textContent = `Nova ×${v}`;
     el.bomb.disabled = !v;
-    el.bomb.setAttribute('aria-label', `Nova bomb, ${v} left${v < 3 ? ', recharging' : ''}`);
+    /* (each button's name starts with the words on it, so voice control can press it) */
+    el.bomb.setAttribute('aria-label', `Nova ×${v}: bombs left${v < 3 ? ', recharging' : ''}`);
   });
   /* the button fills as the next nova recharges */
   hs('nc', G.bombs < 3 ? Math.round(G.nc * 50) * 2 : 0, (v) => el.bomb.style.setProperty('--p', v + '%'));
@@ -126,7 +127,7 @@ export function hud() {
   hs('sat', G.sats * 4 + (sky ? 2 : 0) + (G.sat ? 1 : 0), () => {
     el.sat.textContent = `Satellite ×${G.sats}`;
     el.sat.disabled = !G.sats || !!G.sat || !sky;
-    el.sat.setAttribute('aria-label', `Guard satellite strike, ${G.sats} left this sector${sky ? '' : ', needs open sky'}`);
+    el.sat.setAttribute('aria-label', `Satellite ×${G.sats}: Guard strikes left this sector${sky ? '' : ', needs open sky'}`);
   });
   /* the airstrike button fills as you earn the next one, and only works in a boss fight */
   const fight = !!G.boss && G.boss.phase === 'fight' && airReach();
@@ -135,7 +136,7 @@ export function hud() {
     el.air.disabled = !G.air || !fight || G.wing?.mode === 'strike';
     el.air.setAttribute(
       'aria-label',
-      `Boss airstrike, ${G.air} earned${G.air < AIR_MAX ? `, ${AIR_KILLS - G.airK} kills to the next` : ''}${fight ? '' : ', for boss fights under open sky'}`,
+      `Airstrike ×${G.air}: earned for boss fights${G.air < AIR_MAX ? `, ${AIR_KILLS - G.airK} kills to the next` : ''}${fight ? '' : ', needs a boss under open sky'}`,
     );
   });
   hs('airk', G.air < AIR_MAX ? Math.round((G.airK / AIR_KILLS) * 50) * 2 : 0, (v) => el.air.style.setProperty('--p', v + '%'));
@@ -157,7 +158,7 @@ export function hud() {
       el.spec.disabled = !v;
       el.spec.setAttribute(
         'aria-label',
-        v ? `Fire special weapon: ${v.replace('×', '')} left` : 'Special weapon, none',
+        v ? `${v}: fire special weapon` : 'Special ×0: none to fire',
       );
     });
     hs('spsw', kinds, (v) => (el.spsw.disabled = v < 2));

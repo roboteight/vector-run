@@ -21,7 +21,7 @@
 <p id="vr-note" role="status"></p>
 </header>
 <div class="alert" id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="key key--cyan reload">Reload now</button><button type="button" class="key key--cyan later">Later</button></div>
-<dialog class="sheet" id="news" data-release="2026-12w" aria-labelledby="news-t">
+<dialog class="sheet" id="news" data-release="2027-01a" aria-labelledby="news-t">
  <div class="news-in">
   <button type="button" class="key key--cyan key--sq news-x" aria-label="Close what's new">✕</button>
   <h2 id="news-t" tabindex="-1" autofocus>What's new</h2>
@@ -30,6 +30,7 @@
   <ul>
    <li><b>An aiming pad and a Fire button:</b> slide your left thumb on the round pad to aim, like a laptop's trackpad, and hold Fire with your right. Tap an arrow to nudge your aim, or the middle to centre it. Tapping the picture still aims and fires where you tap.</li>
    <li><b>More room:</b> the controls sit clear of the picture. Turn your phone sideways for the biggest view.</li>
+   <li><b>A chat button:</b> on a phone, radio calls and messages come one line at a time, clear of the action. Tap the chat button to read the last few.</li>
    <li><b>Full screen and sideways:</b> on Android, the game fills your phone as you start to play. If you need to hold it upright, turn that off in Options.</li>
    <li><b>Smoother:</b> if your device can't keep up, the picture softens a little by itself so the game doesn't stutter.</li>
    <li><b>Your phone buzzes</b> when you're hit (Android), and the screen stays awake while you play.</li>
@@ -337,11 +338,11 @@
    <button type="button" id="roll-r" class="roll-side" aria-label="Barrel roll right" title="Barrel roll right (X)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
    <div id="pad" role="group" aria-label="Aim"><i class="nub" aria-hidden="true"></i><button type="button" id="pad-u" aria-label="Aim up"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-r" aria-label="Aim right"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-d" aria-label="Aim down"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-l" aria-label="Aim left"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button></div>
    <button type="button" class="key key--hud" id="fire">Fire</button>
-   <div class="btns r"><button type="button" class="key key--hud" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" class="key key--hud" id="spec" disabled>Special ×0</button><button type="button" class="key key--hud" id="bomb" disabled>Nova ×0</button></div>
+   <div class="btns r"><button type="button" class="key key--hud" id="spsw" aria-label="Swap special weapon" disabled>Swap</button><button type="button" class="key key--hud" id="spec" disabled>Special ×0</button><button type="button" class="key key--hud" id="bomb" disabled>Nova ×0</button></div>
    <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
    <div id="h-rev" role="group" aria-label="Pick a special weapon" hidden></div>
    <div id="h-trophy" aria-hidden="true" hidden></div>
-   <div id="h-left"><div id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
+   <div id="h-left"><div id="h-talk"><button type="button" id="h-chat" aria-label="Last messages" aria-expanded="false" aria-controls="h-chat-list"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5h-9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button><p id="h-chat-line" aria-hidden="true" hidden></p></div><ul id="h-chat-list" hidden></ul><div id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
    <div id="h-roll" aria-hidden="true" hidden></div>
    <div id="h-clear" aria-hidden="true" hidden><b>All clear</b><small>Returning to the rail</small></div>
    <div id="h-dfo" role="group" aria-labelledby="h-dfo-t" hidden><p id="h-dfo-t">Enemy squadron</p><button type="button" class="key key--hud" id="dfo-join"><span class="arr" aria-hidden="true">▲</span> <span id="dfo-j">Join Dog Fight</span> <span class="beta" id="dfo-b">Beta</span></button><button type="button" class="key key--hud" id="dfo-stay">Stay on Rail</button><p class="hint" id="dfo-h" aria-hidden="true">or aim up and hold to join</p></div>

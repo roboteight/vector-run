@@ -36,7 +36,7 @@ export function showFace() {
         i.src = pic;
         a.append(i);
       } else a.innerHTML = PERSON;
-      nav.append(a);
+      nav.querySelector('.top-nav__actions')!.append(a);
       tips(nav);
     };
   draw();

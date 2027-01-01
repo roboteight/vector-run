@@ -776,6 +776,7 @@ function guide() {
     box.append(
       ...section('Touch', [
         ['Round pad', 'Slide your thumb to aim, like a trackpad. Tap an arrow to nudge, or the middle to centre your aim'],
+        ['Chat button', 'On a phone: read the last few messages'],
         ['Fire', 'Hold to keep firing'],
         ['Tap the picture', 'Aim and fire right there'],
         ['Climb', 'Aim high'],

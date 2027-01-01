@@ -9,7 +9,7 @@ type Call = [id: string, sector: number, when: () => boolean | undefined, who: W
 /** you've been going this many seconds, and no more than ten past that (so not again from a checkpoint further on) */
 const at = (s: number) => G.z > G.v * s && G.z < G.v * (s + 10);
 const IGGY = 'Iggy’s gone after a carrier, straight through its portal!';
-const APOL = 'Apologies are like assholes, Captain!';
+const APOL = 'Apologies are for assholes, Captain.';
 const CALLS: Call[] = [
   ['brief', 1, () => at(1.5), 'base', 'Guard Vector One, this is Base. How copy? The Chitinids are in our orbit,', 'and their world has never been this close to ours.'],
   ['turned', 1, () => at(1.6), 'base', 'They’ve got into Nightfall, our defence satellite, and used it to turn our own machines against us.', 'They can’t turn you. You’re human. Good luck up there. Base out.'],

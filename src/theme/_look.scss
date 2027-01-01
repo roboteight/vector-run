@@ -177,3 +177,18 @@
   --alert-color: #2ee8ff;
   border-width: 2px;
 }
+
+/* your picture, or the outline of a person until there is one: a solid ring, drawn over the picture's edge */
+.avatar {
+  position: relative;
+  box-shadow: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 3px solid #2ee8ff;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}

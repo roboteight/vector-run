@@ -137,7 +137,7 @@ select[hidden] {
       height: 28px;
       fill: none;
       stroke: #2ee8ff;
-      stroke-width: 1.8;
+      stroke-width: 2.2;
       stroke-linecap: round;
     }
     img {
@@ -181,20 +181,8 @@ select[hidden] {
   }
 }
 
-/* (high contrast drops shadows, so these get real edges) */
+/* (high contrast drops gradients: without this, what's behind a notice shows through) */
 @media (forced-colors: active) {
-  .switch {
-    outline: 1px solid ButtonText;
-  }
-  .menu .avatar {
-    border: 1px solid ButtonText;
-  }
-}
-
-/* (simar-ui's lists are only a gradient, which high contrast removes: without this, what's behind shows through) */
-@media (forced-colors: active) {
-  .picker__list,
-  .menu__list,
   .sheet {
     background: Canvas;
   }

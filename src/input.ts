@@ -1,5 +1,6 @@
 /* Keyboard, mouse and touch. Nothing needs dragging: tapping aims and fires where you tap, and the aiming pad's four arrows can be tapped
    (sliding a thumb on it is the quick way). */
+import { initChat } from './ui/chat';
 import { H, W } from './config';
 import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
@@ -275,6 +276,7 @@ export function initInput() {
     if (e.pointerType === 'mouse' && (e.relatedTarget as Element | null)?.closest?.('#hud button')) inp.over = true;
   });
   $('#gear').addEventListener('click', openOptions);
+  initChat();
   cv.addEventListener('pointermove', (e) => {
     if (mode === 'play' && (e.pointerType === 'mouse' || inp.pFire)) aimAt(e);
   });

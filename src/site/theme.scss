@@ -39,10 +39,6 @@
   box-shadow: 0 0 14px #2ee8ff40;
 }
 /* the fold-out table: its heading is one long key */
-.accordion {
-  /* (a wide table scrolls in its own box, and never widens this one) */
-  grid-template-columns: minmax(0, 1fr);
-}
 .sectors > summary .key {
   --key-edge: transparent;
   display: flex;

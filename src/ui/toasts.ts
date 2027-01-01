@@ -2,6 +2,7 @@
    under the radio call and stay a few seconds, newest at the bottom, instead of flashing up in the middle of the
    screen. Screen readers already hear these through the game's live region, so the stack is hidden from them. */
 import { $ } from '../dom';
+import { chat } from './chat';
 import { vr, vrNote } from '../vr/flag';
 
 const MAX = 4;
@@ -12,6 +13,7 @@ export function toast(txt: string, col: string, life: number) {
     vrNote(txt, col, life);
     return true;
   }
+  chat('', txt, col);
   const box = $('#h-toasts');
   /* the same message again just stays up longer */
   for (const el of box.children as HTMLCollectionOf<HTMLElement>)

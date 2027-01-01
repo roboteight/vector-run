@@ -28,7 +28,7 @@ for (const url of PAGES)
         await page.setViewportSize({ width, height: 800 });
         await page.goto(url);
         const menu = page.getByRole('button', { name: 'Menu', exact: true }),
-          links = page.locator('.appbar__nav a');
+          links = page.locator('.top-nav__list a');
         await expect(links.first()).toBeHidden();
         /* (an icon to look at; the word is only for screen readers) */
         expect((await menu.boundingBox())!.width).toBeLessThanOrEqual(44);
@@ -38,12 +38,25 @@ for (const url of PAGES)
         await page.keyboard.press('Escape');
         await expect(links.first()).toBeHidden();
         await expect(menu).toBeFocused();
+        /* (and moving on past the header shuts it, so it never covers where you are) */
+        await page.keyboard.press('Enter');
+        await expect(links.first()).toBeVisible();
+        await page.locator('main a:visible, main button:visible').first().focus();
+        await expect(links.first()).toBeHidden();
       }
+    });
+
+    test('the header stays at the top as you scroll', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(url);
+      await page.evaluate(() => scrollTo({ top: 600, behavior: 'instant' }));
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+      expect((await page.locator('.top-nav').boundingBox())!.y).toBe(0);
     });
 
     test('the links end with How to play, then Soundtrack', async ({ page }) => {
       await page.goto(url);
-      expect((await page.locator('.appbar__nav a').allTextContents()).slice(-2)).toEqual(['How to play', 'Soundtrack']);
+      expect((await page.locator('.top-nav__list a').allTextContents()).slice(-2)).toEqual(['How to play', 'Soundtrack']);
     });
   });
 
@@ -52,7 +65,7 @@ test('with no script, every page still has its links', async ({ browser }) => {
     page = await context.newPage();
   for (const url of PAGES) {
     await page.goto(url);
-    await expect(page.locator('.appbar__nav a').first()).toBeVisible();
+    await expect(page.locator('.top-nav__list a').first()).toBeVisible();
   }
   await context.close();
 });
