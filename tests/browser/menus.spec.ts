@@ -69,3 +69,18 @@ test('less movement is on when the device asks for it', async ({ page }) => {
   await title(page);
   await expect(page.locator('#o-calm')).toBeChecked();
 });
+
+test('the music download shows how far it has got, and the loading bar goes once the menu is ready', async ({ page }) => {
+  await title(page);
+  await expect(page.locator('#m-load')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Options', exact: true }).first().click();
+  const news = (music: object) => page.evaluate((music) => void navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { music } })), music),
+    bar = page.getByRole('progressbar', { name: 'Music download' });
+  await expect(bar).toBeHidden();
+  await news({ n: 5, of: 20 });
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate((b: HTMLProgressElement) => b.value / b.max)).toBe(0.25);
+  await news({ n: 20, of: 20 });
+  await expect(bar).toBeHidden();
+  await expect(page.getByText('All the music is saved for offline play.').first()).toBeVisible();
+});

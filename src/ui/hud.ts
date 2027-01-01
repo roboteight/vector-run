@@ -32,7 +32,7 @@ const el = {
   pw: $('#h-pw'),
   gun: $('#h-gun-t'),
   ammo: $('#h-ammo'),
-  chg: $<HTMLProgressElement>('#h-chg'),
+  chg: $<HTMLMeterElement>('#h-chg'),
   shield: $('#h-shield'),
   shieldT: $('#h-shield-t'),
   shieldN: $('#h-shield-n'),
@@ -43,7 +43,7 @@ const el = {
   spec: $<HTMLButtonElement>('#spec'),
   spsw: $<HTMLButtonElement>('#spsw'),
   bossW: $('#h-bossw'),
-  boss: $<HTMLProgressElement>('#h-boss'),
+  boss: $<HTMLMeterElement>('#h-boss'),
   bossT: $('#h-boss-t'),
   prog: $<HTMLProgressElement>('#h-prog'),
 };

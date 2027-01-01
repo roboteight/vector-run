@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { accessible, expect, fly, game, shotDown, test, title } from './help';
 
 test('a run starts from the keyboard, and the sector goes by', async ({ page }) => {
@@ -77,4 +78,39 @@ test('out of shields: the run ends, and carries on from the last checkpoint', as
 test('cheats are off unless asked for', async ({ page }) => {
   await fly(page);
   expect(await game(page, (g) => [!!g.unstop, !!g.tr?.cheat])).toEqual([false, false]);
+});
+
+/** how much of a bar's height is filled near its left end, as the player sees it */
+const filled = async (page: Page, sel: string) => {
+  const shot = (await page.locator(sel).screenshot()).toString('base64');
+  return page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()),
+      c = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
+    c.drawImage(img, 0, 0);
+    const lit = (x: number) => {
+      const d = c.getImageData(x, 0, 1, img.height).data;
+      return [...Array(img.height).keys()].map((y) => d[y * 4] + d[y * 4 + 1] + d[y * 4 + 2]);
+    };
+    const on = lit(Math.round(img.width * 0.2)),
+      off = lit(Math.round(img.width * 0.9));
+    return on.filter((v, y) => v - off[y] > 120).length / img.height;
+  }, shot);
+};
+test("the boss's and the cannon's bars have names, and fill their whole height", async ({ page }) => {
+  await fly(page, '?cheat=unstoppable');
+  await page.evaluate(() => {
+    /* (stop the game's loop, so it doesn't set them back, and hide the picture behind them) */
+    window.requestAnimationFrame = () => 0;
+    document.querySelector<HTMLElement>('#h-bossw')!.hidden = false;
+    for (const s of ['#h-boss', '#h-chg']) {
+      const m = document.querySelector<HTMLMeterElement>(s)!;
+      m.value = m.max * 0.5;
+    }
+  });
+  await expect(page.getByRole('meter', { name: /health/ })).toBeVisible();
+  await expect(page.getByRole('meter', { name: 'Cannon charge' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Sector progress' })).toBeVisible();
+  /* (its edge, a pixel above and below, isn't filled; half-filled, as a browser's own layout has it, would be about a third) */
+  expect(await filled(page, '#h-boss')).toBeGreaterThan(0.6);
+  expect(await filled(page, '#h-chg')).toBeGreaterThan(0.75);
 });

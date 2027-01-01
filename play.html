@@ -25,7 +25,7 @@
  <div class="news-in">
   <button type="button" class="key key--cyan key--sq news-x" aria-label="Close what's new">✕</button>
   <h2 id="news-t" tabindex="-1" autofocus>What's new</h2>
-  <p class="news-beta"><strong>Vector Run is in beta, and not everything here has been tested yet.</strong> This is a big update for game testers, with features shipped before they're finished. Some may not work correctly. VR has had the least testing, so expect rough edges there, and things that change.</p>
+  <p class="news-beta alert alert--warning"><span class="alert__body"><strong>Vector Run is in beta, and not everything here has been tested yet.</strong> This is a big update for game testers, with features shipped before they're finished. Some may not work correctly. VR has had the least testing, so expect rough edges there, and things that change.</span></p>
   <h3>Phones and tablets</h3>
   <ul>
    <li><b>An aiming pad and a Fire button:</b> slide your left thumb on the round pad to aim, like a laptop's trackpad, and hold Fire with your right. Tap an arrow to nudge your aim, or the middle to centre it. Tapping the picture still aims and fires where you tap.</li>
@@ -330,28 +330,28 @@
    <span id="h-sector">Sector 1</span>
    <span><span id="h-score">0</span> <span id="h-combo"></span></span>
    <span id="h-pw"></span>
-   <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <progress id="h-chg" max="14" value="0" aria-label="Cannon charge"></progress></span>
+   <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <meter class="meter" id="h-chg" max="14" value="0" aria-label="Cannon charge"></meter></span>
    <span class="shbox"><span class="vh" id="h-shield-t">Shield 5 of 5</span><span id="h-shield-n" aria-hidden="true">Shield 5/5</span> <span class="pips" id="h-shield" aria-hidden="true"></span></span>
    <div class="btns l"><button type="button" class="key key--hud" id="dodge">Dodge</button><button type="button" class="key key--hud" id="defl" aria-pressed="false">Deflector</button><button type="button" class="key key--hud" id="boost" data-tooltip="Tap to boost, hold to brake (T)" hidden>Boost</button><button type="button" class="key key--hud" id="sat">Satellite ×1</button><button type="button" class="key key--hud" id="air" disabled>Airstrike ×0</button></div>
    <button type="button" class="key key--hud" id="gear" aria-label="Options" data-tooltip="Options (pauses the game)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button>
    <button type="button" id="roll-l" class="roll-side" aria-label="Barrel roll left" title="Barrel roll left (Z)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
    <button type="button" id="roll-r" class="roll-side" aria-label="Barrel roll right" title="Barrel roll right (X)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
-   <div id="pad" role="group" aria-label="Aim"><i class="nub" aria-hidden="true"></i><button type="button" id="pad-u" aria-label="Aim up"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-r" aria-label="Aim right"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-d" aria-label="Aim down"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-l" aria-label="Aim left"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button></div>
+   <div class="dpad" id="pad" role="group" aria-label="Aim"><button type="button" class="dpad__key" data-direction="up" aria-label="Aim up"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" class="dpad__key" data-direction="right" aria-label="Aim right"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" class="dpad__key" data-direction="down" aria-label="Aim down"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" class="dpad__key" data-direction="left" aria-label="Aim left"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button></div>
    <button type="button" class="key key--hud" id="fire">Fire</button>
    <div class="btns r"><button type="button" class="key key--hud" id="spsw" aria-label="Swap special weapon" disabled>Swap</button><button type="button" class="key key--hud" id="spec" disabled>Special ×0</button><button type="button" class="key key--hud" id="bomb" disabled>Nova ×0</button></div>
-   <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
+   <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <meter class="meter" id="h-boss" max="1" value="1" aria-label="Bastion health"></meter></div>
    <div id="h-rev" role="group" aria-label="Pick a special weapon" hidden></div>
    <div id="h-trophy" aria-hidden="true" hidden></div>
-   <div id="h-left"><div id="h-talk"><button type="button" id="h-chat" aria-label="Last messages" aria-expanded="false" aria-controls="h-chat-list"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5h-9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button><p id="h-chat-line" aria-hidden="true" hidden></p></div><ul id="h-chat-list" hidden></ul><div id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
+   <div id="h-left"><div id="h-talk"><button type="button" id="h-chat" aria-label="Last messages" aria-expanded="false" aria-controls="h-chat-list"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5h-9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button><p id="h-chat-line" aria-hidden="true" hidden></p></div><ul id="h-chat-list" hidden></ul><div class="alert" id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
    <div id="h-roll" aria-hidden="true" hidden></div>
    <div id="h-clear" aria-hidden="true" hidden><b>All clear</b><small>Returning to the rail</small></div>
    <div id="h-dfo" role="group" aria-labelledby="h-dfo-t" hidden><p id="h-dfo-t">Enemy squadron</p><button type="button" class="key key--hud" id="dfo-join"><span class="arr" aria-hidden="true">▲</span> <span id="dfo-j">Join Dog Fight</span> <span class="beta" id="dfo-b">Beta</span></button><button type="button" class="key key--hud" id="dfo-stay">Stay on Rail</button><p class="hint" id="dfo-h" aria-hidden="true">or aim up and hold to join</p></div>
    <div id="h-fol" hidden><span id="fol-s" aria-hidden="true">Locking on…</span><button type="button" class="key key--hud" id="fol-b" hidden>Press H to follow</button></div><div id="h-turn-l" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-turn-r" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-edge-l" class="h-edge" aria-hidden="true"></div><div id="h-edge-r" class="h-edge" aria-hidden="true"></div>
    <p id="h-hint" aria-hidden="true" hidden></p>
-   <progress id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
+   <progress class="loader" id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
   </div>
   <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mt" aria-describedby="mp">
-   <div class="card"><button type="button" class="key key--sq key--accent" id="mx" aria-label="Close" hidden>✕</button><h2 id="mt" class="logo">Vector Run</h2><p id="mp">Loading the track…</p><div id="ml"></div><div id="mb"></div></div>
+   <div class="card"><button type="button" class="key key--sq key--accent" id="mx" aria-label="Close" hidden>✕</button><h2 id="mt" class="logo">Vector Run</h2><p id="mp">Loading the track…</p><progress class="loader" id="m-load" aria-label="Loading"></progress><div id="ml"></div><div id="mb"></div></div>
   </div>
   <noscript><p class="nojs">Vector Run is drawn live on a canvas and needs JavaScript to run. <a href="/instructions">Read how it plays</a>.</p></noscript>
  </div>
@@ -403,6 +403,7 @@
    <label class="check"><span class="well switch"><input type="checkbox" id="o-musPause"><span class="key"></span></span><span class="check__text">Pause music on the pause menu: it picks up where it left off</span></label>
    <label class="check"><span class="well switch"><input type="checkbox" id="o-musSave" aria-describedby="o-musSave-n"><span class="key"></span></span><span class="check__text">Download the music for offline play (~80MB)</span></label>
    <p class="note" id="o-musSave-n">Untick to remove it from this device. <span id="o-musSave-s"></span></p>
+   <progress class="loader" id="o-musSave-p" max="1" value="0" aria-label="Music download" hidden></progress>
    <label for="o-mvol">Music volume <input type="range" class="fader" id="o-mvol" min="0" max="100" step="5"></label>
    <div class="row" role="radiogroup" aria-label="Track colour">
     <label class="well"><input type="radio" name="pal" id="p-red" value="red"><span class="key">Sector colours</span></label>

@@ -123,6 +123,7 @@ export function show(title: string, text: string, btns: [string, Action][], list
   mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : title === OPTIONS ? 'the options' : title === LEVELS ? 'Level select' : title === LOGIN ? 'the log in screen' : title === ACCOUNT || title === DELETE ? 'your account' : 'the trophies'}`);
   /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
   MT.classList.toggle('logo', title === 'Vector Run');
+  document.getElementById('m-load')?.remove();
   MP.textContent = text;
   /* (the results: their first line, the percentage, is big) */
   MP.classList.toggle('brief', !!res && text === res.text && !!tallyShort());

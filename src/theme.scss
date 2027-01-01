@@ -10,6 +10,9 @@
 @use '../node_modules/simar-ui/scss/components/dialog';
 @use '../node_modules/simar-ui/scss/components/menu';
 @use '../node_modules/simar-ui/scss/components/avatar';
+@use '../node_modules/simar-ui/scss/components/meter';
+@use '../node_modules/simar-ui/scss/components/loader';
+@use '../node_modules/simar-ui/scss/components/dpad';
 
 /* the buttons over the picture: solid, in a colour of their own (style.css), and they brighten rather than fill */
 .key--hud {
@@ -184,6 +187,131 @@ select[hidden] {
 /* (high contrast drops gradients: without this, what's behind a notice shows through) */
 @media (forced-colors: active) {
   .sheet {
+    background: Canvas;
+  }
+}
+
+/* the bars over the picture: thin and square, each in its own colour */
+.meter,
+.loader {
+  border-radius: 0;
+  box-shadow: none;
+}
+.loader[hidden] {
+  display: none;
+}
+#h-boss {
+  --meter-ok: #ffe9a8;
+
+  height: 8px;
+  border: 1px solid #ff3d7f;
+  background: #ff3d7f22;
+}
+#h-chg {
+  --meter-ok: #2ee8ff;
+
+  height: 6px;
+  background: #2ee8ff33;
+}
+#h-prog {
+  --lit-ink: #ff4d4d;
+
+  height: 4px;
+  background: #ff3b3b33;
+}
+/* (simar-ui 1.4.0 leaves Chrome's own layout on a meter, which fills only half its height) */
+.meter::-webkit-meter-bar {
+  grid-row: 1 / -1;
+}
+.meter::-webkit-meter-optimum-value,
+.loader::-webkit-progress-value {
+  border-radius: 0;
+}
+.meter::-moz-meter-bar,
+.loader::-moz-progress-bar {
+  border-radius: 0;
+}
+/* the game loading, and the music downloading */
+#m-load {
+  max-width: 260px;
+  margin: 14px auto 0;
+}
+#o-musSave-p {
+  --lit-ink: #2ee8ff;
+}
+@media (scripting: none) {
+  #m-load {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  #h-boss,
+  #h-chg,
+  #h-prog {
+    height: 8px;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  /* (1.4.0 means to do this, but names Firefox's part in the same rule, so Chrome drops it) */
+  .meter::-webkit-meter-optimum-value {
+    background: Highlight;
+  }
+}
+
+/* messages, radio calls and the beta notice: dark enough to read over the picture, with the colour down the left */
+#h-toasts .alert,
+#h-radio.alert {
+  border-left: 3px solid var(--alert-color);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--alert-color) 7%, #020a0cd0);
+}
+.news-beta.alert {
+  --alert-color: var(--gold);
+
+  border: 2px solid var(--gold);
+}
+
+/* the aiming pad: cyan, as it's yours. Its script is the game's own (input.ts), which follows even the smallest slide */
+.dpad {
+  --ink: #2ee8ff;
+  --lit: #2ee8ff;
+
+  border: 2px solid #2ee8ff;
+  background: radial-gradient(circle, #2ee8ff2e 0 21%, #03131a 22% 61%, #0a2c38 100%);
+  box-shadow: 0 0 14px #2ee8ff40;
+
+  &::after {
+    inset: 31%;
+    border: 2px solid #2ee8ff;
+    background: #0c3a48;
+  }
+  &.is-sliding {
+    box-shadow: 0 0 22px #2ee8ff99;
+  }
+  &__key {
+    min-height: 0;
+    touch-action: none;
+    z-index: 1;
+
+    svg {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+    }
+    &[data-direction='right'] svg {
+      transform: rotate(90deg);
+    }
+    &[data-direction='down'] svg {
+      transform: rotate(180deg);
+    }
+    &[data-direction='left'] svg {
+      transform: rotate(-90deg);
+    }
+  }
+}
+@media (forced-colors: active) {
+  .dpad {
+    border-color: ButtonText;
     background: Canvas;
   }
 }

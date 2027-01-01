@@ -330,17 +330,6 @@ kbd {
   width: 100%;
   border: 1px solid #ff2e2e40;
 }
-.art video {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: #000;
-  border: 1px solid #ff2e2e40;
-}
-.art video:focus-visible {
-  outline: 3px solid var(--cyan);
-  outline-offset: 4px;
-}
 .art::before,
 .art::after {
   content: '';

@@ -49,8 +49,10 @@ function initTouch() {
     set = () => document.documentElement.classList.toggle('touch', mq.matches);
   set();
   mq.addEventListener('change', set);
+  /* (simar-ui's D-pad by looks; the script is ours, because its own lets the first few pixels of a slide go, and those matter for aiming) */
   const pad = $('#pad'),
     fireB = $('#fire');
+  pad.classList.add('is-enhanced');
   let id = -1,
     /* the thumb: where it last was, when, how far it has slid since it landed, and which arrow it landed on */
     lx = 0,
@@ -72,7 +74,7 @@ function initTouch() {
         d = Math.max(1, Math.hypot(x, y));
       pad.style.setProperty('--x', String(x / d));
       pad.style.setProperty('--y', String(y / d));
-      pad.classList.toggle('on', !!e);
+      pad.classList.toggle('is-sliding', !!e);
     },
     /* like a laptop's trackpad: your aim goes exactly as your thumb slides, a little less than it for a slow, careful slide and further for a
        quick one, and stops when it stops */
@@ -91,10 +93,10 @@ function initTouch() {
       nub(e);
     },
     step = (b: Element | null, k = 1) => {
-      const [x, y] = STEPS[b?.id ?? ''] ?? [0, 0];
+      const [x, y] = STEPS[(b as HTMLElement | null)?.dataset.direction ?? ''] ?? [0, 0];
       aimTo(inp.rx + x * 90 * k, inp.ry + y * 70 * k);
     },
-    STEPS: Record<string, [number, number]> = { 'pad-u': [0, -1], 'pad-r': [1, 0], 'pad-d': [0, 1], 'pad-l': [-1, 0] };
+    STEPS: Record<string, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
   /* (without this a phone's browser holds back the first few millimetres of every slide, in case it's a tap) */
   pad.addEventListener('touchstart', (e) => mode === 'play' && e.cancelable && e.preventDefault(), { passive: false });
   pad.addEventListener('pointerdown', (e) => {

@@ -23,7 +23,7 @@ export function toast(txt: string, col: string, life: number) {
       return true;
     }
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = 'toast alert';
   el.textContent = txt;
   el.style.setProperty('--c', col);
   box.appendChild(el);

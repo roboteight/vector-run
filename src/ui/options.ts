@@ -67,8 +67,11 @@ function voicesChanged() {
   voicesInit();
 }
 /** how the music download is going, under its box (only the end of it is read out, not every song) */
-function tellMusic(t: string, done = false) {
-  const n = $('#o-musSave-s');
+function tellMusic(t: string, done = false, part?: number) {
+  const n = $('#o-musSave-s'),
+    bar = $<HTMLProgressElement>('#o-musSave-p');
+  bar.hidden = part === undefined;
+  bar.value = part ?? 0;
   if (n.textContent === t) return;
   n.textContent = t;
   if (done) announce(t);

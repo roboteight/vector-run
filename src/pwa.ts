@@ -46,14 +46,14 @@ export async function musicOffline(on: boolean, say: (t: string, done?: boolean)
   if (!(await ask(on ? 'save-music' : 'drop-music'))) say(on ? "Downloads aren't available here. They work on the live site, outside private windows." : 'The music streams from the site.', true);
 }
 /** hear how the download is going, whoever asked for it */
-export function musicNews(say: (t: string, done?: boolean) => void) {
+export function musicNews(say: (t: string, done?: boolean, part?: number) => void) {
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ music?: { n?: number; of?: number; failed?: true; gone?: true } }>) => {
     const m = e.data?.music;
     if (!m) return;
     if (m.failed) say("The download stopped. It'll carry on next time you open the game online.", true);
     else if (m.gone) say('Removed. The music streams from the site.', true);
     else if (m.n === m.of) say('All the music is saved for offline play.', true);
-    else say(`Downloading: ${m.n} of ${m.of} songs`);
+    else say(`Downloading: ${m.n} of ${m.of} songs`, false, m.n! / m.of!);
   });
 }
 

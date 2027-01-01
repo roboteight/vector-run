@@ -418,63 +418,26 @@ canvas.play {
 #h-bossw[hidden] {
   display: none;
 }
+/* (the bars themselves are simar-ui's meter and loader: theme.scss) */
 #h-boss {
   width: clamp(120px, 30vw, 300px);
-  height: 8px;
-  appearance: none;
-  border: 1px solid #ff3d7f;
-  background: #ff3d7f22;
-}
-#h-boss::-webkit-progress-bar {
-  background: #ff3d7f22;
-}
-#h-boss::-webkit-progress-value {
-  background: #ffe9a8;
-}
-#h-boss::-moz-progress-bar {
-  background: #ffe9a8;
 }
 #h-prog {
   position: absolute;
   left: 14px;
   right: 14px;
   bottom: 8px;
-  height: 4px;
   width: auto;
-  appearance: none;
-  border: 0;
-  background: #ff3b3b33;
   pointer-events: none;
-}
-#h-prog::-webkit-progress-bar {
-  background: #ff3b3b33;
-}
-#h-prog::-webkit-progress-value {
-  background: #ff4d4d;
-}
-#h-prog::-moz-progress-bar {
-  background: #ff4d4d;
 }
 #h-gun {
   color: #2ee8ff;
   text-shadow: 0 0 8px #00c8ff;
 }
 #h-chg {
+  display: inline-block;
   width: clamp(40px, 8vw, 70px);
-  height: 6px;
   vertical-align: middle;
-  appearance: none;
-  border: 0;
-  background: #2ee8ff33;
-}
-#h-chg::-webkit-progress-bar {
-  background: #2ee8ff33;
-}
-#h-chg::-webkit-progress-value {
-  background: #2ee8ff;
-}
-#h-chg::-moz-progress-bar {
-  background: #2ee8ff;
 }
 #bomb {
   pointer-events: auto;
@@ -1264,10 +1227,9 @@ input[type='radio'] {
   pointer-events: none;
 }
 #h-radio {
+  --alert-color: #2ee8ff;
+  display: block;
   padding: 4px 10px 5px;
-  background: #020a0cb8;
-  border-left: 3px solid #2ee8ff;
-  border-radius: 3px;
   color: #e6fdff;
   text-align: left;
   pointer-events: none;
@@ -1309,10 +1271,6 @@ input[type='radio'] {
   }
 }
 @media (forced-colors: active) {
-  #h-radio {
-    border: 1px solid CanvasText;
-    border-left-width: 3px;
-  }
   #h-radio small,
   #h-radio span {
     color: CanvasText;
@@ -1712,10 +1670,8 @@ input[type='radio'] {
   gap: 4px;
 }
 #h-toasts .toast {
+  --alert-color: var(--c, #2ee8ff);
   padding: 3px 10px 4px;
-  background: #020a0cc8;
-  border-left: 3px solid var(--c, #2ee8ff);
-  border-radius: 3px;
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
@@ -1737,12 +1693,6 @@ input[type='radio'] {
   #h-toasts .toast {
     animation: none;
     transition: none;
-  }
-}
-@media (forced-colors: active) {
-  #h-toasts .toast {
-    border: 1px solid CanvasText;
-    border-left-width: 3px;
   }
 }
 
@@ -2248,10 +2198,6 @@ input[type='radio'] {
 }
 .news-beta {
   margin: 0 0 18px;
-  padding: 12px 14px;
-  border: 2px solid var(--gold);
-  border-radius: 8px;
-  background: #2a2106;
 }
 .news-beta strong {
   font-weight: 700;
@@ -2507,76 +2453,13 @@ input[type='radio'] {
   border-radius: 0;
   background: #0b0203f2;
 }
+/* (simar-ui's D-pad, in theme.scss: this is only where it sits) */
 .touch #pad {
+  --dpad-size: var(--ps);
+
   position: absolute;
   display: block;
-  width: var(--ps);
-  height: var(--ps);
-  border: 2px solid #2ee8ff;
-  border-radius: 50%;
-  background: radial-gradient(circle, #2ee8ff2e 0 21%, #03131a 22% 61%, #0a2c38 100%);
-  box-shadow: 0 0 14px #2ee8ff40;
   pointer-events: auto;
-  touch-action: none;
-}
-.touch #pad.on {
-  box-shadow: 0 0 22px #2ee8ff99;
-}
-#pad .nub {
-  position: absolute;
-  inset: 31%;
-  border: 2px solid #2ee8ff;
-  border-radius: 50%;
-  background: #0c3a48;
-  transform: translate(calc(var(--x, 0) * 75%), calc(var(--y, 0) * 75%));
-  z-index: 1;
-  pointer-events: none;
-}
-#pad.on .nub {
-  background: #2ee8ff;
-}
-#pad button {
-  position: absolute;
-  width: 36%;
-  height: 32%;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #2ee8ff;
-  touch-action: none;
-}
-#pad svg {
-  display: block;
-  width: 24px;
-  height: 24px;
-  margin: auto;
-  fill: currentColor;
-}
-#pad-u {
-  left: 32%;
-  top: 0;
-}
-#pad-d {
-  left: 32%;
-  bottom: 0;
-}
-#pad-l {
-  left: -2%;
-  top: 34%;
-}
-#pad-r {
-  right: -2%;
-  top: 34%;
-}
-#pad-r svg {
-  transform: rotate(90deg);
-}
-#pad-d svg {
-  transform: rotate(180deg);
-}
-#pad-l svg {
-  transform: rotate(-90deg);
 }
 .touch #fire {
   position: absolute;
@@ -2615,7 +2498,6 @@ input[type='radio'] {
   right: 72px;
 }
 /* (each control's focus ring, the same as everywhere else) */
-#pad button:focus-visible,
 #fire:focus-visible {
   outline: 3px solid var(--hi);
   outline-offset: 2px;
@@ -2774,10 +2656,6 @@ input[type='radio'] {
 @media (forced-colors: active) {
   .touch :is(#pad, #fire) {
     border-color: ButtonText;
-  }
-  #pad .nub {
-    border-color: ButtonText;
-    background: Highlight;
   }
 }
 

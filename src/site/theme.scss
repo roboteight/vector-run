@@ -5,6 +5,8 @@
 @use '../../node_modules/simar-ui/scss/components/panel';
 @use '../../node_modules/simar-ui/scss/components/accordion';
 @use '../../node_modules/simar-ui/scss/components/table';
+@use '../../node_modules/simar-ui/scss/components/media';
+@use '../../node_modules/simar-ui/scss/components/list';
 
 :root {
   --lit: #2ee8ff;
@@ -12,6 +14,16 @@
   --lit-glow: #2ee8ff8c;
   --hairline: #ff2e2e33;
   --hairline-strong: #ff2e2e66;
+}
+
+/* videos and songs: square, with a thin red edge (the cyan corners are .art's) */
+.media {
+  --media-radius: 0;
+  --hairline-strong: #ff2e2e40;
+
+  &:not(:first-child) {
+    margin-top: 0;
+  }
 }
 
 /* cards: a faint red wash, one corner cut */
