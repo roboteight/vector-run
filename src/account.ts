@@ -1,6 +1,7 @@
-/* An optional account: "Sign in with Google", so your progress follows you from one device to another (worker/account.js keeps it). The game never needs
+/* An optional account: "Sign in with Google" or "Sign in with Discord", so your progress follows you from one device to another (worker/account.js keeps it). The game never needs
    one: everything is saved in this browser first, as always, and copied to your account if you've signed in. Google's own script is only fetched when
    you open the account screen. Settings stay with each device. */
+import { DISCORD_ID as DID } from './discordId';
 import { ACCOUNT, FACE } from './face';
 import { merge, type Progress } from './game/merge';
 import { GOOGLE_ID as ID } from './googleId';
@@ -8,7 +9,8 @@ import { readTrophies } from './game/trophies';
 import { best, setBest } from './settings';
 
 /** (tests bring their own) */
-const GOOGLE_ID: string = import.meta.env.VITE_GOOGLE_ID || ID;
+const GOOGLE_ID: string = import.meta.env.VITE_GOOGLE_ID || ID,
+  DISCORD_ID: string = import.meta.env.VITE_DISCORD_ID || DID;
 const KEY = ACCOUNT,
   KEYS = {
     reached: 'vector-run-reached',
@@ -69,10 +71,17 @@ interface Save {
   tag: string;
   rev: number;
   data: Progress;
+  /** where Discord keeps your picture */
+  face?: string;
 }
+type By = 'Google' | 'Discord';
 /** which account this browser last used, and whether it's signed in to it */
-const link = (): { tag?: string; on?: boolean } => obj(get(KEY)) ?? {};
-export const accountsOn = () => !!GOOGLE_ID;
+const link = (): { tag?: string; on?: boolean; by?: By } => obj(get(KEY)) ?? {};
+export const googleOn = () => !!GOOGLE_ID;
+export const discordOn = () => !!DISCORD_ID;
+export const accountsOn = () => googleOn() || discordOn();
+/** who you signed in with */
+export const signedBy = (): By => link().by ?? 'Google';
 export const signedIn = () => accountsOn() && !!link().on;
 
 /** how saving is going, for the account screen */
@@ -159,11 +168,12 @@ export const sync = () => {
   return run(() => meet({ tag: '', rev, data: JSON.parse(last) }, false));
 };
 
-async function takeFace(credential: string) {
+/** (Google's is in what it sends the page) */
+const googleFace = (credential: string): string => JSON.parse(atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).picture;
+async function takeFace(where: () => string | undefined) {
   try {
-    const part = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'),
-      url = new URL(JSON.parse(atob(part)).picture);
-    if (url.protocol !== 'https:' || !url.hostname.endsWith('.googleusercontent.com')) return;
+    const url = new URL(where()!);
+    if (url.protocol !== 'https:' || !(url.hostname.endsWith('.googleusercontent.com') || url.hostname === 'cdn.discordapp.com')) return;
     const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!r.ok) return;
     const b = await createImageBitmap(await r.blob()),
@@ -178,36 +188,38 @@ async function takeFace(credential: string) {
   }
 }
 /** (held until you've said what to do with this browser's progress) */
-let waiting = '';
-/** Google says who you are: on to the game's own account */
-async function arrived(credential: string) {
+let waiting: { by: By; face: () => string | undefined } | null = null;
+/** Google or Discord says who you are: on to the game's own account */
+async function arrived(by: By, proof: { credential: string } | { code: string; verifier: string; back: string }) {
+  let face = () => ('credential' in proof ? googleFace(proof.credential) : undefined) as string | undefined;
   await run(async () => {
-    const r = await ask('signin', { credential });
+    const r = await ask('signin', proof);
     if (!r.ok) throw new Error(`sign-in ${r.status}`);
     const s: Save = await r.json(),
       l = link();
+    if (s.face) face = () => s.face;
     going = 'saving';
     if (l.tag && l.tag !== s.tag) {
       asks = s;
       return tell();
     }
-    put(KEY, { tag: s.tag, on: true });
+    put(KEY, { tag: s.tag, on: true, by });
     tell();
     await meet(s, !l.tag);
   });
   if (!signedIn() && !asks) throw new Error('sign-in');
-  if (signedIn()) void takeFace(credential);
-  else waiting = credential;
+  if (signedIn()) void takeFace(face);
+  else waiting = { by, face };
 }
 /** (asked) add this browser's progress to the account you've just signed in to, or leave it out and take the account's */
 export async function settle(add: boolean) {
   const s = asks;
   if (!s) return;
   asks = null;
-  put(KEY, { tag: s.tag, on: true });
+  put(KEY, { tag: s.tag, on: true, by: waiting?.by });
   put(FACE, null);
-  void takeFace(waiting);
-  waiting = '';
+  if (waiting) void takeFace(waiting.face);
+  waiting = null;
   if (!add && keep(s.data)) changed();
   tell();
   await run(() => meet(s, add));
@@ -259,10 +271,61 @@ export async function googleButton(el: HTMLElement, failed: (why: 'google' | 'si
     await fetchGis();
     const g = gis();
     if (!g) throw new Error('no Google');
-    g.initialize({ client_id: GOOGLE_ID, callback: (r) => void arrived(r.credential).catch(() => failed('signin')) });
+    g.initialize({ client_id: GOOGLE_ID, callback: (r) => void arrived('Google', { credential: r.credential }).catch(() => failed('signin')) });
     if (el.isConnected) g.renderButton(el, { type: 'standard', theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'rectangular', width: 260 });
   } catch {
     failed('google');
+  }
+}
+
+/* ---------- Discord ---------- */
+const ASKED = 'vector-run-discord',
+  /** how long you have to say yes there */
+  MINUTES = 15,
+  b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  random = () => b64(crypto.getRandomValues(new Uint8Array(32))),
+  /** where Discord sends you back to: one of the addresses set down there */
+  backTo = () => `${location.origin}/play`;
+/** off to Discord, which sends you back here with a one-time code. The code is no use without `verifier`, which stays in this browser until then */
+export async function toDiscord() {
+  const verifier = random(),
+    state = random(),
+    sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  localStorage.setItem(ASKED, JSON.stringify({ verifier, state, at: Date.now() }));
+  await sync();
+  const q = { response_type: 'code', client_id: DISCORD_ID, scope: 'identify', redirect_uri: backTo(), state, code_challenge: b64(new Uint8Array(sum)), code_challenge_method: 'S256' };
+  location.assign(`https://discord.com/oauth2/authorize?${new URLSearchParams(q)}`);
+}
+let back: { code: string; verifier: string } | 'no' | 'failed' | null = null;
+/** you've just come back from Discord (and it hasn't been dealt with yet) */
+export const fromDiscord = () => !!back;
+/** first thing, before anything else looks at the address: take Discord's answer out of it */
+export function catchDiscord() {
+  const u = new URL(location.href),
+    code = u.searchParams.get('code'),
+    state = u.searchParams.get('state'),
+    no = u.searchParams.get('error');
+  if (!discordOn() || !state || !(code || no)) return;
+  for (const k of ['code', 'state', 'error', 'error_description', 'iss']) u.searchParams.delete(k);
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+  const was = obj(get(ASKED)) as { verifier: string; state: string; at: number } | undefined;
+  put(ASKED, null);
+  /* (an answer to a question this browser never asked is someone else's) */
+  if (was?.state !== state || !(Date.now() - was.at < MINUTES * 60000)) back = 'failed';
+  else back = code ? { code, verifier: was.verifier } : 'no';
+}
+/** finish signing in. Says what went wrong, if it did: you said no there, or it didn't work */
+export async function finishDiscord(): Promise<'no' | 'failed' | null> {
+  const b = back;
+  if (!b || typeof b === 'string') return (back = null), b;
+  try {
+    await arrived('Discord', { ...b, back: backTo() });
+    return null;
+  } catch {
+    return 'failed';
+  } finally {
+    back = null;
+    tell();
   }
 }
 

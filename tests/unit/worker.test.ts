@@ -40,7 +40,7 @@ beforeEach(() => {
     };
     return s;
   };
-  env = { GOOGLE_ID: ID, sqlite: db, DB: { prepare, batch: async (l: { run(): unknown }[]) => Promise.all(l.map((s) => s.run())) } };
+  env = { GOOGLE_ID: ID, DISCORD_ID: 'test-discord', sqlite: db, DB: { prepare, batch: async (l: { run(): unknown }[]) => Promise.all(l.map((s) => s.run())) } };
   vi.stubGlobal('fetch', async () => Response.json({ keys: [{ ...jwk, kid: 'k1' }] }));
 });
 
@@ -74,6 +74,55 @@ describe('signing in', () => {
     expect((await ask('/api/signin', { credential: await token({}, await pair()) })).status).toBe(401);
     expect((await ask('/api/signin', { credential: 'a.b.c' })).status).toBe(401);
     expect((await ask('/api/signin', {})).status).toBe(401);
+  });
+});
+
+describe('signing in with Discord', () => {
+  const CODE = { code: 'once', verifier: 'v'.repeat(43), back: `${SITE}/play` };
+  let sent: URLSearchParams, player: Record<string, unknown>;
+  beforeEach(() => {
+    player = { id: '80351110224678912', username: 'iggy', email: 'iggy@example.test', avatar: 'a_1269' };
+    vi.stubGlobal('fetch', async (url: string, o: RequestInit) => {
+      if (url.endsWith('/oauth2/token')) {
+        sent = new URLSearchParams(o.body as string);
+        return sent.get('code') === 'once' ? Response.json({ access_token: 'discord-key' }) : Response.json({ error: 'invalid_grant' }, { status: 400 });
+      }
+      expect((o.headers as Record<string, string>).authorization).toBe('Bearer discord-key');
+      return Response.json(player);
+    });
+  });
+  it('swaps the code, with the number that goes with it and no secret', async () => {
+    const r = await ask('/api/signin', CODE);
+    expect(r.status).toBe(200);
+    expect(Object.fromEntries(sent)).toEqual({ grant_type: 'authorization_code', client_id: 'test-discord', code: 'once', redirect_uri: CODE.back, code_verifier: CODE.verifier });
+    expect(r.body.face).toBe('https://cdn.discordapp.com/avatars/80351110224678912/a_1269.png?size=128');
+    expect((await ask('/api/load', {}, r.set.split(';')[0])).body.tag).toBe(r.body.tag);
+  });
+  it('is the same player next time, and never one from Google', async () => {
+    const a = await ask('/api/signin', CODE),
+      b = await ask('/api/signin', CODE);
+    expect(a.body.tag).toBe(b.body.tag);
+    vi.stubGlobal('fetch', async () => Response.json({ keys: [{ ...jwk, kid: 'k1' }] }));
+    expect((await ask('/api/signin', { credential: await token({ sub: player.id }) })).body.tag).not.toBe(a.body.tag);
+  });
+  it("keeps no name, email address, picture or key of Discord's", async () => {
+    await ask('/api/signin', CODE);
+    const db = env.sqlite as InstanceType<typeof DatabaseSync>,
+      all = JSON.stringify([db.prepare('SELECT * FROM players').all(), db.prepare('SELECT * FROM sessions').all()]);
+    for (const no of ['iggy', 'a_1269', 'discord-key']) expect(all).not.toContain(no);
+  });
+  it.each([
+    ['a used code', { code: 'twice' }],
+    ['no number to go with it', { verifier: undefined }],
+    ['a number too short to be safe', { verifier: 'short' }],
+  ])('refuses %s', async (_, change) => expect((await ask('/api/signin', { ...CODE, ...change })).status).toBe(401));
+  it('refuses a reply with no player in it', async () => {
+    player = { id: '../x' };
+    expect((await ask('/api/signin', CODE)).status).toBe(401);
+  });
+  it('is refused while the game has no ID with Discord', async () => {
+    env.DISCORD_ID = '';
+    expect((await ask('/api/signin', CODE)).status).toBe(401);
   });
 });
 

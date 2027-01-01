@@ -12,7 +12,7 @@ import { END } from './config';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { $ } from './dom';
-import { accountNews, act, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
+import { accountNews, act, backFromDiscord, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
 import { drawMe, initMe } from './ui/me';
 import { initNews } from './ui/news';
@@ -22,7 +22,7 @@ import { initFullscreen } from './ui/fullscreen';
 import { stayAwake } from './ui/phone';
 import { pace } from './render/pace';
 import { initAnalytics } from './analytics';
-import { initAccount, onAccount, signedIn } from './account';
+import { catchDiscord, fromDiscord, initAccount, onAccount, signedIn } from './account';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
 interface HotHost {
@@ -60,9 +60,12 @@ function start(d?: Saved) {
     history.replaceState(null, '', location.pathname + location.search);
     act('account');
   }
+  if (fromDiscord()) void backFromDiscord();
   requestAnimationFrame(frame);
 }
 
+/* (before the visit is counted: the address may have a one-time code in it) */
+catchDiscord();
 initOptions();
 initAirOffer();
 initInput();

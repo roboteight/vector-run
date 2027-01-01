@@ -1,5 +1,5 @@
-/* The header every page of the site shares: simar-ui's top nav, which stays at the top as you scroll. Its links fold away behind a hamburger on a
-   narrow screen (site/bar.ts). */
+/* The header every page of the site shares: simar-ui's top nav, which stays at the top as you scroll. On a smaller screen most of its links are under
+   About, and on a phone they all fold away behind a hamburger (site/bar.ts). */
 /* ---------- top bar ---------- */
 .nav {
   position: fixed;
@@ -148,7 +148,7 @@
   stroke-width: 2.2;
   stroke-linecap: round;
 }
-@media (max-width: 991.68px) {
+@media (max-width: 767.68px) {
   .nav {
     flex-wrap: wrap;
   }
@@ -165,19 +165,17 @@
     display: flex;
     align-items: center;
     min-height: 44px;
-    padding: 0 0 0 16px;
+    padding: 0 0 0 4px;
     font-size: 0.95rem;
     letter-spacing: 0.08em;
   }
-  /* (the light that marks where you are points at the name from the left) */
+  /* (the light that marks where you are comes after the name, pointing at it) */
   .nav ul .key[aria-current]::after {
-    top: 50%;
-    bottom: auto;
-    left: 2px;
-    margin: -5px 0 0;
+    position: static;
+    margin: 0 0 0 9px;
     border: 5px solid transparent;
-    border-right-width: 0;
-    border-left-color: currentColor;
+    border-left-width: 0;
+    border-right-color: currentColor;
   }
 }
 @media (max-width: 560px) {
@@ -198,7 +196,7 @@
   }
 }
 /* without the script there's no button, so the links stay, in rows of their own, and the bar takes its own room */
-@media (scripting: none) and (max-width: 991.68px) {
+@media (scripting: none) and (max-width: 767.68px) {
   .nav {
     position: static;
   }
@@ -210,5 +208,141 @@
 @media (forced-colors: active) {
   .nav[data-open] {
     border-bottom-color: CanvasText;
+  }
+}
+
+/* ---------- About: the links that don't fit across a smaller screen ---------- */
+@media (min-width: 992px) {
+  .nav .about {
+    display: none;
+  }
+}
+@media (max-width: 991.68px) {
+  .nav .wide {
+    display: none;
+  }
+}
+.nav .about {
+  position: relative;
+}
+.nav .about summary {
+  gap: 7px;
+  list-style: none;
+  cursor: pointer;
+}
+.nav .about summary::-webkit-details-marker {
+  display: none;
+}
+.nav .about summary::before {
+  content: '';
+  order: 1;
+  width: 6px;
+  height: 6px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.nav .about [open] summary::before {
+  margin-top: 4px;
+  rotate: 225deg;
+}
+/* (the page or the part you're on is in here) */
+.nav .about:has([aria-current]) summary {
+  color: var(--cyan);
+}
+.nav .about p {
+  margin: 0;
+  color: var(--ink);
+  font: 700 0.75rem 'Chakra Petch', sans-serif;
+  letter-spacing: 0.06em;
+}
+.nav .about ul {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  margin: 0;
+}
+.nav .about ul .key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  min-height: 40px;
+  padding-left: 0;
+}
+.nav .about ul .key[aria-current]::after {
+  position: static;
+  margin: 0 0 0 9px;
+  border: 5px solid transparent;
+  border-left-width: 0;
+  border-right-color: currentColor;
+}
+/* (three words have room to be read) */
+@media (min-width: 768px) and (max-width: 991.68px) {
+  .nav .top-nav__list {
+    gap: 20px;
+  }
+  .nav ul .key {
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+  }
+}
+/* on a tablet, a panel under the word, with the two kinds of link side by side */
+@media (min-width: 768px) {
+  .nav .top-nav__list > li > .key,
+  .nav .about summary {
+    min-height: 40px;
+  }
+  .nav .about details > div {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: -16px;
+    box-sizing: border-box;
+    width: max-content;
+    display: grid;
+    grid-template: auto 1fr / auto auto;
+    grid-auto-flow: column;
+    column-gap: 28px;
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+    padding: 14px 20px 10px 16px;
+    border: 1px solid #2ee8ff66;
+    background: #060102f7;
+  }
+}
+/* on a phone, opened out in place */
+@media (max-width: 767.68px) {
+  .nav .about details > div {
+    padding: 0 0 8px 20px;
+  }
+  .nav .about p {
+    padding: 8px 0 2px;
+  }
+  .nav .about ul .key {
+    min-height: 44px;
+    padding-left: 0;
+  }
+}
+@media (forced-colors: active) {
+  .nav ul .key,
+  .nav ul .key:hover,
+  .nav .about:has([aria-current]) summary {
+    background: none;
+    color: LinkText;
+  }
+  .nav ul .key[aria-current],
+  .nav .about summary,
+  .nav .about p {
+    background: none;
+    color: CanvasText;
+    text-shadow: none;
+  }
+  .nav .about details > div {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+  .nav .about ul .key[aria-current]::after {
+    border: 3px solid Highlight;
   }
 }

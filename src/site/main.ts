@@ -329,7 +329,8 @@ if (calm.matches) requestAnimationFrame(frame);
       const r = p?.getBoundingClientRect();
       if (r && r.top <= line && r.bottom > line) on = i;
     });
-    links.forEach((a, i) => (i === on ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    /* (each part is linked twice: across the header, and under About on a smaller screen) */
+    links.forEach((a, i) => (on >= 0 && parts[i] === parts[on] ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
   };
   const soon = () => {
     if (!queued) requestAnimationFrame(where);

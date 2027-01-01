@@ -20,7 +20,7 @@ export default defineConfig({
   },
   globalTeardown: process.env.COVERAGE ? './tests/coverage-browser.mjs' : undefined,
   webServer: [
-    { command: 'npx vite --port 5290 --strictPort', url: 'http://localhost:5290/play', reuseExistingServer: false },
+    { command: 'npx vite --port 5290 --strictPort', url: 'http://localhost:5290/play', reuseExistingServer: false, env: { VITE_DISCORD_ID: 'test-discord' } },
     { command: 'node tests/serve.mjs 5291', url: 'http://localhost:5291/', reuseExistingServer: false },
   ],
 });

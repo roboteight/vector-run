@@ -656,6 +656,20 @@ button {
   min-height: 44px;
   color-scheme: light;
 }
+.acct .discord {
+  width: 260px;
+  min-height: 44px;
+  border: 2px solid #4752c4;
+  border-radius: 4px;
+  background: #4752c4;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.acct .discord:hover {
+  border-color: #fff;
+}
 .acct p {
   margin: 0;
 }

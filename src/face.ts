@@ -11,7 +11,7 @@ const get = (k: string) => {
     return null;
   }
 };
-/** your Google picture: a small copy, kept in this browser only until you log out. We don't keep it */
+/** your Google or Discord picture: a small copy, kept in this browser only until you log out. We don't keep it */
 export const face = (): string | null => {
   const f = get(FACE);
   return typeof f === 'string' && f.startsWith('data:image/') ? f : null;

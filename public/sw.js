@@ -109,7 +109,8 @@ self.addEventListener('fetch', (e) => {
       fetch(req)
         .then((r) => {
           const res = clean(r);
-          if (res.ok) put(req, res.clone());
+          /* (without anything after the ?: coming back from Discord, that's a one-time code) */
+          if (res.ok) put(url.pathname, res.clone());
           return res;
         })
         .catch(() =>

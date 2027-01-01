@@ -1,7 +1,8 @@
-/* Optional accounts: "Sign in with Google", so that progress can follow a player from one device to another.
-   Kept: Google's ID number for the player, their progress, and a fingerprint of each sign-in's cookie. Google's reply also has a name, an email address
-   and a picture in it: none of those is read, kept or logged.
+/* Optional accounts: "Sign in with Google" or "Sign in with Discord", so that progress can follow a player from one device to another.
+   Kept: Google's or Discord's ID number for the player, their progress, and a fingerprint of each sign-in's cookie. Google's reply also has a name, an
+   email address and a picture in it, and Discord's a name: none of those is read, kept or logged. Where Discord keeps the picture is passed on to the player's own browser.
    Every request is a POST, so the game's offline worker (public/sw.js), which only looks after GETs, never stores one. */
+import { discord } from './discord.js';
 import { verify } from './google.js';
 
 const DAY = 864e5,
@@ -47,7 +48,7 @@ const saveOf = async (db, id) => {
 export async function account(req, env) {
   const url = new URL(req.url),
     db = env.DB;
-  if (!db || !env.GOOGLE_ID) return say(503, { error: 'off' });
+  if (!db || !(env.GOOGLE_ID || env.DISCORD_ID)) return say(503, { error: 'off' });
   if (req.method !== 'POST') return say(405, { error: 'method' });
   /* only the game's own pages may ask (a form on another site can't send JSON, and the cookie doesn't travel with it either) */
   if (req.headers.get('origin') !== url.origin || !/^application\/json\b/.test(req.headers.get('content-type') ?? '')) return say(403, { error: 'origin' });
@@ -64,8 +65,8 @@ async function answer(path, req, env, db) {
   if (!body) return say(400, { error: 'body' });
 
   if (path === '/api/signin') {
-    const sub = await verify(body.credential, env);
-    if (!sub) return say(401, { error: 'google' });
+    const { sub, face } = (body.code ? await discord(body, env) : { sub: env.GOOGLE_ID && (await verify(body.credential, env)) }) ?? {};
+    if (!sub) return say(401, { error: 'refused' });
     const now = Date.now();
     /* (both at once, or on two devices at once: still one player) */
     await db.prepare("INSERT INTO players (id, sub, data, rev, seen) VALUES (?, ?, '{}', 0, ?) ON CONFLICT (sub) DO UPDATE SET seen = excluded.seen").bind(crypto.randomUUID(), sub, now).run();
@@ -75,7 +76,7 @@ async function answer(path, req, env, db) {
       db.prepare('DELETE FROM sessions WHERE expires <= ?').bind(now),
       db.prepare('INSERT INTO sessions (hash, player, expires) VALUES (?, ?, ?)').bind(await print(key), id, now + STAY),
     ]);
-    return say(200, await saveOf(db, id), bake(key, STAY / 1000));
+    return say(200, { ...(await saveOf(db, id)), face }, bake(key, STAY / 1000));
   }
 
   const me = await who(req, db);

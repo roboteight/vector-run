@@ -12,8 +12,8 @@
     "run_worker_first": ["/music/*", "/clips/*", "/api/*"],
     "not_found_handling": "404-page"
   },
-  // The game's public ID with Google, the same as in src/googleId.ts
-  "vars": { "GOOGLE_ID": "128646511112-4dnq4m8r2tcnr33kc2vfuhetg0nic23f.apps.googleusercontent.com" },
+  // The game's public IDs with Google and Discord, the same as in src/googleId.ts and src/discordId.ts
+  "vars": { "GOOGLE_ID": "128646511112-4dnq4m8r2tcnr33kc2vfuhetg0nic23f.apps.googleusercontent.com", "DISCORD_ID": "1588465269444055042" },
   // Players' saved progress (worker/migrations has its tables). The ID isn't a secret
   "d1_databases": [
     { "binding": "DB", "database_name": "vector-run", "database_id": "5769fd82-5fdb-40ac-a024-cccc3b438a9c", "migrations_dir": "worker/migrations" }

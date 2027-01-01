@@ -30,7 +30,7 @@ import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
-import { accountsOn, asking, forget, going, googleButton, settle, signedIn, signOut, sync } from '../account';
+import { accountsOn, asking, discordOn, finishDiscord, forget, fromDiscord, going, googleButton, googleOn, settle, signedBy, signedIn, signOut, sync, toDiscord } from '../account';
 import { endFinale, goFinale, holdFinale, startFinale } from '../game/finale';
 import { openNews } from './news';
 import { goWide } from './phone';
@@ -601,12 +601,14 @@ function accountRoom() {
       ['Add this browser’s progress', 'ac-add'],
     ]);
   if (signedIn())
-    return show(ACCOUNT, `You’re signed in with Google. ${GOING[going]}\nSign in on another device to carry on there. Settings stay with each device.`, [
+    return show(ACCOUNT, `You’re signed in with ${signedBy()}. ${GOING[going]}\nSign in on another device to carry on there. Settings stay with each device.`, [
       ['Back', 'back'],
       ['Log out', 'ac-out'],
       ['Delete my account', 'ac-del'],
     ]);
-  const box = document.createElement('div'),
+  if (fromDiscord()) return show(LOGIN, 'Signing you in with Discord…', [['Back', 'back']]);
+  const either = [googleOn() && 'Google', discordOn() && 'Discord'].filter(Boolean).join(' or '),
+    box = document.createElement('div'),
     holder = document.createElement('div'),
     note = document.createElement('p');
   box.className = 'acct';
@@ -614,20 +616,42 @@ function accountRoom() {
   note.setAttribute('role', 'status');
   note.textContent = acFails;
   acFails = '';
-  box.append(holder, note);
+  if (googleOn()) box.append(holder);
+  if (discordOn()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'discord';
+    b.textContent = 'Sign in with Discord';
+    b.addEventListener('click', () => {
+      toDiscord().catch(() => (note.textContent = 'Discord’s sign-in didn’t open. Please try again.'));
+    });
+    box.append(b);
+  }
+  box.append(note);
   show(
     LOGIN,
-    'Your progress is already saved in this browser. Sign in with Google to keep it in an account too, and carry on from any device. It’s optional. We keep only an ID number from Google and your progress, never your name or email address.',
+    `Your progress is already saved in this browser. Sign in with ${either} to keep it in an account too, and carry on from any device. It’s optional. We keep only an ID number from ${either} and your progress, never your name or email address.`,
     [['Back', 'back']],
     box,
   );
+  if (!googleOn()) return;
   void googleButton(holder, (why) => {
     const t = why === 'google' ? 'Google’s sign-in didn’t load. Check your connection, or any ad blocker, then open this screen again.' : 'Signing in didn’t work. Please try again.';
     /* (the screen may have been drawn again since) */
     const at = ML.querySelector('.acct p');
-    if (at) at.textContent = t;
-    else acFails = t;
+    if (!at) acFails = t;
+    /* (Google's button not loading never covers what happened when you signed in) */
+    else if (why === 'signin' || !at.textContent) at.textContent = t;
   });
+}
+/** you've come back from Discord: finish there and then, on the account screen */
+export async function backFromDiscord() {
+  accountRoom();
+  const wrong = await finishDiscord();
+  if (!wrong) return;
+  acFails = wrong === 'no' ? 'You didn’t finish signing in with Discord, so nothing has changed.' : 'Signing in didn’t work. Please try again.';
+  accountNews();
+  announce(acFails || ML.querySelector('.acct p')?.textContent || '');
 }
 /** something about the account has changed: the screen says so, if it's open */
 export function accountNews() {
