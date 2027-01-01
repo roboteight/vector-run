@@ -74,6 +74,7 @@ const accounts = (): Plugin => ({
 
 /** <!--about-->: the header's About, which holds most of its links on a smaller screen (site/nav.css). The parts of the front page and the other pages are
     listed apart, so it's clear which links move you down a page and which open another */
+/* (the first heading shows as just an ellipsis, from Chris: screen readers still get its words) */
 const IN_ABOUT = {
   'On the home page': { '/#story': 'Story', '/#ride': 'The run', '/#arsenal': 'Arsenal', '/#enemies': 'Enemies', '/#bosses': 'Bosses' },
   'More pages': { '/bestiary': 'Bestiary', '/instructions': 'How to play' },
@@ -86,7 +87,7 @@ const about = (): Plugin => ({
       const here = path.replace(/^.*\/|\.html$/g, ''),
         link = ([to, name]: [string, string]) =>
           `<li><a class="key" href="${here === 'index' ? to.replace('/#', '#') : to}"${to === `/${here}` ? ' aria-current="page"' : ''}>${name}</a></li>`,
-        groups = Object.entries(IN_ABOUT).map(([head, links], i) => `<p id="about-${i}">${head}</p><ul aria-labelledby="about-${i}">${Object.entries(links).map(link).join('')}</ul>`);
+        groups = Object.entries(IN_ABOUT).map(([head, links], i) => `<p id="about-${i}">${i ? head : `<span aria-hidden="true">…</span><span class="vh">${head}</span>`}</p><ul aria-labelledby="about-${i}">${Object.entries(links).map(link).join('')}</ul>`);
       return html.replace('<!--about-->', `<li class="about"><details><summary class="key">About</summary><div>${groups.join('')}</div></details></li>`);
     },
   },

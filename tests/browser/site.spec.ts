@@ -73,7 +73,10 @@ for (const url of PAGES)
         story = page.getByRole('list', { name: 'On the home page' }),
         pages = page.getByRole('list', { name: 'More pages' });
       expect((await page.locator('.top-nav__list > li:visible').allInnerTexts()).map((t) => t.toLowerCase())).toEqual(['about', 'game play', 'soundtrack']);
-      await expect(story).toBeHidden();
+      /* (its heading is drawn as just an ellipsis; its words are for screen readers) */
+  await expect(page.locator('#about-0 [aria-hidden]')).toHaveText('…');
+  expect((await page.locator('#about-0 .vh').evaluate((e) => e.getBoundingClientRect().width))).toBeLessThanOrEqual(1);
+  await expect(story).toBeHidden();
       await about.focus();
       await page.keyboard.press('Enter');
       await expect(story.getByRole('link')).toHaveText(['Story', 'The run', 'Arsenal', 'Enemies', 'Bosses']);
