@@ -391,17 +391,18 @@ canvas.play {
 .pips i.on {
   background: currentColor;
 }
+/* a boss's name and what it's doing, over its health: a row of its own under the readouts, however many rows those take */
 #h-bossw {
-  position: absolute;
-  left: 50%;
-  top: 38px;
-  transform: translateX(-50%);
+  position: relative;
+  flex: 0 0 100%;
+  order: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 3px;
+  text-align: center;
   color: #ff7aa2;
   text-shadow: 0 0 8px #ff3d7f;
-  white-space: nowrap;
 }
 #h-bossw[hidden] {
   display: none;
@@ -1227,10 +1228,11 @@ input[type='radio'] {
 }
 /* radio calls from base */
 /* the left-hand column: the radio call, then the stack of messages under it */
+/* (messages start under the last of the rows above, a boss's included) */
 #h-left {
-  position: absolute;
-  top: 40px;
-  left: 12px;
+  position: relative;
+  order: 2;
+  left: -2px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2408,6 +2410,14 @@ input[type='radio'] {
   width: var(--pw);
   height: var(--ph);
 }
+/* (on a phone these two have set places, so the picture's readouts never grow) */
+.touch .play :is(#h-bossw, #h-left) {
+  position: absolute;
+}
+.touch .play #h-bossw {
+  left: 50%;
+  transform: translateX(-50%);
+}
 .touch .play .screen #menu {
   position: fixed;
   border-radius: 0;
@@ -2515,6 +2525,7 @@ input[type='radio'] {
   /* (under the shield count, not over it) */
   .touch .play #h-bossw {
     top: 54px;
+    width: calc(100% - 116px);
   }
   .touch #pad {
     left: calc(12px - var(--left));
@@ -2578,6 +2589,12 @@ input[type='radio'] {
   }
   .touch .play #h-bossw {
     top: 28px;
+    flex-direction: row;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .touch .play #h-boss {
+    width: clamp(70px, var(--pw) * 0.18, 300px);
   }
   .touch .play #h-left {
     top: 48px;

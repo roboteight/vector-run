@@ -114,3 +114,42 @@ test("the boss's and the cannon's bars have names, and fill their whole height",
   expect(await filled(page, '#h-boss')).toBeGreaterThan(0.6);
   expect(await filled(page, '#h-chg')).toBeGreaterThan(0.75);
 });
+
+/* (Chris's War Machine: its words ran under the radio box, and off both sides of an upright phone) */
+for (const [what, width, height, touch] of [
+  ['a computer', 1280, 800, false],
+  ['a small window', 900, 620, false],
+  ['a narrow window', 640, 700, false],
+  ['a phone upright', 390, 780, true],
+  ['a phone on its side', 780, 390, true],
+  ['a small phone on its side', 667, 375, true],
+] as const)
+  test.describe(`a boss's words on ${what}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    test('are all on the screen, with nothing over them', async ({ page }) => {
+      await fly(page, '?cheat=unstoppable');
+      await page.evaluate(async () => {
+        const { radio } = await import('/src/ui/radio.ts' as string);
+        radio('base', 'Nightfall is charging!', 'Shoot off the dish, and then the antennas beside it.', 'now');
+      });
+      await page.waitForTimeout(300);
+      const over = await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+        document.querySelector<HTMLElement>('#h-bossw')!.hidden = false;
+        document.querySelector('#h-boss-t')!.textContent = 'War Machine · stamping: slip between the rocks';
+        /* (the words themselves, not the row they're in) */
+        const r = document.createRange();
+        r.selectNodeContents(document.querySelector('#h-boss-t')!);
+        const a = r.getBoundingClientRect(),
+          bar = document.querySelector('#h-boss')!.getBoundingClientRect(),
+          s = document.querySelector('.screen')!.getBoundingClientRect(),
+          out = [a, bar].some((q) => q.left < s.left || q.right > s.right) ? ['the edge of the screen'] : [];
+        for (const e of document.querySelectorAll<HTMLElement>('#hud > span, #hud button, #h-radio, #h-toasts > *, #h-chat-line')) {
+          const q = e.getBoundingClientRect();
+          if (e.offsetParent && q.width > 1 && q.height > 1 && [a, bar].some((w) => q.left < w.right && q.right > w.left && q.top < w.bottom && q.bottom > w.top)) out.push(e.id || e.className);
+        }
+        return out;
+      });
+      expect(over).toEqual([]);
+    });
+  });

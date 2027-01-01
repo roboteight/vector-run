@@ -66,3 +66,34 @@ export const pass = (page: Page, secs: number) =>
       if (i % 30 === 29) await new Promise((r) => setTimeout(r));
     }
   }, secs);
+/** fight the boss for this many seconds: answer its prompt if it has one, then aim at whatever part of it can be seen, and shoot.
+    Gives back what was chosen, and its health before and at the end (0: beaten) */
+export const fight = (page: Page, how: 'free' | 'ring', secs: number) =>
+  page.evaluate(
+    async ([how, secs]) => {
+      const { step } = await import(/* @vite-ignore */ '/src/loop.ts' as string),
+        { bossLeft } = await import(/* @vite-ignore */ '/src/game/boss.ts' as string),
+        from: number = bossLeft();
+      let now = performance.now(),
+        chose = '';
+      for (let i = 0; i < secs * 30 && window.__G().boss; i++) {
+        const g = window.__G(),
+          b = g.boss!;
+        /* (the prompt ignores a press in its first moment) */
+        if (g.af?.ph === 'offer' && i > 40 && !chose) {
+          document.querySelector<HTMLButtonElement>(how === 'free' ? '#dfo-join' : '#dfo-stay')!.click();
+          chose = how;
+        }
+        const at = [...b.segs, b.core]
+          .filter((s) => !s.gone && s.sx != null && s.cz! > 0 && s.sx > 0 && s.sx < innerWidth && s.sy! > 0 && s.sy! < innerHeight)
+          .sort((a, c) => a.cz! - c.cz!)[0];
+        /* (let go now and then, so the guns cool) */
+        window.__inp.kFire = !!at && i % 90 < 60;
+        if (at) [window.__inp.rx, window.__inp.ry] = [at.sx!, at.sy!];
+        step((now += 1000 / 30));
+        if (i % 30 === 29) await new Promise((r) => setTimeout(r));
+      }
+      return { chose, from, left: window.__G().boss ? (bossLeft() as number) : 0 };
+    },
+    [how, secs] as const,
+  );
