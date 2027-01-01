@@ -11,8 +11,8 @@ export function openNews() {
   box.showModal();
   box.scrollTop = 0;
 }
-/** set up its buttons, and open it if this release's notes haven't been seen in this browser */
-export function initNews() {
+/** set up its buttons, and open it if this release's notes haven't been seen in this browser. `later`: not this time, you came to do something else */
+export function initNews(later = false) {
   for (const b of box.querySelectorAll('button')) b.addEventListener('click', () => box.close());
   /* (a press outside it closes it too; Escape already does) */
   box.addEventListener('click', (e) => {
@@ -33,5 +33,5 @@ export function initNews() {
   } catch {
     /* storage blocked */
   }
-  if (seen !== box.dataset.release) openNews();
+  if (!later && seen !== box.dataset.release) openNews();
 }

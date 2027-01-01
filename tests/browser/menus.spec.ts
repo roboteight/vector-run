@@ -84,3 +84,17 @@ test('the music download shows how far it has got, and the loading bar goes once
   await expect(bar).toBeHidden();
   await expect(page.getByText('All the music is saved for offline play.').first()).toBeVisible();
 });
+
+for (const [size, viewport] of Object.entries(SIZES))
+  test(`a line keeps the bottom row apart from the rest (${size})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await title(page);
+    const box = async (sel: string) => (await page.locator(sel).boundingBox())!,
+      line = await box('#mb hr'),
+      above = await box('.row.quiet'),
+      below = await box('.row.foot-l');
+    await expect(page.locator('#mb hr')).toHaveCount(1);
+    expect(line.y).toBeGreaterThan(above.y + above.height);
+    expect(line.y).toBeLessThan(below.y);
+    expect(line.width).toBeGreaterThanOrEqual(above.width - 1);
+  });

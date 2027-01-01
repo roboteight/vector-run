@@ -1,4 +1,6 @@
 /* What this browser remembers of your login, small enough for every page of the site to look at: whether you're logged in, and your picture. */
+import { DISCORD_ID } from './discordId';
+import { GOOGLE_ID } from './googleId';
 import { tips } from './ui/tip';
 export const ACCOUNT = 'vector-run-account',
   FACE = 'vector-run-face';
@@ -17,17 +19,24 @@ export const face = (): string | null => {
   return typeof f === 'string' && f.startsWith('data:image/') ? f : null;
 };
 
-/** on the site's pages: your picture beside Play now when you're logged in, and the way to your account */
+/** on the site's pages, beside Play now: Log in, or your picture once you have. Both open the game's account screen */
 export function showFace() {
   const nav = document.querySelector('.nav'),
     draw = () => {
-      nav?.querySelector('.avatar')?.remove();
+      nav?.querySelector('.avatar, .login')?.remove();
       tips(nav ?? undefined);
-      if (!nav || !get(ACCOUNT)?.on) return;
+      if (!nav || !(GOOGLE_ID || DISCORD_ID)) return;
       const a = document.createElement('a'),
         pic = face();
-      a.className = 'avatar';
       a.href = '/play#account';
+      if (!get(ACCOUNT)?.on) {
+        /* (on a phone only the icon shows: the words are still its name) */
+        a.className = 'login key key--cyan key--small';
+        a.innerHTML = `${PERSON}<span>Log in</span>`;
+        nav.querySelector('.top-nav__actions')!.append(a);
+        return;
+      }
+      a.className = 'avatar';
       a.setAttribute('aria-label', 'Your account');
       a.dataset.tooltip = 'Your account';
       if (pic) {

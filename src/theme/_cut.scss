@@ -66,13 +66,52 @@
 /* your Google picture beside Play now, once you've logged in (it needs the name's room on a phone) */
 @media (max-width: 400px) {
   /* (screen readers still get it) */
-  .nav:has(.avatar) .brand span {
+  .nav:has(.avatar, .login) .brand span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+/* Log in, until you have */
+.nav .login {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  white-space: nowrap;
+
+  svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+}
+@media (max-width: 767.68px) {
+  .nav .login {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+
+    span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+}
+@media (forced-colors: active) {
+  .nav .login,
+  .nav .top-nav__menu .key {
+    border-color: ButtonText;
+    color: ButtonText;
   }
 }
 .nav .avatar {

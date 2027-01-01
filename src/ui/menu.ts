@@ -144,7 +144,7 @@ export function show(title: string, text: string, btns: [string, Action][], list
   };
   MB.replaceChildren(
     ...(rows
-      ? rows.filter((r) => r[2].length).map(([cls, name, bs]) => {
+      ? rows.filter((r) => r[2].length).flatMap(([cls, name, bs], i, all) => {
           const d = document.createElement('div');
           d.className = `row ${cls}`;
           d.setAttribute('role', 'group');
@@ -154,7 +154,8 @@ export function show(title: string, text: string, btns: [string, Action][], list
             const [n, does] = cls === 'picks' ? b[0].split(': ') : [];
             return does ? make([n, b[1]], does[0].toUpperCase() + does.slice(1), true) : make(b, cls === 'modes' ? ABOUT[b[1]] : undefined);
           }));
-          return d;
+          /* (a line over the bottom row, to keep help and settings apart from ways to play) */
+          return cls.startsWith('foot') && !all[i - 1]?.[0].startsWith('foot') ? [Object.assign(document.createElement('hr'), { className: 'divider' }), d] : [d];
         })
       : btns.map((b) => make(b))),
   );

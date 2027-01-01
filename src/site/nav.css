@@ -212,12 +212,12 @@
 }
 
 /* ---------- About: the links that don't fit across a smaller screen ---------- */
-@media (min-width: 992px) {
+@media (min-width: 1140px) {
   .nav .about {
     display: none;
   }
 }
-@media (max-width: 991.68px) {
+@media (max-width: 1139.68px) {
   .nav .wide {
     display: none;
   }
@@ -279,7 +279,7 @@
   border-right-color: currentColor;
 }
 /* (three words have room to be read) */
-@media (min-width: 768px) and (max-width: 991.68px) {
+@media (min-width: 768px) and (max-width: 1139.68px) {
   .nav .top-nav__list {
     gap: 20px;
   }

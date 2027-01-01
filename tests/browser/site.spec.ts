@@ -151,6 +151,36 @@ test.describe('the Bestiary viewer', () => {
   });
 });
 
+test('in high contrast, the header\'s icons take the colours you chose', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/');
+  const yours = await page.evaluate(() => {
+    const e = document.body.appendChild(Object.assign(document.createElement('i'), { style: 'color: ButtonText' }));
+    return getComputedStyle(e).color;
+  });
+  for (const sel of ['.nav .login', '.nav .top-nav__menu .key']) await expect(page.locator(sel)).toHaveCSS('color', yours);
+});
+for (const url of PAGES)
+  test(`${url} has a way to log in, at every size, and it opens the log-in screen`, async ({ page }) => {
+    await page.goto(url);
+    const login = page.locator('.top-nav').getByRole('link', { name: 'Log in', exact: true });
+    for (const width of [1280, 1140, 1000, 800, 390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect(login).toBeVisible();
+      const b = (await login.boundingBox())!;
+      expect(Math.min(b.width, b.height), `${width} wide`).toBeGreaterThanOrEqual(36);
+      /* (one line of links, never two) */
+      expect((await page.locator('.top-nav').boundingBox())!.height, `${width} wide`).toBeLessThan(80);
+      await noSideways(page, `${width} wide`);
+    }
+    await login.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#mt')).toHaveText('Log in');
+    /* (What's new, which opens on a first visit, doesn't get in the way) */
+    await expect(page.locator('#news')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Sign in with Discord' })).toBeVisible();
+  });
 test('logged in on a small phone: your picture shows, and the home link keeps its name', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('vector-run-account', JSON.stringify({ tag: 'Ellen Ripley', on: true }));

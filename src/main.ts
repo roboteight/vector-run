@@ -22,7 +22,7 @@ import { initFullscreen } from './ui/fullscreen';
 import { stayAwake } from './ui/phone';
 import { pace } from './render/pace';
 import { initAnalytics } from './analytics';
-import { catchDiscord, fromDiscord, initAccount, onAccount, signedIn } from './account';
+import { accountsOn, catchDiscord, fromDiscord, initAccount, onAccount } from './account';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
 interface HotHost {
@@ -55,8 +55,8 @@ function start(d?: Saved) {
   /* a non-live run plays behind the title menu */
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, false);
   titleMenu();
-  /* (your picture on the site's pages leads here) */
-  if (location.hash === '#account' && signedIn()) {
+  /* (Log in, or your picture, on the site's pages leads here) */
+  if (location.hash === '#account' && accountsOn()) {
     history.replaceState(null, '', location.pathname + location.search);
     act('account');
   }
@@ -64,6 +64,8 @@ function start(d?: Saved) {
   requestAnimationFrame(frame);
 }
 
+/* (you came to log in, or you've just been to Discord to do it: What's new can wait) */
+const login = accountsOn() && (location.hash === '#account' || /[?&]state=/.test(location.search));
 /* (before the visit is counted: the address may have a one-time code in it) */
 catchDiscord();
 initOptions();
@@ -91,7 +93,7 @@ hot?.snapshot?.(() =>
 );
 if (hot?.ready) hot.ready(start);
 else start(hot?.data ?? {});
-initNews();
+initNews(login);
 
 /* dev server only (stripped from builds): lets automated browser tests reach the running game */
 if (import.meta.env.DEV) Object.assign(window, { __G: () => G, __inp: inp, __wave: spawnWave });

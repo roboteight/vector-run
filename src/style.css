@@ -681,8 +681,16 @@ button {
 }
 .row.foot-l,
 .row.foot-r {
+  grid-row: 5;
+}
+.home .divider {
   grid-row: 4;
+  grid-column: 1 / -1;
   align-self: end;
+  width: 100%;
+  margin: 8px 0 0;
+  border: 0;
+  border-top: 1px solid #ff3b3b80;
 }
 .row.foot-l {
   grid-column: 1;
@@ -756,7 +764,7 @@ button {
     justify-content: center;
   }
   .row.foot-r {
-    grid-row: 5;
+    grid-row: 6;
   }
   /* (the lower buttons line up with the ones above: two to a line, sharing its width, and one on its own takes the whole of it) */
   .home .row:is(.modes, .quiet, .foot-l, .foot-r) {
