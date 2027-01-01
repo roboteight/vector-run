@@ -4,6 +4,7 @@
 import { crunch, tone } from '../audio/sfx';
 import { callLeft, clipFor, hushCall, sayCall, sayOver } from '../audio/voice';
 import { $, announce } from '../dom';
+import { mode } from '../state';
 import { chat, chatOff } from './chat';
 
 /** who's talking. Each keeps to its own kind of news, so you know what a call is about from the voice alone:
@@ -110,6 +111,11 @@ export function radio(who: Who, line: string, detail: string, keep: boolean | 'n
 function next() {
   const c = waiting[0];
   if (!c) return;
+  /* (paused: they wait as you left them, and nothing goes out of date) */
+  if (mode === 'pause') {
+    for (const w of waiting) w.till += 150;
+    return void (waitT = window.setTimeout(next, 150));
+  }
   const t = performance.now();
   /* (words with no recording yet stay up long enough to be read) */
   if (t < shown && t < c.till) return void (waitT = window.setTimeout(next, 150));

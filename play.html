@@ -13,11 +13,24 @@
 <link rel="stylesheet" href="/fonts/fonts.css">
 </head>
 <body class="play">
-<header class="band">
-<h1><a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a></h1>
-<p class="hd"><button type="button" id="tr-top" class="how" hidden>Trophies</button> <a class="how" href="/instructions" target="_blank" rel="noopener">How to play<span class="vh"> (opens in a new tab)</span></a></p>
-<button type="button" class="key key--hud" id="vr-top" aria-label="VR headset" data-tooltip="VR headset"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M7 11c1-7 17-7 18 0"/><path d="M5 11h22a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-5.5l-3.2-4.2a2.9 2.9 0 0 0-4.6 0L10.500 25H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 11z"/><path d="M8 16h5M19 16h5"/></svg></button>
-<div class="menu" id="me" hidden></div>
+<header id="top">
+ <h1 class="vh">Vector Run</h1>
+ <nav class="top-nav nav" aria-label="Main" data-menu="md">
+  <a class="top-nav__brand brand" href="/" aria-label="Vector Run home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a>
+  <ul class="top-nav__list">
+   <!--about-->
+   <li class="wide"><a class="key" href="/#ride">The run</a></li>
+   <li class="wide"><a class="key" href="/#arsenal">Arsenal</a></li>
+   <li class="wide"><a class="key" href="/#enemies">Enemies</a></li>
+   <li class="wide"><a class="key" href="/#bosses">Bosses</a></li>
+   <li class="wide"><a class="key" href="/bestiary">Bestiary</a></li>
+   <li><a class="key" href="/gameplay">Game play</a></li>
+   <li class="wide"><a class="key" href="/instructions">How to play</a></li>
+   <li><a class="key" href="/soundtrack">Soundtrack</a></li>
+  </ul>
+  <div class="top-nav__actions"><button type="button" class="key key--hud" id="vr-top" aria-label="VR headset" data-tooltip="VR headset"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M7 11c1-7 17-7 18 0"/><path d="M5 11h22a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-5.5l-3.2-4.2a2.9 2.9 0 0 0-4.6 0L10.500 25H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 11z"/><path d="M8 16h5M19 16h5"/></svg></button><div class="menu" id="me" hidden></div></div>
+ </nav>
+<button type="button" id="tr-top" hidden>Trophies</button>
 <p id="vr-note" role="status"></p>
 </header>
 <div class="alert" id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="key key--cyan reload">Reload now</button><button type="button" class="key key--cyan later">Later</button></div>

@@ -15,6 +15,7 @@ import { $ } from './dom';
 import { accountNews, act, backFromDiscord, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
 import { drawMe, initMe } from './ui/me';
+import { initTop } from './ui/top';
 import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
@@ -77,6 +78,7 @@ initAnalytics();
 onAccount(() => (accountNews(), drawMe()), progressNews);
 initAccount();
 initMe();
+initTop();
 tips();
 /* offer VR when there's a headset: once the answer comes, refresh the title menu if it's showing */
 $('#o-vr').addEventListener('click', () => vrPress());

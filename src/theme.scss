@@ -1,6 +1,7 @@
 /* The game's and the Bestiary's simar-ui parts in the Vector Run look (theme/_look.scss has the colours and the keys; the other pages use
    site/theme.scss). Where things sit is each page's own stylesheet, and nothing here restyles plain elements. */
 @use './theme/look';
+@use './theme/cut';
 @use '../node_modules/simar-ui/scss/components/check';
 @use '../node_modules/simar-ui/scss/components/input';
 @use '../node_modules/simar-ui/scss/components/fader';

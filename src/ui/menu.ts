@@ -34,6 +34,7 @@ import { accountsOn, asking, discordOn, finishDiscord, forget, fromDiscord, goin
 import { endFinale, goFinale, holdFinale, startFinale } from '../game/finale';
 import { openNews } from './news';
 import { goWide } from './phone';
+import { radioOff } from './radio';
 import { homeOptions, OPTS, RESET, resetHeard, stepOption, takeOptions, type OptKey } from './options';
 import { setLinked, vr } from '../vr/flag';
 
@@ -238,6 +239,9 @@ const titleText = () =>
   `Nineteen sectors, nineteen bosses, one pilot. Keep the reticle hot.${helpNow() === 'off' ? '' : ' Test help is on, so just enjoy it: you can’t die. Trophies and best scores wait until you turn it off.'}${best ? ` Best score ${best}.` : ''}${endlessBest() ? ` Best endless run: ${furthest()}.` : ''}`;
 export function titleMenu() {
   setMode('title');
+  /* (nobody from the run you've left is heard over this) */
+  radioOff();
+  hushVoice();
   hudEl.hidden = true;
   /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
   const sec = import.meta.env.DEV && devParam('sector'),
@@ -552,7 +556,7 @@ function toggleVR() {
 export const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
 
 /** the trophy room: every trophy, earned or not, with how to get the locked ones */
-/** the Trophies button at the top of the page: over whatever you were doing, which closing them goes back to */
+/** the trophies, from your icon's menu: over whatever you were doing, which closing them goes back to */
 const trTop = $<HTMLButtonElement>('#tr-top');
 let trBack: (() => void) | null = null;
 trTop.hidden = false;

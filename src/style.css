@@ -1,3 +1,5 @@
+/* (the header is the site's own) */
+@import './site/nav.css';
 :root {
   --reticle: image-set(url('/cursors/reticle.png') 1x, url('/cursors/reticle@2x.png') 2x) 20 20, crosshair;
   --hand: image-set(url('/cursors/point.png') 1x, url('/cursors/point@2x.png') 2x) 3 3, pointer;
@@ -31,11 +33,6 @@ body {
   padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px));
   padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px));
 }
-header {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding-bottom: 16px;
-}
 h1 {
   font:
     700 clamp(32px, 5vw, 52px)/1.05 'Chakra Petch',
@@ -45,21 +42,14 @@ h1 {
   margin: 0 0 0.25em;
   text-shadow: 0 0 18px #ff1f1f88;
 }
-/* the logo, with the VR headset icon across from it */
-header {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-}
-header p {
-  grid-column: 1 / -1;
-}
 #vr-top {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  margin: 0 0 0.6em;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
   padding: 0;
   background: none;
   border: 0;
@@ -83,8 +73,11 @@ header p {
   outline: 3px solid #2ee8ff;
   outline-offset: 4px;
 }
-header #vr-note:not(:empty) {
-  margin-top: 10px;
+#vr-note {
+  margin: 0;
+}
+#vr-note:not(:empty) {
+  padding: 4px clamp(16px, 4vw, 40px) 10px;
   color: #ffd23d;
 }
 #vr-note a {
@@ -97,11 +90,6 @@ header #vr-note:not(:empty) {
   #vr-top svg {
     stroke: ButtonText;
   }
-}
-header p {
-  margin: 0;
-  max-width: 62ch;
-  color: var(--soft);
 }
 main {
   padding-inline: max(3vw, 16px);
@@ -1122,28 +1110,6 @@ input[type='radio'] {
   }
 }
 /* the logo, as on the front page: the cyan double-triangle mark and the name in spaced capitals */
-.band h1 {
-  margin: 0 0 0.6em;
-  text-shadow: none;
-}
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: #ece6e2;
-  text-decoration: none;
-  font: 700 1rem 'Chakra Petch', sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-}
-.brand svg {
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: #2ee8ff;
-  stroke-width: 1.6;
-  filter: drop-shadow(0 0 4px #2ee8ff);
-}
 .brand:focus-visible {
   outline: 3px solid #2ee8ff;
   outline-offset: 4px;
@@ -2260,78 +2226,39 @@ input[type='radio'] {
 
 /* the play page is exactly as big as the window, so it can't be scrolled by accident in the middle of a run: the visor takes whatever room the
    header and footer leave. Only a tiny or very zoomed-in window, where it wouldn't fit, may scroll */
-.play .hd {
-  grid-column: auto;
-  margin: 0 18px 0 auto;
-}
-.play .how {
-  display: inline-block;
-  padding: 10px 0;
-  color: #2ee8ff;
-  font-weight: 700;
-  text-decoration: none;
-}
-.play button.how {
-  min-height: 44px;
-  margin: 0 18px 0 0;
-  background: none;
-  border: 0;
-  font: inherit;
-  font-weight: 700;
-  cursor: var(--hand);
-}
-.play .how[hidden] {
-  display: none;
-}
-.play .how:focus-visible {
-  outline: 3px solid #2ee8ff;
-  outline-offset: 4px;
-}
-@media (max-width: 480px) {
-  .play .hd {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    margin-right: 12px;
-    font-size: 0.82em;
-    white-space: nowrap;
-  }
-  .play button.how {
-    margin: 0;
-    padding-inline: 0;
-  }
-}
-.play .how:hover {
-  text-shadow: 0 0 10px #2ee8ff99;
-}
 .play header {
-  grid-template-columns: auto 1fr auto;
-  width: 100%;
-  padding-block: 8px;
+  position: relative;
+  z-index: 6;
 }
-/* (and your icon, where there are accounts) */
-.play header:has(#me:not([hidden])) {
-  grid-template-columns: auto 1fr auto auto;
-  column-gap: 12px;
+/* (the site's own header, but it doesn't follow you about: the game needs the room) */
+.play .nav {
+  position: relative;
+  background: none;
+  backdrop-filter: none;
 }
-/* (the smallest phones: only the mark shows, or the icons would sit on the links; screen readers still get the name) */
-@media (max-width: 370px) {
-  .play .brand span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.play .nav .avatar {
+  min-height: 0;
+  height: 40px;
 }
-/* (not during the ending, like the Trophies button) */
-.band:has(#tr-top[hidden]) #me {
+/* (pressed for you by your icon's menu. Hidden during the ending, when that goes too) */
+.play #tr-top,
+.play header:has(#tr-top[hidden]) #me {
   display: none;
 }
-.play .band h1,
-.play #vr-top {
-  margin: 0;
+/* (folded, its links open over the game rather than pushing it down) */
+@media (max-width: 767.68px) {
+  .play .nav[data-open] .top-nav__list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 4px 16px 12px;
+    background: #060102f7;
+    border-bottom: 1px solid #2ee8ff66;
+  }
+  .play .nav[data-open] {
+    border-bottom-color: transparent;
+  }
 }
 .play .foot {
   padding-block: 8px;
@@ -2389,6 +2316,7 @@ input[type='radio'] {
   /* (held upright there's plenty of room above and below the picture: the menus use all of it) */
   .play .visor:not(:fullscreen) #menu {
     position: fixed;
+    top: 64px;
     border-radius: 12px;
     background: #0b0203f2;
   }
@@ -2403,8 +2331,9 @@ input[type='radio'] {
   .play > .foot {
     display: none;
   }
-  .play header {
-    padding-block: 2px;
+  .play .nav {
+    --top-nav-height: 48px;
+    padding-block: 4px;
   }
 }
 @media (max-width: 950px) and (min-width: 601px) and (max-height: 560px) {
@@ -2431,21 +2360,6 @@ input[type='radio'] {
 }
 .touch .play > header {
   grid-area: 1 / 1;
-  padding-block: 4px;
-}
-/* (your icon stays within reach over the menus, unless that's where a menu's own close button is; in play it would cover the readouts) */
-.touch #me {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top, 0px));
-  right: max(8px, env(safe-area-inset-right, 0px));
-  z-index: 5;
-}
-.touch:has(#menu[hidden]) #me,
-.touch:has(#mx:not([hidden])) #me {
-  display: none;
-}
-.touch .play header:has(#me:not([hidden])) {
-  grid-template-columns: auto 1fr auto;
 }
 .touch .play > .foot {
   display: none;
@@ -2498,6 +2412,11 @@ input[type='radio'] {
   position: fixed;
   border-radius: 0;
   background: #0b0203f2;
+}
+@media (orientation: portrait) {
+  .touch .play .screen #menu {
+    top: 64px;
+  }
 }
 /* (simar-ui's D-pad, in theme.scss: this is only where it sits) */
 .touch #pad {
@@ -2621,11 +2540,23 @@ input[type='radio'] {
   }
 }
 @media (orientation: landscape) {
-  .touch .play > header {
+  /* (no room for the header, but your icon stays within reach over the menus, unless that's where a menu's own close button is; in play it would
+     cover the readouts) */
+  .touch .play :is(header, .nav, .top-nav__actions) {
     display: contents;
   }
-  .touch .play > header > :not(#me) {
+  .touch .play header > :not(.nav),
+  .touch .play .nav > :not(.top-nav__actions),
+  .touch .play .top-nav__actions > :not(#me),
+  .touch:has(#menu[hidden]) #me,
+  .touch:has(#mx:not([hidden])) #me {
     display: none;
+  }
+  .touch #me {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    z-index: 5;
   }
   /* (one line of readouts, however small the screen, with the messages under it) */
   .touch .play #hud {
