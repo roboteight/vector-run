@@ -1,4 +1,5 @@
 /* The Options form under the game: applied straight away and remembered. */
+import { picker } from './picker';
 import { hushVoice, teachAgain, voicesInit } from '../audio/voice';
 import { $, announce, scr } from '../dom';
 import { muInit, muSetVolume } from '../audio/music';
@@ -29,7 +30,7 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
     next: () => (S.fly = S.fly === 'mouse' ? 'keys' : 'mouse'),
   },
   vig: tick('vig', 'Darken edges in turns'),
-  dogfight: tick('dogfight', 'Offer dogfights'),
+  dogfight: tick('dogfight', 'Ask before dogfights'),
   speed: { label: () => `Game speed: ${Math.round(+S.speed * 100)}%`, next: () => (S.speed = cycle(['1', '1.25', '1.5', '2', '0.55', '0.7', '0.85'], S.speed)) },
   assist: tick('assist', 'Aim assist'),
   auto: tick('auto', 'Auto-fire at enemies'),
@@ -99,6 +100,12 @@ export function stepOption(k: OptKey) {
     v = S[k];
   if (typeof v === 'boolean') (el as HTMLInputElement).checked = v;
   else el.value = String(k === 'mvol' ? Math.round(S.mvol * 100) : v);
+  volLit();
+}
+/** how much of the volume's track is lit */
+function volLit() {
+  const v = $<HTMLInputElement>('#o-mvol');
+  v.style.setProperty('--frac', String(+v.value / 100));
 }
 
 /* The form's own controls move into the game's menu while its Options screen is open, then go back under the game: one
@@ -230,7 +237,12 @@ export function initOptions() {
   scr.dataset.pal = S.pal;
   const mv = $<HTMLInputElement>('#o-mvol');
   mv.value = String(Math.round(S.mvol * 100));
+  for (const s of document.querySelectorAll<HTMLSelectElement>('#opts select')) picker(s);
+  /* (simar-ui lights the track once it knows there's a script to do it) */
+  document.documentElement.dataset.js = 'on';
+  volLit();
   mv.addEventListener('input', () => {
+    volLit();
     S.mvol = +mv.value / 100;
     save();
     muSetVolume();

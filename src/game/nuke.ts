@@ -11,7 +11,7 @@ import type { Boss, V3 } from '../types';
 import { over } from '../ui/menu';
 import { rollWarnOff, stepRollWarn } from '../ui/rollWarn';
 import { bWorld, waterAt } from './bossShape';
-import { fromCp } from './run';
+import { fromCp, retried } from './run';
 
 /** when the flash is at its full, when the screen starts to go dark, and when the checkpoint loads */
 const FULL = 0.22,
@@ -78,6 +78,7 @@ export function stepNuke(rdt: number): boolean {
   }
   /* (cheats you have on stay on) */
   const { unstop, loaded } = G;
+  retried();
   fromCp(G.cp);
   if (unstop) {
     G.unstop = unstop;

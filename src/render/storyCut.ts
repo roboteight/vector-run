@@ -1,7 +1,10 @@
-/* The story's films (game/storyCut.ts): the carrier getting away with the firing key, and the Icebreaker going through the ice. */
+/* The story's films (game/storyCut.ts): the carrier getting away with the firing key, the Icebreaker going through the ice, the key sinking to where the
+   Leviathan lies, and the carrier taking it off the Leviathan's deck. */
 import { H, W } from '../config';
 import { ctx } from '../dom';
-import { BELOW, CAVERN, HOLE, iceCrack, iceHole, iceTime, keyTime, LAND, wayOn } from '../game/storyCut';
+import { BELOW, CAVERN, FLOOR, HOLE, HOOK, iceCrack, iceHole, iceTime, keyNow, keyTime, lair, LAND, lifted, LIGHTS, sinkAt, sinkTime, snatchTime, wayOn } from '../game/storyCut';
+import { bWorld, look } from '../game/bossShape';
+import { asBoss } from '../game/orb';
 import type { Cut } from '../game/strikeCut';
 import { S } from '../settings';
 import { G } from '../state';
@@ -21,7 +24,8 @@ const ICE = '#a9a4ff',
   TAU = 6.2832,
   /** (a fixed roll of the dice for each piece) */
   n = (i: number, j = 0) => { const q = Math.sin(i * 127.1 + j * 311.7) * 43758.5; return q - Math.floor(q); };
-export const drawStory = (c: Cut) => (c.film!.k === 'ice' ? iceStory(c) : keyStory(c));
+const SHOW: Record<string, (c: Cut) => void> = { ice: iceStory, key: keyStory, sink: sinkStory, snatch: snatchStory };
+export const drawStory = (c: Cut) => SHOW[c.film!.k]?.(c);
 
 function iceStory(c: Cut) {
   const t = iceTime(c);
@@ -195,19 +199,29 @@ function keyStory(c: Cut) {
   const t = keyTime(c);
   drawCarrier();
   if (v.em < 0.35) return;
-  /* the firing key, hung on cables under its belly: no key at all to look at, but an instrument from somewhere else. A ribbed bronze drum set with
-     rows of lit studs, and under it crowns of tuning prongs that turn against each other round a light */
-  const sn = Math.sin(v.yaw),
+  hungKey(t, 1);
+}
+/** the key on its cables under the carrier, drawn up this far (1: all the way) */
+function hungKey(t: number, k: number, p?: V3) {
+  const v = G.cv!,
+    sn = Math.sin(v.yaw),
     cn = Math.cos(v.yaw),
-    sway = S.calm ? 0 : Math.sin(t * 1.7) * 1.6,
-    m = new Solid((p) => [v.p[0] + (p[0] + sway) * cn + p[2] * sn, v.p[1] + p[1], v.p[2] - (p[0] + sway) * sn + p[2] * cn], false, Math.min(1, (v.em - 0.35) * 3)),
-    y = -34,
-    turn = S.calm ? 0.3 : t * 1.5,
-    at = (a: number, r: number, h: number): V3 => [Math.cos(a) * r, y + h, Math.sin(a) * r];
+    sway = S.calm ? 0 : Math.sin(t * 1.7) * 1.6 * k,
+    fade = Math.min(1, (v.em - 0.35) * 3),
+    o = p ?? [v.p[0], v.p[1] - 34, v.p[2]],
+    m = new Solid((q) => [o[0] + (q[0] + sway) * cn + q[2] * sn, o[1] + q[1], o[2] - (q[0] + sway) * sn + q[2] * cn], false, fade),
+    top = v.p[1] - 18 - o[1];
   for (let i = 0; i < 4; i++) {
     const a = 0.785 + i * 1.5708;
-    m.lines([[[-sway + Math.cos(a) * 5, -18, Math.sin(a) * 9], at(a, 5.4, 5.6)]], '#c9c6ff', 1.4, 0.8);
+    m.lines([[[-sway + Math.cos(a) * 5, top, Math.sin(a) * 9], [Math.cos(a) * 5.4, 5.6, Math.sin(a) * 5.4]]], '#c9c6ff', 1.4, 0.8);
   }
+  firingKey(m, t, 0);
+}
+/** the firing key: no key at all to look at, but an instrument from somewhere else. A ribbed bronze drum set with rows of lit studs, and under it
+    crowns of tuning prongs that turn against each other round a light. (Its middle is y up from where m is) */
+function firingKey(m: Solid, t: number, y: number) {
+  const turn = S.calm ? 0.3 : t * 1.5,
+    at = (a: number, r: number, h: number): V3 => [Math.cos(a) * r, y + h, Math.sin(a) * r];
   /* the cap the cables hold, and the drum below it, pinched at the waist */
   const drum: [number, number][] = [[7, 2.6], [5.4, 6.2], [2.4, 7.2], [-3.5, 5.2], [-9, 7.6], [-11.5, 6.4]];
   for (let i = 1; i < drum.length; i++) m.tube(at(0, 0, drum[i - 1][0]), at(0, 0, drum[i][0]), drum[i - 1][1], drum[i][1], 12, i % 2 ? BRONZE : DARK, { dark: 0.16, lit: 0.6, lw: 1.3, edge: BRONZE });
@@ -236,4 +250,85 @@ function keyStory(c: Cut) {
   m.glow(at(0, 0, -19), 11, '#c58bff', 0.8, 2);
   m.glow(at(0, 0, -14), 34, VIOLET, 0.3);
   m.paint();
+}
+
+/* --- the key sinking, and what's waiting for it --- */
+const DEEP_SEA = '#0d3a5c',
+  LAMP = '#ff9a3d';
+function sinkStory(c: Cut) {
+  const t = sinkTime(c),
+    p = sinkAt(t),
+    still = S.calm,
+    lit = (i: number, n: number) => Math.max(0, Math.min(1, (t - LIGHTS - (i / n) * 1.7) * 3)),
+    w = new Solid((q) => q);
+  /* daylight reaching down from the surface, fading as it goes */
+  /* (a headset draws the outline of everything, and these have none) */
+  for (let i = 0; i < (rec.on ? 0 : 7); i++) {
+    const a = i * 0.9 + 0.4,
+      x = Math.cos(a) * (30 + n(i, 70) * 60),
+      z = 70 + Math.sin(a) * 60,
+      r = 7 + n(i, 71) * 8;
+    for (let k = 0; k < 4; k++) w.face([[x - r + k * 9, 70 - k * 42, z], [x + r + k * 9, 70 - k * 42, z], [x + r + 9 + k * 9, 28 - k * 42, z], [x - r + 9 + k * 9, 28 - k * 42, z]], [0, 0, -400], '#3f9fd0', { dark: 0.5, lit: 0.5, a: 0.09 * (1 - k / 4), lw: 0, two: true });
+  }
+  /* the sea floor: long low ridges, just to be made out */
+  for (let i = 0; i < 9; i++) w.lines([Array.from({ length: 17 }, (_, j): V3 => [(j - 8) * 34, FLOOR - 6 + n(i, 80 + (j % 16)) * 12, -60 + i * 46])], DEEP_SEA, 1.6, 0.75);
+  w.paint();
+  /* the Leviathan lying on the bottom: next to nothing to see, until its lights come on along it */
+  const L = lair;
+  if (L) {
+    const was = [look.col, look.core] as const;
+    look.col = L.def.col;
+    look.core = L.def.core;
+    asBoss(L, () => {
+      bossDraw();
+      const h = new Solid((q) => bWorld(q[0], q[1], q[2], 0)),
+        row = 12,
+        eye = lit(1, 1);
+      for (let i = 0; i < row; i++) {
+        const k = lit(i, row);
+        if (k > 0) for (const s of [-1, 1]) h.glow([s * 7, 7, -46 + i * 8], 1.3, '#ffe0b0', 0.95 * k, 4), h.glow([s * 7, 7, -46 + i * 8], 7, LAMP, 0.35 * k, 4);
+      }
+      /* the lamp in its tower, and the light from it finding the key */
+      if (eye > 0) {
+        const e: V3 = bWorld(0, 23, 4, 0),
+          b = new Solid((q) => q);
+        h.glow([0, 23, 4], 22, LAMP, 0.55 * eye, 5);
+        if (rec.on) b.lines([[e, [e[0] + (p[0] - e[0]) * eye, e[1] + (p[1] - e[1]) * eye, e[2] + (p[2] - e[2]) * eye]]], LAMP, 4, 0.7 * eye);
+        else b.tube(e, [e[0] + (p[0] - e[0]) * eye, e[1] + (p[1] - e[1]) * eye, e[2] + (p[2] - e[2]) * eye], 2, 2 + 15 * eye, 12, LAMP, { dark: 0.5, lit: 0.5, a: 0.13 * eye, lw: 0 });
+        b.paint();
+      }
+      h.paint();
+    });
+    [look.col, look.core] = was;
+  }
+  /* the key, turning over as it goes, with its air streaming up off it */
+  const a = still ? 0.5 : t * 0.35,
+    b = still ? 0.4 : 0.35 + Math.sin(t * 0.8) * 0.4,
+    m = new Solid((q) => {
+      const x = q[0] * Math.cos(b) - q[1] * Math.sin(b),
+        y = q[0] * Math.sin(b) + q[1] * Math.cos(b);
+      return [p[0] + x * Math.cos(a) + q[2] * Math.sin(a), p[1] + y, p[2] - x * Math.sin(a) + q[2] * Math.cos(a)];
+    });
+  firingKey(m, t, 4);
+  const air = new Solid((q) => q);
+  for (let i = 0; i < 34; i++) {
+    const u = (n(i, 90) + (still ? 0 : t * (0.35 + n(i, 91) * 0.3))) % 1,
+      g = n(i, 92) * 6.28 + u * 3,
+      r = 4 + n(i, 93) * 9 + u * 8;
+    air.glow([p[0] + Math.cos(g) * r, p[1] + 6 + u * 74, p[2] + Math.sin(g) * r], 0.7 + n(i, 94) * 1.3, '#bfe9ff', 0.75 * (1 - u));
+  }
+  air.paint();
+}
+function snatchStory(c: Cut) {
+  const v = G.cv;
+  if (!v) return;
+  const t = snatchTime(c),
+    k = lifted(t),
+    p = keyNow(c);
+  bossDraw();
+  drawCarrier();
+  /* (on the deck it lies loose; the cables only take it as the carrier comes over) */
+  if (t > HOOK - 0.3) return hungKey(t, k, p);
+  const m = new Solid((q) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]);
+  firingKey(m, t, 6);
 }

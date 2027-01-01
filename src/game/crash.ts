@@ -206,7 +206,7 @@ export function stepCrash(dt: number, on: boolean) {
     if (!PS.calm) G.shake = Math.max(G.shake ?? 0, 0.6);
   }
   if (at_(FALL_T + 0.7)) call('guard', 'Plane down! Plane down!', 'They got to it before we did. There was nothing we could do.');
-  if (at_(FALL_T + 5.8) && left().length) call('base', 'Take down those fighters!', "They're targeting civilian units!");
+  if (at_(FALL_T + 5.8) && left().length) call('base', 'All callsigns, take down those fighters!', "They're targeting civilian units!");
   if (at_(FALL_T + 13) && left().length) call('base', 'Clear those fighters!', 'Stop them before they hurt anyone else.');
 
   /* the fighters go on hitting the traffic */
@@ -230,8 +230,8 @@ export function stepCrash(dt: number, on: boolean) {
       G.score += 1000;
       Trophies.score();
       popText(W / 2, H * 0.26, 'Civilians safe +1000', '#8dff9a', 2.4);
-      call('base', 'Skies are clear.', "They won't hurt anyone else. Good work, Guard Vector One.", false);
-    } else call('base', 'The fighters have broken off.', 'Some got away. Stay sharp.', false);
+      call('base', 'Roger, skies are clear.', "They won't hurt anyone else. Good work, Guard Vector One.", false);
+    } else call('base', 'Be advised, the fighters have broken off.', 'Some got away. Stay sharp.', false);
   }
   if (c.p[2] < G.z - 30 && c.t > FALL_T && (c.over || !up.length)) (G.crash = null), hush(false);
 }

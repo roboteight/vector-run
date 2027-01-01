@@ -1,0 +1,201 @@
+/* The game's and the Bestiary's simar-ui parts in the Vector Run look (theme/_look.scss has the colours and the keys; the other pages use
+   site/theme.scss). Where things sit is each page's own stylesheet, and nothing here restyles plain elements. */
+@use './theme/look';
+@use '../node_modules/simar-ui/scss/components/check';
+@use '../node_modules/simar-ui/scss/components/input';
+@use '../node_modules/simar-ui/scss/components/fader';
+@use '../node_modules/simar-ui/scss/components/picker';
+@use '../node_modules/simar-ui/scss/components/panel';
+@use '../node_modules/simar-ui/scss/components/tile';
+@use '../node_modules/simar-ui/scss/components/dialog';
+@use '../node_modules/simar-ui/scss/components/menu';
+@use '../node_modules/simar-ui/scss/components/avatar';
+
+/* the buttons over the picture: solid, in a colour of their own (style.css), and they brighten rather than fill */
+.key--hud {
+  --k-top: #ff3b3b;
+  --k-bottom: #ff3b3b;
+  display: inline-block;
+  color: #140203;
+  transform: none;
+
+  &[aria-pressed]::after {
+    display: none;
+  }
+  &:active:not(:disabled) {
+    transform: none;
+    scale: 0.97;
+  }
+}
+
+/* switches: red when on, with the knob across */
+.switch {
+  flex: none;
+  box-shadow: inset 0 0 0 1px var(--input-edge);
+  transition: background-color 0.2s;
+
+  /* (simar-ui lifts an off knob, as a raised key; ours are flat, so it stays in the middle) */
+  .key {
+    --travel: 0px;
+    min-height: 0;
+    border-width: 1px;
+  }
+  &:has(input:checked) {
+    background: #a32222;
+  }
+  input:checked + .key {
+    --k-top: #fff3e6;
+    --k-bottom: #ffc9c2;
+    --key-edge: #fff3e6;
+  }
+  input:checked + .key::after {
+    box-shadow: none;
+    background: #a32222;
+  }
+  /* (the colours say on or off as well as where the knob is) */
+  @media (forced-colors: active) {
+    &:has(input:checked) {
+      background: Highlight;
+    }
+  }
+}
+.input {
+  min-height: 44px;
+  font-size: 16px;
+  cursor: var(--hand, pointer);
+}
+/* dropdowns: the chosen one is lit and ticked. (The real select is still there, out of sight) */
+.select[hidden],
+select[hidden] {
+  display: none;
+}
+.picker {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+
+  &__button {
+    min-width: 8rem;
+    font-weight: 500;
+    cursor: var(--hand, pointer);
+
+    &[aria-expanded='true'] {
+      border-color: var(--lit);
+    }
+  }
+  /* (words only) */
+  &__art:empty {
+    display: none;
+  }
+  &__list {
+    border: 1px solid var(--input-edge);
+    font: 500 16px/1.3 'Chakra Petch', system-ui, sans-serif;
+    text-align: left;
+  }
+  &__option {
+    min-height: 40px;
+    cursor: var(--hand, pointer);
+
+    &.is-active {
+      background: color-mix(in srgb, var(--lit) 30%, transparent);
+    }
+    &[aria-selected='true'] {
+      font-weight: 700;
+    }
+  }
+}
+.check {
+  cursor: var(--hand, pointer);
+
+  &__text {
+    font-weight: 500;
+  }
+}
+.fader {
+  --track-shadow: 0 0 0 1px var(--input-edge);
+  --thumb-bg: linear-gradient(#fff3e6, #ffc9c2);
+  cursor: var(--hand, pointer);
+}
+.sheet {
+  border: 2px solid #2ee8ff;
+}
+
+/* your icon and its menu, top right */
+.menu {
+  --lit: #2ee8ff;
+  --lit-ink: #2ee8ff;
+  --hairline: #2ee8ff88;
+  --avatar-size: 48px;
+
+  .avatar {
+    padding: 0;
+    border: 0;
+    cursor: var(--hand, pointer);
+
+    svg {
+      width: 28px;
+      height: 28px;
+      fill: none;
+      stroke: #2ee8ff;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+    }
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    &:hover,
+    &[aria-expanded='true'] {
+      box-shadow: inset 0 0 0 2px #2ee8ff;
+      background: #2ee8ff40;
+    }
+    /* (a picture covers the ring inside it) */
+    &:has(img) {
+      box-shadow: 0 0 0 1px #2ee8ff88;
+    }
+    &:has(img):hover,
+    &:has(img)[aria-expanded='true'] {
+      box-shadow: 0 0 0 3px #2ee8ff;
+    }
+    &:focus-visible {
+      outline-offset: 4px;
+    }
+  }
+  &__list {
+    font-size: 17px;
+  }
+  &__item {
+    min-height: 44px;
+    cursor: var(--hand, pointer);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &__item {
+      transition: background-color 0.35s ease;
+    }
+  }
+  @media (forced-colors: active) {
+    .avatar svg {
+      stroke: CanvasText;
+    }
+  }
+}
+
+/* (high contrast drops shadows, so these get real edges) */
+@media (forced-colors: active) {
+  .switch {
+    outline: 1px solid ButtonText;
+  }
+  .menu .avatar {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* (simar-ui's lists are only a gradient, which high contrast removes: without this, what's behind shows through) */
+@media (forced-colors: active) {
+  .picker__list,
+  .menu__list,
+  .sheet {
+    background: Canvas;
+  }
+}

@@ -35,6 +35,8 @@ export const hinted = (id: string) => seen.includes(id);
 export function hint(id: string, keys: string, tap: string, done: () => boolean) {
   /* (not across the airliner coming down) */
   if (G.crash && !G.crash.over) return;
+  /* (nor over a choice you're being given) */
+  if (G.af?.ph === 'offer') return;
   if (seen.includes(id)) return;
   seen.push(id);
   try {

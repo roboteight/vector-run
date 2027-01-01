@@ -27,7 +27,7 @@ function carrier(at: V3, toward: boolean, pitch: number) {
   G.cv = was;
 }
 export function drawDepart(c: Cut) {
-  const to = c.out!,
+  const to = c.out as Exclude<NonNullable<Cut['out']>, 'ark'>,
     [i, k] = view(c),
     t = S.calm ? 0 : outTime(c),
     q = outCraft(c),
@@ -38,7 +38,7 @@ export function drawDepart(c: Cut) {
     return drawCraft(q.p, Math.PI, outTime(c), q.roll, q.pitch);
   }
   if (i === 1) {
-    ({ launch: earth, dunes: dustRock, moon: iceMoon, hive: hiveRock, home: earth })[FROM[to]](BEHIND);
+    ({ launch: earth, dunes: dustRock, moon: iceMoon, hive: hiveRock, home: earth })[FROM[to] as 'launch'](BEHIND);
     const both: [number, () => void][] = [[q.p[2], () => drawCraft(q.p, 0, outTime(c), q.roll, q.pitch)]];
     if (cv) both.push([cv[2], () => carrier(cv, true, 0)]);
     for (const [, f] of both.sort((a, b) => b[0] - a[0])) f();

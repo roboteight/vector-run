@@ -27,7 +27,6 @@ import { isDunes } from '../level/dunes';
 import { isMoon } from '../level/moon';
 import { drawShields, shieldCol } from '../render/shields';
 import { flashNow } from '../render/nuke';
-import { fanShape } from '../render/drone';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -52,6 +51,7 @@ import { G, inp, mode } from '../state';
 import type { Bolt, V2, V3 } from '../types';
 import { cvWorld } from '../game/carrierShape';
 import { bossDoing, bossLeft, look } from '../game/boss';
+import { shipHealth } from '../game/carrier';
 import { isGun, thrust, youFly } from '../game/airfight';
 import { followText, isBoss, leadAt, pressFollow } from '../game/follow';
 import { drawRadar, radarText } from '../render/radar';
@@ -63,9 +63,10 @@ import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
 import { act, CALLOUTS, DETAILS, GUIDE, LEVELS, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
 import { vr } from './flag';
+import { placeWorld, tidyWorlds } from './worlds';
 import { Gun } from './guns';
 import { buildArena, penOf, type Brush, moonsVR, planetVR } from './arena';
-import { passWay } from '../game/passage';
+import { incoming, passWay } from '../game/passage';
 import { landOf } from '../level/passage';
 import { heavens } from '../render/ark';
 import { drawKeyboard, kb, KEYS, moveKey, openKeyboard, pressKey } from './keyboard';
@@ -496,6 +497,7 @@ function tip() {
       ? 'Building collapsing! Point left or right to cross to another street'
       : `Point left or right to cross to another ${hop.valley ? 'valley' : 'street'}`;
   const slide = slideNow();
+  if (slide?.night) return `Ranging shot! Point ${slide.s < 0 ? 'right' : 'left'} and hold to lean clear, or barrel roll`;
   if (slide) return `Rockslide! Point ${slide.s < 0 ? 'right' : 'left'} and hold to lean clear, or shoot the rocks`;
   if (hot()) return 'Cannons overheated: cooling down';
   if (!G.ssel || !G.sp[G.ssel]) return '';
@@ -613,7 +615,8 @@ function drawHud() {
     df = G.df ? 'On' : G.de < 0.2 ? 'Charging' : 'Ready',
     /* (in a dogfight: the bandits and carrier guns left) */
     /* (a boss: its name, how much is left of it and what it's up to) */
-    air = G.boss && G.boss.phase === 'fight' ? `${look.name}: ${Math.ceil((bossLeft() / G.boss.total) * 20) * 5}% left, ${bossDoing()}` : G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
+    ship = shipHealth(),
+    air = ship ? `${G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier'}: ${Math.ceil((ship[0] / ship[1]) * 20) * 5}% left, ${G.cv!.ph === 'pull' ? 'hit its hull' : `${G.cv!.guns.filter((g) => !g.gone).length} guns`}` : G.boss && G.boss.phase === 'fight' ? `${look.name}: ${Math.ceil((bossLeft() / G.boss.total) * 20) * 5}% left, ${bossDoing()}` : G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
     msg = (G.cue || askHop() || slideNow() || hot() ? tip() : '') || radioText() || air || tip(),
     key = `${sectorName()}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
@@ -796,10 +799,10 @@ function askNow(): Ask | null {
     return {
       title: document.getElementById('h-dfo-t')!.textContent ?? '',
       btns: [
-        [G.af?.bs ? 'Fly free' : 'Join Dog Fight', 'dfo-join'],
-        [G.af?.bs ? 'Stay and circle it' : 'Stay on Rail', 'dfo-stay'],
+        [G.af?.bs || G.af?.ship ? 'Fly free' : 'Join Dog Fight', 'dfo-join'],
+        [G.af?.bs || G.af?.ship ? 'Stay and circle it' : 'Stay on Rail', 'dfo-stay'],
       ],
-      offer: { beta: !G.af?.bs },
+      offer: { beta: !G.af?.bs && !G.af?.ship },
     };
   if (shownEl('h-clear')) return { title: 'All clear', btns: [] };
   return null;
@@ -891,7 +894,7 @@ function skipSign(dt: number) {
   x.font = `700 40px ${FONT}`;
   x.fillText('Skip: press A', 320, 78);
   x.font = `600 28px ${FONT}`;
-  x.fillText('or hold the trigger', 320, 116);
+  x.fillText(G.cut ? 'or hold the trigger' : 'or hold the trigger. B pauses', 320, 116);
   hitP.tex.needsUpdate = true;
 }
 /** make a choice, by pressing the page's own button for it */
@@ -934,8 +937,11 @@ function drawAsk(a: Ask) {
       x.lineWidth = 9;
       x.font = `600 66px ${FONT}`;
       word(c.as, 78, '#ffffff');
-      for (let q = 66; q > 34 && x.measureText(c.more).width > w - 60; ) x.font = `600 ${(q -= 4)}px ${FONT}`;
-      word(c.more, 324, '#ffffff');
+      /* (a long one goes on two lines, broken near its middle) */
+      const at = c.more.length > 50 ? c.more.indexOf(' ', c.more.length / 2) : -1,
+        rows = at < 0 ? [c.more] : [c.more.slice(0, at), c.more.slice(at + 1)];
+      for (let q = rows.length > 1 ? 54 : 66; q > 34 && rows.some((t) => x.measureText(t).width > w - 60); ) x.font = `600 ${(q -= 4)}px ${FONT}`;
+      rows.forEach((t, i) => word(t, 324 + i * 58, '#ffffff'));
       x.globalAlpha = 1;
     }
     askP.tex.needsUpdate = true;
@@ -1055,7 +1061,7 @@ function drawGuide() {
     if (p && (dir || p.side)) {
       side = dir || p.side;
       const way = side < 0 ? 'left' : 'right';
-      text = passWay() ? 'Asteroid' : slideNow() ? 'Rockslide' : dir ? `Steering ${way}` : 'Hidden path';
+      text = passWay() ? 'Asteroid' : slideNow() ? (slideNow()!.night ? 'Ranging shot' : 'Rockslide') : dir ? `Steering ${way}` : 'Hidden path';
       sub = dir ? 'Keep holding' : `Hold stick ${way}`;
     }
   }
@@ -1098,7 +1104,7 @@ function drawGuide() {
 
 /** the big arrows the flat view draws over the track (render/tower.ts): climb over what's coming, cross to the next
     street or valley, or lean clear of a rockslide. Flashing twice a second, steady with Reduce motion */
-const drawnCue = ['', '', ''];
+const drawnCue = ['', '', '', ''];
 function drawCues(play: boolean) {
   const out = play && !(G.af && G.af.ph !== 'offer') && !G.dive,
     h = out ? askHop() : null,
@@ -1111,7 +1117,10 @@ function drawCues(play: boolean) {
         : r && -r.s === s
           ? { text: s < 0 ? 'LEAN LEFT' : 'LEAN RIGHT', col: '#ffb347', k: (G.lean || 0) * s, flash: true }
           : null,
-    all = [out && (G.cue || bridge) ? { text: bridge ? 'UP OR DOWN' : 'POINT UP', col: '#ffffff', k: 0, flash: true } : null, side(-1), side(1)];
+    rock = out ? incoming() : null,
+    go = (k: string, text: string, v: number) => (rock!.open!.includes(k) ? { text, col: '#ffd23d', k: v / 9, flash: true } : null),
+    [ex, ey] = G.ev ?? [0, 0],
+    all = rock ? [go('u', 'GO UP', ey), go('l', 'GO LEFT', -ex), go('r', 'GO RIGHT', ex), go('d', 'GO DOWN', -ey)] : [out && (G.cue || bridge) ? { text: bridge ? 'UP OR DOWN' : 'POINT UP', col: '#ffffff', k: 0, flash: true } : null, side(-1), side(1), null];
   all.forEach((c, i) => {
     const p = cueP[i];
     p.mesh.visible = !!c && (lit || !c.flash);
@@ -1122,7 +1131,7 @@ function drawCues(play: boolean) {
     drawnCue[i] = key;
     const { x, cv } = p,
       w = cv.width,
-      turn = i === 0 ? -Math.PI / 2 : i === 1 ? Math.PI : 0,
+      turn = i === 3 ? Math.PI / 2 : i === 0 ? -Math.PI / 2 : i === 1 ? Math.PI : 0,
       path = () => {
         x.beginPath();
         [[90, 0], [12, -76], [12, -32], [-80, -32], [-80, 32], [12, 32], [12, 76]].forEach(([u, v], j) => (j ? x.lineTo(u, v) : x.moveTo(u, v)));
@@ -1409,6 +1418,7 @@ const brush: Brush = {
   halo: (a, b, c, k) => halo.add(a, b, c, k),
   poly: (p, c, k) => fills.poly(p, c, k),
   glow: (v, s, c, k) => glows.add(v, s, c, k),
+  world: (w) => placeWorld(scene, w, rgb, () => lineMat(1.4)),
   rgb,
 };
 /** a cyan diamond round the fighter you're chasing, or (Auto-follow) whatever your craft is going after */
@@ -1439,6 +1449,10 @@ function buildLock() {
 /** enemies, bosses, fighters, the supply drop and the satellite beam, from the renderer's recording */
 function buildParts() {
   for (const p of vr.parts) {
+    if (p.world) {
+      brush.world(p.world);
+      continue;
+    }
     const c = p.hot ? STRUCK : rgb(p.col),
       /* (a model's lines crowd together, more so the further off it is, and their glows add up to white with the detail
          lost: so the glow is faint, and it and the lines ease off with distance) */
@@ -1587,24 +1601,7 @@ function buildObjects(gun: V3) {
     /* (in a dogfight shots can come from behind, and you can look round at them) */
     if (c[2] < 0.3 && !G.af) continue;
     if (b.fan) {
-      /* a lift fan hurled by the crippled Leviathan: a brass rim, spinning blades and a trail of smoke */
-      const f = fanShape(b),
-        rimC = rgb(b.hit > 0 ? HIT : '#ffb44a'),
-        bladeC = rgb(b.hit > 0 ? HIT : '#4ff0d0'),
-        caseC = rgb('#1f4440'),
-        faceC = rgb('#0a1414'),
-        C = (p: V3) => cs(p[0], p[1], p[2]);
-      /* a solid drum: its casing panels and both faces filled, rims, seam and blades as lines */
-      for (const P of f.sides) fills.poly(P.map(C), caseC, 1);
-      for (const fc of f.faces) {
-        fills.poly(fc.rim.slice(0, -1).map(C), faceC, 0.9);
-        for (const l of [fc.rim, fc.inner]) core.poly(l.map(C), rimC, 1.2);
-        core.poly(fc.hub.map(C), bladeC, 1);
-        for (const [p, q] of fc.spokes) core.add(C(p), C(q), bladeC, 1);
-      }
-      core.poly(f.seam.map(C), rimC, 0.8);
-      for (let i = 0; i < f.sides.length; i += 2) core.add(C(f.sides[i][0]), C(f.sides[i][3]), rimC, 0.7);
-      glows.add(c, 1.6, FLAME, 0.6);
+      /* a turbine hurled by the crippled Leviathan is a model, recorded with the rest (render/drone.ts): only its smoke is here */
       (b.trail ?? []).forEach((p, i) => {
         const q = cs(p[0], p[1], p[2]);
         if (q[2] > 0.3) glows.add(q, 1 + (i / 16) * 3.5, SMOKE, 0.14 * (1 - i / 16));
@@ -2039,7 +2036,8 @@ function pollInput(): V3 {
       if (press(4) && !((!right || hands.filter((x) => x.src?.gamepad).length < 2) && pressFollow())) right ? nova() : callSatellite();
       if (press(5)) right ? pause() : callAirstrike();
     } else if (mode === 'end') {
-      if (press(4) || press(5)) G.cut ? endCut() : endFinale();
+      if (press(5) && !G.cut) pause();
+      else if (press(4) || press(5)) G.cut ? endCut() : endFinale();
     } else {
       /* in a menu: A or X picks the highlighted button; B or Y backs out of the pause menu */
       if (press(4)) choose(hover);
@@ -2220,8 +2218,10 @@ function frame(t: number) {
   updateGuns(dt);
   fitResolution();
   const play = mode === 'play';
-  if (G.cut?.film?.back) heavens(penOf(brush), 1 - G.cut.film.back(G.cut), 0);
-  else if (G.af && G.af.ph !== 'offer') {
+  /* (under the sea there's only the dark) */
+  if (G.cut?.film?.back) {
+    if (G.cut.film.k !== 'sink') heavens(penOf(brush), 1 - G.cut.film.back(G.cut), 0);
+  } else if (G.af && G.af.ph !== 'offer') {
     buildArena(brush);
     buildLock();
   } else {
@@ -2283,7 +2283,7 @@ function frame(t: number) {
   drawRev(play);
   shadeView(dt);
   if (mode === 'end') {
-    /* (nothing to point at: A or B skips it) */
+    /* (nothing to point at: A skips it) */
   } else if (!play) {
     const at = pickHover();
     drawMenu();
@@ -2312,6 +2312,7 @@ function frame(t: number) {
   halo.flush();
   fills.flush();
   glows.flush();
+  tidyWorlds();
   renderer!.render(scene, cam);
 }
 
@@ -2345,7 +2346,7 @@ function setup() {
   askP.mesh.position.set(0, 0.3, -2.3);
   guideP = panel(0.64, 0.4, 400, 250);
   guideP.mesh.position.set(0.95, 0.02, -2);
-  cueP = [[0, 0.62], [-0.8, 0.42], [0.8, 0.42]].map(([px, py]) => {
+  cueP = [[0, 0.62], [-0.8, 0.42], [0.8, 0.42], [0, -0.05]].map(([px, py]) => {
     const p = panel(0.78, 0.56, 400, 286);
     p.mesh.position.set(px, py, -2.1);
     p.mesh.visible = false;

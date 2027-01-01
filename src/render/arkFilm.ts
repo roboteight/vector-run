@@ -1,8 +1,9 @@
 /* The Ark Citadel blowing apart behind you (game/arkFilm.ts) */
-import { arkTime, doorAt, GOES, HULL_YAW, shipAt, shipRoll } from '../game/arkFilm';
+import { arkTime, doorAt, GOES, GONE, holeAt, HULL_YAW, OUT, shipAt, shipRoll } from '../game/arkFilm';
 import type { Cut } from '../game/strikeCut';
 import type { V3 } from '../types';
 import { drawCraft } from './craft';
+import { drawRaider } from './raider';
 import { drawMothership, MS } from './mothership';
 import { Solid } from './solid';
 
@@ -124,6 +125,29 @@ export function drawArkFilm(c: Cut) {
       f.tube([p[0] - x[0], p[1] - x[1], p[2] - x[2]], [p[0] + x[0], p[1] + x[1], p[2] + x[2]], l * 0.45, l * 0.3, 4, i % 3 ? '#8d8494' : '#b8604a', { dark: 0.12, lit: 0.45 });
     }
   }
+  /* the one that got away */
+  const h = holeAt(c),
+    open = clamp((t - OUT - 0.3) / 0.5) * clamp((GONE + 0.5 - t) / 0.4);
+  if (open) {
+    const ring = (q: number): V3[] => Array.from({ length: 33 }, (_, i): V3 => [h[0] + Math.cos((i / 32) * TAU) * q, h[1] + Math.sin((i / 32) * TAU) * q, h[2]]);
+    root.glow(h, 24 * open, '#8a5cff', 0.8 * open);
+    root.glow(h, 11 * open, '#e6d8ff', 0.9 * open);
+    root.lines([ring(16 * open)], '#c9a8ff', 3, 0.95);
+    root.lines([ring(13 * open)], '#ff7ad9', 1.6, 0.8);
+  }
   root.paint();
+  if (t > OUT && t < GONE) {
+    const w = (t - OUT) / (GONE - OUT),
+      q = 1 - (1 - w) ** 2.2,
+      p: V3 = [d[0] + (h[0] - d[0]) * q, d[1] + (h[1] - d[1]) * q + Math.sin(q * Math.PI) * 6, d[2] + (h[2] - d[2]) * q];
+    const back = (k: number): V3 => [p[0] + (d[0] - h[0]) * k, p[1] + (d[1] - h[1]) * k, p[2] + (d[2] - h[2]) * k],
+      big = 2.6,
+      mine = new Solid((v) => v);
+    /* (its engines burning bright, or it's lost against the hull) */
+    mine.glow(back(0.03), 9, '#7fe0ff', 0.9);
+    mine.lines([[back(0.02), back(0.2)]], '#bff2ff', 3.4, 0.9);
+    mine.paint();
+    drawRaider(p, Math.sin(q * 5) * 0.5, t, 3, false, Math.atan2(h[0] - d[0], h[2] - d[2]), 0, '#ffd23d', undefined, big);
+  }
   if (t > 0.5) drawCraft(shipAt(c), Math.PI, t, shipRoll(c), 0);
 }

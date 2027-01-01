@@ -1,0 +1,179 @@
+/* The Vector Run theme for simar-ui (npm): its keys, switches, fields, menus and dialogs in this game's own look. Near-black maroon, signal red for
+   what you press, cockpit cyan for what's yours, Chakra Petch lettering and the game's own flat, outlined buttons. This is the part every page shares: the colours, the keys and the notices. */
+@use '../../node_modules/simar-ui/scss/themes/default' as simar;
+@use '../../node_modules/simar-ui/scss/components/key';
+@use '../../node_modules/simar-ui/scss/components/alert';
+@use '../../node_modules/simar-ui/scss/components/tooltip';
+
+/* (a key's two tones, so the browser can fade between them) */
+@property --k-top {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #0b0203;
+}
+@property --k-bottom {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #0b0203;
+}
+
+:root {
+  @include simar.dark;
+
+  /* tooltips: pale, to stand out from everything here */
+  --tip-bg: #ece6e2;
+  --tip-ink: #0b0203;
+  --tooltip-radius: 4px;
+
+  /* words */
+  --ink: #ffdcd8;
+  --ink-soft: #d9a9a4;
+  --ink-disabled: #b08e8a;
+  --focus: #fff3e6;
+  --error: #ff9b92;
+
+  /* the lit colour: red, as it is everywhere you press */
+  --lit: #ff3b3b;
+  --lit-fill: #e03434;
+  --lit-ink: #ff9b92;
+  --lit-glow: #ff3b3b8c;
+  --accent-top: #ff3b3b;
+  --accent: #ff3b3b;
+  --on-accent: #140203;
+  --accent-text-shadow: none;
+
+  /* surfaces */
+  --surface-top: #1a080af2;
+  --surface-bottom: #0b0203f2;
+  --sheet-top: #1f0b0c;
+  --sheet-bottom: #130607;
+  --hairline: #5a2328;
+  --hairline-strong: #4a1a1e;
+  --lip: #ffffff12;
+  --scrim: #000000c4;
+
+  /* keys */
+  --cap-top: #0b0203d9;
+  --cap-bottom: #0b0203d9;
+  --cap-edge-light: transparent;
+  --cap-edge-dark: transparent;
+  --key-edge: #ff3b3b;
+  --wall-near: transparent;
+  --wall-far: transparent;
+  --latch-top: #3d1013;
+  --latch-bottom: #2b0c0f;
+  --latch-wall: #3a0a0c;
+  --key-text-shadow: none;
+  --icon-shadow: 0 0 0 transparent;
+  --disabled-top: #241315;
+  --disabled-bottom: #1a0d0f;
+
+  /* wells, fields and tracks */
+  --well-top: #080102;
+  --well-bottom: #14070a;
+  --groove-top: #080102;
+  --groove-bottom: #14070a;
+  --input-top: #1b0607;
+  --input-bottom: #1b0607;
+  --input-edge: #a3504f;
+
+  /* shape: a small radius and an outline. Flat: no walls, bevels or shadows */
+  --radius: 6px;
+  --radius-lg: 10px;
+  --depth: 0;
+  --shade-k: 2;
+  --fade: 100%;
+  --travel: 0px;
+  --bevel: 0px;
+  --cap-drop: 0px;
+  --cap-blur: 0px;
+  --ring-w: 0px;
+  --ring-mix: 0%;
+  --wall-ink: 0%;
+  --wall-far-mix: 0%;
+  --elev-y: 0px;
+  --elev-blur: 0px;
+  --elev-spread: 0px;
+  --elev-a: 0%;
+}
+
+.key {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45em 1.3em;
+  border: 2px solid var(--key-edge);
+  font: 700 17px/normal 'Chakra Petch', system-ui, sans-serif;
+  letter-spacing: 0;
+  text-align: center;
+  cursor: var(--hand, pointer);
+
+  small {
+    display: block;
+    margin: 2px 0 0;
+    color: inherit;
+    letter-spacing: 0;
+  }
+  &:disabled {
+    --key-edge: #6b4a4a;
+  }
+}
+/* (a key's own display would beat the plain hidden attribute) */
+.key[hidden] {
+  display: none;
+}
+/* (an icon or a knob, not words) */
+.key--sq,
+.switch .key {
+  padding: 0;
+}
+/* the one to press is filled */
+.key--accent {
+  --key-edge: #ff3b3b;
+}
+/* yours, not the enemy's: cyan */
+.key--cyan {
+  --cap-top: #020a0cd9;
+  --cap-bottom: #020a0cd9;
+  --key-edge: #2ee8ff;
+  --lit: #2ee8ff;
+  --lit-glow: #2ee8ff8c;
+  color: #2ee8ff;
+}
+
+/* the key you're over lights up, as a gradual fade in and out (from Chris) */
+@media (prefers-reduced-motion: no-preference) {
+  .key {
+    transition:
+      transform 0.24s,
+      box-shadow 0.35s ease,
+      border-color 0.35s ease,
+      color 0.35s ease,
+      --k-top 0.35s ease,
+      --k-bottom 0.35s ease;
+  }
+}
+@media (hover: hover) {
+  .key:hover:not(:disabled, [aria-disabled='true'], .key--hud) {
+    --k-top: #ff3b3b;
+    --k-bottom: #ff3b3b;
+    border-color: #ffb0a8;
+    color: #140203;
+    box-shadow: 0 0 18px #ff3b3bb0;
+  }
+  .key--accent:hover:not(:disabled) {
+    --k-top: #ff8a80;
+    --k-bottom: #ff8a80;
+  }
+  .key--cyan:hover:not(:disabled, [aria-disabled='true']) {
+    --k-top: #2ee8ff;
+    --k-bottom: #2ee8ff;
+    border-color: #c9fbff;
+    color: #001418;
+    box-shadow: 0 0 18px #2ee8ffb0;
+  }
+}
+
+.alert {
+  --alert-color: #2ee8ff;
+  border-width: 2px;
+}

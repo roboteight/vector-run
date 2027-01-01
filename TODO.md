@@ -5,10 +5,10 @@ What's left, as of 2026-12-31. Finished work and how it was decided is in the gi
 ## To test (nobody has yet)
 
 - **A real VR headset, all the way through:** the three rebuilt bosses (Hydra, Hive Queen, War Machine) and the War Machine's
-  Nightfall call, voices, dogfights (comfort, scale, frame rate, panel sizes), cities and crossings, the Furnace and Cryo lance, the overheat bar, crossing over a train.
+  Nightfall call, the trench run over the mothership and the turn round its bow, the ring gates, voices, dogfights (comfort, scale, frame rate, panel sizes), cities and crossings, the Furnace and Cryo lance, the overheat bar, crossing over a train.
 - Screen readers (VoiceOver, NVDA), iPads and iPhones, installing on a phone, zoom and reflow, browsers other than Chrome (Safari above all).
 - Full playthroughs, for balance: the tougher bosses, overheating in a boss fight, upgrades stacking up over a long run,
-  fusions, the city's guns, jumpers and low bridges, how hard a carrier is, how strong the tunnel echo is.
+  fusions, how hard the trench run is, the city's guns, jumpers and low bridges, how hard a carrier is, how strong the tunnel echo is.
 
 ## To decide
 
@@ -25,7 +25,6 @@ What's left, as of 2026-12-31. Finished work and how it was decided is in the gi
 - More weapons from the art brief: Rail lance, Singularity, Aegis and Heat blade (`art/mech-art-brief.md`).
 - City set pieces: a getaway-car chase, a blackout.
 - Forks that lead somewhere different: another landscape, a hidden ammo cache, a shortcut.
-- More landscapes: a trench along a space station.
 - Final-battle dogfights at chosen bosses.
 - A preloader mini-game (a small vector shooter), if a preloader is ever needed.
 

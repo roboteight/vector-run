@@ -230,7 +230,7 @@ const ROUND: [keyof typeof BOATS, number, number][] = [
   ['cargo', 0.9, 0],
   ['cruise', 2.2, 0],
   ['tanker', 3.4, 0],
-  ['flattop', 4.7, 0],
+  ['cruise', 4.7, 0],
   ['cargo', 5.8, 0],
 ];
 export function drawArenaShips(swell: (x: number, z: number) => number) {

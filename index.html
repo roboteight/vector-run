@@ -18,20 +18,22 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav" id="top">
+<header class="appbar nav" id="top" data-menu="lg">
  <a class="brand" href="/" aria-label="Vector Run home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a>
- <nav aria-label="Main">
+ <nav class="appbar__nav" aria-label="Main">
   <ul>
+   <li><a href="#story">Story</a></li>
    <li><a href="#ride">The run</a></li>
    <li><a href="#arsenal">Arsenal</a></li>
    <li><a href="#enemies">Enemies</a></li>
    <li><a href="#bosses">Bosses</a></li>
    <li><a href="/bestiary">Bestiary</a></li>
    <li><a href="/gameplay">Game play</a></li>
+   <li><a href="/instructions">How to play</a></li>
    <li><a href="/soundtrack">Soundtrack</a></li>
   </ul>
  </nav>
- <a class="btn btn-small" href="/play">Play now</a>
+ <a class="key key--cut key--small" href="/play">Play now</a>
 </header>
 
 <main id="main">
@@ -43,8 +45,8 @@
   <h1 id="hero-title" class="title" data-text="Vector Run"><span class="t-l">Vector</span> <span class="t-l">Run</span></h1>
   <p class="lede" data-reveal>Nineteen sectors. Nineteen bosses. One pilot. Fly a neon wireframe world on rails, break off for open-sky dogfights, chase a stolen key from world to world, and stop the Kraken before its satellite strikes.</p>
   <p class="ctas" data-reveal>
-   <a class="btn" href="/play">Play now <span aria-hidden="true">▸</span></a>
-   <a class="btn btn-ghost" href="#enemies">Meet the enemies</a>
+   <a class="key key--cut" href="/play">Play now <span aria-hidden="true">▸</span></a>
+   <a class="key key--cut key--ghost" href="#enemies">Meet the enemies</a>
   </p>
   <p class="beta" data-reveal><strong>In beta.</strong> The game is still being built, and not everything has been tested yet, VR least of all.</p>
   <dl class="stats" data-reveal>
@@ -57,16 +59,29 @@
  <p class="scroll-cue" aria-hidden="true"><span>Scroll</span></p>
 </section>
 
+<section class="sec offmap" id="story" aria-labelledby="story-h">
+ <p class="idx" data-reveal>01 / The story</p>
+ <div class="sec-copy">
+  <h2 id="story-h" class="big" data-split>They turned our own machines against us.</h2>
+  <p class="blurb" data-reveal>The Chitinids are hard-shelled hive builders, and their world has never been this close to ours. They got into Nightfall, our defence satellite, and used its signal to take over every machine that thinks for itself. Guard craft still have human pilots. That leaves you, Guard Vector One.</p>
+ </div>
+ <div class="cards">
+  <article class="panel card" data-reveal><p class="tag">Sectors 1 to 10</p><h3>Hold the line at home</h3><p>The Bastion was built to guard the city. Now it walks straight past every town, as if it’s looking for something. Find out what, and keep it from them.</p></article>
+  <article class="panel card" data-reveal><p class="tag">Sectors 11 to 14</p><h3>Follow the key</h3><p>The Storm Crow finds it first. Chase the firing key through the asteroids, over a desert, under a frozen moon and into the Marrow, the city the Chitin grew.</p></article>
+  <article class="panel card" data-reveal><p class="tag">Sectors 15 to 19</p><h3>Bring Nightfall down</h3><p>The Kraken is waiting back home with the key. Stop the strike, go up after the satellite, and finish it aboard the mothership behind it all.</p></article>
+ </div>
+</section>
+
 <section class="sec split-sec" id="ride" aria-labelledby="ride-h">
  <div class="sec-copy">
-  <p class="idx" data-reveal>01 / The run</p>
+  <p class="idx" data-reveal>02 / The run</p>
   <h2 id="ride-h" class="big" data-split>Ride the rail. Keep the reticle hot.</h2>
   <p class="blurb" data-reveal>Every sector is laid out to be learned, Level select lets you go back to any you’ve reached, and Endless mode makes up new ones for as long as you last. Dive through forking tunnels, thread mountain valleys, skim a lagoon, and fly high over city streets. When the track splits, pick your way. The gold branch hides a bonus.</p>
   <ul class="ticks" data-reveal>
    <li>Cities under blockade: clear the roadblocks and let the civilians out</li>
-   <li>Dogfights round an enemy carrier, if you choose to join them</li>
+   <li>Dogfights round enemy carriers: fly free, or stay and circle them</li>
    <li>Forks, bonus paths and checkpoints</li>
-   <li>An open ocean with an enemy fleet, floating fortresses and a great bridge to fly under</li>
+   <li>An open ocean with an enemy fleet, an armed aircraft carrier, floating fortresses and a great bridge to fly under</li>
    <li>Hidden paths in rock, tunnel walls and buildings that skip the hardest fights</li>
   </ul>
  </div>
@@ -76,7 +91,7 @@
 </section>
 
 <section class="sec arsenal" id="arsenal" aria-labelledby="arsenal-h">
- <p class="idx" data-reveal>02 / Arsenal</p>
+ <p class="idx" data-reveal>03 / Arsenal</p>
  <h2 id="arsenal-h" class="big" data-split>Four marks of firepower.</h2>
  <p class="blurb wide" data-reveal>Shoot the red crystals along the track to charge your cannons. Each full charge upgrades them one mark: from the Mk I twin cannon to the rotary, the plasma core, and finally the Mk IV storm gatling, which throws lightning. Upgraded cannons use ammo, and crystals top it up. Run dry and you drop back to Mk I.</p>
  <ol class="marks">
@@ -86,14 +101,14 @@
   <li data-reveal="wipe"><figure class="art"><video controls muted loop playsinline disablepictureinpicture preload="none" width="960" height="560" poster="/clips/mk4.webp" aria-label="Mk IV in play: big storm gatlings fire on enemies between city towers. Video, no sound."><source src="/clips/mk4.mp4" type="video/mp4"></video><figcaption><b>Mk IV</b> Storm gatling</figcaption></figure></li>
  </ol>
  <div class="cards">
-  <article class="card" data-reveal><h3>Special weapons</h3><p>Seekers, a swarm of sixteen micro-missiles, a burning laser and the nuke. Beat the right boss and its flamethrower or freeze ray is yours. Swap with <kbd>Q</kbd>, fire with <kbd>F</kbd>.</p></article>
-  <article class="card" data-reveal><h3>Deflector and nova</h3><p>Raise the deflector to soak shots and rams. Set off a nova to wipe the screen when it all goes wrong.</p></article>
-  <article class="card" data-reveal><h3>Call it in</h3><p>Once a sector, call a satellite strike that sweeps the track ahead. Earn airstrikes and have the squadron pound a boss.</p></article>
+  <article class="panel card" data-reveal><h3>Special weapons</h3><p>Seekers, a swarm of sixteen micro-missiles, a burning laser and the nuke. Beat the right boss and its flamethrower or freeze ray is yours. Swap with <kbd>Q</kbd>, fire with <kbd>F</kbd>.</p></article>
+  <article class="panel card" data-reveal><h3>Deflector and nova</h3><p>Raise the deflector to soak shots and rams. Set off a nova to wipe the screen when it all goes wrong.</p></article>
+  <article class="panel card" data-reveal><h3>Call it in</h3><p>Once a sector, call a satellite strike that sweeps the track ahead, anywhere under open sky. Earn airstrikes and have the squadron pound a boss.</p></article>
  </div>
 </section>
 
 <section class="sec enemies" id="enemies" aria-labelledby="enemies-h">
- <p class="idx" data-reveal>03 / Know your enemy</p>
+ <p class="idx" data-reveal>04 / Know your enemy</p>
  <h2 id="enemies-h" class="big" data-split>Everything out there wants you gone.</h2>
  <p class="blurb wide" data-reveal>Over fifty kinds of enemy, on the ground, in the air and on the water: from drifting crystals and diving drones to dragons, tank columns, armoured trains, a whole war fleet and the living machines of the hive. These are the ones to learn first.</p>
  <ul class="roster">
@@ -103,7 +118,7 @@
    <h3>Horned crystal</h3>
    <dl><div><dt>Points</dt><dd>100</dd></div></dl>
    <p>The basic enemy. Comes in lines, arcs and rings of 4 to 6, sways and drifts side to side, and fires a single plasma shot now and then.</p>
-   <a class="v3" href="/bestiary?unit=grub">View in 3D<span class="vh">: Horned crystal</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=grub">View in 3D<span class="vh">: Horned crystal</span></a>
   </div>
  </li>
  <li style="--c:#ffe14d" data-reveal>
@@ -112,7 +127,7 @@
    <h3>Spike mine</h3>
    <dl><div><dt>Points</dt><dd>150</dd></div></dl>
    <p>Groups of 2 to 4 park in front of you for about 9 seconds, weaving and firing single shots, then drop away.</p>
-   <a class="v3" href="/bestiary?unit=wisp">View in 3D<span class="vh">: Spike mine</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=wisp">View in 3D<span class="vh">: Spike mine</span></a>
   </div>
  </li>
  <li style="--c:#ff52ea" data-reveal>
@@ -121,7 +136,7 @@
    <h3>Dart ship</h3>
    <dl><div><dt>Points</dt><dd>200</dd></div></dl>
    <p>Never fires. Squads of 4 to 7 charge straight at you in formation: single file, line abreast, a V or a diamond. Each one that reaches you costs a shield cell.</p>
-   <a class="v3" href="/bestiary?unit=imp">View in 3D<span class="vh">: Dart ship</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=imp">View in 3D<span class="vh">: Dart ship</span></a>
   </div>
  </li>
  <li style="--c:#b48cff" data-reveal>
@@ -130,7 +145,7 @@
    <h3>Spiked hulk</h3>
    <dl><div><dt>Points</dt><dd>400</dd></div></dl>
    <p>The heavy. Hovers ahead and fires a three-shot spread. Always drops a power-up.</p>
-   <a class="v3" href="/bestiary?unit=orb">View in 3D<span class="vh">: Spiked hulk</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=orb">View in 3D<span class="vh">: Spiked hulk</span></a>
   </div>
  </li>
  <li style="--c:#ffa3e6" data-reveal>
@@ -139,7 +154,7 @@
    <h3>Lantern jelly</h3>
    <dl><div><dt>Points</dt><dd>180</dd></div></dl>
    <p>Groups of 2 or 3 rise slowly out of lagoons, hover ahead pulsing and drifting, and sting with single shots before sinking away.</p>
-   <a class="v3" href="/bestiary?unit=jelly">View in 3D<span class="vh">: Lantern jelly</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=jelly">View in 3D<span class="vh">: Lantern jelly</span></a>
   </div>
  </li>
  <li style="--c:#c7f25a" data-reveal>
@@ -148,7 +163,7 @@
    <h3>Glider ray</h3>
    <dl><div><dt>Points</dt><dd>250</dd></div></dl>
    <p>Pairs sweep across the water in about five seconds. They never fire, but they are quick: hit them before they glide out of reach.</p>
-   <a class="v3" href="/bestiary?unit=manta">View in 3D<span class="vh">: Glider ray</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=manta">View in 3D<span class="vh">: Glider ray</span></a>
   </div>
  </li>
  <li style="--c:#ff3d6e" data-reveal>
@@ -157,7 +172,7 @@
    <h3>Raider fighter</h3>
    <dl><div><dt>Points</dt><dd>300</dd></div></dl>
    <p>Mostly come straight at you head-on, sometimes up from behind, in twos and threes. They weave ahead of you firing twin shots, then break away. In the first two sectors, one raid circles you in the open until every one is down, with friendly fighters on their tails.</p>
-   <a class="v3" href="/bestiary?unit=raider">View in 3D<span class="vh">: Raider fighter</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=raider">View in 3D<span class="vh">: Raider fighter</span></a>
   </div>
  </li>
  <li class="w4" style="--c:#b48cff" data-reveal>
@@ -166,7 +181,7 @@
    <h3>Wardens <small>Kamikaze drones</small></h3>
    <dl><div><dt>Points</dt><dd>400</dd></div></dl>
    <p>A pack of small drones that holds the track, then dives at you one at a time, nose flashing. Shoot them down or roll clear. A hidden path can take you round them.</p>
-   <a class="v3" href="/bestiary?unit=warden">View in 3D<span class="vh">: Wardens</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=warden">View in 3D<span class="vh">: Wardens</span></a>
   </div>
  </li>
  <li class="w" style="--c:#ff7a1a" data-reveal>
@@ -175,7 +190,7 @@
    <h3>Neon worm</h3>
    <dl><div><dt>Points</dt><dd>60 a segment</dd></div></dl>
    <p>Snakes in front of you for about 13 seconds. Only the head spits plasma. Shot through the middle, it breaks in two and the loose end squirms off on its own. Shoot every segment for a big bonus and a special weapon.</p>
-   <a class="v3" href="/bestiary?unit=worm">View in 3D<span class="vh">: Neon worm</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=worm">View in 3D<span class="vh">: Neon worm</span></a>
   </div>
  </li>
  <li class="w" style="--c:#ff4f8b" data-reveal>
@@ -184,7 +199,7 @@
    <h3>Rose dragon</h3>
    <dl><div><dt>Points</dt><dd>90 a segment</dd></div></dl>
    <p>A longer, tougher cousin of the worm. Coils slowly, rising and diving, and its head breathes a fan of three shots. Its head is the toughest part. Shoot it while the body's still there and the dragon breaks apart, its body balls bouncing down the track at you.</p>
-   <a class="v3" href="/bestiary?unit=dragon">View in 3D<span class="vh">: Rose dragon</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=dragon">View in 3D<span class="vh">: Rose dragon</span></a>
   </div>
  </li>
  <li class="w full" style="--c:#6a78ff" data-reveal>
@@ -193,7 +208,7 @@
    <h3>Giant eel</h3>
    <dl><div><dt>Points</dt><dd>80 a segment</dd></div></dl>
    <p>Bursts out of the lagoon on one side, arcs right over the track and dives into the water on the far side, its whole body pouring after the head, which spits plasma and is far tougher than the rest. Segments under water can&#x27;t be hit.</p>
-   <a class="v3" href="/bestiary?unit=eel">View in 3D<span class="vh">: Giant eel</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=eel">View in 3D<span class="vh">: Giant eel</span></a>
   </div>
  </li>
  <li class="w full" style="--c:#ff5a3d" data-reveal>
@@ -202,7 +217,7 @@
    <h3>Armoured train</h3>
    <dl><div><dt>Points</dt><dd>4,000 and up</dd></div></dl>
    <p>Thunders up beside you. Strip the guns off its cars from the back, then take on the engine.</p>
-   <a class="v3" href="/bestiary?unit=train">View in 3D<span class="vh">: Armoured train</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=train">View in 3D<span class="vh">: Armoured train</span></a>
   </div>
  </li>
  <li style="--c:#ff9a3d" data-reveal>
@@ -211,7 +226,7 @@
    <h3>Buzz Hound</h3>
    <dl><div><dt>Points</dt><dd>450</dd></div></dl>
    <p>Packs of them run ahead of you, then spin round and jump. Shoot or roll.</p>
-   <a class="v3" href="/bestiary?unit=hound">View in 3D<span class="vh">: Buzz Hound</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=hound">View in 3D<span class="vh">: Buzz Hound</span></a>
   </div>
  </li>
  <li style="--c:#ff6a4d" data-reveal>
@@ -220,7 +235,7 @@
    <h3>Heavy tank</h3>
    <dl><div><dt>Points</dt><dd>1,200</dd></div></dl>
    <p>Twin cannons, racks of rockets and a lot of armour. It leads the convoys of the later sectors.</p>
-   <a class="v3" href="/bestiary?unit=heavy">View in 3D<span class="vh">: Heavy tank</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=heavy">View in 3D<span class="vh">: Heavy tank</span></a>
   </div>
  </li>
  <li style="--c:#5ee8ff" data-reveal>
@@ -229,7 +244,7 @@
    <h3>Sea fortress</h3>
    <dl><div><dt>Points</dt><dd>2,500</dd></div></dl>
    <p>It floats among the enemy fleet. Shoot off all five guns and it goes down.</p>
-   <a class="v3" href="/bestiary?unit=fort">View in 3D<span class="vh">: Sea fortress</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=fort">View in 3D<span class="vh">: Sea fortress</span></a>
   </div>
  </li>
  <li style="--c:#f4ff4d" data-reveal>
@@ -238,7 +253,7 @@
    <h3>Jumper</h3>
    <dl><div><dt>Points</dt><dd>350</dd></div></dl>
    <p>Waits on a roof about your height, then lights its jets and flings itself at you, its reactor racing. Barrel roll clear as it leaps, or shoot it first.</p>
-   <a class="v3" href="/bestiary?unit=kami">View in 3D<span class="vh">: Jumper</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=kami">View in 3D<span class="vh">: Jumper</span></a>
   </div>
  </li>
  <li style="--c:#ffe03d" data-reveal>
@@ -247,7 +262,7 @@
    <h3>Stinger</h3>
    <dl><div><dt>Points</dt><dd>350</dd></div></dl>
    <p>A small, fast drone built like a hornet. It fires three darts at a time. They come out of Broodlifters, but they also fly with raiders.</p>
-   <a class="v3" href="/bestiary?unit=hornet">View in 3D<span class="vh">: Stinger</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=hornet">View in 3D<span class="vh">: Stinger</span></a>
   </div>
  </li>
  <li style="--c:#a4d65e" data-reveal>
@@ -256,12 +271,12 @@
    <h3>Broodlifter</h3>
    <dl><div><dt>Points</dt><dd>1,500</dd></div></dl>
    <p>A heavy transport with two great rotors. It circles wide with its door guns firing, and lets another Stinger out every nine seconds or so.</p>
-   <a class="v3" href="/bestiary?unit=lifter">View in 3D<span class="vh">: Broodlifter</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=lifter">View in 3D<span class="vh">: Broodlifter</span></a>
   </div>
  </li>
  </ul>
  <h3 class="world" data-reveal>The Dune sea</h3>
- <p data-reveal>Sector 11, on a desert asteroid. The hive builds its machines to look like what lives there.</p>
+ <p data-reveal>Sector 11, on a desert asteroid. The Chitin build their machines to look like what lives there.</p>
  <ul class="roster">
  <li style="--c:#ff7a2a" data-reveal>
   <img src="/enemies/skiff-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Dune skiff: a low bone-ribbed hover bike with a hunched rider, two pincers at its nose, thin skin fins and one glowing engine.">
@@ -269,7 +284,7 @@
    <h3>Dune skiff</h3>
    <dl><div><dt>Points</dt><dd>300</dd></div></dl>
    <p>Races in packs across the dunes and cuts in front of you.</p>
-   <a class="v3" href="/bestiary?unit=skiff">View in 3D<span class="vh">: Dune skiff</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=skiff">View in 3D<span class="vh">: Dune skiff</span></a>
   </div>
  </li>
  <li style="--c:#ff7a2a" data-reveal>
@@ -278,7 +293,7 @@
    <h3>Scorpion trike</h3>
    <dl><div><dt>Points</dt><dd>500</dd></div></dl>
    <p>Turns to face you and fires its tail cannon over its own head.</p>
-   <a class="v3" href="/bestiary?unit=trike">View in 3D<span class="vh">: Scorpion trike</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=trike">View in 3D<span class="vh">: Scorpion trike</span></a>
   </div>
  </li>
  <li style="--c:#ff7a2a" data-reveal>
@@ -287,7 +302,7 @@
    <h3>Dune barge</h3>
    <dl><div><dt>Points</dt><dd>1,400</dd></div></dl>
    <p>Slow and tough, and leads a convoy. The worm would like to eat it.</p>
-   <a class="v3" href="/bestiary?unit=barge">View in 3D<span class="vh">: Dune barge</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=barge">View in 3D<span class="vh">: Dune barge</span></a>
   </div>
  </li>
  <li style="--c:#ff7a2a" data-reveal>
@@ -296,7 +311,7 @@
    <h3>Burrower</h3>
    <dl><div><dt>Points</dt><dd>150</dd></div></dl>
    <p>Lies in the sand in groups beside your path and never moves. Each one springs open as you come near and fires. Shoot the core.</p>
-   <a class="v3" href="/bestiary?unit=burrower">View in 3D<span class="vh">: Burrower</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=burrower">View in 3D<span class="vh">: Burrower</span></a>
   </div>
  </li>
  <li style="--c:#ff7a2a" data-reveal>
@@ -305,7 +320,7 @@
    <h3>Sand wasp</h3>
    <dl><div><dt>Points</dt><dd>400</dd></div></dl>
    <p>Hovers, darts sideways and fires from its sting.</p>
-   <a class="v3" href="/bestiary?unit=sandwasp">View in 3D<span class="vh">: Sand wasp</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=sandwasp">View in 3D<span class="vh">: Sand wasp</span></a>
   </div>
  </li>
  <li style="--c:#ff7a2a" data-reveal>
@@ -314,7 +329,7 @@
    <h3>Carrion ray</h3>
    <dl><div><dt>Points</dt><dd>1,000</dd></div></dl>
    <p>Circles high ahead of you, folds its wings and dives with its missiles away.</p>
-   <a class="v3" href="/bestiary?unit=carrion">View in 3D<span class="vh">: Carrion ray</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=carrion">View in 3D<span class="vh">: Carrion ray</span></a>
   </div>
  </li>
  <li class="w full" style="--c:#efe0bd" data-reveal>
@@ -323,7 +338,7 @@
    <h3>Desert train</h3>
    <dl><div><dt>Points</dt><dd>8,500</dd></div></dl>
    <p>The armoured train, fitted out for the Dune sea: a plough to throw the dunes aside, bone for armour, canvas over its wheels and filters to keep the sand out. It fights the same way: wreck its cars from the back, shoot the guns off the engine, then hit its reactor.</p>
-   <a class="v3" href="/bestiary?unit=sandtrain">View in 3D<span class="vh">: Desert train</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=sandtrain">View in 3D<span class="vh">: Desert train</span></a>
   </div>
  </li>
  </ul>
@@ -336,7 +351,7 @@
    <h3>Frost fang</h3>
    <dl><div><dt>Points</dt><dd>350</dd></div></dl>
    <p>Weaves between the ice in pairs, spraying as it goes.</p>
-   <a class="v3" href="/bestiary?unit=frostfang">View in 3D<span class="vh">: Frost fang</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=frostfang">View in 3D<span class="vh">: Frost fang</span></a>
   </div>
  </li>
  <li style="--c:#7d7bff" data-reveal>
@@ -345,7 +360,7 @@
    <h3>Glacier crawler</h3>
    <dl><div><dt>Points</dt><dd>700</dd></div></dl>
    <p>Its beam freezes into a wall of ice across your path. Shoot through, or go over.</p>
-   <a class="v3" href="/bestiary?unit=icecrawler">View in 3D<span class="vh">: Glacier crawler</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=icecrawler">View in 3D<span class="vh">: Glacier crawler</span></a>
   </div>
  </li>
  <li style="--c:#7d7bff" data-reveal>
@@ -354,7 +369,7 @@
    <h3>Roof creeper</h3>
    <dl><div><dt>Points</dt><dd>400</dd></div></dl>
    <p>Hangs in the dark of the cave roof and lets go as you pass under it.</p>
-   <a class="v3" href="/bestiary?unit=creeper">View in 3D<span class="vh">: Roof creeper</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=creeper">View in 3D<span class="vh">: Roof creeper</span></a>
   </div>
  </li>
  <li class="sq w" style="--c:#7d7bff" data-reveal>
@@ -363,7 +378,7 @@
    <h3>Frost moth</h3>
    <dl><div><dt>Points</dt><dd>1,000</dd></div></dl>
    <p>Drifts across high up, shedding ice mines. Its false eyes light just before it does.</p>
-   <a class="v3" href="/bestiary?unit=frostmoth">View in 3D<span class="vh">: Frost moth</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=frostmoth">View in 3D<span class="vh">: Frost moth</span></a>
   </div>
  </li>
  <li class="sq w" style="--c:#7d7bff" data-reveal>
@@ -372,7 +387,7 @@
    <h3>Shard</h3>
    <dl><div><dt>Points</dt><dd>450</dd></div></dl>
    <p>Comes straight at you in threes, blades folding in as it speeds up.</p>
-   <a class="v3" href="/bestiary?unit=shard">View in 3D<span class="vh">: Shard</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=shard">View in 3D<span class="vh">: Shard</span></a>
   </div>
  </li>
  </ul>
@@ -385,7 +400,7 @@
    <h3>Stalker</h3>
    <dl><div><dt>Points</dt><dd>500</dd></div></dl>
    <p>Lopes along ahead of you, then turns round and leaps. Shoot it as it turns, or roll clear.</p>
-   <a class="v3" href="/bestiary?unit=stalker">View in 3D<span class="vh">: Stalker</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=stalker">View in 3D<span class="vh">: Stalker</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal>
@@ -394,7 +409,7 @@
    <h3>Crestguard</h3>
    <dl><div><dt>Points</dt><dd>1,300</dd></div></dl>
    <p>The hive’s heavy: slow, tough and well armed. It fires in bursts and lobs a pair of rockets in between, so keep shooting and keep moving.</p>
-   <a class="v3" href="/bestiary?unit=crestguard">View in 3D<span class="vh">: Crestguard</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=crestguard">View in 3D<span class="vh">: Crestguard</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal>
@@ -403,7 +418,7 @@
    <h3>Spitter</h3>
    <dl><div><dt>Points</dt><dd>700</dd></div></dl>
    <p>Swells up and lobs plasma in a high arc, two gobs at a time. You can shoot them out of the air.</p>
-   <a class="v3" href="/bestiary?unit=spitter">View in 3D<span class="vh">: Spitter</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=spitter">View in 3D<span class="vh">: Spitter</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal>
@@ -412,7 +427,7 @@
    <h3>Lamprey</h3>
    <dl><div><dt>Points</dt><dd>200</dd></div></dl>
    <p>Small, fast, and only ever out of a brood pod. It runs ahead, turns and jumps at you.</p>
-   <a class="v3" href="/bestiary?unit=lamprey">View in 3D<span class="vh">: Lamprey</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=lamprey">View in 3D<span class="vh">: Lamprey</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal>
@@ -421,16 +436,16 @@
    <h3>Brood pods</h3>
    <dl><div><dt>Points</dt><dd>800</dd></div></dl>
    <p>They never move. They sit at the sides, open as you come near and let a lamprey out. Shoot them first and nothing hatches.</p>
-   <a class="v3" href="/bestiary?unit=brood">View in 3D<span class="vh">: Brood pods</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=brood">View in 3D<span class="vh">: Brood pods</span></a>
   </div>
  </li>
  <li style="--c:#c3e04a" data-reveal>
-  <img src="/enemies/thief-3d.webp" width="1152" height="720" loading="lazy" decoding="async" alt="Key thief: a long, narrow yellow-green carrier with a split, hooked beak, plates down its back, swept wings, bone ribs open beneath it and four long engines.">
+  <img src="/enemies/thief-3d.webp" width="1152" height="720" loading="lazy" decoding="async" alt="Key thief: a long, narrow yellow-green carrier covered in overlapping scales, with a split, hooked beak lined with teeth, plates down its back, swept wings, bone ribs open beneath it and four long engines.">
   <div class="info">
    <h3>Key thief</h3>
    <dl><div><dt>Points</dt><dd>3,000</dd></div></dl>
    <p>The carrier you follow from home to the Dune sea, the Frozen moon and the Hive city. It never stops to fight: it has no fighters left and no guns, only a long head start. Bring it down over the Hive city.</p>
-   <a class="v3" href="/bestiary?unit=thief">View in 3D<span class="vh">: Key thief</span></a>
+   <a class="key key--cyan v3" href="/bestiary?unit=thief">View in 3D<span class="vh">: Key thief</span></a>
   </div>
  </li>
  </ul>
@@ -441,15 +456,15 @@
  <figure class="banner" data-reveal="wipe">
   <img src="/promo/boss.webp" width="1344" height="756" loading="lazy" decoding="async" alt="Promo art: the Bastion, a red wireframe ring fortress bristling with spikes and armour blocks around a blazing cyan crystal core, takes fire from twin cyan cannons.">
  </figure>
- <p class="idx" data-reveal>04 / Bosses</p>
+ <p class="idx" data-reveal>05 / Bosses</p>
  <h2 id="bosses-h" class="big" data-split>Strip the armour. Hit the core.</h2>
  <p class="blurb wide" data-reveal>Every sector ends with a boss, fought in the open: fly free round it, or let the rail circle you round and just aim. Nineteen of them, each one new, and beating the last wins the game. Prime and Omega are the tougher versions planned for later.</p>
  <fieldset class="vers" hidden>
   <legend>Show the bosses as</legend>
-  <label><input type="radio" name="ver" value="base" checked> Base</label>
-  <label><input type="radio" name="ver" value="prime"> Prime</label>
-  <label><input type="radio" name="ver" value="omega"> Omega</label>
-  <label class="open-l"><input type="checkbox" name="open"> Core open</label>
+  <label class="well"><input type="radio" name="ver" value="base" checked><span class="key key--cyan">Base</span></label>
+  <label class="well"><input type="radio" name="ver" value="prime"><span class="key key--cyan">Prime</span></label>
+  <label class="well"><input type="radio" name="ver" value="omega"><span class="key key--cyan">Omega</span></label>
+  <label class="well open-l"><input type="checkbox" name="open"><span class="key key--cyan">Core open</span></label>
  </fieldset>
  <ul class="bossgrid">
  <li style="--c:#ff3d7f" data-reveal data-boss="bastion" data-name="Bastion" data-desc="a hot pink fortress walking on two bird-like legs, with a missile turret on its back, a revolver missile launcher on each shoulder, a heat-seeking grenade launcher each side, and Gatling guns on its thighs and hips">
@@ -458,7 +473,7 @@
    <h3>Bastion <small>The Walking Fortress</small></h3>
    <dl><div><dt>Sector</dt><dd>1</dd></div><div><dt>Armour</dt><dd>8 weapons</dd></div></dl>
    <p>Fought in the open: streams of Gatling fire, heat-seeking grenades, missiles, and a full barrage when it braces.</p>
-   <a class="v3" href="/bestiary?boss=bastion">View in 3D<span class="vh">: Bastion</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=bastion">View in 3D<span class="vh">: Bastion</span></a>
   </div>
  </li>
  <li style="--c:#b6ff3d" data-reveal data-boss="maw" data-name="Maw" data-desc="a lime-green armoured attack helicopter with jaws painted on its nose, missile boxes, rocket pods and guns on its short wings, and a cannon under its chin">
@@ -467,7 +482,7 @@
    <h3>Maw <small>The Flying Jaws</small></h3>
    <dl><div><dt>Sector</dt><dd>2</dd></div><div><dt>Armour</dt><dd>10 weapons</dd></div></dl>
    <p>Hovers with its nose to you, ripples rockets and missiles, and makes gun runs. Strip its guns, then hit the reactor behind its rotor.</p>
-   <a class="v3" href="/bestiary?boss=maw">View in 3D<span class="vh">: Maw</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=maw">View in 3D<span class="vh">: Maw</span></a>
   </div>
  </li>
 
@@ -477,7 +492,7 @@
    <h3>Reaper <small>The Harvester of War</small></h3>
    <dl><div><dt>Sector</dt><dd>3</dd></div><div><dt>Armour</dt><dd>10 weapons and plates</dd></div></dl>
    <p>Gatlings, missiles and slashing scythes, and it charges you. Barrel roll clear, then hit the reactor at its back.</p>
-   <a class="v3" href="/bestiary?boss=reaper">View in 3D<span class="vh">: Reaper</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=reaper">View in 3D<span class="vh">: Reaper</span></a>
   </div>
  </li>
  <li style="--c:#2dff9e" data-reveal data-boss="hydra" data-name="Hydra" data-desc="a jade warship with three hulls side by side and a great gun in each bow, joined by flight decks with drones waiting on them, with a railgun and missile pods on its back, mortars behind them and a reactor behind shutters under its chin">
@@ -486,7 +501,7 @@
    <h3>Hydra <small>The Three-Hulled Carrier</small></h3>
    <dl><div><dt>Sector</dt><dd>4</dd></div><div><dt>Armour</dt><dd>12 weapons and plates</dd></div></dl>
    <p>Its three great guns fire in turn. Shoot off a side gun and that whole hull breaks away and comes after you with a drone. Shoot them down to open the reactor under its chin.</p>
-   <a class="v3" href="/bestiary?boss=hydra">View in 3D<span class="vh">: Hydra</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=hydra">View in 3D<span class="vh">: Hydra</span></a>
   </div>
  </li>
  <li style="--c:#a6ff5c" data-reveal data-boss="juggernaut" data-name="Juggernaut" data-desc="a toxic-green super-heavy tank on four tracks, with corner turrets and a broad main turret with a twin rail cannon">
@@ -495,7 +510,7 @@
    <h3>Juggernaut <small>The Unstoppable Siege</small></h3>
    <dl><div><dt>Sector</dt><dd>5</dd></div><div><dt>Armour</dt><dd>8 pieces: turrets, mortars and launchers</dd></div></dl>
    <p>Every turret turns to follow you, and its twin rail cannon lights up before it fires. Dodge when it does.</p>
-   <a class="v3" href="/bestiary?boss=juggernaut">View in 3D<span class="vh">: Juggernaut</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=juggernaut">View in 3D<span class="vh">: Juggernaut</span></a>
   </div>
  </li>
  <li style="--c:#ffb43d" data-reveal data-boss="vesper" data-name="Vesper" data-desc="an amber armoured gunship with a huge rotor on each wing tip, rotary guns along the top of its wings, missile launchers under them, and a laser cannon under its belly">
@@ -504,7 +519,7 @@
    <h3>Vesper <small>The Wings of Night</small></h3>
    <dl><div><dt>Sector</dt><dd>6</dd></div><div><dt>Armour</dt><dd>6 rotary guns, 2 launchers, 1 laser</dd></div></dl>
    <p>When its rotors tip forward, it’s about to fly at you. Strip its guns, then hit the reactor that rises from its back.</p>
-   <a class="v3" href="/bestiary?boss=vesper">View in 3D<span class="vh">: Vesper</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=vesper">View in 3D<span class="vh">: Vesper</span></a>
   </div>
  </li>
  <li style="--c:#ffb52e" data-reveal data-boss="gyre" data-name="Gyre" data-desc="a huge armoured ball that opens into a six-legged walker with missile turrets">
@@ -513,7 +528,7 @@
    <h3>Gyre <small>The Burning Wheel</small></h3>
    <dl><div><dt>Sector</dt><dd>7</dd></div><div><dt>Armour</dt><dd>2 big guns, 6 knees, 2 missile turrets</dd></div></dl>
    <p>It rolls through its sector before you fight it. Shoot off its two guns while it rolls, and it has to open. Then break three knees.</p>
-   <a class="v3" href="/bestiary?boss=gyre">View in 3D<span class="vh">: Gyre</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=gyre">View in 3D<span class="vh">: Gyre</span></a>
   </div>
  </li>
  <li style="--c:#5ee8ff" data-reveal data-boss="ironclad" data-name="Ironclad" data-desc="an ice-cyan missile carrier on twelve big wheels, with turning rocket pods and a big missile on its back">
@@ -522,16 +537,16 @@
    <h3>Ironclad <small>The Rolling Arsenal</small></h3>
    <dl><div><dt>Sector</dt><dd>8</dd></div><div><dt>Armour</dt><dd>6 pieces: four rocket pods and two gun turrets</dd></div></dl>
    <p>Rockets from its pods, bursts from its turrets, and a big missile that chases you: shoot it down, or roll.</p>
-   <a class="v3" href="/bestiary?boss=ironclad">View in 3D<span class="vh">: Ironclad</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=ironclad">View in 3D<span class="vh">: Ironclad</span></a>
   </div>
  </li>
  <li style="--c:#c04dff" data-reveal data-boss="widow" data-name="Widow" data-desc="a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly">
   <span class="pics"><img src="/enemies/widow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow, base version: a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly."></span>
   <div class="info">
-   <h3>Widow <small>The Towering Terror</small></h3>
+   <h3>Widow <small>The Arachnid Threat</small></h3>
    <dl><div><dt>Sector</dt><dd>9</dd></div><div><dt>Armour</dt><dd>24 leg joints, 8 weapons</dd></div></dl>
    <p>As tall as a tower, and you can fly between its legs. Break four legs, bottom joint first, and it falls, then starts pouncing on you.</p>
-   <a class="v3" href="/bestiary?boss=widow">View in 3D<span class="vh">: Widow</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=widow">View in 3D<span class="vh">: Widow</span></a>
   </div>
  </li> <li style="--c:#7fc4ff" data-reveal data-boss="stormcrow" data-name="Storm Crow" data-desc="a large sky-blue strike jet with big lift turbines, and Gatling guns, missile boxes and rocket pods on its wings">
   <span class="pics"><img src="/enemies/stormcrow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Storm Crow, base version: a large sky-blue strike jet with big lift turbines, and Gatling guns, missile boxes and rocket pods on its wings."></span>
@@ -539,7 +554,7 @@
    <h3>Storm Crow <small>The Black Squall</small></h3>
    <dl><div><dt>Sector</dt><dd>10</dd></div><div><dt>Armour</dt><dd>12 weapons over and under its wings</dd></div></dl>
    <p>It attacks part-way through its sector, then comes back for good. It flies like a fighter: get on its tail, and watch for the gun there.</p>
-   <a class="v3" href="/bestiary?boss=stormcrow">View in 3D<span class="vh">: Storm Crow</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=stormcrow">View in 3D<span class="vh">: Storm Crow</span></a>
   </div>
  </li>
  <li style="--c:#d98a3a" data-reveal data-boss="devourer" data-name="Devourer" data-desc="a giant worm rearing out of the sand: overlapping armour rings, spines down its back, glowing rings round its body, and four great jaws round rows of turning teeth and a glowing throat">
@@ -548,7 +563,7 @@
    <h3>Devourer <small>The Hunger Under the Sand</small></h3>
    <dl><div><dt>Sector</dt><dd>11</dd></div><div><dt>Armour</dt><dd>8 glowing rings round its body</dd></div></dl>
    <p>A worm hundreds of metres long that hunts you all the way across the dunes. Rings you break on the way stay broken. Roll when it throws itself at you, and shoot down its throat.</p>
-   <a class="v3" href="/bestiary?boss=devourer">View in 3D<span class="vh">: Devourer</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=devourer">View in 3D<span class="vh">: Devourer</span></a>
   </div>
  </li>
  <li style="--c:#8f8cff" data-reveal data-boss="icebreaker" data-name="Icebreaker" data-desc="a tracked glacier of a machine with a saw-edged prow, great jaws, a cannon on its deck, two watchtowers, tall quills at its back and its heart in a cage of ribs">
@@ -557,7 +572,7 @@
    <h3>Icebreaker <small>The Glacier Eater</small></h3>
    <dl><div><dt>Sector</dt><dd>12</dd></div><div><dt>Armour</dt><dd>7 weapons, and 4 tracks you can break</dd></div></dl>
    <p>It drives through ridges of ice as if they weren’t there. Break its tracks to slow it and take off its guns. Then it tears itself open and comes straight for you, with its heart bare.</p>
-   <a class="v3" href="/bestiary?boss=icebreaker">View in 3D<span class="vh">: Icebreaker</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=icebreaker">View in 3D<span class="vh">: Icebreaker</span></a>
   </div>
  </li>
  <li style="--c:#a9a4ff" data-reveal data-boss="whiteout" data-name="Whiteout" data-desc="a towering mech built like a yeti in a coat of ice spikes, with curled horns, tusks, a glowing reactor behind its ribs and four arms: a cannon and a spinning gun on each shoulder">
@@ -566,7 +581,7 @@
    <h3>Whiteout <small>The Thing in the Ice</small></h3>
    <dl><div><dt>Sector</dt><dd>13</dd></div><div><dt>Armour</dt><dd>4 arms and 2 missile racks</dd></div></dl>
    <p>It wakes up inside a block of ice and breaks out. It throws boulders you can shoot, pounds the lake until ice bursts up at you, then hides in its own blizzard. Look for its eyes.</p>
-   <a class="v3" href="/bestiary?boss=whiteout">View in 3D<span class="vh">: Whiteout</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=whiteout">View in 3D<span class="vh">: Whiteout</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal data-boss="hivequeen" data-name="Hive Queen" data-desc="a huge pink creature on six armoured legs, carrying a vast glowing egg sac under a shell of plates, with a crowned head held low in front, two heavy pincers, guns on her shoulders and knees, egg launchers on her flanks and a lamp on the end of her tail">
@@ -575,7 +590,7 @@
    <h3>Hive Queen <small>The Mother of the Swarm</small></h3>
    <dl><div><dt>Sector</dt><dd>14</dd></div><div><dt>Armour</dt><dd>12 weapons: 2 pincers, 2 shoulder guns, 2 egg launchers, 2 spine guns, a crown in 3 parts and a lamp</dd></div></dl>
    <p>She stands among her towers and looks like one of them. Her pincers throw eggs you can shoot, the lamp on her tail sends seekers, and the flaps down her back open to rain barbs on you. Take her weapons off, and hit the glowing sac whenever its plates part.</p>
-   <a class="v3" href="/bestiary?boss=hivequeen">View in 3D<span class="vh">: Hive Queen</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=hivequeen">View in 3D<span class="vh">: Hive Queen</span></a>
   </div>
  </li>
  <li style="--c:#00e6d0" data-reveal data-boss="kraken" data-name="Kraken" data-desc="a teal mechanical octopus with a domed mantle, a digger-bucket beak, eight armoured arms, a rocket launcher and a battery of guns">
@@ -584,7 +599,7 @@
    <h3>Kraken <small>The Terror of the Deep</small></h3>
    <dl><div><dt>Sector</dt><dd>15</dd></div><div><dt>Armour</dt><dd>8 arms, a rocket launcher and a gun battery</dd></div></dl>
    <p>It grabs for you, slaps up walls of water and dives to fire torpedoes. Take its arms off and a drone breaks out of it, calling a satellite down on you. You have eight seconds to shoot it.</p>
-   <a class="v3" href="/bestiary?boss=kraken">View in 3D<span class="vh">: Kraken</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=kraken">View in 3D<span class="vh">: Kraken</span></a>
   </div>
  </li>
  <li style="--c:#4ff0d0" data-reveal data-boss="leviathan" data-name="Leviathan" data-desc="a sea-green flying submarine with a tall conning tower, held up by four lift fans, with guns and hangars along its sides">
@@ -593,7 +608,7 @@
    <h3>Leviathan <small>The Drowned Dreadnought</small></h3>
    <dl><div><dt>Sector</dt><dd>16</dd></div><div><dt>Armour</dt><dd>17 pieces, four of them turbines</dd></div></dl>
    <p>A warship the size of a city block. Its guns are armoured until you shoot off two turbines and it crashes. Then it dives, and fights on.</p>
-   <a class="v3" href="/bestiary?boss=leviathan">View in 3D<span class="vh">: Leviathan</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=leviathan">View in 3D<span class="vh">: Leviathan</span></a>
   </div>
  </li>
  <li style="--c:#7f86ff" data-reveal data-boss="warmachine" data-name="War Machine" data-desc="an indigo iron beast on four pillar legs, built like a war elephant, with railguns for tusks, a rotary gun at the end of its trunk, a radar dish and aerials on its head, a missile turret on the top joint of each back leg, a Gatling gun on every knee and a gun tower on its back">
@@ -602,7 +617,7 @@
    <h3>War Machine <small>The Iron Beast</small></h3>
    <dl><div><dt>Sector</dt><dd>17</dd></div><div><dt>Armour</dt><dd>14 weapons: a trunk, 2 tusks, 2 missile turrets and 4 knee guns, then a tower with 2 missile boxes, a gun and 2 fighter bays</dd></div></dl>
    <p>It drops out of the sky and comes for you. Roll when its trunk swings. Shoot off everything it has, and a gun tower that launches Vortexes rises out of its back. Blow that off and its core is underneath, but now it puts its head down and charges. It can call Nightfall's beam down on you too, unless you shoot the dish off its head in time.</p>
-   <a class="v3" href="/bestiary?boss=warmachine">View in 3D<span class="vh">: War Machine</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=warmachine">View in 3D<span class="vh">: War Machine</span></a>
   </div>
  </li>
  <li style="--c:#ff3358" data-reveal data-boss="nightfall" data-name="Nightfall" data-desc="a crimson satellite like a huge black umbrella, with eight ribs tipped with claws, four gun pods, and a spiked spine that fires its beam">
@@ -611,7 +626,7 @@
    <h3>Nightfall <small>The Eye Over the World</small></h3>
    <dl><div><dt>Sector</dt><dd>18</dd></div><div><dt>Armour</dt><dd>12 weapons: 4 gun pods and 8 claws</dd></div></dl>
    <p>The satellite the Kraken called on, fought in orbit. It swings its whole canopy round to fire a beam at you, then overheats: hit the reactor while it’s open.</p>
-   <a class="v3" href="/bestiary?boss=nightfall">View in 3D<span class="vh">: Nightfall</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=nightfall">View in 3D<span class="vh">: Nightfall</span></a>
   </div>
  </li>
  <li style="--c:#ff2a75" data-reveal data-boss="matriarch" data-name="The Matriarch" data-desc="a winged living machine in crimson and violet, with four hooked jaws round a glowing reactor in its throat, cannons under its wings and missile racks on its back">
@@ -620,14 +635,15 @@
    <h3>The Matriarch <small>Mother of the Fleet</small></h3>
    <dl><div><dt>Sector</dt><dd>19</dd></div><div><dt>Armour</dt><dd>11 weapons: 2 cannons, 4 missile racks, a sting and 4 jaws</dd></div></dl>
    <p>She waits at the reactor inside the Ark Citadel. Strip her weapons, break her jaws, and get out before the whole ship goes.</p>
-   <a class="v3" href="/bestiary?boss=matriarch">View in 3D<span class="vh">: The Matriarch</span></a>
+   <a class="key key--cyan v3" href="/bestiary?boss=matriarch">View in 3D<span class="vh">: The Matriarch</span></a>
   </div>
  </li>
  </ul>
- <details class="sectors" data-reveal>
-  <summary>Sector by sector: what’s new in each</summary>
-  <div class="tablewrap" tabindex="0" role="region" aria-label="Sector by sector">
-   <table>
+ <div class="accordion" data-reveal>
+ <details class="accordion__item sectors">
+  <summary><span class="key">Sector by sector: what’s new in each<svg class="icon icon--chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></span></summary>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Sector by sector">
+   <table class="table">
     <thead><tr><th scope="col">Sector</th><th scope="col">Colour</th><th scope="col">New there</th><th scope="col">Boss</th></tr></thead>
     <tbody>
    <tr><th scope="row">1</th><td>Crimson</td><td>Horned crystals, spike mines, spiked hulks, neon worms, lantern jellies, Wardens</td><td>Bastion</td></tr>
@@ -637,38 +653,39 @@
    <tr><th scope="row">5</th><td>Crimson</td><td>Another train, and more of everything</td><td>Juggernaut</td></tr>
    <tr><th scope="row">6</th><td>Cobalt</td><td>A worn city</td><td>Vesper</td></tr>
    <tr><th scope="row">7</th><td>Amber</td><td>Rooks, and the Gyre itself, rolling through ahead of the fight</td><td>Gyre</td></tr>
-   <tr><th scope="row">8</th><td>Silver</td><td>Heavy ground forces</td><td>Ironclad</td></tr>
+   <tr><th scope="row">8</th><td>Silver</td><td>Heavy ground forces, and a train nobody can stop</td><td>Ironclad</td></tr>
    <tr><th scope="row">9</th><td>Crimson</td><td>The Widow, tall as a tower, walking in from the horizon</td><td>Widow</td></tr>
    <tr><th scope="row">10</th><td>Cobalt</td><td>A ruined city, and the Storm Crow part-way through</td><td>Storm Crow</td></tr>
-   <tr><th scope="row">11</th><td>Amber</td><td>A flight through the asteroid belt after the key thief, then a desert asteroid: old temples and crashed ships in the dunes, the hive’s own machines, and a giant worm that hunts you the whole way</td><td>Devourer</td></tr>
+   <tr><th scope="row">11</th><td>Amber</td><td>A flight through the asteroid belt after the key thief, then a desert asteroid: old temples and crashed ships in the dunes, the Chitin’s own machines, and a giant worm that hunts you the whole way</td><td>Devourer</td></tr>
    <tr><th scope="row">12</th><td>Silver</td><td>Another flight, to the Frozen moon: snowfields under a ringed planet, crystal fighters, and a huge machine that drives straight through the ice</td><td>Icebreaker</td></tr>
    <tr><th scope="row">13</th><td>Glacier</td><td>The Ice caves: tunnels and huge caverns, hunters on the roof, a cave-in to outrun, and a frozen lake</td><td>Whiteout</td></tr>
    <tr><th scope="row">14</th><td>Marrow</td><td>On through the asteroids to the hive’s own planet and its city: towers and bridges of living bone, doors that open like an iris, and the carrier with the stolen key</td><td>Hive Queen</td></tr>
    <tr><th scope="row">15</th><td>Amber</td><td>The long flight home, then the Kraken under the lagoons, and its torpedoes</td><td>Kraken</td></tr>
-   <tr><th scope="row">16</th><td>Silver</td><td>The open ocean, the war fleet and the sea fortresses</td><td>Leviathan</td></tr>
-   <tr><th scope="row">17</th><td>Crimson</td><td>Everything left</td><td>War Machine</td></tr>
+   <tr><th scope="row">16</th><td>Silver</td><td>The open ocean, the war fleet, the sea fortresses and an aircraft carrier you have to sink</td><td>Leviathan</td></tr>
+   <tr><th scope="row">17</th><td>Crimson</td><td>Nightfall’s ranging shots stabbing down across your path, and everything they have left</td><td>War Machine</td></tr>
    <tr><th scope="row">18</th><td>Cobalt</td><td>Orbit: wreckage, and the whole world below you</td><td>Nightfall</td></tr>
-   <tr><th scope="row">19</th><td>Amber</td><td>Inside the Ark Citadel: docking bays, reactor coils and engine works</td><td>The Matriarch</td></tr>
+   <tr><th scope="row">19</th><td>Amber</td><td>A run down the trench along the Ark Citadel’s back, then inside it, past the Chitin that crew it: docking bays, reactor coils and engine works, and out again past her eggs</td><td>The Matriarch</td></tr>
   </tbody>
    </table>
   </div>
   <p class="note">The game ends when you beat the Matriarch in sector 19 and get out alive. Every lagoon, in any sector, has a giant eel.</p>
  </details>
+ </div>
 </section>
 
 <section class="sec offmap" id="offmap" aria-labelledby="offmap-h">
- <p class="idx" data-reveal>05 / Off the map</p>
+ <p class="idx" data-reveal>06 / Off the map</p>
  <p class="radio" data-reveal>“Base to Guard Vector One, a hidden path has been found ahead.”</p>
  <h2 id="offmap-h" class="big" data-split>Help is one radio call away.</h2>
  <div class="cards">
-  <article class="card" data-reveal><p class="tag">Transmission</p><h3>Hidden paths</h3><p>Cracked rock, a cracked hatch, a building's shattered windows, or a giant open pipe standing in the water. Aim at them and smash through into a cave, or down through a building into a tunnel underground, full of enemies, then burst out past a Warden or an ambush with invincibility and a magnet.</p></article>
-  <article class="card" data-reveal><p class="tag">Base</p><h3>Satellite strike</h3><p>One per sector. A beam from orbit sweeps the track ahead and erases everything in your path, armour on a boss included.</p></article>
-  <article class="card" data-reveal><p class="tag">Guard squadron</p><h3>Friendlies inbound</h3><p>When it gets heavy, three allied fighters fly in to help. Rack up kills and they’ll fly an airstrike on the boss when you call it.</p></article>
+  <article class="panel card" data-reveal><p class="tag">Transmission</p><h3>Hidden paths</h3><p>Cracked rock, a cracked hatch, a building's shattered windows, or a giant open pipe standing in the water. Aim at them and smash through into a cave, or down through a building into a tunnel underground, full of enemies, then burst out past a Warden or an ambush with invincibility and a magnet.</p></article>
+  <article class="panel card" data-reveal><p class="tag">Base</p><h3>Guard satellite strike</h3><p>One per sector. A beam from orbit sweeps the track ahead and erases everything in your path, armour on a boss included. It needs open sky: no tunnels, caves, ships or space.</p></article>
+  <article class="panel card" data-reveal><p class="tag">Guard squadron</p><h3>Friendlies inbound</h3><p>When it gets heavy, three allied fighters fly in to help. Rack up kills and they’ll fly an airstrike on the boss when you call it.</p></article>
  </div>
 </section>
 
 <section class="sec access" id="access" aria-labelledby="access-h">
- <p class="idx" data-reveal>06 / Every pilot</p>
+ <p class="idx" data-reveal>07 / Every pilot</p>
  <h2 id="access-h" class="big" data-split>Built for every pilot.</h2>
  <ul class="feat">
   <li data-reveal><b>Keyboard, mouse, touch or game controller</b> Every action has a key and an on-screen button, with an aiming pad and a Fire button for your thumbs on a touch screen.</li>
@@ -686,7 +703,7 @@
  <div class="final-in">
   <h2 id="final-h" class="big" data-split>Ready, Guard Vector One?</h2>
   <p class="blurb" data-reveal>Free, in your browser, no sign-up.</p>
-  <p data-reveal><a class="btn btn-big" href="/play">Launch Vector Run <span aria-hidden="true">▸</span></a></p>
+  <p data-reveal><a class="key key--cut key--big" href="/play">Launch Vector Run <span aria-hidden="true">▸</span></a></p>
  </div>
 </section>
 
@@ -695,9 +712,10 @@
 <footer class="foot">
  <section class="privacy" id="privacy" aria-labelledby="privacy-h">
   <h2 id="privacy-h">Privacy</h2>
-  <p>Vector Run uses Google Analytics to count visits and see how far people get: the pages you open, when a run starts, and the sector and score when a sector is cleared or a run ends. It has no accounts and asks for no personal details.</p>
+  <p>Vector Run uses Google Analytics to count visits and see how far people get: the pages you open, when a run starts, and the sector and score when a sector is cleared or a run ends. <!--acct-->You never need an account.<!--no-acct-->It has no accounts and asks for no personal details.<!--/acct--></p>
   <p>Analytics cookies are only set if you choose <b>Allow</b>. Until then, or if you choose <b>Decline</b>, Google receives only cookieless signals with no identifiers. Nothing is used for advertising. You can change your choice at any time with <b>Cookie settings</b> below.</p>
-  <p>Your settings, best score, trophies and checkpoints are saved in your own browser and never sent anywhere. Clearing this site's data in your browser removes them.</p>
+  <p>Your settings, best score, trophies and checkpoints are saved in your own browser<!--acct-->. They only leave it if you choose to sign in<!--no-acct--> and never sent anywhere<!--/acct-->. Clearing this site's data in your browser removes them<!--acct--> from there<!--no-acct--><!--/acct-->.</p><!--acct-->
+  <p>If you choose <b>Sign in with Google</b>, we keep Google's ID number for you, your progress, when you last saved, and a record of where you're signed in. One cookie keeps you signed in, for up to 180 days. Google also sends your name, email address and picture. We never keep or log any of them. Your picture is only used as your icon here and in the game, and a small copy stays in your own browser until you log out. Google's sign-in only loads when you open the game's account screen. <b>Delete my account</b>, on that screen, removes everything we hold for you straight away.</p><!--no-acct--><!--/acct-->
   <p>Questions: get in touch through <a href="https://chrissimari.com">chrissimari.com</a>.</p>
  </section>
  <p><a href="/play">Play</a> · <a href="/gameplay">Game play</a> · <a href="/bestiary">Bestiary</a> · <a href="/soundtrack">Soundtrack</a> · <a href="/instructions">How to play</a> · <a href="#privacy">Privacy</a> · <a href="#top">Back to top</a><span class="cookie-wrap"> · <button type="button" class="cookie-btn" hidden>Cookie settings</button></span></p>

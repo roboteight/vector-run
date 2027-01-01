@@ -71,7 +71,7 @@ export const BDEF: Record<BossKind, BossDef> = {
   widow: {
     dist: 1.8,
     name: 'Widow',
-    title: 'The Towering Terror',
+    title: 'The Arachnid Threat',
     col: '#c04dff',
     core: '#ff2a4a',
     n: 16,

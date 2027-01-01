@@ -1,6 +1,7 @@
 /* The Screamer: a drone built round a howling intake, with cranked wings and a siren on each knee of them, like a dive bomber's.
    Kept free of game logic, so the model viewer can draw one too. Also a turbine torn off the Leviathan, thrown at you. */
 import { ECOL } from '../config';
+import { FAN_CASE, FAN_D, FAN_R } from '../game/bossShape';
 import { S } from '../settings';
 import type { V3 } from '../types';
 import { skin } from './bossGunship';
@@ -12,7 +13,6 @@ const STEEL = '#b4c6d8',
   AMBER = '#ffc05a',
   EYE = '#ffe14d',
   TAU = 6.2832;
-const ring = (n: number, f: (a: number) => V3): V3[] => Array.from({ length: n + 1 }, (_, i) => f((i / n) * 6.283));
 
 /** how big a Screamer is drawn: about 15 across, bigger than a raider */
 export const SCREAMER = 1.75;
@@ -31,9 +31,13 @@ export function drawDrone(cx: number, cy: number, z: number, roll: number, t: nu
         Y2 = y * cp + Z1 * sp,
         Z2 = -y * sp + Z1 * cp;
       return [cx + X1 * cyw + Z2 * syw, cy + Y2, z - X1 * syw + Z2 * cyw];
-    }, hit, 1, undefined, 0.36),
-    fine = rec.full || Math.hypot(...cs(cx, cy, z)) < 110,
-    spin = S.calm ? 0.3 : t * 11,
+    }, hit, 1, undefined, 0.36);
+  droneOn(m, t, rec.full || Math.hypot(...cs(cx, cy, z)) < 110, fold, col);
+  m.paint();
+}
+/** its parts, in a frame of their own (in the air, or parked on a deck) */
+export function droneOn(m: Solid, t: number, fine: boolean, fold = 0, col = ECOL.drone) {
+  const spin = S.calm ? 0.3 : t * 11,
     round = (r: number, zz: number, y = 0, n = 10): V3[] => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * TAU) * r, y + Math.sin(((i + 0.5) / n) * TAU) * r * 0.94, zz]);
   /* the body: a wide mouth narrowing to a jet at the tail */
   skin(m, [round(1.12, -2.3), round(1.34, -1.7), round(1.28, 0), round(0.92, 1.8), round(0.62, 3)], col, { dark: 0.1, lit: 0.34 }, (i, j) => (!fine ? undefined : i === 1 ? (j % 3 === 1 ? louvres(0.15, 0.85, 0.2, 0.8, 3) : seams(0.5)) : i === 2 ? seams(0.4) : undefined));
@@ -96,48 +100,64 @@ export function drawDrone(cx: number, cy: number, z: number, roll: number, t: nu
     m.tube([0, -1.35, -1.3], [0, -1.35, 1], 0.3, 0.24, 7, STEEL, { bias: 0.3 });
     m.lines([[...round(1.36, -1.7), round(1.36, -1.7)[0]], [...round(1.33, -1.1), round(1.33, -1.1)[0]]], AMBER, 1.2, 0.9, 0.3);
   }
-  m.paint();
 }
 
-/** a lift fan torn off the Leviathan, tumbling through the air at you (world space): a short thick drum, its
-    casing round the outside, a face at each end with a rim, an inner ring and the hub, and the blades spinning
-    inside, seen through both faces. Shared by the flat view and the headset */
-/** how wide a turbine thrown at you is (its rim's radius) */
-export const FAN_THROWN = 8;
-export function fanShape(b: { x: number; y: number; z: number; t: number }, R = FAN_THROWN, D = 5) {
-  const q = b.t * 1.6,
-    p = b.t * 2.7,
-    u: V3 = [Math.cos(q), Math.sin(q), 0],
-    v: V3 = [-Math.sin(q) * Math.cos(p), Math.cos(q) * Math.cos(p), Math.sin(p)],
-    /* its axis, through the hub */
-    n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
-    at = (a: number, r: number, d: number): V3 => [
-      b.x + (Math.cos(a) * u[0] + Math.sin(a) * v[0]) * r + n[0] * d,
-      b.y + (Math.cos(a) * u[1] + Math.sin(a) * v[1]) * r + n[1] * d,
-      b.z + (Math.cos(a) * u[2] + Math.sin(a) * v[2]) * r + n[2] * d,
-    ],
-    N = 14,
-    face = (d: number) => {
-      const spokes: [V3, V3][] = [];
-      for (let k = 0; k < 7; k++) {
-        const a = b.t * 14 + (k * 6.283) / 7;
-        spokes.push([at(a, R * 0.2, d * 0.6), at(a + 0.35, R * 0.8, d * 0.6)]);
-      }
-      return {
-        rim: ring(N, (a) => at(a, R, d)),
-        inner: ring(N, (a) => at(a, R * 0.82, d)),
-        hub: ring(8, (a) => at(a, R * 0.2, d * 0.9)),
-        mid: at(0, 0, d),
-        spokes,
-      };
-    },
-    faces = [face(D / 2), face(-D / 2)],
-    /* the casing: a band of panels round the outside, with a seam ring round its middle */
-    sides: V3[][] = [];
-  for (let i = 0; i < N; i++) {
-    const a0 = (i / N) * 6.283,
-      a1 = ((i + 1) / N) * 6.283;
-    sides.push([at(a0, R, D / 2), at(a1, R, D / 2), at(a1, R, -D / 2), at(a0, R, -D / 2)]);
+/** a turbine torn off the Leviathan, tumbling through the air at you: part for part the one on its pylon (levBlades and the casing in bossLev.ts), and
+    just as big, k being the boss's own size. It comes off upright, as it was mounted, and starts to turn over from there. Shared by the flat view and
+    the headset */
+export function drawThrownFan(b: { x: number; y: number; z: number; t: number; hit: number }, k: number, col: string, core: string) {
+  const [cq, sq, cp, sp] = [Math.cos(b.t * 1.6), Math.sin(b.t * 1.6), Math.cos(b.t * 2.3), Math.sin(b.t * 2.3)],
+    m = new Solid((p) => {
+      const y = p[1] * cp - p[2] * sp,
+        z = p[1] * sp + p[2] * cp;
+      return [b.x + (p[0] * cq - y * sq) * k, b.y + (p[0] * sq + y * cq) * k, b.z + z * k];
+    }, b.hit > 0, 1, undefined, 0.36),
+    N = 16,
+    at = (a: number, r: number, y: number): V3 => [Math.cos(a) * r, y, Math.sin(a) * r],
+    round = (r: number, y: number, n = N): V3[] => Array.from({ length: n }, (_, i) => at((i / n) * TAU, r, y)),
+    spin = S.calm ? 0.2 : b.t * 9;
+  m.size = k;
+  /* the casing: an intake lip, a deep drum and a nozzle, banded with brass */
+  FAN_CASE.slice(1).forEach(([r1, y1], j) => {
+    const [r0, y0] = FAN_CASE[j],
+      P = round(r0, y0),
+      Q = round(r1, y1);
+    for (let i = 0; i < N; i++) m.face([P[i], P[(i + 1) % N], Q[(i + 1) % N], Q[i]], [0, (y0 + y1) / 2, 0], col, { dark: 0.09, lit: 0.4, lw: 1.1 });
+  });
+  for (const [r, y] of [FAN_CASE[0], FAN_CASE[3], FAN_CASE[4]])
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU,
+        p = at(a, r + 0.1, y),
+        q = at(a + TAU / N, r + 0.1, y);
+      if (m.sees(p, [Math.cos(a), 0, Math.sin(a)])) m.lines([[p, q]], AMBER, 1.6, 0.9, 0.4);
+    }
+  /* the clamps down its sides */
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * (TAU / 8),
+      q = (d: number, r: number, y: number) => at(a + d, r, y),
+      o = { dark: 0.16, lit: 0.5, lw: 0.9, bias: 0.5 },
+      c = at(a, FAN_R - 1, 0.5),
+      [w, R] = [0.13, FAN_R + 0.9];
+    m.face([q(-w, R, 2.4), q(w, R, 2.4), q(w, R, -1.4), q(-w, R, -1.4)], c, col, o);
+    m.face([q(-w, FAN_R, 3), q(w, FAN_R, 3), q(w, R, 2.4), q(-w, R, 2.4)], c, col, o);
+    for (const s of [-w, w]) m.face([q(s, FAN_R, 3), q(s, R, 2.4), q(s, R, -1.4), q(s, FAN_R, -1.8)], c, col, o);
   }
-  return { faces, sides, seam: ring(N, (a) => at(a, R * 1.04, 0)), mid: [b.x, b.y, b.z] as V3 };
+  /* its two ends: a dark duct, the blades turning in it, and the hub */
+  for (const up of [1, -1]) {
+    const y = up > 0 ? FAN_D : FAN_CASE[4][1],
+      R = up > 0 ? FAN_R * 0.82 : FAN_R * 0.58,
+      h = FAN_R * 0.24;
+    if (!m.sees([0, y, 0], [0, up, 0])) continue;
+    m.face(round(FAN_CASE[up > 0 ? 0 : 4][0], y), [0, 0, 0], col, { dark: 0.09, lit: 0.3, bias: 0.2 });
+    m.face(round(R, y + up * 0.06, 18), [0, 0, 0], '#04161a', { dark: 1, lit: 0, edge: col, bias: 0.5 });
+    for (let i = 0; i < 9; i++) {
+      const a = spin + (i / 9) * TAU,
+        e = y + up * 0.1;
+      m.face([at(a, h, e), at(a - 0.1, R * 0.96, e), at(a + 0.24, R * 0.96, e), at(a + 0.42, h, e)], [0, 0, 0], col, { two: true, dark: 0.2, lit: 0.3, lw: 0.8, bias: 0.9 });
+    }
+    m.face(round(h, y + up * 0.14, 10), [0, 0, 0], core, { dark: 0.25, lit: 0.4, edge: AMBER, lw: 1.2, bias: 1.3 });
+  }
+  /* sparks off the torn mounting */
+  if (!S.calm) m.glow([-FAN_R, 0, 0], 2.4 * (0.7 + 0.3 * Math.sin(b.t * 40)), '#ff9a4a', 0.9, 1.5);
+  m.paint();
 }

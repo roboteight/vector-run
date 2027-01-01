@@ -6,7 +6,7 @@ import { mark } from './goals';
 import { F, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { inside } from '../level/gate';
+import { inside, RING_SEE } from '../level/gate';
 import { X, Y } from '../level/track';
 import { cs, fromScr, wsOf } from '../render/camera';
 import { boom, popText } from '../render/fx';
@@ -93,11 +93,17 @@ export function pylonDown(y: GatePylon) {
   G.score += 100;
   popText(y.sx!, y.sy! - 30, '+100', '#fff3e6');
   if (g.gone) return;
+  const left = g.pyl.filter((p) => !p.gone).length;
+  if (g.ring) {
+    crackAt(g, [y.u * 0.85, y.v * 0.85], g.hw * 1.2, 7);
+    g.hp = Math.min(g.hp, g.max * (0.25 + left * 0.25));
+    if (!left) return shatter(g, false);
+    return announce(`Generator destroyed. ${left === 2 ? 'Two more hold' : 'One more holds'} the forcefield.`);
+  }
   const edge: V2 = [y.side * g.hw * 0.92, y.v];
   crackAt(g, edge, g.hw * 1.3, 7);
   crackAt(g, [y.side * g.hw * 0.5, y.v + (g.top - g.bot) * 0.2], g.hw * 0.7, 5);
   g.hp = Math.min(g.hp, g.max * 0.6);
-  const left = g.pyl.filter((p) => !p.gone).length;
   if (!left) shatter(g, false);
   else announce(g.iris ? `${y.side < 0 ? 'Left' : 'Right'} knot destroyed. One more holds the door shut.` : `${y.side < 0 ? 'Left' : 'Right'} generator down. One more holds the forcefield.`);
 }
@@ -189,7 +195,8 @@ export function stepGates(dt: number) {
       for (const s of g.shards ?? []) {
         s.u += s.vu * dt;
         s.v += s.vv * dt;
-        s.vv -= 22 * dt;
+        /* (nothing falls in space) */
+        if (!g.ring) s.vv -= 22 * dt;
         s.dz += s.vz * dt;
         s.a += s.sa * dt;
         s.tb += s.st * dt;
@@ -198,9 +205,11 @@ export function stepGates(dt: number) {
       continue;
     }
     const d = g.z - G.z;
-    if (mode === 'play' && !g.warned && d < WARN && d > 0) {
+    if (mode === 'play' && !g.warned && d < (g.ring ? RING_SEE - 20 : WARN) && d > 0) {
       g.warned = 1;
       if (g.iris) radio('copilot', 'A wall, right across! And that door’s shut!', 'Shoot the two glowing knots beside it, or the door itself.');
+      else if (g.ring) radio('copilot', 'They’ve left a ring in our way! Its field’s up!', 'Shoot out the three generators round its rim, or crack the field until it breaks.');
+      else if (G.L.pas) radio('copilot', 'They’ve thrown a field across the trench!', 'Take out the generator on each wall, or crack it wide open.');
       else radio('copilot', 'Forcefield across the track ahead!', 'Shoot out its two generator pylons, or crack the glass until it breaks.');
       tone(300, 200, 0.3, 'square', 0.05);
     }

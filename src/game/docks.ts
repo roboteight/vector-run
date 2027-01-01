@@ -1,8 +1,8 @@
 /* The fighters racked down both sides of the Ark Citadel's docking bays. Each can be shot where it's parked (its rack is left empty); and as
    you come by, one every few seconds fires up, slides off its rack and joins the fight like any other. (Racks: render/inner.ts.) */
+import { inArkSector } from '../level/orbit';
 import { tone } from '../audio/sfx';
-import { bayAt, isArkIn } from '../level/orbit';
-import { G, mode } from '../state';
+import { G } from '../state';
 import type { Enemy } from '../types';
 import { radio } from '../ui/radio';
 
@@ -12,10 +12,8 @@ export const RACK = 58,
   DECKS = [-3, 9];
 /** how far ahead they become real targets; before that they're only drawn */
 export const RACK_SEE = 230;
-/** where the empty Guard ship is: seconds into the first bay */
-export const LOST_T = 8.5;
-const lostAt = () => Math.round(bayAt(G.sector) + G.v * LOST_T);
-export const lostShip = () => (isArkIn(G.sector) && !G.fin && mode !== 'title' && !G.L.sky ? lostAt() : 0);
+/** the empty Guard ship you pass on your way out (game/flee.ts): where along the rail, or 0 */
+export const lostShip = () => G.flee?.ship ?? 0;
 /** the racks between z0 and z1: where along the rail, and which side */
 export function racksIn(z0: number, z1: number): [number, number][] {
   const out: [number, number][] = [];
@@ -23,7 +21,7 @@ export function racksIn(z0: number, z1: number): [number, number][] {
     if (q.b !== 'bay') continue;
     const end = (G.L.zones.find((o) => o.z0 > q.z0)?.z0 ?? q.z0) - 40;
     for (let z = Math.ceil(Math.max(q.z0 + 60, z0) / RACK) * RACK; z < Math.min(end, z1); z += RACK)
-      for (const s of [-1, 1]) if (s < 0 || Math.abs(z - lostAt()) >= 40) out.push([z, s]);
+      for (const s of [-1, 1]) out.push([z, s]);
   }
   return out;
 }
@@ -33,7 +31,7 @@ const WARM = 0.7,
   SLIDE = 1.7;
 /** each frame on the rail: more of them come within reach, and one in a while sets off (busy: enough on you already) */
 export function stepDocks(dt: number, on: boolean, busy: boolean) {
-  if (!isArkIn(G.sector) || G.fin) return;
+  if (!inArkSector() || G.fin) return;
   const from = Math.max(G.dkz ?? 0, G.z + 6),
     to = G.z + RACK_SEE;
   if (to > from) {

@@ -2,6 +2,7 @@
    too, and the flashing climb arrow on the flat view. A low building is a steel block with lit windows; a tall
    tower is hazard amber with red beacons on its roof, cracking and burning as it's shot, then sinking into a heap
    of rubble. */
+import { incoming } from '../game/passage';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { hsh } from '../level/rng';
@@ -226,6 +227,18 @@ export function queueTowers() {
     Reduce motion) while a building is coming and you're not up yet */
 export function drawClimbCue() {
   sideCue();
+  /* (a great asteroid coming at you: an arrow each way that's open) */
+  const q = incoming();
+  if (q && !G.dive) {
+    if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.5) return;
+    const [x, y] = G.ev ?? [0, 0],
+      full = (v: number) => Math.max(0, v / 9);
+    if (q.open!.includes('l')) sideArrow(-1, full(-x), '#ffd23d', 'GO LEFT');
+    if (q.open!.includes('r')) sideArrow(1, full(x), '#ffd23d', 'GO RIGHT');
+    if (q.open!.includes('u')) arrow(H * 0.2, 1, 'GO UP', y > 2);
+    if (q.open!.includes('d')) arrow(H * 0.66, -1, 'GO DOWN', y < -2);
+    return;
+  }
   /* (the rail's cue: not out in a dogfight) */
   if ((!G.cue && !G.cueB) || G.dive || (G.af && G.af.ph !== 'offer')) return;
   if (!S.calm && Math.sin((performance.now() / 1000) * Math.PI * 4) < -0.2) return;
@@ -280,12 +293,13 @@ function sideArrow(s: number, fill: number, col: string, t: string) {
     ctx.restore();
   }
 }
-function arrow(y: number, k: 1 | -1, text: string) {
+function arrow(y: number, k: 1 | -1, text: string, lit?: boolean) {
   const x = W / 2;
   ctx.save();
   ctx.lineJoin = 'round';
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.strokeStyle = '#ffffff';
+  const col = lit == null ? '#ffffff' : '#ffd23d';
+  ctx.fillStyle = lit ? 'rgba(255,210,61,0.75)' : 'rgba(0,0,0,0.6)';
+  ctx.strokeStyle = col;
   ctx.lineWidth = 3;
   ctx.beginPath();
   [[0, -30], [26, -4], [10, -4], [10, 24], [-10, 24], [-10, -4], [-26, -4]].forEach(([u, v], i) => (i ? ctx.lineTo(x + u, y + v * k) : ctx.moveTo(x, y + v * k)));
@@ -294,7 +308,7 @@ function arrow(y: number, k: 1 | -1, text: string) {
   ctx.stroke();
   ctx.font = '700 15px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = col;
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 4;
   ctx.strokeText(text, x, k > 0 ? y + 44 : y - 34);

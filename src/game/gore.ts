@@ -1,6 +1,7 @@
 /* Living things bleed; machines blow up (from Chris). A creature of the hive's that's shot down bursts into lumps and blood (bloodyDeath), the Hive Queen
    and the Matriarch bleed from every part you shoot off (bossBleeds), and so does the Devourer: every shot that lands on a ring squirts a little; a broken ring bursts open and goes on pumping for a while, then dribbles; and when
    it dies it bleeds from end to end as it comes down. Blood flies in the world itself, falls, and pools on the sand, or splashes the walls of a tunnel (drawn in render/gore.ts). */
+import { inArkSector } from '../level/orbit';
 import { crunch, tone } from '../audio/sfx';
 import { H, TYPES, W } from '../config';
 import { biomeAt, groundAt, X, Y } from '../level/track';
@@ -25,14 +26,15 @@ const SHUT: Biome[] = ['tube', 'hall', 'cave', 'grot', 'bldg', 'under', 'bay', '
 /** walls all round, so blood goes on them, and never gathers on the floor (from Chris) */
 const shut = (z: number) => (G.af ? !!(G.af.grot || G.af.hall) : SHUT.includes(biomeAt(z)));
 /** out in space nothing falls: blood and oil hang there in globs, and drift (from Chris) */
-const adrift = (z: number) => (G.af ? !!G.af.space : !!G.L.pas || biomeAt(z) === 'space');
+/* (not in the mothership or along its trench: close to, big grey globs of oil in there looked like asteroids, from Chris) */
+const adrift = (z: number) => (G.af ? !!G.af.space : G.L.pas ? G.L.pas.to !== 'ark' : biomeAt(z) === 'space' && !inArkSector());
 function globs(p: V3, n: number, pw: number, oil?: 1) {
   for (let i = 0; i < n && gore.drops.length < most(); i++) {
     const a = R() * 6.283,
       y = R() * 2 - 1,
       s = Math.sqrt(1 - y * y),
       f = pw * (0.25 + R() * 0.75);
-    gore.drops.push({ p: [...p], v: [Math.cos(a) * s * f, y * f, Math.sin(a) * s * f], t: 0, life: 7 + R() * 5, r: 0.35 + R() ** 2 * 1.5, glob: 1, a: R() * 6, ...(oil ? { oil } : {}) });
+    gore.drops.push({ p: [...p], v: [Math.cos(a) * s * f, y * f, Math.sin(a) * s * f], t: 0, life: 7 + R() * 5, r: (0.35 + R() ** 2 * 1.5) * (oil ? 0.5 : 1), glob: 1, a: R() * 6, ...(oil ? { oil } : {}) });
   }
 }
 export const POOL = 26,

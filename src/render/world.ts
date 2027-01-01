@@ -5,7 +5,7 @@ import { shape } from '../game/gore';
 import { pipeMouth } from './pipe';
 import { bore, hull, shared, type Bore } from './bore';
 import { tunnelShape } from './sight';
-import { isArkIn } from '../level/orbit';
+import { inArkSector } from '../level/orbit';
 import { COL, openness, SEA, seaPoint } from '../game/sea';
 import { ECOL, F, FAR, GUN, H, HIT, NEAR, SP, W } from '../config';
 import { ctx } from '../dom';
@@ -376,7 +376,7 @@ export const PLATE = '#6f6276',
   WALL = '#2c2531';
 const HULL = '#17131b',
   SEAM = '#a06a5c';
-export const inArk = () => isArkIn(G.sector) && !G.L.sky && !G.fin && S.pal !== 'bone';
+export const inArk = () => inArkSector() && !G.L.sky && !G.fin && S.pal !== 'bone';
 
 /** the line pattern of one landscape style between ring A and ring B, at weight w (cross-fading during a change) */
 function styleLines(st: Biome, w: number, k: number, A: Ring, B: V3[], lv: number[], q: QItem) {
@@ -1071,6 +1071,7 @@ function queueDeco() {
         d.cz = c[2];
       }
     }
+    if (d.hull || d.egg) continue;
     const q = m.v.map((p) =>
       cs(cx + (p[0] * ca + p[2] * sa) * d.r, cy + p[1] * d.r, d.z + (-p[0] * sa + p[2] * ca) * d.r),
     );
@@ -1513,7 +1514,7 @@ export function boreAhead() {
       gx = 1 + (f?.v ? 0.5 : 1.4) * wide,
       gy = 1 + (f?.v ? 1.4 : 0.5) * wide,
       /* (a little over, so nothing against the wall is shaved; the Ark's walls have bays in them) */
-      over = isArkIn(G.sector) ? 2.5 : 0.4,
+      over = inArkSector() ? 2.5 : 0.4,
       at = (dx: number, dy: number) =>
         prof16(b, k, z).map(([x, y]) => {
           const r = Math.hypot(x, y) || 1;

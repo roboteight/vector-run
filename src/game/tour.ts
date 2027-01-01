@@ -3,7 +3,7 @@
    And Free play (?free=1): one sector after another, passing over the ones already ticked. */
 import { legTo } from './arriveFilm';
 import './tickMove';
-import { isArkIn, isOrbit } from '../level/orbit';
+import { inArkSector, isArkIn, isOrbit } from '../level/orbit';
 import { END, H, W } from '../config';
 import { spdOf } from '../level/rules';
 import { FALL_T } from '../level/crash';
@@ -53,12 +53,14 @@ export const SCENES: Scene[] = [
   { id: 'train-sand', name: 'Desert train', at: 11, has: (L) => L.worms && L.train, on: () => G.L.worms && G.train, t: 8 },
   { id: 'convoy-1', name: 'Supply convoy', at: 10, has: (L) => L.convoy && !L.convoy.br, on: () => G.con, t: 2 },
   { id: 'bridge-1', name: 'Bridge escort', at: 5, has: (L) => L.convoy?.br, on: () => G.esc, t: 8 },
+  { id: 'flattop', name: 'Aircraft carrier', at: 16, has: (L) => L.flat, on: () => !!G.cv?.flat && ['fight', 'pull', 'crash'].includes(G.cv.ph), t: 6 },
   { id: 'ocean-1', name: 'Ocean and the enemy fleet', at: 16, has: (L) => L.sea, on: () => G.sea?.told && G.L.fleet && G.z > G.L.fleet.z && G.z < G.L.fleet.end, t: 10 },
   { id: 'road-1', name: 'Roadblock', at: 4, has: (L) => L.city?.roads.find((r) => !r.br), on: () => G.L.city?.roads.some((r) => !r.br && (r.done || past(r.z - 30))), t: 0.5 },
   { id: 'art-1', name: 'Friendly artillery', at: 7, has: (L, n) => artAt(L, n, spdOf(n)) != null, on: () => G.art, t: 6 },
   { id: 'city-1-hop-1', name: 'Switching streets', at: 4, has: (L) => L.hops?.some((h) => !h.valley), on: () => G.L.hops?.some((h) => !h.valley && h.told && past(h.z)), t: 0.5 },
   { id: 'valley-1', name: 'Switching valleys', at: 15, has: (L) => L.hops?.some((h) => h.valley), on: () => G.L.hops?.some((h) => h.valley && h.told && past(h.z)), t: 0.5 },
   { id: 'slide-1', name: 'Rockslide', at: 15, has: (L) => L.slides?.[0], on: () => G.L.slides?.some((s) => s.t != null && past(s.z)), t: 0.2 },
+  { id: 'rays-1', name: 'Nightfall’s ranging shots', at: 17, has: (L) => L.rays?.[0], on: () => G.L.rays?.some((s) => s.past), t: 0.2 },
   { id: 'orb-1', name: 'Gyre rolls past, close', at: 7, has: (L) => L.orbs?.some((o) => o.kind === 'chase'), on: () => G.orb?.kind === 'chase', t: 4 },
   { id: 'orb-far', name: 'Gyre rolls past, far off', at: 7, has: (L) => L.orbs?.some((o) => o.kind === 'far'), on: () => G.orb?.kind === 'far', t: 4 },
   { id: 'krak-1', name: 'Kraken’s shadow', at: 15, has: (L) => L.kraks?.some((o) => o.kind === 'shadow'), on: () => G.kr?.kind === 'shadow', t: 4 },
@@ -83,6 +85,8 @@ export const SCENES: Scene[] = [
   { id: 'lev-far', name: 'Leviathan’s entrance', at: 16, has: (_, n) => n === 16, on: () => G.wid?.b.kind === 'leviathan', t: 5 },
   { id: 'bastion-far', name: 'Bastion’s entrance', at: 1, has: (_, n) => n === 1, on: () => G.wid?.b.kind === 'bastion', t: 5 },
   { id: 'key-film', name: 'The firing key is stolen (scene after the Storm Crow)', at: 10, has: (_, n) => n === 10, on: () => G.cut?.film?.k === 'key', t: 4 },
+  { id: 'sink-film', name: 'The firing key sinks (scene after the Kraken)', at: 15, has: (_, n) => n === 15, on: () => G.cut?.film?.k === 'sink', t: 4 },
+  { id: 'snatch-film', name: 'The firing key is snatched (scene after the Leviathan)', at: 16, has: (_, n) => n === 16, on: () => G.cut?.film?.k === 'snatch', t: 4 },
   { id: 'ice-film', name: 'The Icebreaker falls through the ice (scene)', at: 12, has: (_, n) => n === 12, on: () => G.cut?.film?.k === 'ice', t: 4 },
   { id: 'arrive-film', name: 'Coming down onto a new world (scene)', at: 11, has: (_, n) => !!legTo(n), on: () => G.cut?.film?.k === 'arrive', t: 6 },
   { id: 'kraken-film', name: 'Kraken’s satellite scene', at: 15, has: (_, n) => n === 15, on: () => !!G.cut, t: 4 },
@@ -112,12 +116,12 @@ export const SCENES: Scene[] = [
   ).map(([k, name, at]): Scene => ({ id: `meet-${k}`, name, at, has: (L) => meets(L, k), on: () => inView(k), t: 0.6 })),
   { id: 'war-shape', name: 'War Machine: its tower', at: 17, has: () => false, on: () => G.boss?.kind === 'warmachine' && (G.boss.twr ?? 0) > 0.8, t: 3 },
   { id: 'orbit-1', name: 'Into orbit', at: 18, has: (_, n) => isOrbit(n), on: () => isOrbit(G.sector) && !G.boss && G.z > 600, t: 10 },
-  { id: 'ark-1', name: 'Into the Ark Citadel', at: 19, has: (_, n) => isArkIn(n), on: () => isArkIn(G.sector) && !G.boss && !G.flee && G.z > 700, t: 15 },
+  { id: 'ark-1', name: 'Into the Ark Citadel', at: 19, has: (_, n) => isArkIn(n), on: () => inArkSector() && !G.boss && !G.flee && G.z > 700, t: 15 },
   { id: 'dock-1', name: 'Fighters launching off their racks', at: 19, has: (_, n) => isArkIn(n), on: () => G.dkSaid && !G.boss, t: 6 },
   { id: 'ark-film', name: 'The Ark blows up behind you (scene)', at: 19, has: (_, n) => isArkIn(n), on: () => G.cut?.film?.k === 'ark', t: 7 },
   { id: 'flee-1', name: 'Escape from the Ark', at: 19, has: (_, n) => isArkIn(n), on: () => G.flee, t: 15 },
   { id: 'post-1', name: 'Gun posts with missiles', at: 3, has: (L) => L.towers.some((t) => !t.tall), on: () => G.L.towers.some((t) => !t.tall && past(t.z - 30)), t: 0.5 },
-  { id: 'dogfight', name: 'Dogfight with a carrier', at: 3, has: () => false, on: () => G.af && !G.af.bs && !G.cut && G.af.ph !== 'offer', t: 8 },
+  { id: 'dogfight', name: 'Dogfight with a carrier', at: 3, has: () => false, on: () => G.af && !G.af.bs && !!G.cv && !G.cv.flat && !G.cut && G.af.ph !== 'offer', t: 8 },
 ];
 
 let run: object | null = null,

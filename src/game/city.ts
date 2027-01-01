@@ -5,6 +5,7 @@ import { mark } from './goals';
 import { downed } from './tally';
 import { caveDown, caveTargets } from './caveIce';
 import { passDown, passTargets } from './passage';
+import { trenchGunDown, trenchTargets } from './trench';
 import { archDown, iceTargets } from './iceArch';
 import { blockadeDown, blockadeMissed } from './escort';
 import { GUN, H, W } from '../config';
@@ -38,7 +39,7 @@ const TOUGH: Record<CarKind2, number> = { coupe: 2, muscle: 2, camper: 4, farmtr
 export function cityTargets(): CityBit[] {
   const c = G.L.city,
     up = (o: CityBit) => !o.gone && o.sx != null;
-  return [...iceTargets(), ...caveTargets(), ...passTargets(), ...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars]), ...c.spans.flatMap((s) => s.slabs ?? [])] : []), ...(G.traf?.cars ?? [])].filter(up);
+  return [...iceTargets(), ...caveTargets(), ...passTargets(), ...trenchTargets(), ...(c ? [...c.guns, ...c.props, ...(c.spans as CityBit[]), ...c.lights.values(), ...c.roads.flatMap((r) => [...r.posts, ...r.bars]), ...c.spans.flatMap((s) => s.slabs ?? [])] : []), ...(G.traf?.cars ?? [])].filter(up);
 }
 
 /* ---------- traffic ---------- */
@@ -54,7 +55,7 @@ export function civilianHit() {
   c.last = now;
   if (!meant || now - c.told < AGAIN || onAir()) return;
   c.told = now;
-  radio('base', 'Lay off the civilians!', 'Save your fire for the enemy, Guard Vector One.');
+  radio('base', 'Check your fire! Those are civilians!', 'Save it for the enemy, Guard Vector One.');
 }
 function car(kind: CarKind2, x: number, y: number, z: number, dir: -1 | 1, more: Partial<Car> = {}): Car {
   const v = SPEED[kind] * (0.85 + Math.random() * 0.3),
@@ -352,6 +353,7 @@ function siege(on: boolean) {
 /** something in the city has been shot to pieces */
 export function cityDown(o: CityBit) {
   if (o.gone) return;
+  if (o.tr) return trenchGunDown(o);
   if ((o as Partial<CaveBit>).cave) return G.L.pas ? passDown(o as CaveBit) : caveDown(o as CaveBit);
   if (o.kind === 'ice') return archDown(o as IceBit);
   downed(o);

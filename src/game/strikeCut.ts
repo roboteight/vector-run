@@ -33,7 +33,7 @@ export interface Cut {
   out?: import('../level/passage').PassTo;
 }
 export interface Film {
-  k: 'key' | 'ice' | 'ark' | 'arrive';
+  k: 'key' | 'ice' | 'sink' | 'snatch' | 'ark' | 'arrive';
   /** it has a sky of its own, and needs no fight round it: how far it is from the black of space (0) to the sky's own colour (1) */
   back?: (c: Cut) => number;
   /** it opens on just what you were seeing, with no rise out of the dark (but not in the headset, or with Reduce motion on, where the view jumps) */

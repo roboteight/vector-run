@@ -89,9 +89,10 @@ function title(t: number) {
 /** the credits, one after another once "Victory" has gone: when each comes up, what for, who, and a line under it */
 const CREDITS: [number, string, string, string][] = [
   [10, 'Created and directed by', 'Chris Simari', 'chrissimari.com'],
-  [18.5, 'Designed and built with', 'Claude', 'by Anthropic'],
-  [27, 'Original soundtrack by', 'Chris Simari', 'produced with Google Gemini'],
-  [36, 'Thank you for flying', 'Vector Run', 'chrissimari.com'],
+  [17.4, 'Designed and built with', 'Claude', 'by Anthropic'],
+  [24.8, 'Original soundtrack by', 'Chris Simari', 'produced with Google Gemini'],
+  [32.2, 'With love and thanks to', 'Bunny & Fiona', 'my two beautiful boxers, for their patience and background snoring while I worked on this game'],
+  [39.6, 'Thank you for flying', 'Vector Run', 'chrissimari.com'],
 ];
 /** how long each stays up */
 const CREDIT_T = 7;
@@ -136,23 +137,33 @@ export function startFinale(done: () => void) {
   $('#fin-t').hidden = false;
   title(0);
   const b = $<HTMLButtonElement>('#fin-skip');
-  b.hidden = false;
+  b.hidden = $('#fin-pause').hidden = false;
   b.focus({ preventScroll: true });
-  announce('Victory! You fly home with your squadron, over the mountains, the bridge, the city and out to sea, under fireworks. Choose Skip to go straight to your results.');
+  announce('Victory! You fly home with your squadron, over the mountains, the bridge, the city and out to sea, under fireworks. Choose Skip to end it, or Pause for more choices.');
+}
+/** everything over the view put away: it's over, or paused */
+function veil() {
+  $('#fin-skip').hidden = $('#fin-pause').hidden = $('#fin-t').hidden = $('#fin-c').hidden = true;
+  shown = '';
+}
+/** hold it while the pause menu is up, and carry on from the same place */
+export function holdFinale() {
+  setMode('pause');
+  veil();
+}
+export function goFinale() {
+  setMode('end');
+  $('#fin-t').hidden = G.fin!.t > TITLE;
+  $('#fin-skip').hidden = $('#fin-pause').hidden = false;
+  $('#fin-skip').focus({ preventScroll: true });
 }
 export function endFinale() {
   if (mode !== 'end' || !G.fin) return;
-  $('#fin-skip').hidden = $('#fin-t').hidden = $('#fin-c').hidden = true;
-  shown = '';
+  veil();
   G.afk = 0;
   G.fin.done();
 }
 $('#fin-skip').addEventListener('click', endFinale);
-addEventListener('keydown', (e) => {
-  if (mode !== 'end' || e.key !== 'Escape') return;
-  e.preventDefault();
-  endFinale();
-});
 
 /** a falling spark, somewhere in front of the camera */
 const bit = (z: number, y = (Math.random() - 0.4) * z * 1.5): Bit => ({ x: (Math.random() - 0.5) * 2 * (7 + z * 0.8), y, z, a: Math.random() * 6, va: (Math.random() - 0.5) * 7, ph: Math.random() * 6, s: 0.09 + Math.random() * 0.12, col: any(COLS) });

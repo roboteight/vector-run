@@ -10,7 +10,7 @@ import { type Leg, looking } from './arriveFilm';
 import { type Cut, type Film, roll } from './strikeCut';
 
 /** the world each flight leaves, as the arrival scenes know them (launch: our own) */
-export const FROM: Record<PassTo, Leg> = { dunes: 'launch', moon: 'dunes', hive: 'moon', home: 'hive' };
+export const FROM: Record<PassTo, Leg> = { dunes: 'launch', moon: 'dunes', hive: 'moon', home: 'hive', ark: 'launch' };
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
   E = (a: number, b: number, t: number) => ease(clamp((t - a) / (b - a))),
   mix = (a: number, b: number, k: number) => a + (b - a) * k,
@@ -46,19 +46,21 @@ export function outCarrier(c: Cut): V3 {
 export const outHeight = (c: Cut) => mix(46, 620, view(c)[1] ** 1.8);
 const air = (c: Cut) => { const [i, k] = view(c); return i ? 0 : 1 - E(0.35, 1, k); };
 
-const NAMES: Record<PassTo, [string, string, string]> = {
+/** (every flight but the last: the mothership is right behind Nightfall, so there's nowhere to leave) */
+type Away = Exclude<PassTo, 'ark'>;
+const NAMES: Record<Away, [string, string, string]> = {
   dunes: ['Leaving home', 'Into space', 'After the carrier, and the firing key'],
   moon: ['Leaving the Dune sea', 'On to the Frozen moon', 'The carrier is running again'],
   hive: ['Leaving the Frozen moon', 'On to the hive’s planet', 'It’s taking the key home'],
   home: ['Leaving the hive', 'The way home', 'The Kraken has the key, and it’s a long way back'],
 };
-const SAID: Record<PassTo, string> = {
+const SAID: Record<Away, string> = {
   dunes: 'Your craft climbs after the carrier until the sky turns black. Home falls away behind you. Ahead are asteroids, a desert world, an ice moon, and a strange planet far beyond.',
   moon: 'Your craft climbs away from the desert after the carrier. The desert asteroid falls away behind you. Ahead are more asteroids, the ice moon, and the strange planet beyond it.',
   hive: 'Your craft climbs away from the ice after the carrier. The moon falls away behind you. Ahead, past the asteroids, is a planet overgrown with bone.',
   home: 'Your craft climbs away from the towers of the hive. Its planet falls away behind you. Ahead, past the asteroids, is home.',
 };
-const film = (to: PassTo): Film => ({
+const film = (to: Away): Film => ({
   k: 'arrive',
   back: air,
   len: () => (S.calm ? HOLD * 3 : AT[3]),
@@ -92,5 +94,6 @@ const film = (to: PassTo): Film => ({
 });
 /** play it, over the start of the flight */
 export function depart(to: PassTo) {
+  if (to === 'ark') return;
   roll(film(to), [0, 0, 0], SAID[to]);
 }

@@ -2,6 +2,8 @@
    and attacks on a panel to the left, after Chris's own mockups. The game's drawing code makes every frame, so what's here is what's
    in play; this only poses the boss (see fights.ts), flies its shots and turns the camera. The others just drive, fly or
    hover (see their cards' pictures in main.ts, and render/civ.ts). */
+import { rename, tips } from '../ui/tip';
+import { picker } from '../ui/picker';
 import { XENO } from '../render/xenoCraft';
 import * as THREE from 'three';
 import { CRAFT_R, drawCraft } from '../render/craft';
@@ -691,7 +693,11 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
           r = document.createElement('input');
         Object.assign(r, { type: 'radio', name: id, value: String(i), checked: i === on, disabled: off(i) });
         r.addEventListener('change', () => choose(i));
-        l.append(r, n);
+        const k = document.createElement('span');
+        l.className = 'well';
+        k.className = 'key';
+        k.textContent = n;
+        l.append(r, k);
         return l;
       }),
     );
@@ -745,6 +751,7 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     if (set !== to || !pick.options.length) {
       set = to;
       pick.replaceChildren(...roll().map(([v, n]) => new Option(n, v)));
+      picker(pick);
       /* (only bosses have versions, conditions and attacks; every other control works on everything) */
       for (const x of bay.querySelectorAll<HTMLElement>('[data-for=boss]')) x.hidden = to !== 'boss';
     }
@@ -794,14 +801,15 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
         const l = document.createElement('label'),
           r = document.createElement('input');
         l.style.setProperty('--c', c);
-        l.title = n;
         Object.assign(r, { type: 'radio', name: 'hg-pal', checked: !i });
         r.setAttribute('aria-label', n);
+        r.dataset.tooltip = n;
         r.addEventListener('change', () => dye(i ? c : ''));
         l.append(r);
         return l;
       }),
     );
+    tips(bay);
   }
   function remodel() {
     measure();
@@ -837,7 +845,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
     nearBtn = $('hg-near'),
     aimCam = (on: boolean) => {
       close = on;
-      nearBtn.textContent = on ? 'Back to the model' : 'See it up close';
+      nearBtn.textContent = on ? 'Back' : 'Focus';
+      nearBtn.ariaLabel = on ? 'Back to the model' : 'Focus on your craft';
       eye.zoom = 1;
       label();
       paint();
@@ -929,7 +938,8 @@ export function startHangar(makeBoss: (k: BossKind, loop: number) => Boss, enemi
   const full = $('hg-full'),
     hint = () => {
       const on = document.fullscreenElement === bay;
-      full.textContent = on ? 'Exit full screen' : 'Full screen';
+      rename(full, on ? 'Exit full screen' : 'Full screen');
+      full.querySelector('path')!.setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
       $('hg-hint').textContent = 'Drag to turn • Scroll or pinch to zoom';
     };
   if (!document.fullscreenEnabled) full.hidden = true;

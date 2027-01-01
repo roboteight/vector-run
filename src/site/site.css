@@ -31,6 +31,10 @@ body {
   font: 400 clamp(1rem, 0.95rem + 0.25vw, 1.15rem) / 1.6 'Chakra Petch', system-ui, sans-serif;
   overflow-x: hidden;
 }
+/* (pictures grow a little as they scroll past, and mustn't widen the page) */
+main {
+  overflow-x: clip;
+}
 /* a faint scanline veil over everything, like the old headset screen */
 body::after {
   content: '';
@@ -433,25 +437,16 @@ kbd {
 
 /* the way to each one in the model viewer */
 .v3 {
-  position: relative;
   align-self: flex-start;
   display: inline-block;
+  min-height: 0;
   margin-top: 14px;
   padding: 10px 16px;
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
-  font: 700 0.95rem/1.3 'Chakra Petch', sans-serif;
-  text-decoration: none;
+  border-width: 1px;
+  border-radius: 0;
+  font-size: 0.95rem;
+  line-height: 1.3;
 }
-.v3:hover {
-  background: var(--cyan);
-  color: #001318;
-}
-.v3:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 3px;
-}
-
 /* enemies and bosses: picture cards with their field data, each tinted by the creature's colour */
 .roster {
   list-style: none;
@@ -645,36 +640,6 @@ kbd {
   letter-spacing: 0.16em;
   color: var(--dim);
 }
-.vers label {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1.5px solid #2ee8ff66;
-  color: var(--ink);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.vers input {
-  accent-color: var(--cyan);
-  width: 16px;
-  height: 16px;
-  margin: 0;
-}
-.vers label:has(input:checked) {
-  border-color: var(--cyan);
-  background: #2ee8ff1f;
-  box-shadow: 0 0 14px #2ee8ff40;
-}
-.vers label:has(input:focus-visible) {
-  outline: 3px solid var(--cyan-hi);
-  outline-offset: 3px;
-}
 .vers .open-l {
   margin-left: 12px;
 }
@@ -739,46 +704,12 @@ kbd {
   border: 1px solid var(--line);
   background: #050101;
 }
-.sectors summary {
-  cursor: pointer;
-  padding: 18px 22px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink);
-}
-.sectors summary:focus-visible {
-  outline: 3px solid var(--cyan-hi);
-  outline-offset: -3px;
-}
-.sectors summary::marker {
-  color: var(--cyan);
-}
-.tablewrap {
-  overflow-x: auto;
+.sectors .table-wrap {
   padding: 0 22px;
 }
-.tablewrap:focus-visible {
-  outline: 3px solid var(--cyan-hi);
-}
 .sectors table {
-  width: 100%;
   min-width: 640px;
-  border-collapse: collapse;
   font-size: 0.92rem;
-}
-.sectors th,
-.sectors td {
-  text-align: left;
-  padding: 9px 12px 9px 0;
-  border-bottom: 1px solid var(--line);
-}
-.sectors thead th {
-  font: 0.72rem 'Share Tech Mono', ui-monospace, monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--dim);
-  font-weight: 400;
 }
 .sectors td {
   color: var(--dim);
@@ -1006,14 +937,6 @@ kbd {
     color: CanvasText;
     -webkit-text-stroke: 0;
     filter: none;
-  }
-  .btn {
-    border: 2px solid ButtonText;
-    clip-path: none;
-  }
-  .btn:focus-visible {
-    outline-color: Highlight;
-    outline-offset: 4px;
   }
   .art::before,
   .art::after {

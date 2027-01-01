@@ -1,0 +1,81 @@
+/* The site pages' simar-ui parts in the Vector Run look (theme/_look.scss has the colours and the keys): cut-corner keys in cockpit cyan, cards,
+   the version switch, the fold-out sector table and the tables in the instructions. */
+@use '../theme/look';
+@use '../theme/cut';
+@use '../../node_modules/simar-ui/scss/components/panel';
+@use '../../node_modules/simar-ui/scss/components/accordion';
+@use '../../node_modules/simar-ui/scss/components/table';
+
+:root {
+  --lit: #2ee8ff;
+  --lit-ink: #2ee8ff;
+  --lit-glow: #2ee8ff8c;
+  --hairline: #ff2e2e33;
+  --hairline-strong: #ff2e2e66;
+}
+
+/* cards: a faint red wash, one corner cut */
+.card {
+  --panel-radius: 0;
+  margin: 0;
+  box-shadow: none;
+}
+/* the version switch: each name its own key, the one showing tinted and lit */
+.vers .well {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.vers .key {
+  border-width: 1.5px;
+  border-radius: 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.vers :checked + .key {
+  --k-top: #0b3c47;
+  --k-bottom: #0b3c47;
+  box-shadow: 0 0 14px #2ee8ff40;
+}
+/* the fold-out table: its heading is one long key */
+.accordion {
+  /* (a wide table scrolls in its own box, and never widens this one) */
+  grid-template-columns: minmax(0, 1fr);
+}
+.sectors > summary .key {
+  --key-edge: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 22px;
+  border-radius: 0;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.icon--chevron {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #2ee8ff;
+  stroke-width: 2.5;
+  transition: transform 0.2s;
+}
+.table thead th {
+  color: var(--dim);
+  font: 400 0.78rem 'Share Tech Mono', ui-monospace, monospace;
+  letter-spacing: 0.12em;
+}
+.table-wrap {
+  --table-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon--chevron {
+    transition: none;
+  }
+}

@@ -1,6 +1,7 @@
 /* The Ironclad's entrance. Over the last stretch of its sector a wall of dust crosses the horizon: it comes tearing in from one side, goes straight
    through an enemy gun post, swings round to face you and raises its big missile. The fight starts from exactly there, missile and all.
    (It uses the same place in the game as the Widow's walk in, game/widowFar.ts: one boss, one sector.) */
+import { midTalk } from './story';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { spdOf } from '../level/rules';
@@ -60,7 +61,7 @@ export function stepIron(dt: number, on: boolean, clear: () => boolean) {
     /* (its middle, past the end; whatever holds you up, it's never nearer than it's fought) */
     mid = Math.max(end, G.z) + OFF;
   if (!G.wid) {
-    if (!on || G.z < end - v * SEEN || !clear()) return;
+    if (!on || G.z < end - v * SEEN || midTalk() || !clear()) return;
     const left = (end - G.z) / v,
       side = Math.random() < 0.5 ? -1 : 1,
       b = ironOf(bossLoop(G.sector)),

@@ -8,6 +8,7 @@
         what can't be shot off: its feet, the mortars on its haunches, the furnace in its chest and a beam from between its eyes.
    Down to half its health, whichever act that comes in, it sits up on its hind legs and calls Nightfall (nightfall()).
    Where its parts are is in warShape.ts; the drawing, in render/bossWar.ts. */
+import { T as TROPHY } from './trophies';
 import { crunch, howl, tone } from '../audio/sfx';
 import { H, W } from '../config';
 import { announce } from '../dom';
@@ -498,6 +499,7 @@ export function earOff(b: Boss, i: number) {
   tone(900, 120, 0.7, 'triangle', 0.1);
   crunch(0.5, 0.6, 500);
   if (b.dsh === 3) {
+    if (b.nf?.ph === 'call') TROPHY.signal(callFor(b) - b.nf.t);
     b.nf = undefined;
     call('Signal cut!', `${look.name}’s dish and antennas are both gone. It can’t call Nightfall any more.`);
     radio('copilot', 'That cut it off!', 'No signal, no Nightfall. Now finish it!');

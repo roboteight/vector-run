@@ -1,12 +1,17 @@
 /* Vector Run landing page: the hero's flying wireframe tunnel, and the scroll reveals (big headings resolve word by
    word, then the stills and blurbs in their section follow one after another). Everything shows without this
    script; with reduced motion the tunnel is a still frame and the reveals are instant. */
+import './theme.scss';
 import './site.css';
 import { initAnalytics } from '../analytics';
+import { showFace } from '../face';
+import { menuBar } from './bar';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 document.documentElement.classList.add('js');
 initAnalytics();
+menuBar();
+showFace();
 /* keep the footer's copyright year current (the page says 2026 without the script) */
 for (const y of document.querySelectorAll('.year')) y.textContent = String(new Date().getFullYear());
 

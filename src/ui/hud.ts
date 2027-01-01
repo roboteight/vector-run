@@ -1,16 +1,17 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
+import { escorts } from '../game/flotilla';
 import { sectorName } from '../game/endless';
 import { shieldCol } from '../render/shields';
 import { trainLeft } from '../game/train';
 import { engineBare } from '../game/trainShape';
 import { vr } from '../vr/flag';
-import { escapeIn } from '../game/carrier';
+import { escapeIn, shipHealth } from '../game/carrier';
 import { airLeft, youFly } from '../game/airfight';
 import { need, ROMAN, SPEC, SPECIALS } from '../config';
 import { $ } from '../dom';
 import { bossDoing, bossLeft, look } from '../game/boss';
-import { AIR_KILLS, AIR_MAX } from '../game/support';
+import { AIR_KILLS, AIR_MAX, airReach, satReach } from '../game/support';
 import { G } from '../state';
 import { FUSE, fused } from '../game/fusion';
 import { hot } from '../game/heat';
@@ -47,16 +48,22 @@ const el = {
   prog: $<HTMLProgressElement>('#h-prog'),
 };
 
+const guns = () => G.cv!.guns.filter((g) => !g.gone).length;
 /** in a dogfight, how the carrier is doing */
 function shipLeft() {
   const c = G.cv;
   if (!c) return '';
   if (c.ph === 'fight') {
-    const n = c.guns.filter((g) => !g.gone).length;
+    const n = guns();
     return ` · ${n} carrier gun${n === 1 ? '' : 's'}`;
   }
   if (c.ph === 'pull' && c.hull) return ` · Hull ${Math.ceil((100 * c.hull.hp) / c.hull.max)}%, escapes in ${escapeIn()}`;
   return c.ph === 'crash' ? ' · Carrier going down' : '';
+}
+/** (round the aircraft carrier) the ships still with it */
+function escortsLeft() {
+  const e = ['fight', 'pull'].includes(G.cv!.ph) ? escorts(G.cv!).length : 0;
+  return e ? ` · ${e} escort${e === 1 ? '' : 's'}` : '';
 }
 export function hud() {
   hs('sec', sectorName(), (v) => (el.sector.textContent = v));
@@ -65,7 +72,7 @@ export function hud() {
   hs(
     'pw',
     [
-      G.af?.ph === 'back' ? 'Returning to the rail' : G.af?.bs && G.af.ph !== 'offer' ? (G.af.bs === 'free' ? 'Flying free' : 'Circling it') : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
+      G.af?.ph === 'back' ? 'Returning to the rail' : (G.af?.bs || G.af?.ship) && G.af.ph !== 'offer' ? ((G.af.bs ?? G.af.ship) === 'free' ? 'Flying free' : 'Circling it') + (G.af.ship && G.cv ? escortsLeft() : '') : G.af && G.af.ph !== 'offer' ? `Dogfight · ${airLeft()} bandit${airLeft() === 1 ? '' : 's'} left${shipLeft()}` : '',
       /* (the boost is on a VR thumbstick) */
       vr.on && youFly() ? (G.af!.brake ? 'Braking' : G.af!.boost ? 'Boosting' : G.af!.bcool ? `Boost in ${Math.ceil(G.af!.bcool)}` : 'Boost ready') : '',
       hot() ? 'Cannons overheated' : '',
@@ -115,19 +122,20 @@ export function hud() {
   });
   /* the button fills as the next nova recharges */
   hs('nc', G.bombs < 3 ? Math.round(G.nc * 50) * 2 : 0, (v) => el.bomb.style.setProperty('--p', v + '%'));
-  hs('sat', G.sats * 2 + (G.sat ? 1 : 0), () => {
+  const sky = satReach();
+  hs('sat', G.sats * 4 + (sky ? 2 : 0) + (G.sat ? 1 : 0), () => {
     el.sat.textContent = `Satellite ×${G.sats}`;
-    el.sat.disabled = !G.sats || !!G.sat;
-    el.sat.setAttribute('aria-label', `Satellite strike, ${G.sats} left this sector`);
+    el.sat.disabled = !G.sats || !!G.sat || !sky;
+    el.sat.setAttribute('aria-label', `Guard satellite strike, ${G.sats} left this sector${sky ? '' : ', needs open sky'}`);
   });
   /* the airstrike button fills as you earn the next one, and only works in a boss fight */
-  const fight = !!G.boss && G.boss.phase === 'fight';
+  const fight = !!G.boss && G.boss.phase === 'fight' && airReach();
   hs('air', G.air * 4 + (fight ? 2 : 0) + (G.wing?.mode === 'strike' ? 1 : 0) + G.airK * 100, () => {
     el.air.textContent = `Airstrike ×${G.air}`;
     el.air.disabled = !G.air || !fight || G.wing?.mode === 'strike';
     el.air.setAttribute(
       'aria-label',
-      `Boss airstrike, ${G.air} earned${G.air < AIR_MAX ? `, ${AIR_KILLS - G.airK} kills to the next` : ''}${fight ? '' : ', for boss fights only'}`,
+      `Boss airstrike, ${G.air} earned${G.air < AIR_MAX ? `, ${AIR_KILLS - G.airK} kills to the next` : ''}${fight ? '' : ', for boss fights under open sky'}`,
     );
   });
   hs('airk', G.air < AIR_MAX ? Math.round((G.airK / AIR_KILLS) * 50) * 2 : 0, (v) => el.air.style.setProperty('--p', v + '%'));
@@ -154,20 +162,21 @@ export function hud() {
     });
     hs('spsw', kinds, (v) => (el.spsw.disabled = v < 2));
   }
-  const tr = G.boss ? null : G.train && G.train.ph !== 'out' && G.train.ph !== 'dead' ? G.train : null;
-  hs('bs', tr ? Math.ceil(trainLeft()) : G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
+  const tr = G.boss ? null : G.train && G.train.ph !== 'out' && G.train.ph !== 'dead' && !G.train.haul ? G.train : null;
+  const ship = shipHealth();
+  hs('bs', ship ? Math.ceil(ship[0]) : tr ? Math.ceil(trainLeft()) : G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
     el.bossW.hidden = v < 0;
     if (v >= 0) {
-      el.boss.max = tr ? tr.total : G.boss!.total;
+      el.boss.max = ship ? ship[1] : tr ? tr.total : G.boss!.total;
       el.boss.value = v;
     }
   });
   hs(
     'bo',
-    tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? look.name + (bossDoing() && ` · ${bossDoing()}`) : '',
+    ship ? `${G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier'} · ${G.cv!.ph === 'pull' ? 'hit its hull' : `${guns()} gun${guns() === 1 ? '' : 's'} left`}` : tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? look.name + (bossDoing() && ` · ${bossDoing()}`) : '',
     (v) => {
       el.bossT.textContent = v;
-      el.boss.setAttribute('aria-label', `${tr ? 'Armoured train' : look.name} health`);
+      el.boss.setAttribute('aria-label', `${ship ? (G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier') : tr ? 'Armoured train' : look.name} health`);
     },
   );
   hs('pr', Math.min(100, Math.round((G.z / G.L.len) * 100)), (v) => (el.prog.value = v));

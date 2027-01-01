@@ -3,3 +3,7 @@
 node_modules/
 dist/
 .wrangler/
+coverage/
+test-results/
+playwright-report/
+.claude/scheduled_tasks.lock

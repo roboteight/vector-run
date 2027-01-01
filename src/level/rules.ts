@@ -117,6 +117,8 @@ const CARRIER_T = 7.5;
 /** could an enemy carrier come through here? Open sky all the way to where it hangs, no fork, and its offer made
     well before the next battle or the boss */
 export function carrierRoom(L: Level, z: number, v: number) {
+  /* (the ocean's lies on the water, between the fleet's battle and the great bridge) */
+  if (L.flat) return !!L.sea && !!L.fleet && z > L.fleet.end - v && z < L.sea.br - v * 6;
   const on = Math.max(620, v * 8 + 60);
   if (z < v * RULES.warm || z > L.len - v * CARRIER_T) return false;
   if (battles(L).some((b) => z + v * CARRIER_T > b.z && z < b.end + v * RULES.breather)) return false;

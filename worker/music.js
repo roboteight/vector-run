@@ -1,4 +1,4 @@
-/* Runs on Cloudflare for /music/* and /clips/* only (see wrangler.jsonc). Static assets always answer with the whole file, but
+/* Runs on Cloudflare for /music/* and /clips/* (from main.js). Static assets always answer with the whole file, but
    Safari asks for audio and video in pieces and may refuse to play without them, and players need them to skip ahead. This
    answers those range requests with just the piece asked for. Anything else passes straight through. */
 

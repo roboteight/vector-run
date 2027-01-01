@@ -99,3 +99,29 @@ export function makeGate(z: number, b: Biome, n: number): Gate {
   );
   return g;
 }
+
+/** how far off a ring can be seen, and its generators shot (further than other gates: you come up on it fast) */
+export const RING_SEE = 470;
+/** how wide a ring's field is, and how far out its generators sit */
+export const RING_R = 19;
+/** an enemy ring across your way in space: a round field, with three generators on its rim */
+export function makeRing(z: number, r = RING_R): Gate {
+  const out = Array.from({ length: 30 }, (_, i): V2 => [Math.cos((i / 30) * Math.PI * 2) * r, Math.sin((i / 30) * Math.PI * 2) * r]),
+    /* (three shots each from the gun you start with, and the field itself about twenty: from Chris, who couldn't break one in time) */
+    max = 30,
+    g: Gate = { ff: 1, ring: 1, z, out, hex: lattice(out, 2.6, -r, r, -r, r), hw: r, bot: -r, top: r, max, hp: max, hit: 0, open: true, pyl: [], cracks: [] };
+  g.pyl = [90, 210, 330].map((d): GatePylon => {
+    const a = (d * Math.PI) / 180;
+    return { gp: 1, gate: g, side: Math.cos(a) < -0.01 ? -1 : 1, u: Math.cos(a) * (r + 1.5), v: Math.sin(a) * (r + 1.5), hp: 4, hit: 0 };
+  });
+  return g;
+}
+
+/** a field right across the mothership's trench (half as wide as w, from bot to top), a generator on each wall */
+export function makeTrenchGate(z: number, w: number, bot: number, top: number): Gate {
+  const out: V2[] = [[-w, bot], [w, bot], [w, top], [-w, top]],
+    max = 60,
+    g: Gate = { ff: 1, z, out, hex: lattice(out, 2.6, -w, w, bot, top), hw: w, bot, top, max, hp: max, hit: 0, open: false, pyl: [], cracks: [] };
+  g.pyl = ([-1, 1] as const).map((side): GatePylon => ({ gp: 1, gate: g, side, u: side * (w - 2.2), v: 2, hp: 8, hit: 0 }));
+  return g;
+}

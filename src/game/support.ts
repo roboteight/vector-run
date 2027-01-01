@@ -11,7 +11,9 @@ import { S } from '../settings';
 import { G, mode } from '../state';
 import type { Ally, DogShip, Enemy, Target } from '../types';
 import { biomeAt, canFree, openSky } from '../level/track';
-import { roofAt } from '../level/city';
+import { covered, roofAt } from '../level/city';
+import { inArkSector, isOrbit } from '../level/orbit';
+import { isArk } from './ark';
 import { radio } from '../ui/radio';
 import { coreOpen } from './boss';
 import { warded } from './bossShape';
@@ -83,7 +85,7 @@ export function scramble() {
     /* (and off again soon after it's gone) */
     G.wing!.ext = 2 - STAY.assist;
   }
-  radio('guard', 'Guard squadron, we’re on it!', 'It’s sealed up tight, but we’ll keep it busy.');
+  radio('guard', 'Roger, Guard squadron is on it!', 'It’s sealed up tight, but we’ll keep it busy.');
   tone(520, 780, 0.25, 'triangle', 0.05);
 }
 
@@ -136,13 +138,13 @@ export function stepWing(dt: number) {
     w.idle = busy() ? 0 : (w.idle ?? 0) + dt;
     if (w.idle > IDLE) {
       w.t = ARRIVE + stay + dt;
-      if (mode === 'play') radio('guard', 'That’s the last of them. Breaking off.', 'Call if it gets heavy again.');
+      if (mode === 'play') radio('guard', 'Splash the last of them. Breaking off.', 'Call if it gets heavy again.');
     }
   }
   /* a tunnel or a hall ahead: a squadron helping out breaks off early rather than follow you in */
   if (w.mode === 'assist' && !w.out && w.t < ARRIVE + stay && roofAhead(CLEAR) != null) {
     w.t = ARRIVE + stay + dt;
-    if (mode === 'play') radio('guard', "We can't follow you in there.", 'Climbing over the top. See you in the open.');
+    if (mode === 'play') radio('guard', "Negative, we can't follow you in there.", 'Climbing over the top. See you in the open.');
   }
   const strike = w.mode === 'strike',
     /* on an airstrike they fly in close to the boss; otherwise they hold a little way ahead of you */
@@ -170,7 +172,7 @@ export function stepWing(dt: number) {
   });
   if (w.t >= ARRIVE + stay && !w.out) {
     w.out = 1;
-    if (strike) radio('guard', 'Strike complete, breaking off.', 'Finish it, Guard Vector One.');
+    if (strike) radio('guard', 'Strike complete, off target.', 'Finish it, Guard Vector One.');
     else announce('Guard squadron breaking off. Good hunting.');
   }
   if (w.t > ARRIVE + stay + LEAVE) G.wing = null;
@@ -293,7 +295,7 @@ export function stepDog(dt: number) {
   } else if (d.over == null && roofAhead(CLEAR) != null) {
     /* a tunnel or a hall ahead: the friendlies climb away and leave any raiders still up to you */
     d.over = d.t;
-    if (mode === 'play' && !G.cave) radio('guard', "We can't follow you in there.", 'The raiders are yours.');
+    if (mode === 'play' && !G.cave) radio('guard', "Negative, we can't follow you in there.", 'The raiders are yours.');
   }
   for (const s of d.ships) {
     if (s.down != null) {
@@ -370,11 +372,23 @@ export function stepDog(dt: number) {
   if (d.over != null && d.t - d.over > 3) G.dog = null;
 }
 
+/* ---------- where they can reach you ---------- */
+
+/** whether there's sky over a place for help to come down through (from Chris): open land or water, here or on another world. Not in a tunnel, cave,
+    building or ship, and not out in space */
+const skyAt = (z: number) => openSky(z) && biomeAt(z) !== 'space' && !covered(G.L, z);
+const inSpace = () => !!G.L.pas || isOrbit(G.sector) || inArkSector();
+/** whether the satellite strike can reach the track here */
+export const satReach = () => !inSpace() && skyAt(G.z) && skyAt(G.z + 40);
+/** whether the squadron can reach the boss you're fighting */
+export const airReach = () => !inSpace() && !isArk(G.boss) && skyAt(G.z);
+
 /* ---------- boss airstrike ---------- */
 
 /** a kill toward the next boss airstrike */
 export function airKill() {
-  if (G.air >= AIR_MAX) return;
+  /* (none are earned aboard the last two, where there's no calling one in) */
+  if (G.air >= AIR_MAX || (inSpace() && !G.L.pas)) return;
   if (++G.airK < AIR_KILLS) return;
   G.airK = 0;
   G.air++;
@@ -392,6 +406,11 @@ export function callAirstrike() {
   }
   if (!G.air) {
     announce(`No airstrike yet: ${AIR_KILLS - G.airK} more kills to earn one.`);
+    return;
+  }
+  if (!airReach()) {
+    popText(W / 2, H * 0.34, 'Airstrike: needs open sky', ALLY, 1.4);
+    announce('The squadron can’t reach you here. Airstrikes need open sky.');
     return;
   }
   if (G.wing) {
@@ -425,8 +444,16 @@ export function callSatellite() {
     announce('No satellite strike left this sector.');
     return;
   }
+  if (!satReach()) {
+    popText(W / 2, H * 0.34, 'Satellite: needs open sky', ALLY, 1.4);
+    announce('The satellite can’t reach you here. It needs open sky over land or water.');
+    return;
+  }
   G.sats--;
-  G.sat = { t: 0, fx: 0 };
+  /* (it sweeps as far as the next roof, and no further) */
+  let end = G.z + 40;
+  while (end < G.z + SAT_REACH * 1.8 && skyAt(end + 5)) end += 5;
+  G.sat = { t: 0, fx: 0, end };
   radio('base', 'Base to Guard Vector One, satellite strike inbound.', 'Everything in your path is going down.');
   tone(1800, 1800, 0.08, 'square', 0.04);
   tone(1800, 1800, 0.08, 'square', 0.04, 0.25);
@@ -438,7 +465,7 @@ export function callSatellite() {
 export function satFront(): number | null {
   const s = G.sat;
   if (!s || s.t < SAT_LOCK) return null;
-  return G.z + 12 + Math.min(1, (s.t - SAT_LOCK) / SAT_SWEEP) * SAT_REACH;
+  return Math.min(s.end, G.z + 12 + Math.min(1, (s.t - SAT_LOCK) / SAT_SWEEP) * SAT_REACH);
 }
 
 export function stepSat(dt: number) {

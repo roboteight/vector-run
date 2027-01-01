@@ -1,0 +1,104 @@
+@use '../../node_modules/simar-ui/scss/components/appbar';
+@use '../../node_modules/simar-ui/scss/components/avatar';
+
+/* the site's own button, on every page but the game: solid cyan with two corners cut off */
+.key--cut {
+  --k-top: #2ee8ff;
+  --k-bottom: #2ee8ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 0;
+  padding: 0.85em 1.6em;
+  border: 0;
+  border-radius: 0;
+  color: #001418;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+
+  /* (cut corners would cut off an outline drawn outside, so it goes inside: dark on solid cyan, bright on the see-through one) */
+  &:focus-visible {
+    outline: 3px solid #001418;
+    outline-offset: -7px;
+  }
+}
+.key--ghost {
+  --k-top: transparent;
+  --k-bottom: transparent;
+  color: #2ee8ff;
+  box-shadow: inset 0 0 0 1.5px #2ee8ff;
+
+  &:focus-visible {
+    outline-color: #c9fbff;
+  }
+}
+.key--small {
+  padding: 0.55em 1.1em;
+  font-size: 0.85rem;
+}
+.key--big {
+  padding: 1em 2em;
+  font-size: clamp(1.05rem, 1rem + 0.6vw, 1.4rem);
+}
+@media (hover: hover) {
+  .key--cut:hover:not(:disabled, [aria-disabled='true'], .key--hud) {
+    --k-top: #c9fbff;
+    --k-bottom: #c9fbff;
+    color: #001418;
+    box-shadow: none;
+  }
+}
+@media (forced-colors: active) {
+  .key--cut {
+    color: ButtonText;
+    border: 2px solid ButtonText;
+    clip-path: none;
+
+    &:focus-visible {
+      outline-color: Highlight;
+      outline-offset: 4px;
+    }
+  }
+}
+
+/* your Google picture beside Play now, once you've logged in (it needs the name's room on a phone) */
+@media (max-width: 400px) {
+  /* (screen readers still get it) */
+  .nav:has(.avatar) .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.nav .avatar {
+  --avatar-size: 40px;
+  --lit-ink: #2ee8ff;
+
+  flex: none;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: #2ee8ff;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+  }
+  &:hover {
+    box-shadow: 0 0 0 3px #2ee8ff;
+  }
+  &:focus-visible {
+    outline: 3px solid #c9fbff;
+    outline-offset: 3px;
+  }
+}

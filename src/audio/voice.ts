@@ -71,7 +71,7 @@ const HEAR: [RegExp, Id, 1 | 2 | 3 | 4, number?][] = [
 
 const ready = new Map<string, AudioBuffer | null>(),
   last = new Map<string, number>();
-type Call = { src: AudioBufferSourceNode; g: GainNode; hiss: AudioParam; to: number; who: string };
+type Call = { src: AudioBufferSourceNode; g: GainNode; hiss: AudioParam; to: number; who: string; id: string };
 let now: { src: AudioBufferSourceNode; pri: number; to: number } | null = null,
   /** the radio call being spoken, and the volume it comes in at (down while the announcer talks over it) */
   call: Call | null = null,
@@ -91,7 +91,7 @@ for (const [what, ids] of Object.entries({
   crate: 'cop-136 cop-137 cop-138 cop-139 cop-140 cop-141 cop-142 cop-143 base-15 base-16 base-17 base-18 base-19 base-20',
   train: 'base-03-left base-03-right base-04-left base-04-right cop-72-left cop-72-right',
   fortress: 'base-06-left base-06-right',
-  '': 'ann-13 ann-44 cop-01 cop-02 cop-03 cop-04 cop-05 cop-06 cop-07 cop-08 cop-09 cop-10 cop-18 cop-24 cop-27 cop-28 cop-29 cop-30 cop-31 cop-32 cop-33 guard-09 guard-14 base-07',
+  '': 'ann-13 ann-44 cop-01 cop-02 cop-03 cop-04 cop-05 cop-06 cop-07 cop-08 cop-09 cop-10 cop-18 cop-24 cop-27 cop-28 cop-29 cop-30 cop-31 cop-32 cop-33 guard-09 guard-14 base-07 cop-171 cop-172 cop-189 cop-190 cop-191 cop-192',
 }))
   for (const id of ids.split(' ')) LESSON.set(id, what || id);
 const TAUGHT = 'vector-run-taught';
@@ -263,6 +263,9 @@ export function makeRadio(a: BaseAudioContext, r: Radio, to: AudioNode) {
   return { in: inn, hiss, under: r.hiss, click: Math.max(0.45, r.hiss * 1.3), tail: Math.max(0.34, r.hiss * 1.2) };
 }
 export const radioOf = (id: string) => RADIO[whose(id)] ?? HEADSET;
+/** calls made while it's all going wrong: a touch quicker, so they sound urgent */
+const HURRY = /^(guard-(44|54)|base-(65|66|67|68)|cop-193)$/;
+export const rateOf = (id: string) => radioOf(id).rate ?? (HURRY.test(id) ? 1.09 : 1);
 /** the radios in use, made as each is first heard */
 const radios = new Map<Radio, ReturnType<typeof makeRadio>>();
 function headset(a: AudioContext, id: string) {
@@ -429,6 +432,8 @@ export function hushCall() {
 }
 /** seconds until the radio call being said is over */
 export const callLeft = () => (call ? Math.max(0, call.to - AC_now()) : coming != null && AC_now() - coming < 1.5 ? 4 : 0);
+/** for someone who cuts in on a call: whether it's being said with no more than this many seconds to go. Null when it isn't being said at all */
+export const nearlySaid = (id: string, left: number): boolean | null => (call?.id === id && callLeft() > 0 ? callLeft() <= left : coming != null && callLeft() > 0 ? false : null);
 /** fetch one ahead of time */
 export const voiceReady = (id: string) => void (S.voices && S.sound && load(id));
 /** a voice that's part of what's happening, not advice: heard every time, straight away, over whoever else is talking, and nothing cuts it short.
@@ -453,7 +458,7 @@ export function sayOver(id: string, then: (secs: number) => void, _how = '') {
       giveWay(t, true);
       const c = headset(a, id),
         s = a.createBufferSource(),
-        fast = radioOf(id).rate ?? 1,
+        fast = rateOf(id),
         end = t + 0.1 + b.duration / fast,
         h = c.hiss.gain;
       s.buffer = b;
@@ -505,7 +510,7 @@ export function sayCall(id: string, then: (secs: number) => void, how: 'now' | '
     const c = headset(a, id),
       g = a.createGain(),
       s = a.createBufferSource(),
-      fast = radioOf(id).rate ?? 1,
+      fast = rateOf(id),
       end = go + b.duration / fast;
     s.buffer = b;
     s.playbackRate.value = fast;
@@ -518,7 +523,7 @@ export function sayCall(id: string, then: (secs: number) => void, how: 'now' | '
     h.setValueAtTime(c.under, end);
     h.linearRampToValueAtTime(c.tail, end + 0.02);
     h.setTargetAtTime(0, end + 0.09, 0.02);
-    call = { src: s, g, hiss: h, to: end + 0.12, who: whose(id) };
+    call = { src: s, g, hiss: h, to: end + 0.12, who: whose(id), id };
     told(id);
     then(end - t);
     if (import.meta.env?.DEV) ((window as unknown as { __said?: string[] }).__said ??= []).push(id);

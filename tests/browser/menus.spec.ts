@@ -1,0 +1,71 @@
+import { accessible, expect, noSideways, test, title } from './help';
+
+const open = (page: import('@playwright/test').Page, a: string) => page.evaluate(async (a) => (await import('/src/ui/menu.ts' as string)).act(a), a);
+const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 780 }, 'small phone': { width: 320, height: 640 }, 'phone on its side': { width: 844, height: 390 } };
+
+for (const [size, viewport] of Object.entries(SIZES))
+  test.describe(size, () => {
+    test.use({ viewport });
+    test('every menu is accessible and fits', async ({ page }) => {
+      await title(page);
+      await accessible(page, 'title');
+      await noSideways(page, 'title');
+      for (const a of ['opts', 'trophies', 'levels', 'account']) {
+        await open(page, a);
+        await page.waitForTimeout(350);
+        await accessible(page, a);
+        await noSideways(page, a);
+        await open(page, 'back');
+      }
+    });
+  });
+
+test('an option is still set after a reload', async ({ page }) => {
+  await title(page);
+  await open(page, 'opts');
+  const radar = page.locator('#o-radar'),
+    was = await radar.isChecked();
+  await radar.focus();
+  await page.keyboard.press('Space');
+  await expect(radar).toBeChecked({ checked: !was });
+  await title(page);
+  await expect(page.locator('#o-radar')).toBeChecked({ checked: !was });
+});
+
+test('a dropdown works from the keyboard, and Escape closes only the list', async ({ page }) => {
+  await title(page);
+  await open(page, 'opts');
+  const box = page.locator('.o-sel', { has: page.locator('#o-speed') }),
+    list = box.getByRole('listbox');
+  await box.locator('.picker__button').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page.locator('#mt')).toHaveText('Options');
+  const was = await page.locator('#o-speed').inputValue();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  expect(await page.locator('#o-speed').inputValue()).not.toBe(was);
+});
+
+test("every switch's knob sits in the middle", async ({ page }) => {
+  await title(page);
+  await open(page, 'opts');
+  const off = await page.locator('.switch:visible').evaluateAll((l) =>
+    l.map((w) => {
+      const a = w.getBoundingClientRect(),
+        b = w.querySelector('.key')!.getBoundingClientRect();
+      return Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
+    }),
+  );
+  expect(off.length).toBeGreaterThan(10);
+  expect(Math.max(...off)).toBeLessThan(0.6);
+});
+
+test('less movement is on when the device asks for it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await title(page);
+  await expect(page.locator('#o-calm')).toBeChecked();
+});

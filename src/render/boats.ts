@@ -2,10 +2,18 @@
    waterline at y 0, from a hull lofted through a few stations and then the fittings that make it itself. Military glass is red on the
    enemy's and amber on the Guard's. fine: 0 far off (hull and main blocks), 1 closer, 2 with everything on it. sea: the same place, but
    lying on the water rather than riding with the boat, for its wake. */
+import { DECK, DECK_PLANES } from '../game/carrierShape';
+import { droneOn, SCREAMER } from './drone';
+import { drawFlatGuns, restingGuns } from './flattop';
+import { RAIDER, raiderOn } from './raider';
+import { ROOK, rook, UNIT_COL } from './units';
 import { S, shade } from '../settings';
 import type { V3 } from '../types';
 import { pale, words } from './civ';
 import { dets, louvres, piping, rotY, seams, Solid, type Det, type Look } from './solid';
+
+/** (the one in the fight: which of the planes on its deck are away) */
+export const deckNow: { out: { out: number }[] | null } = { out: null };
 
 export type BoatKind =
   | 'speedboat' | 'racer' | 'coastguard' | 'tug' | 'cargo' | 'tanker' | 'cruise'
@@ -47,7 +55,7 @@ type Station = [number, number, number, number, number];
 interface House { z0: number; z1: number; w: number; y0: number; y1: number; rb?: number; rf?: number; tp?: number }
 type Sides = Parameters<Solid['block']>[6];
 
-export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours' = 'civ', sea: Solid = m, dip = -99) {
+export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours' = 'civ', sea: Solid = m, dip = -99, bare = false) {
   const trim = pale(col, 0.38),
     fit = side === 'civ' ? (/^#ff[8-d]/i.test(col) ? '#9fe6ff' : AMBER) : FIT,
     warn = side === 'ours' ? '#ffffff' : '#ffd23d',
@@ -63,14 +71,14 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
     lines = (p: V3[][], c: string, lw = 1, a = 0.9, bias = 2) => m.lines(p, c, lw, a, bias),
     both = (f: (s: number) => void) => (f(-1), f(1)),
     /** the hull: flared sides with a rubbing strake and a boot line at the water, a deck, and a flat stern */
-    hull = (st: Station[], draft: number, o: { deck?: string; det?: Det; top?: (i: number) => Det | undefined; open?: boolean } = {}) => {
+    hull = (st: Station[], draft: number, o: { deck?: string; det?: Det; top?: (i: number) => Det | undefined; open?: boolean; dark?: number } = {}) => {
       const mid = (i: number): V3 => [0, st[i][4] * 0.4, (st[i][0] + st[Math.min(i + 1, st.length - 1)][0]) / 2];
       for (let i = 0; i + 1 < st.length; i++) {
         const [za, wa, da, fa, ha] = st[i],
           [zb, wb, db, fb, hb] = st[i + 1];
         both((s) =>
           m.face([[s * fa, -draft, wa], [s * fb, -draft, wb], [s * db, hb, zb], [s * da, ha, za]], mid(i), col, {
-            dark: 0.08,
+            dark: o.dark ?? 0.08,
             lit: 0.34,
             det: fine ? (q) => [[q(0, 0.88), q(1, 0.88)], [q(0, draft / (ha + draft) + 0.1), q(1, draft / (hb + draft) + 0.1)], ...(o.det?.(q) ?? [])] : undefined,
           }),
@@ -859,7 +867,19 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
     },
     flattop() {
       const H: Station[] = [[-98, -95, 11, 9.5, 15], [-80, -80, 14.5, 12.5, 15], [50, 48, 14.5, 12, 15], [78, 73, 9, 5, 15], [98, 87, 1.6, 0.4, 15]];
-      hull(H, 6, { det: dets(seams(0.2, 0.4, 0.6, 0.8), piping(0.5)), open: true });
+      hull(H, 6, { det: dets(seams(0.2, 0.4, 0.6, 0.8), piping(0.5)), open: true, dark: 0.2 });
+      /* (its sides twist, so seen nearly edge-on one can be taken for facing away and left out: behind them is a plain dark skin seen from both sides, and
+         a floor under the deck, so there's never a way to see through it) */
+      const inner = shade(col, 0.2),
+        skinned: Look = { two: true, dark: 1, lit: 0, edge: inner, lw: 0.6, bias: -6 };
+      for (let i = 0; i + 1 < H.length; i++) {
+        const [za, wa, da, fa, ha] = H[i],
+          [zb, wb, db, fb, hb] = H[i + 1];
+        both((s) => {
+          m.face([[s * fa * 0.97, -6, wa], [s * fb * 0.97, -6, wb], [s * db * 0.97, hb, zb]], [0, 5, (za + zb) / 2], inner, skinned);
+          m.face([[s * fa * 0.97, -6, wa], [s * db * 0.97, hb, zb], [s * da * 0.97, ha, za]], [0, 5, (za + zb) / 2], inner, skinned);
+        });
+      }
       /* the flight deck, overhanging both sides, with an angled strip sticking out to port */
       const D: V3[] = ([[11, -101], [21, -84], [22, 34], [13, 84], [7, 103], [-7, 103], [-12, 84], [-16, 48], [-29, 26], [-30, -46], [-19, -84], [-11, -101]] as const).map(([x, z]) => [x, 17.6, z]),
         U = D.map((p): V3 => [p[0] * 0.93, 15, p[2] * 0.985]);
@@ -892,29 +912,22 @@ export function drawBoat(m: Solid, k: BoatKind, col: string, fine: 0 | 1 | 2, t:
         radar(17, 22 + h, z + 4, 6.4, z);
       }
       funnel(17, 17.6, -4, 6, 9, 13);
-      /* jets parked along the deck: swept wings and twin tails */
-      const jetAt = (x: number, z: number, a: number) => {
-        const j = turn(x, y + 1.1, z, a, 1.25);
-        j.block([-0.7, 0.7, -5, 3], 0, [-0.45, 0.45, -4.6, 2.4], 1.1, col, { lit: 0.42, bias: 1.4 }, { top: seams(0.5) });
-        j.tube([0, 0.5, 3], [0, 0.35, 6.2], 0.62, 0.06, 7, trim, { lit: 0.42, bias: 1.4 });
-        j.block([-0.36, 0.36, 0.4, 3.2], 1, [-0.2, 0.2, 0.8, 2], 1.55, glass, { dark: 0.24, lit: 0.36, bias: 1.8 });
-        both((s) => {
-          j.face([[s * 0.6, 0.45, 1.4], [s * 0.6, 0.45, -3.6], [s * 4.4, 0.45, -3.8], [s * 4.4, 0.45, -2.6]], [0, 0, 0], trim, { two: true, lit: 0.4, bias: 1.5, det: seams(0.6) });
-          j.face([[s * 0.6, 0.9, -3.2], [s * 0.6, 0.9, -5], [s * 1.3, 2.8, -5.6], [s * 1.3, 2.8, -4.7]], [0, 1, 0], col, { two: true, lit: 0.4, bias: 1.6 });
-          j.tube([s * 0.4, 0.5, -5], [s * 0.4, 0.5, -5.7], 0.34, 0.28, 7, FIT, { bias: 1.6, lw: 0.7 });
-          rod([x, y, z], [x, y + 1.2, z], 0.12, FIT);
+      /* the planes on its deck: the same Rooks, Raiders and Screamers it launches, engines off (one that's just gone leaves its place empty) */
+      if (fine)
+        DECK_PLANES.forEach((d, i) => {
+          if ((deckNow.out?.[i]?.out ?? 0) > 0) return;
+          /* (Raiders are built nose forward, the others nose back) */
+          const k = d.k === 'rook' ? ROOK : d.k === 'raider' ? RAIDER : SCREAMER,
+            f = d.k === 'raider' ? k : -k,
+            j = m.sub((p) => { const q = rotY([p[0] * f, 0, p[2] * f], d.yaw); return [d.x + q[0], DECK + 0.3 + (d.k === 'rook' ? 5.6 : d.k === 'raider' ? 1.5 : 1.7) * k + p[1] * k, d.z + q[2]]; });
+          j.cold = true;
+          if (d.k === 'rook') rook(j, 0, 0, UNIT_COL.rook);
+          else if (d.k === 'raider') raiderOn(j, 0, 0, fine > 1);
+          else droneOn(j, 0, fine > 1, 1);
         });
-      };
-      if (fine) for (const [x, z, a] of [[17, 66, -0.5], [15.5, 50, -0.5], [17, 36, -0.5], [16, -46, -0.7], [16, -62, -0.7], [15, -76, -0.7], [-22, 6, 0.9], [-23, -10, 0.9], [3.4, 27, 0]] as const) jetAt(x, z, a);
-      /* guns and missiles on ledges under the deck edge */
+      /* its guns: Gatling mounts and missile launchers on ledges under the deck edge, and two great cannons (in the fight they're drawn as they stand) */
+      if (!bare) drawFlatGuns(m, restingGuns(now), warn);
       both((s) => {
-        for (const [z, f] of [[72, 0.3], [-78, 2.6]] as const) {
-          const x = s * (z > 0 ? 15.6 : 21);
-          box(x, 13.4, z, 6, 0.6, 7, trim, { bias: 1 }, { top: louvres(0.1, 0.9, 0.1, 0.9, 1) });
-          turret(x, 13.7, z, 2, s * f + sw(0.9, 0.5, z + s), 2, 2.8);
-        }
-        pod(s * 23, 13.4, -60, 2.2, s * 1.4 + sw(0.5, 0.4, s), 4, 2);
-        box(s * 22.6, 13.2, -60, 5, 0.6, 6, trim, { bias: 1 });
         jet(s * 5, 1, -96, 1.7);
       });
       vents(14.7, 9, -34, 3, 20, 7);
@@ -947,7 +960,7 @@ function over(f: V3[], y: number): V3[] {
   });
   return out;
 }
-export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1, hot = false, under = 0) {
+export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, side: 'civ' | 'foe' | 'ours', at: (p: V3) => V3, level: (x: number, z: number) => number, size = 1, hot = false, under = 0, bare = false) {
   const l = BOATS[k].len,
     /* (up on foils or on a cushion of air it hardly feels them) */
     soft = k === 'hydrofoil' || k === 'skimmer' ? 0.25 : k === 'hovercraft' ? 0.6 : 1,
@@ -971,7 +984,7 @@ export function boatAtSea(k: BoatKind, col: string, fine: 0 | 1 | 2, t: number, 
     }, hot),
     w = new Solid(([x, y, z]) => at([x, y + level(x, z), z]));
   m.size = w.size = size;
-  drawBoat(m, k, col, fine, t, side, w, dip);
+  drawBoat(m, k, col, fine, t, side, w, dip, bare);
   w.paint();
   m.paint();
 }

@@ -183,16 +183,16 @@ figcaption {
   background: #ffd23d14;
 }
 .steps,
-.key {
+.legend {
   margin: 0;
   padding-left: 1.5em;
 }
 .steps li,
-.key li {
+.legend li {
   margin-bottom: 6px;
 }
 .steps li::marker,
-.key li::marker {
+.legend li::marker {
   color: var(--gold);
   font-weight: 700;
 }
@@ -212,18 +212,11 @@ figcaption {
 .tbl:focus-visible {
   outline: 3px solid var(--cyan-hi);
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-th,
-td {
-  padding: 10px 12px;
-  text-align: left;
-  border-bottom: 1px solid #ffffff26;
-}
-thead th {
+.tbl thead th {
   color: var(--cyan);
+  font: 700 1rem 'Chakra Petch', sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
 }
 tbody th {
   color: #fff;

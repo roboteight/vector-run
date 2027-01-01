@@ -3,8 +3,8 @@ import { arrive as arriveBy, legTo } from './arriveFilm';
 import { stepWarm } from './warm';
 import { keepGoals, mark, sayGoals } from './goals';
 import { keepTally, stepTally } from './tally';
-import { bayAt, DASH, doorsAt, isArkIn } from '../level/orbit';
-import { cameo, isFlier, isPlane, pickPlane } from './fliers';
+import { bayAt, DASH, doorsAt, inArkSector } from '../level/orbit';
+import { isFlier, isPlane, pickPlane } from './fliers';
 import { inSpan, overSpan, roofSpan } from './span';
 import { stepNuke } from './nuke';
 import { arrive, arrived, stepOrb } from './orb';
@@ -13,7 +13,7 @@ import { hint } from '../ui/hints';
 import { caveRush, caveWay, stepCaves } from './caveIce';
 import { stepArches } from './iceArch';
 import { stepArrivals } from './arrivals';
-import { landed, passWay, runOn, stepPassage } from './passage';
+import { incoming, landed, passWay, swing, runOn, stepPassage } from './passage';
 import { stepWidow, widowReady } from './widowFar';
 import { stepWreck } from './carrierWreck';
 import { stepChase } from './hiveCity';
@@ -43,16 +43,16 @@ import { sectorName } from './endless';
 import { CODES } from './cheats';
 import { stepHelp } from './help';
 import { stepTour } from './tour';
-import { hush, onAir, radio, radioOff } from '../ui/radio';
+import { radio, callOver } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
 import { headOn, loops, SPAWN, overFleet } from './inbound';
 import { airLoot, airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
-import { carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
+import { carrierOwed, carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { spawnGround, stepGround } from './ground';
 import { isGround } from './groundShape';
 import { isSea } from './navyShape';
 import { atSea } from '../level/ocean';
-import { lostShip, stepDocked, stepDocks } from './docks';
+import { stepDocked, stepDocks } from './docks';
 import { spawnBoat, stepBoat, stepNavy } from './navy';
 import { stepArmour } from './armour';
 import { startTrain, stepTrain } from './train';
@@ -68,6 +68,8 @@ import { stepEscort } from './escort';
 import { stepCrash } from './crash';
 import { flee, nerve } from './nerve';
 import { slideNow, stepSlides } from './slide';
+import { stepRays } from './rays';
+import { stepStory } from './story';
 import { aimSide } from '../render/world';
 import { stepFlares } from './flares';
 import { stepFusion } from './fusion';
@@ -109,6 +111,8 @@ function spawn() {
 }
 /** how many enemies can be up at once (a long creature counts as two): few enough that you can shoot down every one. A wave
     that would make it more comes smaller, or not at all */
+/** how many more there's room for */
+export const crowdRoom = () => crowdMax() - crowd();
 const crowdMax = () => 5 + Math.floor(G.sector / 3);
 const fewer = (w: Wave, room: number): Wave =>
   w.offs.length <= room || isGround(w.type)
@@ -129,17 +133,6 @@ const crowd = () => {
     yet, a small, easy group comes in, of a kind that belongs where you are. Not while something bigger is happening */
 let fillT = 0,
   fillN = 0;
-/** in the Ark's first bay, one craft that isn't theirs */
-function lost() {
-  const z = lostShip();
-  if (!z || G.lost || G.z < z - G.v * 3.2 || G.z > z) return;
-  /* (it waits for a call that's still on, unless there's no time left; and nothing talks over it) */
-  if (onAir() && G.z < z - G.v * 1.5) return;
-  G.lost = 1;
-  radio('copilot', 'Wait. On the right. That’s one of ours!', 'The canopy’s open. There’s nobody in it.');
-  hush(true);
-  setTimeout(() => hush(false), 4200);
-}
 function fillIn(dt: number) {
   const c = G.cave,
     end = c ? c.s.c0 + c.s.len - 25 : G.L.len - 60,
@@ -300,7 +293,8 @@ export function spawnWave(w: Wave) {
         /* (strung out round the loop a second apart, so they come past one after another) */
         ...(dog ? { dog: 1 as const, t: 0, ph: st + i * 1.1 } : {}),
         /* (Wardens hold the track together, then dive at you one by one) */
-        ...cameo(type),
+        /* (the old friend comes in on its own, and hangs there where you can't miss it) */
+        ...(w.old ? { old: 1 as const, hold: 34, hp: 5 } : {}),
         ...(pack ? { wd: { i, pack }, t: i * 1.7, hold: 54 + (i % 2) * 5 } : {}),
         life: 0,
         hit: 0,
@@ -309,6 +303,8 @@ export function spawnWave(w: Wave) {
     if (dog) {
       G.looped = 1;
       startDogfight(w.offs.length);
+    } else if (w.old) {
+      tone(880, 440, 0.35, 'square', 0.06);
     } else if (w.type === 'raider' && head) {
       radio('copilot', 'Bandits inbound, dead ahead!', "They're coming straight at us. Shoot them down.");
       tone(880, 440, 0.35, 'square', 0.06);
@@ -366,7 +362,7 @@ function breakOff(e: Enemy, hit?: 'mouth' | 'wall') {
 function stepEscape(e: Enemy, dt: number, roof: number | null) {
   const q = e.esc!;
   q.t += dt;
-  if (isArkIn(G.sector) && G.z > doorsAt(G.sector) - 200) {
+  if (inArkSector() && G.z > doorsAt(G.sector) - 200) {
     /* (no way up in here: it opens its throttle and runs on down the ship) */
     const f = Math.min(1, dt * 2);
     e.ang = (e.ang ?? 0) * (1 - f);
@@ -432,7 +428,7 @@ function moveEnemies(dt0: number, on: boolean) {
   for (const d of G.L.deco) if (d.hit) d.hit = Math.max(0, d.hit - dt0);
   closeUp(dt0);
   /* (inside the Ark, fighters come through the bays and halls with you, and leave before a shaft) */
-  const inside = isArkIn(G.sector),
+  const inside = inArkSector(),
     roof = inside ? null : roofAhead(200),
     shaft = inside && G.L.zones.some((q) => q.b === 'tube' && q.z0 > G.z - 5 && q.z0 < G.z + 200);
   stepDocks(dt0, on, crowd() >= crowdMax() - 1);
@@ -762,7 +758,7 @@ function moveEnemies(dt0: number, on: boolean) {
          climbing over it) */
       const reach = e.drop
         ? Math.abs(e.ox - (G.off || 0)) < 3.8 && e.oy - (G.lift || 0) < 4
-        : Math.hypot(e.ox - (G.off || 0), e.oy - (G.lift || 0)) < (e.type === 'pu' ? 6 : 4.5);
+        : Math.hypot(e.ox - (G.off || 0) - (G.ev?.[0] ?? 0), e.oy - (G.lift || 0) - (G.ev?.[1] ?? 0)) < (e.type === 'pu' ? 6 : 4.5);
       if (on && reach) {
         if (e.type === 'pu' || (G.pw.inv > 0 && !e.sub)) {
           /* a power-up is collected; while invincible, anything else you fly into is smashed */
@@ -806,7 +802,8 @@ function forks(on: boolean) {
             spawnWave({ z: f.zc + LC + 125, type: 'orb', offs: [[0, 1]] });
           }
           popText(W / 2, H * 0.2 + 22, 'Bonus path!', ECOL.pu, 1.6);
-          for (let i = 0; i < 7; i++)
+          /* (no crystals adrift inside the Ark) */
+          for (let i = 0; i < (inArkSector() ? 0 : 7); i++)
             L.deco.push({
               z: f.zc + LC + 40 + i * 14,
               x: Math.sin(i * 1.3) * 4,
@@ -841,6 +838,7 @@ function checkpoints() {
         tly: keepTally(),
         pace: G.tr?.pace,
         gl: keepGoals(),
+        ...(carrierOwed() ? { cv: 1 as const } : {}),
         z: f.z,
         n: f.n,
         of: L.nflags,
@@ -984,14 +982,14 @@ function secrets(on: boolean, dt: number) {
       const aimed = (s.side < 0 ? aimX() < W * 0.3 : aimX() > W * 0.7) || (G.lean ?? 0) * s.side > 0.5;
       s.aim = aimed ? (s.aim ?? 0) + dt : 0;
       if (aimed && (last || s.aim > 0.2)) {
-        radioOff();
+        callOver(/hidden path/);
         startDive(s);
         return;
       }
       if (last) {
         /* (the call from base is over once you've flown past, too) */
         s.done = 1;
-        radioOff();
+        callOver(/hidden path/);
       }
     }
   }
@@ -1134,7 +1132,7 @@ export function update(dt: number, rdt: number) {
     if (stepDive(dt)) enterCave(s);
   } else if (!air) {
     /* (the run into the Ark Citadel) */
-    if (isArkIn(G.sector) && !G.fin) {
+    if (inArkSector() && !G.fin) {
       const to = !G.flee && G.z < bayAt(G.sector) ? DASH : 1;
       G.ease = (G.ease ?? 1) + (to - (G.ease ?? 1)) * Math.min(1, dt * 1.4);
     }
@@ -1150,7 +1148,6 @@ export function update(dt: number, rdt: number) {
   }
   /* (the film of the Ark's end has begun: nothing else happens this step) */
   if (G.cut) return;
-  if (!air && !G.boss) lost();
   if (G.cave && G.z >= G.cave.s.c0 + G.cave.s.len) exitCave();
   if (G.rise && (G.rise.t += rdt) > RISE_T + 2) G.rise = null;
   if (G.enter && (G.enter.t += rdt) > ENTER_T) G.enter = null;
@@ -1188,7 +1185,7 @@ export function update(dt: number, rdt: number) {
       /* in a dogfight a shot can come from any side: it hits you if it passes close, wherever you are */
       if (airHit(b, on)) b.gone = 1;
     } else if (b.z <= G.z + 0.6) {
-      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0), b.y - Y(G.z) - (G.lift || 0) - (G.flo?.[1] ?? 0)) < (b.fan || b.ice === 1 ? 5.5 : 3.2)) hurt();
+      if (on && !b.dec && G.inv <= 0 && Math.hypot(b.x - X(G.z) - (G.off || 0) - (G.ev?.[0] ?? 0), b.y - Y(G.z) - (G.lift || 0) - (G.flo?.[1] ?? 0) - (G.ev?.[1] ?? 0)) < (b.fan || b.ice === 1 ? 5.5 : 3.2)) hurt();
       b.gone = 1;
     }
   }
@@ -1253,8 +1250,9 @@ export function update(dt: number, rdt: number) {
     const ln = (G.lean = (G.lean || 0) + (leanWant() - (G.lean || 0)) * Math.min(1, rdt * 4));
     /* and with a fork coming up, toward the branch you're steering for */
     const fd = forkDrift(rdt);
-    G.dx = G.off + ln * 4 + fd[0];
-    G.dy = fd[1] + flo[1];
+    const ev = swing(rdt, incoming() ? steerSide() : 0, incoming() ? steerSide(true) : 0);
+    G.dx = G.off + ln * 4 + fd[0] + ev[0];
+    G.dy = fd[1] + flo[1] + ev[1];
     /* a true barrel roll spins the view once round (not with Reduce motion; in VR, vr/vr.ts turns you instead) */
     if (G.brl) {
       G.brl.t += rdt;
@@ -1262,7 +1260,7 @@ export function update(dt: number, rdt: number) {
     }
     G.brlCool = Math.max(0, (G.brlCool ?? 0) - rdt);
     const spin = G.brl && !S.calm && !vr.on && S.rolls === 'true' ? -G.brl.dir * Math.PI * 2 * ease(G.brl.t / ROLL_T) : 0;
-    G.droll = (S.calm ? 0 : (-G.slip / 4.5) * 0.45 - flo[0] * 0.025 - ln * 0.14) + spin;
+    G.droll = (S.calm ? 0 : (-G.slip / 4.5) * 0.45 - flo[0] * 0.025 - ln * 0.14 - ev[0] * 0.03) + spin;
   }
   G.inv = Math.max(0, G.inv - dt);
   G.hurt = Math.max(0, G.hurt - rdt);
@@ -1288,6 +1286,8 @@ export function update(dt: number, rdt: number) {
   if (!air) stepCity(dt, on);
   if (G.crash || !air) stepCrash(dt, on);
   if (!air) stepSlides(dt, on);
+  if (!air) stepRays(dt, on);
+  stepStory(on);
   if (!air) stepConvoy(dt, on);
   if (!air) stepEscort(dt, on);
   if (G.orb || !air) stepOrb(dt, on);
@@ -1299,6 +1299,7 @@ export function update(dt: number, rdt: number) {
   if (G.L.moon && !G.boss) runOn(8);
   /* (the far end of a flight between worlds: straight down into the sector it leads to) */
   if (landed()) {
+    T.flown();
     sectorCp(G.sector, true);
     enter();
     G.afk = 1;
@@ -1344,7 +1345,7 @@ export function update(dt: number, rdt: number) {
       const zb = biomeAt(G.z + 20);
       if (zb !== G.zb) {
         if (G.zb && !G.boss) {
-          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : zb === 'tube' && G.cave && isPipe(G.cave.s) ? 'Undersea pipe' : zb === 'tube' && isArkIn(G.sector) ? 'Service shaft' : zb === 'cave' && G.L.bore ? 'The worm’s tunnel' : zb === 'cave' && G.L.cav ? 'Ice tunnel' : zb === 'grot' && G.L.cav && G.z / G.v > 90 ? 'The frozen lake' : zb === 'field' && G.L.hive ? 'Hive city' : zb === 'field' && G.L.moon ? 'Frozen moon' : zb === 'space' && G.L.pas ? 'Deep space' : BIOME[zb];
+          const place = zb === 'lake' && atSea(G.L, G.z + 20) ? 'Open ocean' : zb === 'tube' && G.cave && isPipe(G.cave.s) ? 'Undersea pipe' : zb === 'tube' && inArkSector() ? 'Service shaft' : zb === 'cave' && G.L.bore ? 'The worm’s tunnel' : zb === 'cave' && G.L.cav ? 'Ice tunnel' : zb === 'grot' && G.L.cav && G.z / G.v > 90 ? 'The frozen lake' : zb === 'field' && G.L.hive ? 'Hive city' : zb === 'field' && G.L.moon ? 'Frozen moon' : zb === 'space' && G.L.pas ? (G.L.pas.tr ? 'Over the mothership' : 'Deep space') : BIOME[zb];
           popText(W / 2, 96, place, P()[0]);
           announce(`Entering ${place}.`);
         }

@@ -1,6 +1,6 @@
 /* Shooting and being shot: targeting, cannon fire, damage, kills, power-ups, the nova bomb and dodging. */
 import { buzz } from '../ui/buzz';
-import { bleeds, bloodyDeath, bossBleeds, nick, splatter } from './gore';
+import { bleeds, bloodyDeath, bossBleeds, nick, splatter, spurt } from './gore';
 import { crackle } from '../render/cracks';
 import { mark, markHit } from './goals';
 import { hitTall, onTower } from './towers';
@@ -51,7 +51,7 @@ import { spared } from './krakenShape';
 import { bossHit, coreOpen, look } from './boss';
 import { deflect, grantSpecial } from './special';
 import { hint } from '../ui/hints';
-import { radioOff } from '../ui/radio';
+import { callOver } from '../ui/radio';
 import { airKill } from './support';
 import { T } from './trophies';
 import { hitGate, pylonDown, shatter } from './gate';
@@ -258,7 +258,8 @@ export function target(ax = inp.rx, ay = inp.ry, wide = 0): OnScreen | null {
     if (o.sk && !reach(o, ax, ay, -3)) continue;
     /* (a bridge overhead or a traffic light only when nothing else is under the reticle: they never soak up shots
        meant for an enemy beyond) */
-    const d = o.cz + (idle(o) ? 1e4 : 0);
+    /* (and a ring's generator comes before whatever's adrift in front of it) */
+    const d = o.cz + (idle(o) ? 1e4 : 0) - ((o as Partial<GatePylon>).gate?.ring ? 400 : 0);
     /* (a fighter in a dogfight is small and quick, so it's a little easier to hit; the shot still goes where you aim) */
     if (d < bz && reach(o, ax, ay, pad + ((o as Partial<Enemy>).ap ? 10 : (o as Partial<Bullet>).big ? 16 : 0))) {
       bz = d;
@@ -271,7 +272,7 @@ export function target(ax = inp.rx, ay = inp.ry, wide = 0): OnScreen | null {
   return t;
 }
 /** what auto-fire shoots at under the reticle (or another aim point): enemies, and a tower blocking the track,
-    or an asteroid in it,
+    or an asteroid,
     with Auto-fire on; power-ups and care packages with Auto-fire at power-ups on. It never shoots crystals or scenery, which are
     yours to choose */
 /** something else (a plane, a vehicle, a power-up or a crate) while you're following one: shooting at it costs you the lock */
@@ -297,7 +298,7 @@ export function foeAt(ax = inp.rx, ay = inp.ry): OnScreen | null {
         !strays(o) &&
         (o.type === 'pu' || o.pk
           ? S.autoPu
-          : S.auto && (!!o.type || !!o.seg || !!o.core || !!o.tw || !!o.cg || !!o.tp || !!o.wm || (!!G.L.pas && !!(o as Partial<CaveBit>).cave?.way) || !!o.foe || !!(o as Decoy).bait || !!(o as Partial<Bullet>).big)) &&
+          : S.auto && (!!o.type || !!(o as Partial<Bullet>).fan || !!o.seg || !!o.core || !!o.tw || !!(o as Partial<GatePylon>).gate || !!o.cg || !!o.tp || !!o.wm || (!!G.L.pas && (!!(o as Partial<CaveBit>).cave?.way || (!!(o as Partial<CaveBit>).ast && o.cz! < 330) || (!!(o as Partial<Deco>).rk && o.cz! < 200))) || !!o.foe || !!(o as Decoy).bait || !!(o as Partial<Bullet>).big)) &&
         reach(o, ax, ay, pad),
     ) ?? null
   );
@@ -501,6 +502,14 @@ function breakRock(o: OnScreen) {
   }
 }
 
+/** the old friend shot down: it goes up with a bang of its own, and the whole screen knows */
+function oldFriend(e: Enemy) {
+  if (e.sx != null) for (const [s, c] of [[150, '#ffd23d'], [90, '#ff9a3d'], [50, '#fff2c4']] as const) boom(e.sx, e.sy ?? H / 2, s, c, true);
+  /* (right across the middle, rather than down the side with the rest) */
+  popText(W / 2 + 0.5, H * 0.26, 'Was that a TIE fighter!?', '#ffd23d', 3.6);
+  announce('Was that a TIE fighter!?');
+  for (const [i, f] of [523, 659, 784, 1047].entries()) tone(f, f, 0.22, 'square', 0.05, i * 0.1);
+}
 export function kill(o: Target) {
   /* a decoy: gone in a puff, and worth nothing */
   if ((o as Decoy).bait) {
@@ -532,8 +541,20 @@ export function kill(o: Target) {
     return;
   }
   if (o.rk) return breakRock(o as OnScreen);
+  if ((o as Partial<Deco>).egg) {
+    /* (one of the Matriarch's eggs: it bursts) */
+    const d = o as Deco & OnScreen;
+    G.score += 25;
+    mark('egg');
+    T.egg();
+    popText(d.sx, d.sy - d.sr - 8, '+25', '#fff3e6');
+    boom(d.sx, d.sy, Math.max(8, d.sr * 0.7), '#ff2a75', false);
+    spurt([X(d.z) + d.x, Y(d.z) + d.y, d.z], [0, 0.6, -0.2], 12, 15);
+    return crunch(0.14, 0.25, 700);
+  }
   if (o.gp) return pylonDown(o as GatePylon);
   if (o.type === 'pu') return grant(o as Enemy);
+  if (o.type && G.train?.haul) mark('trFoe');
   const pts = o.cr ? 50 : o.type ? TYPES[o.type].pts : 25,
     col = o.cr ? P()[0] : o.type ? ECOL[o.type] : ECOL.bul;
   G.combo = G.ct > 0 ? Math.min(4, G.combo + 1) : 1;
@@ -543,7 +564,11 @@ export function kill(o: Target) {
   T.combo(G.combo);
   T.score();
   if ((o as { trp?: 1 }).trp) mark('torp');
-  if ((o as { fan?: unknown }).fan) mark('fan');
+  if ((o as { fan?: unknown }).fan) {
+    mark('fan');
+    popText(o.sx!, o.sy! - o.sr! - 12, 'Turbine destroyed', '#ffb44a', 1.6);
+    boom(o.sx!, o.sy!, Math.max(30, o.sr!), '#ff9a3d', true);
+  }
   if (o.type) {
     const e = o as Enemy;
     if (e.dk && e.dk.t == null) mark('docked');
@@ -551,6 +576,7 @@ export function kill(o: Target) {
     else if (isSea(o.type) && o.type !== 'mount') mark('ship');
     downed(o);
     T.kill(o as Enemy);
+    if ((o as Enemy).old) oldFriend(o as Enemy);
     spook(o as Enemy);
     if (frozen(o as Enemy)) shatterIce(o as OnScreen);
     airKill();
@@ -579,7 +605,7 @@ export function kill(o: Target) {
     G.score += bonus;
     popText(W / 2, H * 0.26, `All Wardens down +${bonus}`, ECOL.orb, 2.2);
     announce(`All ${wd.pack.n} Wardens down. ${bonus} bonus points.`);
-    radioOff();
+    callOver(/Wardens/);
     crunch(0.6, 1, 600);
   }
   if ((o as Enemy).grp) {
@@ -710,7 +736,7 @@ function wormDown(e: Enemy) {
   G.en.push(makePu(e.z, e.ox, e.oy, pickSpecial(Math.random(), G.sector)));
 }
 
-function grant(o: Enemy) {
+export function grant(o: Enemy) {
   const k = o.kind ?? 'shield',
     sp = isSpecial(k),
     col = sp ? GUN : ECOL.pu;
@@ -813,6 +839,8 @@ export function nova() {
     core.hit = 0.25;
     if (core.hp <= 0) kill(core);
   }
+  /* any forcefield you can see, generators and all (from Chris) */
+  for (const g of G.L.gates) if (live(g)) kill(g);
   /* street guns, traffic and everything on the roofs */
   for (const t of cityTargets()) if (t.kind !== 'span' || t.foe) kill(t);
   /* in a dogfight, everything round you, wherever you're looking */

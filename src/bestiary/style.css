@@ -113,6 +113,12 @@ p {
   gap: 8px 18px;
   font-size: 15px;
 }
+.bar .key {
+  min-height: 36px;
+  padding: 4px 14px;
+  border-width: 1px;
+  font-size: 15px;
+}
 .bar :disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -121,26 +127,6 @@ label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--gun);
-}
-button,
-select {
-  font: inherit;
-  color: var(--hi);
-  background: #000;
-  border: 1px solid #2ee8ff99;
-  border-radius: 0;
-  padding: 4px 14px;
-  min-height: 36px;
-  cursor: pointer;
-}
-button:hover,
-select:hover {
-  background: #2ee8ff26;
 }
 :focus-visible {
   outline: 3px solid var(--gun);
@@ -210,6 +196,8 @@ select:hover {
   flex: 1;
 }
 .card .view {
+  font: inherit;
+  cursor: pointer;
   align-self: flex-start;
   min-height: 0;
   margin: 0;
@@ -372,7 +360,7 @@ main {
   left: auto;
   right: 14px;
   width: auto;
-  max-width: 264px;
+  max-width: 330px;
 }
 .deck-top {
   display: flex;
@@ -403,19 +391,81 @@ main {
   color: #b7c2d3;
   font-size: 14px;
 }
-.deck button,
-.deck select {
-  background: #10121c;
+/* the panel's keys: dark, outlined, lit in the model's own colour */
+.deck .key,
+.deck .input {
+  --key-edge: #7d879a;
+  --k-top: #10121c;
+  --k-bottom: #10121c;
+  min-height: 34px;
+  padding: 4px 10px;
   border: 1px solid #7d879a;
   border-radius: 8px;
+  background-color: #10121c;
   color: #e6ecf5;
-  padding: 4px 10px;
-  min-height: 34px;
+  font: inherit;
 }
-.deck button:hover,
-.deck select:hover {
-  background: #1b2030;
+.deck .key:hover:not(:disabled) {
+  --k-top: #1b2030;
+  --k-bottom: #1b2030;
   border-color: var(--a);
+  color: #fff;
+  box-shadow: none;
+}
+.cam .key {
+  flex: none;
+  width: 28px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+}
+.cam svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* (a saved picture is for a big screen) */
+@media (max-width: 991.68px) {
+  #hg-save {
+    display: none;
+  }
+}
+.keys .well {
+  display: grid;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.keys .key {
+  place-items: center start;
+  min-height: 32px;
+  padding: 3px 10px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+}
+.keys :checked + .key {
+  --k-top: color-mix(in srgb, var(--a) 26%, #10121c);
+  --k-bottom: color-mix(in srgb, var(--a) 26%, #10121c);
+  border-color: var(--a);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--a) 60%, transparent), inset 0 0 0 1px var(--a);
+  color: #fff;
+}
+.deck .input {
+  background: #10121c;
+}
+/* (no lamp: the whole key lights) */
+.keys input + .key::after {
+  display: none;
+}
+.keys :disabled + .key {
+  border-style: dashed;
+  color: #98a2b3;
 }
 #hg-body {
   margin-top: 10px;
@@ -433,7 +483,8 @@ main {
   display: flex;
   gap: 6px;
 }
-.pick select {
+.pick select,
+.pick .picker {
   flex: 1;
 }
 .keys {
@@ -460,46 +511,9 @@ main {
   grid-template-columns: 1fr 1fr;
 }
 /* radio buttons drawn as the panel's keys: the real control sits, unseen, over the whole key */
-.keys label {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 3px 10px;
-  border: 1px solid #7d879a;
-  border-radius: 8px;
-  background: #10121c;
-  font-size: 14px;
-  line-height: 1.2;
-  cursor: pointer;
-}
-.keys input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.keys label:hover {
-  border-color: var(--a);
-}
-.keys label:has(:checked) {
-  background: color-mix(in srgb, var(--a) 26%, #10121c);
-  border-color: var(--a);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--a) 60%, transparent), inset 0 0 0 1px var(--a);
-  color: #fff;
-}
-.keys label:has(:focus-visible),
 .swatches label:has(:focus-visible) {
   outline: 3px solid var(--gun);
   outline-offset: 2px;
-}
-.keys label:has(:disabled) {
-  border-style: dashed;
-  color: #98a2b3;
-  cursor: not-allowed;
 }
 .ticks {
   display: flex;
@@ -541,12 +555,19 @@ main {
 }
 .cam {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: wrap; /* (only if the words are made much bigger) */
+  gap: 4px;
   margin-top: 10px;
 }
-.cam button {
-  min-width: 34px;
+/* (a finger needs more) */
+@media (pointer: coarse), (max-width: 900px) {
+  .cam .key {
+    flex: 0 1 36px;
+    min-height: 36px;
+  }
+  .cam {
+    flex-wrap: nowrap;
+  }
 }
 .hint {
   position: absolute;
@@ -585,6 +606,7 @@ main {
   }
   .deck,
   .deck.side {
+    inset: auto;
     width: auto;
     max-width: none;
     max-height: none;
@@ -597,9 +619,6 @@ main {
   }
 }
 @media (forced-colors: active) {
-  .keys label:has(:checked) {
-    outline: 3px solid Highlight;
-  }
   .swatches label:has(:checked) {
     outline: 3px solid Highlight;
     outline-offset: 2px;
@@ -625,21 +644,38 @@ main {
   color: #2ee8ff;
 }
 
-/* the site's menu, at the top as well: it wraps on a narrow screen, so nothing is hidden */
 @media (max-width: 980px) {
-  .top {
-    padding-top: 184px;
-  }
-  /* (the taller header would leave too little room) */
+  /* (stuck to the top, it would leave too little room) */
   .bar {
     position: static;
-  }
-  html {
-    scroll-padding-top: 190px;
   }
 }
 
 /* (the skip link lands here: no box round the whole page) */
 main:focus {
   outline: 0;
+}
+/* (simar-ui's switches, in the panel's own colours and small enough for it) */
+.check {
+  gap: 8px;
+}
+.check .switch {
+  --cap: 1.2rem;
+}
+/* (its knob is a round one, whatever the panel's and the bar's own buttons look like) */
+.check .switch .key {
+  width: var(--cap);
+  height: var(--cap);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+.ticks {
+  gap: 8px;
+  font-size: 14px;
+}
+.ticks > .key {
+  flex: none;
+  font-size: 14px;
 }

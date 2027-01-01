@@ -23,7 +23,7 @@ import { boom, popText } from '../render/fx';
 import { G } from '../state';
 import type { Pack, V3 } from '../types';
 import { radio } from '../ui/radio';
-import { isArkIn, isOrbit } from '../level/orbit';
+import { inArkSector, isOrbit } from '../level/orbit';
 import { biomeAt, groundAt, openSky } from '../level/track';
 import { crateAt, openChest, riseAt } from './special';
 
@@ -81,7 +81,7 @@ function openCrate(kind: Pack['kind']) {
 function stepOpen(dt: number, on: boolean) {
   const f = flying()!;
   /* (in a dogfight you turn hard and fast, so it has to keep up; round a boss it lags, and stays put when you do) */
-  const go = Math.hypot(...(f.vel ?? [0, 0, 0])) * (f.bs ? 0.85 : 2.4) * dt;
+  const go = Math.hypot(...(f.vel ?? [0, 0, 0])) * (f.bs || f.ship ? 0.85 : 2.4) * dt;
   for (const p of G.packs) {
     if (!p.wp || p.gone) continue;
     /* it's carried along with you as you turn, so there's time to shoot it */
@@ -128,16 +128,16 @@ export function takeAll() {
 const PACK_HP = 3;
 const AMMO_COL = '#ffd23d';
 
-/** the last two sectors are flown with proper guns, however you got there: a refit on the way in, and again if you start from a checkpoint */
+/** you leave home with proper guns, and Base says so then, once (from Chris); the last two sectors are flown with them too, however you got there: refitted on the way in without a word, and again if you start from a checkpoint */
 const FIT = { tier: 3, ammo: 90 };
-const lastLeg = () => isOrbit(G.sector) || isArkIn(G.sector);
-function refit() {
+const lastLeg = () => isOrbit(G.sector) || inArkSector();
+function refit(leaving = false) {
   G.fit = 1;
-  if (!lastLeg() || G.fin || (G.tier >= FIT.tier && G.ammo >= FIT.ammo)) return;
+  if (!(leaving || lastLeg()) || G.fin || (G.tier >= FIT.tier && G.ammo >= FIT.ammo)) return;
   G.tier = Math.max(FIT.tier, G.tier);
   G.ammo = Math.max(FIT.ammo, G.ammo);
   popText(W / 2, H * 0.3, `Refitted: ${TIER[G.tier]!.name}`, AMMO_COL, 2.4);
-  radio('base', 'We’ve refitted your guns.', `${TIER[G.tier]!.name}, ${G.ammo} shots. You’ll need them up there.`);
+  if (leaving) radio('base', 'We’ve refitted your guns.', `${TIER[G.tier]!.name}, ${G.ammo} shots. You’ll need them up there.`);
 }
 
 function dropPack() {
@@ -168,7 +168,7 @@ function dropPack() {
 export function stepPacks(dt: number, on: boolean) {
   const L = G.L,
     out = !!flying();
-  if (on && !G.fit) refit();
+  if (on && !G.fit) refit(G.L.pas?.to === 'dunes' && G.z < G.v * 4);
   if (out) stepOpen(dt, on);
   while (on && !out && (G.pi ?? 0) < L.drops.length && L.drops[G.pi ?? 0] <= G.z) {
     G.pi = (G.pi ?? 0) + 1;

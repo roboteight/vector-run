@@ -1,0 +1,5 @@
+#!/bin/sh
+# Vector Run: every test must pass before anything is pushed, since pushing main publishes the site. If it fails, fix the cause; don't skip the hook.
+set -e
+echo "pre-push: running npm test (a few minutes)..."
+npm test

@@ -46,16 +46,6 @@ export function pickPlane(t: 'raider' | 'drone', rail = false): Enemy['type'] {
   }
   return t;
 }
-/** (testing: ?cameo makes every one of them) */
-const CAMEO = import.meta.env.DEV && new URLSearchParams(location.search).has('cameo');
-let seen = 0;
-/** now and then, never twice in a sector, an ordinary raider or Screamer is something you may have seen before */
-export function cameo(t: EnemyType): { old?: 1 } {
-  if ((t !== 'raider' && t !== 'drone') || !G.live) return {};
-  if (!CAMEO && (G.sector < 2 || seen === G.sector || Math.random() > 0.04)) return {};
-  seen = G.sector;
-  return { old: 1 };
-}
 export const unitHp = (t: UnitType, lvl: number) => Math.round(TYPES[t].hp * (1 + lvl * 0.06));
 /** does a transport come along to this dogfight? */
 export const wantLifter = () => ONLY === 'lifter' || (G.sector > 3 && Math.random() < 0.35);

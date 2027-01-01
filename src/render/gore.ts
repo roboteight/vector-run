@@ -5,6 +5,7 @@ import { BLADE, type Drop, GLASS, gore, PIVOT, type Pool, POOL, type Splat, wipe
 import type { V3 } from '../types';
 import { S } from '../settings';
 import { G } from '../state';
+import { C } from './camera';
 import { Solid } from './solid';
 
 const WET = '#b4ff2a',
@@ -63,7 +64,10 @@ function lump(m: Solid, q: Drop) {
 }
 /** adrift in space: a round, wobbling bead of it, wet on one side */
 function glob(m: Solid, q: Drop) {
-  const [, mid, wet] = q.oil ? OIL : BLOOD,
+  /* (right up close it would fill the view, and look like a boulder: gone before then) */
+  const dz = q.p[2] - C.z;
+  if (!G.af && dz < 16) return;
+  const [, mid, wet] = q.oil ? [OIL[0], '#1b2238', OIL[2]] : BLOOD,
     k = Math.min(1, q.t * 5, (q.life - q.t) / 1.4),
     w = S.calm ? 0 : Math.sin(q.t * 3.1 + (q.a ?? 0)) * 0.16,
     [x, y] = [q.r * k * (1 + w), q.r * k * (1 - w)],
@@ -108,8 +112,8 @@ export function goreScenery(): [number, () => void][] {
     m.paint();
   }]);
 }
-/** what comes out of a machine: thick brown oil, amber where it catches the light */
-const OIL = ['#4a2f12', '#8a5a20', '#ffb454'],
+/** what comes out of a machine: black oil, steel blue where it catches the light (never brown: Chris) */
+const OIL = ['#0c1020', '#4d5c88', '#b9c8ff'],
   BLOOD = [DARK, DEEP, WET];
 /** a wiper each side, and what they drag along the glass */
 function drawWipers(ctx: CanvasRenderingContext2D) {

@@ -162,7 +162,9 @@ function vortex(m: Solid, t: number, w: number, C: string) {
   });
 }
 
-function rook(m: Solid, t: number, _w: number, C: string) {
+/** (also parked on a deck, k times as big as it's built: see SIZE) */
+export const ROOK = SIZE.rook;
+export function rook(m: Solid, t: number, _w: number, C: string) {
   /* the Storm Crow's old airframe: a long pointed nose, swept drooping wings, four nozzles */
   const H = ([z, x, y, c]: number[]): V3[] => Array.from({ length: 10 }, (_, i) => [Math.cos((i / 10) * TAU) * x, c + Math.sin((i / 10) * TAU) * y, z] as V3);
   skin(m, [[-42, 0.3, 0.3, 0.2], [-36, 1.9, 1.7, 0.3], [-29, 3.2, 3, 0.6], [-21, 4, 3.9, 0.8], [-12, 4.6, 4.4, 0.6], [-3, 5.3, 4.8, 0.4], [7, 5.2, 4.6, 0.6], [17, 4, 3.6, 1.1], [27, 2.6, 2.5, 1.8], [36, 1.4, 1.4, 2.2]].map(H), C, { dark: 0.1, lit: 0.36 }, (i, j) =>

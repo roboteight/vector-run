@@ -2,7 +2,10 @@
    A minimal straight-track run is set up so the renderer has a world to draw in; each subject is drawn into
    the shared hidden game canvas, bloomed like the game does it, and the middle square copied into its card. */
 import { WAR_BASE } from '../game/warShape';
+import './theme.scss';
 import './style.css';
+import { showFace } from '../face';
+import { menuBar } from '../site/bar';
 import { F, H, TYPES, W } from '../config';
 import { armsOf, BDEF, BORDER, look } from '../game/bossShape';
 import { makeCarrier, makeThief } from '../game/carrierShape';
@@ -34,6 +37,10 @@ import { rec } from '../render/record';
 import { ORBIT, startHangar, viewing } from './hangar';
 import { crisp } from './batch';
 import { FOV_SQUARE, FOV_WIDE, recordedScene, scenes, type Scene3 } from './three';
+
+/* your picture beside Play now, if you're logged in */
+menuBar();
+showFace();
 
 /* a flat, straight rail: X(z) = Y(z) = 0 everywhere */
 const G = {

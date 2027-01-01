@@ -2,6 +2,7 @@
    right trigger fires and the left one fires your special; A nova, X satellite (or follow), Y airstrike, B or Menu pauses; up on the D-pad switches
    special, down raises the deflector, left and right dodge; the bumpers barrel roll; click the left stick to boost (hold it to brake), the right to
    dodge. In the menus the D-pad or a stick moves, A picks and B goes back. */
+import { listKey } from './ui/picker';
 import { voicesInit } from './audio/voice';
 import { H, W } from './config';
 import { $, announce } from './dom';
@@ -47,6 +48,8 @@ function move(dx: number, dy: number) {
   const all = picks(),
     now = document.activeElement as HTMLElement;
   if (!all.length) return;
+  /* (an open dropdown has the stick until you pick or go back) */
+  if (listKey(dy < 0 || dx < 0 ? 'ArrowUp' : 'ArrowDown')) return;
   if (now instanceof HTMLInputElement && now.type === 'range' && dx) {
     now.value = String(+now.value + dx * (+now.step || 1));
     now.dispatchEvent(new Event('input', { bubbles: true }));
@@ -77,13 +80,10 @@ function move(dx: number, dy: number) {
 function pick() {
   const e = document.activeElement as HTMLElement;
   if (!picks().includes(e)) return move(0, 1);
-  if (e instanceof HTMLSelectElement) {
-    e.selectedIndex = (e.selectedIndex + 1) % e.options.length;
-    e.dispatchEvent(new Event('change', { bubbles: true }));
-    announce(e.options[e.selectedIndex].text);
-  } else e.click();
+  if (!listKey('Enter')) e.click();
 }
 function back() {
+  if (listKey('Escape')) return;
   const news = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (news) return news.close();
   if (!$('#menu').hidden) {
@@ -119,7 +119,9 @@ export function stepPad(now: number) {
   const asking = !$('#h-dfo').hidden,
     menus = mode !== 'play' && mode !== 'end';
   if (G?.cut || mode === 'end') {
-    if (hit(A) || hit(B)) G.cut ? endCut() : endFinale();
+    /* (the ending can be paused too) */
+    if (!G.cut && (hit(B) || hit(MENU))) pause();
+    else if (hit(A) || hit(B)) G.cut ? endCut() : endFinale();
   } else if (menus || asking || document.querySelector('dialog[open]')) {
     const way = down[UP] || y < -0.45 ? 'u' : down[DOWN] || y > 0.45 ? 'd' : down[LEFT] || x < -0.45 ? 'l' : down[RIGHT] || x > 0.45 ? 'r' : '';
     if (way !== held) {

@@ -680,6 +680,25 @@ button {
 .row.quiet button {
   width: 10rem;
 }
+/* the account screen: Google's own button, and a line for when it can't be reached */
+.acct {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.acct .gsi {
+  min-height: 44px;
+  color-scheme: light;
+}
+.acct p {
+  margin: 0;
+}
+.acct {
+  margin-bottom: 14px;
+}
+.acct p:empty {
+  display: none;
+}
 .row.foot-l,
 .row.foot-r {
   grid-row: 4;
@@ -703,11 +722,6 @@ button {
   padding: 0.45em 0.6em;
   font-size: 17px;
 }
-/* (only the first button of all is filled: the one to press) */
-.home .row:not(:first-child) button {
-  background: #0b0203d9;
-  color: var(--ink);
-}
 /* a sector cleared: the upgrades to pick from, side by side and all the same size */
 .row.picks {
   display: grid;
@@ -721,11 +735,6 @@ button {
 .row.picks button {
   padding: 0.7em 0.8em;
   font-size: 18px;
-}
-/* (none is the one to press: all three are filled) */
-#mb .row.picks button {
-  background: var(--red);
-  color: #140203;
 }
 .row.picks small {
   display: block;
@@ -815,44 +824,15 @@ button {
   font-size: 17px;
   padding-inline: 1.3em;
 }
-/* (a lesser button among the options: an outline, no wider than its words) */
+/* (a lesser button among the options: no wider than its words) */
 #o-heard {
   justify-self: start;
   align-self: flex-start;
   width: auto;
   min-width: 15.5em;
-  background: transparent;
-  color: var(--ink, #fff);
-  border: 2px solid var(--red, #ff3b3b);
 }
-#mb button + button {
-  background: transparent;
-  color: var(--ink);
-}
-button:hover {
+button:not(.key, .avatar, .menu__item):hover {
   filter: brightness(1.12);
-}
-/* on the menus, the button you're over lights up (from Chris): an outlined one fills with red, a filled one brightens, and both glow */
-@media (prefers-reduced-motion: no-preference) {
-  :is(#menu :is(#mb button, #mx), #o-heard) {
-    /* (a gradual fade, in and out) */
-    transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
-  }
-}
-@media (hover: hover) {
-  :is(#menu #mb button, #o-heard):hover {
-    background: var(--red);
-    border-color: #ffb0a8;
-    color: #140203;
-    filter: none;
-    box-shadow: 0 0 18px #ff3b3bb0;
-  }
-  #menu #mx:hover,
-  #menu #mb .row.main:first-child button:first-child:hover,
-  #menu #mb .row.picks button:hover,
-  #menu #mb > button:first-child:hover {
-    background: #ff8a80;
-  }
 }
 :focus-visible {
   outline: 3px solid var(--hi);
@@ -934,19 +914,6 @@ input[type='radio'] {
   accent-color: var(--red);
   flex: none;
   margin: 0;
-}
-select {
-  max-width: 100%;
-  font:
-    16px 'Chakra Petch',
-    system-ui,
-    sans-serif;
-  min-height: 44px;
-  padding: 0 10px;
-  background: #1b0607;
-  color: var(--ink);
-  border: 2px solid #6b2a2a;
-  border-radius: 6px;
 }
 .row {
   display: flex;
@@ -1193,20 +1160,6 @@ select {
 .visor:fullscreen small {
   display: none;
 }
-.disp button {
-  font: inherit;
-  font-weight: 700;
-  color: #001418;
-  background: #2ee8ff;
-  border: 2px solid #2ee8ff;
-  border-radius: 6px;
-  padding: 8px 18px;
-  min-height: 44px;
-  cursor: var(--hand);
-}
-.disp button:hover {
-  background: #8ff3ff;
-}
 /* the new-version bar: fixed at the bottom of the window, out of the game screen's way */
 #update {
   position: fixed;
@@ -1219,12 +1172,7 @@ select {
   align-items: center;
   gap: 10px 14px;
   max-width: calc(100% - 24px);
-  padding: 10px 14px 10px 18px;
-  background: #020a0cf2;
-  border: 2px solid #2ee8ff;
-  border-radius: 8px;
   box-shadow: 0 0 20px #2ee8ff55;
-  color: #e6fdff;
 }
 #update[hidden] {
   display: none;
@@ -1232,39 +1180,6 @@ select {
 #update p {
   margin: 0;
 }
-#update button {
-  font: inherit;
-  font-weight: 700;
-  min-height: 40px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  border: 2px solid #2ee8ff;
-  cursor: var(--hand);
-}
-#update .reload {
-  background: #2ee8ff;
-  color: #001418;
-}
-#update .later {
-  background: transparent;
-  color: #2ee8ff;
-}
-#update button:focus-visible {
-  outline: 3px solid #fff3e6;
-  outline-offset: 2px;
-}
-@media (forced-colors: active) {
-  #update,
-  #update button {
-    border-color: ButtonText;
-  }
-}
-@media (forced-colors: active) {
-  .disp button {
-    border-color: ButtonText;
-  }
-}
-
 /* trophies: tier colours */
 .tier-bronze {
   --tc: #e09a5c;
@@ -1404,35 +1319,26 @@ select {
 #ml[hidden] {
   display: none;
 }
+/* (simar-ui's panel, scrolling) */
 .troom {
   max-height: min(52vh, 300px);
   overflow-y: auto;
-  margin: 0 0 1em;
-  border: 1px solid #5a2328;
-  border-radius: 6px;
-  background: #0b0203f2;
+  box-shadow: 0 0 0 1px var(--hairline);
 }
 .trophies {
-  list-style: none;
-  margin: 0;
   padding: 4px;
   text-align: left;
 }
 .trophies li {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  grid-template-columns: auto minmax(0, 1fr);
   padding: 8px;
-  border-bottom: 1px solid #2a0d10;
 }
 .trophies li:not(.got) svg {
   stroke: #8a7471;
 }
-.trophies b {
-  color: var(--hi);
-}
 .trophies .goal {
   color: var(--ink);
+  font-size: 1em;
 }
 .trophies small {
   display: block;
@@ -1553,6 +1459,22 @@ select {
   color: #b5928d;
 }
 /* the options, in the same scrolling list: room round each control for its focus outline */
+.optbox fieldset {
+  gap: 10px;
+}
+.o-sel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.optbox .row label {
+  min-height: 0;
+}
+.optbox .fader {
+  flex: 1;
+  max-width: 260px;
+}
 .optbox {
   max-height: min(46vh, 340px);
 }
@@ -1936,12 +1858,16 @@ select {
 }
 #fin-c .more {
   font-size: clamp(15px, 2.2cqw, 24px);
+  max-width: 36em;
+  margin-inline: auto;
+  text-wrap: balance;
 }
 #fin-c[hidden],
 #fin-t[hidden] {
   display: none;
 }
-#fin-skip {
+#fin-skip,
+#fin-pause {
   position: absolute;
   right: 14px;
   bottom: 14px;
@@ -1951,10 +1877,15 @@ select {
   background: #000000c0;
   color: #fff;
 }
-#fin-skip[hidden] {
+#fin-pause {
+  right: 112px;
+}
+#fin-skip[hidden],
+#fin-pause[hidden] {
   display: none;
 }
-#fin-skip:focus-visible {
+#fin-skip:focus-visible,
+#fin-pause:focus-visible {
   outline: 3px solid #ffffff;
   outline-offset: 2px;
 }
@@ -2173,13 +2104,6 @@ select {
   max-height: calc(100dvh - 32px);
   padding: 0;
   overflow: auto;
-  border: 2px solid #2ee8ff;
-  border-radius: 14px;
-  background: #0d0a12;
-  color: var(--ink);
-}
-#news::backdrop {
-  background: #000000c4;
 }
 .news-in {
   position: relative;
@@ -2232,11 +2156,6 @@ select {
   position: absolute;
   top: 14px;
   right: 14px;
-  width: 44px;
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-  border-color: #6b5a70;
 }
 .o-beta[hidden] {
   display: none;
@@ -2292,6 +2211,26 @@ select {
   grid-template-columns: auto 1fr auto;
   width: 100%;
   padding-block: 8px;
+}
+/* (and your icon, where there are accounts) */
+.play header:has(#me:not([hidden])) {
+  grid-template-columns: auto 1fr auto auto;
+  column-gap: 12px;
+}
+/* (the smallest phones: only the mark shows, or the icons would sit on the links; screen readers still get the name) */
+@media (max-width: 370px) {
+  .play .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* (not during the ending, like the Trophies button) */
+.band:has(#tr-top[hidden]) #me {
+  display: none;
 }
 .play .band h1,
 .play #vr-top {
@@ -2396,6 +2335,20 @@ select {
 .touch .play > header {
   grid-area: 1 / 1;
   padding-block: 4px;
+}
+/* (your icon stays within reach over the menus, unless that's where a menu's own close button is; in play it would cover the readouts) */
+.touch #me {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: 5;
+}
+.touch:has(#menu[hidden]) #me,
+.touch:has(#mx:not([hidden])) #me {
+  display: none;
+}
+.touch .play header:has(#me:not([hidden])) {
+  grid-template-columns: auto 1fr auto;
 }
 .touch .play > .foot {
   display: none;
@@ -2636,6 +2589,9 @@ select {
 }
 @media (orientation: landscape) {
   .touch .play > header {
+    display: contents;
+  }
+  .touch .play > header > :not(#me) {
     display: none;
   }
   /* (one line of readouts, however small the screen, with the messages under it) */

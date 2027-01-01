@@ -84,7 +84,7 @@ export function stepKrak(dt: number, on: boolean) {
     G.kr = { b: krakenOf(bossLoop(G.sector)), kind: at.kind, t: 0, T: krakTime(at.kind), side: Math.random() < 0.5 ? -1 : 1, d: 0, fade: 0, tips: [], boats: [] };
     if (smash) {
       G.kr.boats = BOATS_.map((q) => ({ k: q.k, x: q.x * -G.kr!.side, z: G.z + q.d, at: q.at }));
-      radio('copilot', 'Boats dead ahead, running flat out!', 'What are they running from?');
+      radio('copilot', 'Contacts, dead ahead! Boats, running flat out!', 'What are they running from?');
       announce('Three boats ahead are fleeing something under the water.');
     } else {
       radio('copilot', again ? 'There’s that shadow again!' : 'There’s something under the water!', again ? 'Still going the same way we are.' : 'Look at the size of it! It’s not after us. It’s heading up the line.');

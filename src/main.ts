@@ -1,6 +1,8 @@
 /* Vector Run entry point: wire up the page, then run the frame loop. */
+import { tips } from './ui/tip';
 import { spawnWave } from './game/update';
 import { initAirOffer } from './game/airfight';
+import './theme.scss';
 import './style.css';
 import { makeRun } from './game/run';
 import { initInput } from './input';
@@ -10,8 +12,9 @@ import { END } from './config';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { $ } from './dom';
-import { menuNow, pause, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
+import { accountNews, act, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
+import { drawMe, initMe } from './ui/me';
 import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
 import { initPwa } from './pwa';
@@ -19,6 +22,7 @@ import { initFullscreen } from './ui/fullscreen';
 import { stayAwake } from './ui/phone';
 import { pace } from './render/pace';
 import { initAnalytics } from './analytics';
+import { initAccount, onAccount, signedIn } from './account';
 
 /** optional hooks from the Claude artifact host, which keeps a run alive across a page update */
 interface HotHost {
@@ -51,6 +55,11 @@ function start(d?: Saved) {
   /* a non-live run plays behind the title menu */
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, false);
   titleMenu();
+  /* (your picture on the site's pages leads here) */
+  if (location.hash === '#account' && signedIn()) {
+    history.replaceState(null, '', location.pathname + location.search);
+    act('account');
+  }
   requestAnimationFrame(frame);
 }
 
@@ -60,6 +69,10 @@ initInput();
 initPwa();
 initFullscreen(pause);
 initAnalytics();
+onAccount(() => (accountNews(), drawMe()), progressNews);
+initAccount();
+initMe();
+tips();
 /* offer VR when there's a headset: once the answer comes, refresh the title menu if it's showing */
 $('#o-vr').addEventListener('click', () => vrPress());
 detectVR(() => {

@@ -219,6 +219,6 @@ export const THEMES: Theme[] = (
     haze: [sh(c, 0.35), sh(c, 0.11)],
   };
 });
-export const THM = () => THEMES[G?.L?.pas ? { dunes: 1, moon: 2, hive: 3, home: 2 }[G.L.pas.to] : G?.L?.cav ? 4 : G?.L?.hive ? 5 : ((G ? G.sector : 1) - 1) % 4];
+export const THM = () => THEMES[G?.L?.pas ? { dunes: 1, moon: 2, hive: 3, home: 2, ark: 3 }[G.L.pas.to] : G?.L?.cav ? 4 : G?.L?.hive ? 5 : ((G ? G.sector : 1) - 1) % 4];
 /** the four line shades for the landscape, near to far */
 export const P = () => (S.pal === 'bone' ? PAL.bone : THM().line);

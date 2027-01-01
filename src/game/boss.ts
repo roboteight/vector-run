@@ -1,13 +1,15 @@
 /* Bosses: Bastion, Maw, Widow, Reaper, Hydra, Kraken, Vesper and Gyre in the first
    eight sectors, then the five military bosses in sectors 9 to 13. Once every one has been met they
    return bigger and nastier as Prime, then Omega. Each is fought in the open (game/open.ts). */
+import { telling } from './story';
 import { speak } from '../audio/voice';
 import { buzz } from '../ui/buzz';
 import { mark } from './goals';
 import { guideFor } from './krakenShape';
 import { CITY_LOST } from './towers';
 import { isDunes } from '../level/dunes';
-import { startIceFilm, startKeyFilm } from './storyCut';
+import { startIceFilm, startKeyFilm, startSinkFilm, startSnatchFilm } from './storyCut';
+import { isOcean } from '../level/ocean';
 import { whiteAim, whiteFire, whiteShot } from './whiteout';
 import { queenFire, queenShot, queenThrow } from './hiveQueen';
 import { queenAim } from './hiveQueenShape';
@@ -806,7 +808,8 @@ export function bossLeft() {
 /** it's gone: the sector is clear */
 function won() {
   const last = G.boss?.kind === 'matriarch',
-    keyNext = G.boss?.kind === 'stormcrow' && isDunes(G.sector + 1) && !G.endless;
+    keyNext = G.boss?.kind === 'stormcrow' && isDunes(G.sector + 1) && !G.endless,
+    sinks = G.boss?.kind === 'kraken' && isOcean(G.sector + 1) && !G.endless;
   G.boss = null;
   planesFall(0, true);
   /* (the Matriarch's reactor takes the Ark Citadel with it: you've still to get out) */
@@ -816,6 +819,8 @@ function won() {
   }
   /* (the Storm Crow was a distraction: the carrier it covered for gets away with the firing key, and you go after it) */
   if (keyNext && !G.dfOnly && G.af) return startKeyFilm(sectorWon);
+  /* (the Kraken had the key: it sinks, to where the Leviathan is) */
+  if (sinks && !G.dfOnly) return startSinkFilm(sectorWon);
   sectorWon();
 }
 /** nothing left at all */
@@ -954,7 +959,7 @@ export function bossStep(dt: number, rdt: number) {
     if (b.phase === 'fight' && b.kind === 'warmachine') warAim(b, open, dt);
     if (b.phase === 'fight' && b.kind === 'icebreaker') iceAim(b, dt);
     /* dev only: ?boss=icebreaker&film=1 (or stormcrow) goes straight to the film after it */
-    if (import.meta.env.DEV && b.phase === 'fight' && b.t > 2 && !b.mid && (b.kind === 'icebreaker' || b.kind === 'stormcrow') && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film')) return beaten(b);
+    if (import.meta.env.DEV && b.phase === 'fight' && b.t > 2 && !b.mid && (b.kind === 'icebreaker' || b.kind === 'stormcrow' || b.kind === 'nightfall' || b.kind === 'leviathan' || (b.kind === 'kraken' && location.search.includes('film=sink'))) && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film')) return beaten(b);
     if (b.phase === 'fight' && b.kind === 'whiteout') whiteAim(b, dt);
     if (b.kind === 'hivequeen') {
       queenThrow(b);
@@ -1394,6 +1399,12 @@ export function bossStep(dt: number, rdt: number) {
     if (b.kind === 'icebreaker' && b.dieT < 1.4 && G.af && !G.dfOnly) return startIceFilm(won);
     b.nextBoom -= rdt;
     const sinking = founders(b);
+    /* (the Leviathan, in the story: a carrier takes the key off its deck as it goes) */
+    if (sinking && b.dieT < SINKS - 1 && G.af && !G.dfOnly && !G.endless && isOcean(G.sector))
+      return startSnatchFilm((t) => {
+        b.dieT = Math.max(0.05, SINKS - t);
+        founder(b);
+      }, won);
     if (sinking) founder(b);
     if (b.kind !== 'bastion') b.open = Math.min(1, b.open + rdt * 3);
     if (b.nextBoom <= 0 && b.dieT > (sinking ? 3.4 : 0.3) && b.core.sx != null) {
@@ -1559,7 +1570,7 @@ export function bossHit(o: Target) {
 const SINKS = 6.5,
   founders = (b: Boss) => b.kind === 'leviathan' && levLake(b);
 function founder(b: Boss) {
-  const t = SINKS - b.dieT,
+  const t = Math.max(0, SINKS - b.dieT),
     k = ease(Math.min(1, t / (SINKS - 0.7))),
     was = b.sunk ?? 0;
   b.sunk = t;
@@ -1589,6 +1600,7 @@ function beaten(b: Boss) {
   G.bul = [];
   if (b.kind === 'warmachine') radio('base', 'It got a signal out. Straight up.', 'Nightfall is charging again. You’ll have to go up there and finish it.');
   if (b.kind === 'stormcrow' && !b.mid) radio('base', 'It was a distraction! A carrier’s hit the base. They’ve got the firing key!', 'If that reaches their hive and comes back armed, Nightfall can burn any city back home.');
+  if (b.kind === 'widow' && telling(9)) radio('base', 'That wasn’t it dying. That was a signal.', 'And something huge, out in deep space, just answered.', 'story');
   if (b.kind === 'icebreaker') radio('copilot', 'It’s going through the ice! It’s all going!', 'Hold on! We’re going down with it!');
   if (b.kind === 'whiteout') radio('copilot', 'It’s gone. And look up there! Stars!', 'That’s the way out, and the carrier’s already through it. Go!');
   if (b.kind === 'hivequeen') radio('copilot', 'She’s down! Now get us off this planet!', 'The key’s already back home. It’s a long way, so let’s move!');

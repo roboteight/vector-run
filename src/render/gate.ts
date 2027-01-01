@@ -1,6 +1,7 @@
 /* Drawing the forcefield gates (game/gate.ts) into the landscape's paint queue, so the VR view draws them too:
    the pane's outline and hexagonal lattice, shimmering and flickering more as it weakens, its white cracks, the
    two generators with arcs of force into the pane's edges, and after it breaks, its glass flying apart. */
+import { RING_SEE } from '../level/gate';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
@@ -8,6 +9,7 @@ import { G } from '../state';
 import type { Gate, GatePylon, V3 } from '../types';
 import { GATE_COL, PYL_COL } from '../game/gate';
 import { C, cs, toScr } from './camera';
+import { Solid } from './solid';
 import { queue, type Line } from './world';
 
 /** a regular octahedron's corners and edges, for the generators */
@@ -34,7 +36,7 @@ function pylon(g: Gate, y: GatePylon, P: (u: number, v: number, dz?: number) => 
     dim: Line[] = [],
     ln = (to: Line[], a: V3, b: V3, k = 1) => to.push([a, b, k]);
   /* an open-range generator stands on a lattice tower */
-  if (g.open) {
+  if (g.open && !g.ring) {
     const u0 = y.u - 0.9,
       u1 = y.u + 0.9;
     ln(dim, P(u0, g.bot), P(u0, g.top + 2));
@@ -54,7 +56,7 @@ function pylon(g: Gate, y: GatePylon, P: (u: number, v: number, dz?: number) => 
     return { lines: [] as Line[], dim, nodes: y.down < 1.5 && Math.random() < 0.5 ? [P(y.u, y.v - 1)] : [] };
   }
   /* a spinning generator, flashing when hit */
-  const s = 1.5,
+  const s = g.ring ? 2.7 : 1.5,
     a = t * 1.6 * y.side;
   for (let i = 0; i < OCT_E.length; i += 2) {
     const p = OCT[OCT_E[i]],
@@ -63,7 +65,20 @@ function pylon(g: Gate, y: GatePylon, P: (u: number, v: number, dz?: number) => 
     ln(lines, w(p), w(q));
   }
   /* arcs of force from it into the pane's edge, flickering */
-  if (!g.gone) {
+  if (!g.gone && g.ring)
+    for (const d of [-1, 1]) {
+      /* (round the rim, either way, to the field's edge) */
+      const a0 = Math.atan2(y.v, y.u);
+      let prev = P(y.u, y.v);
+      for (let i = 1; i <= 5; i++) {
+        const b = a0 + d * i * 0.09,
+          r = g.hw + (Math.random() - 0.5) * 1.6,
+          nq = P(Math.cos(b) * r, Math.sin(b) * r);
+        ln(lines, prev, nq, 0.8);
+        prev = nq;
+      }
+    }
+  else if (!g.gone) {
     const edge = y.side * g.hw;
     for (let k = 0; k < 2; k++) {
       let prev = P(y.u, y.v);
@@ -89,7 +104,7 @@ export function queueGates() {
     g.sx = null;
     for (const y of g.pyl) y.sx = null;
     const dz = g.z - C.z;
-    if (dz < -6 || dz > FAR) continue;
+    if (dz < -6 || dz > (g.ring ? RING_SEE : FAR)) continue;
     if (g.broke != null && !g.shards?.length) continue;
     const cx = X(g.z),
       cy = Y(g.z),
@@ -99,7 +114,10 @@ export function queueGates() {
       const p = pylon(g, y, P, t);
       queue({ dz: dz - 0.5, quads: [], lines: p.lines, nodes: p.nodes, col: y.hit > 0 ? HIT : PYL_COL });
       if (p.dim.length) queue({ dz: dz + 0.5, quads: [], lines: p.dim, nodes: [], col: '#8a6a52' });
-      if (!y.gone) onScreen(y, P(y.u, y.v), 2.2, -1.5);
+      if (!y.gone) {
+        onScreen(y, P(y.u, y.v), g.ring ? 4.2 : 2.2, -1.5);
+        if (g.ring) y.sr = Math.max(17, y.sr!);
+      }
     }
     if (g.broke != null) {
       /* flying glass, fading */
@@ -149,4 +167,31 @@ export function queueGates() {
       onScreen(g, P(0, mid), Math.hypot(g.hw, (g.top - g.bot) / 2) * 0.92);
     }
   }
+}
+
+/** the ring itself, a heavy hull with ribs, a cradle for each generator and lamps between them; it stays when its field has gone. Drawn in two
+    halves, so what's behind it and in front of it both sit right */
+export function ringHull(g: Gate) {
+  const x = X(g.z),
+    y = Y(g.z),
+    N = 30,
+    m = new Solid((p) => [x + p[0], y + p[1], g.z + p[2]]),
+    at = (i: number, r: number, z: number): V3 => [Math.cos((i / N) * 6.2832) * r, Math.sin((i / N) * 6.2832) * r, z],
+    R0 = g.hw + 0.4,
+    R1 = g.hw + 4.6;
+  for (let i = 0; i < N; i++) {
+    /* (0.25 and so on: the generators sit at the top and two thirds of the way down each side) */
+    const cradle = [7, 8, 17, 18, 27, 28].includes(i) || [7.5, 17.5, 27.5].some((c) => Math.abs(i + 0.5 - c) < 1),
+      r1 = R1 + (cradle ? 1.8 : 0),
+      col = cradle ? '#ff3358' : i % 2 ? '#a95cff' : '#a9a2c4',
+      mid = at(i + 0.5, (R0 + r1) / 2, 0),
+      ds = { dark: 0.12, lit: 0.44 };
+    m.face([at(i, R0, -1.6), at(i + 1, R0, -1.6), at(i + 1, r1, -1.1), at(i, r1, -1.1)], mid, col, { ...ds, det: (q) => [[q(0.12, 0.25), q(0.88, 0.25), q(0.88, 0.75), q(0.12, 0.75), q(0.12, 0.25)]] });
+    m.face([at(i, R0, -1.6), at(i + 1, R0, -1.6), at(i + 1, R0, 1.6), at(i, R0, 1.6)], mid, col, ds);
+    m.face([at(i, r1, -1.1), at(i + 1, r1, -1.1), at(i + 1, r1, 1.1), at(i, r1, 1.1)], mid, col, ds);
+    if (i % 5 === 2 && !cradle) m.glow(at(i + 0.5, R1 - 1.6, -1.7), 0.7, g.gone ? '#8a6a52' : '#ffb13d', 0.8);
+  }
+  /* its generators, alight from as far off as you can shoot them */
+  if (!g.gone) for (const q of g.pyl) if (!q.gone) m.glow([q.u, q.v, -3], 3.4 + (S.calm ? 0 : 0.5 * Math.sin(performance.now() / 160)), q.hit > 0 ? HIT : PYL_COL, 1), m.tube([q.u, q.v, -2.6], [q.u, q.v, 1], 2.2, 1.2, 6, q.hit > 0 ? HIT : PYL_COL, { dark: 0.3, lit: 0.6, bias: 3 });
+  m.paint();
 }

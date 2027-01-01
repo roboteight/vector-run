@@ -16,13 +16,14 @@
 <header class="band">
 <h1><a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a></h1>
 <p class="hd"><button type="button" id="tr-top" class="how" hidden>Trophies</button> <a class="how" href="/instructions" target="_blank" rel="noopener">How to play<span class="vh"> (opens in a new tab)</span></a></p>
-<button type="button" id="vr-top" aria-label="VR headset" title="VR headset"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M7 11c1-7 17-7 18 0"/><path d="M5 11h22a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-5.5l-3.2-4.2a2.9 2.9 0 0 0-4.6 0L10.500 25H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 11z"/><path d="M8 16h5M19 16h5"/></svg></button>
+<button type="button" class="key key--hud" id="vr-top" aria-label="VR headset" data-tooltip="VR headset"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M7 11c1-7 17-7 18 0"/><path d="M5 11h22a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-5.5l-3.2-4.2a2.9 2.9 0 0 0-4.6 0L10.500 25H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 11z"/><path d="M8 16h5M19 16h5"/></svg></button>
+<div class="menu" id="me" hidden></div>
 <p id="vr-note" role="status"></p>
 </header>
-<div id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="reload">Reload now</button><button type="button" class="later">Later</button></div>
-<dialog id="news" data-release="2026-12v" aria-labelledby="news-t">
+<div class="alert" id="update" role="region" aria-label="Update" hidden><p>A new version of Vector Run is ready.</p><button type="button" class="key key--cyan reload">Reload now</button><button type="button" class="key key--cyan later">Later</button></div>
+<dialog class="sheet" id="news" data-release="2026-12w" aria-labelledby="news-t">
  <div class="news-in">
-  <button type="button" class="news-x" aria-label="Close what's new">✕</button>
+  <button type="button" class="key key--cyan key--sq news-x" aria-label="Close what's new">✕</button>
   <h2 id="news-t" tabindex="-1" autofocus>What's new</h2>
   <p class="news-beta"><strong>Vector Run is in beta, and not everything here has been tested yet.</strong> This is a big update for game testers, with features shipped before they're finished. Some may not work correctly. VR has had the least testing, so expect rough edges there, and things that change.</p>
   <h3>Phones and tablets</h3>
@@ -36,7 +37,8 @@
    <li><b>Install it and play offline:</b> once it's on your home screen or desktop, the 3D cannons and every voice are saved too. For the music, tick Download the music for offline play in Options (~80MB). VR needs a connection.</li>
    <li><b>Aim assist</b> starts on for phones and tablets. You can turn it off in Options.</li>
  <li><b>Voices:</b> your craft’s computer, your copilot, Base and the Guard squadron now talk to you over the headset. How-to tips are read out once: Reset announcements, in Options, brings them back. There you can also turn off the people or the computer, or set the computer to Polite, for only the important warnings, each once a level.</li>
- <li><b>Auto-roll</b> is a new option: your craft barrel rolls for you whenever the game tells you to. It starts off.</li>
+<!--acct--> <li><b>Log in:</b> use your Google account, if you like, to save your progress and carry on from any device. You never need it to play. Your icon, top right, has a menu of its own: trophies, Level select, options, and Log in or Log out.</li>
+<!--no-acct--><!--/acct--> <li><b>Auto-roll</b> is a new option: your craft barrel rolls for you whenever the game tells you to. It starts off.</li>
   </ul>
   <h3>Three bosses rebuilt</h3>
   <ul>
@@ -47,10 +49,15 @@
   </ul>
   <h3>Better machines</h3>
   <ul>
+   <li><b>The enemy aircraft carrier</b> now fights, in sector 16: eight guns, real Rooks, Raiders and Screamers on its deck, and a destroyer, a corvette and two gunboats beside it. You have to sink it to go on: fly free round it, or stay and circle it, as with a boss.</li>
+   <li><b>The Leviathan’s thrown turbines</b> are now the very ones on its sides, and you can shoot them down from the moment they come off. Auto-fire goes for them too.</li>
+   <li><b>Seven new trophies:</b> for the asteroid flights, the trench, the Matriarch’s eggs, the War Machine’s signal and a whole story without a retry. Sector 16 has a new goal: sink all four of the aircraft carrier’s escort ships.</li>
+   <li><b>Big asteroids</b> are much tougher. Steer round them, or spend the ammo.</li>
+   <li><b>Music:</b> Beyond the Final Level now plays for the last sectors, and every other song gets two.</li>
    <li><b>The Buzz Hound:</b> the robot dog has a new name, and now it trots like one.</li>
    <li><b>The Whiteout</b> throws its weight from foot to foot as it walks and <b>the Kraken</b> has longer arms.</li>
    <li><b>Bestiary:</b> every model faces you, turns the same way and has the same controls. Lists are in A to Z order.</li>
-   <li><b>Menus:</b> buttons light up under the pointer.</li>
+   <li><b>Menus:</b> buttons light up under the pointer, and the options have proper switches and sliders.</li>
   </ul>
   <h3>Story mode and Level select</h3>
   <ul>
@@ -100,8 +107,19 @@
   </ul>
   <h3>Flights between worlds</h3>
   <ul>
-   <li><b>Four short space flights:</b> after sectors 10, 11 and 13 you chase the carrier through wreckage and an asteroid belt to the next world, and after sector 14 you fly home. No boss; steer round the rocks or shoot them. Every asteroid can be blown apart, big ones too.</li>
+   <li><b>Four short space flights:</b> after sectors 10, 11 and 13 you chase the carrier through wreckage and an asteroid belt to the next world, and after sector 14 you fly home. No boss. Great asteroids come straight at you: go left, right, up or down, whichever way the arrow shows. A big one takes far more shots than it’s worth unless your cannons are strong, so steer round it. Smaller ones break easily, and the ones glowing gold hold ammo or a power-up.</li>
+   <li><b>Ring gates:</b> the enemy leaves shielded rings on these flights. Shoot out the three generators round the rim, crack the field, or set off a Nova. Fly into one that's still up and it costs you a shield.</li>
    <li><b>Leaving each world:</b> watch your craft climb away, the world fall behind you, and the next one come into view.</li>
+   <li><b>The story, from the start:</b> meet the Chitinids, who have turned our own machines against us, and find out what they’re looking for. New radio calls in sectors 1 to 14, all of them voiced.</li>
+   <li><b>One of ours is missing:</b> listen for it in sector 8, and keep your eyes open on the way out of the Ark.</li>
+   <li><b>Carriers you have to fight:</b> every enemy carrier is a fight now, one to a sector. Fly free, or stay and circle it. Some carry a swarm of Screamers, some are covered in guns, and some run for their portal. Sectors 3, 5 and 8 have new goals to match.</li>
+   <li><b>A train you can’t stop:</b> the one in sector 8 is hauling something huge, and its escort will do anything to keep you off it. Fight them while it gets away, and take a good look at what’s on board.</li>
+   <li><b>Choosing how to fight:</b> you can’t pick by accident any more. To fly free by aiming, lower your aim first, then aim up and hold.</li>
+   <li><b>Strikes need open sky:</b> the satellite and the airstrike work over open land and water, on any world. Not in tunnels, caves or ships, and not out in space.</li>
+   <li><b>Clouds with depth:</b> you climb up through them as you leave home.</li>
+   <li><b>The ending:</b> you can pause it now, and once you’ve won, Replay credits is on every menu.</li>
+   <li><b>The Matriarch:</b> you can see her waiting from far down the hall.</li>
+   <li><b>Where the key went:</b> two new scenes follow it, one after the Kraken and one after the Leviathan. In sector 17, Nightfall fires ranging shots at you as you fly, so lean clear of the gold rings.</li>
    <li><b>The key thief:</b> the carrier with the firing key has a shape of its own now, long, hooked and acid green, so you’ll never take it for one that brings a dogfight.</li>
    <li><b>Faster game speeds:</b> 125%, 150% and 200%, with four new trophies for them.</li>
    <li><b>Storm Crow:</b> it dives in on you before its last fight.</li>
@@ -160,21 +178,22 @@
    <li><b>Sectors 9 and 10:</b> Juggernaut at Zenith. Bosses: Terminal Velocity Run.</li>
    <li><b>Sectors 11 and 12:</b> Iron Wing Ascent. Bosses: Against the Iron Wall.</li>
    <li><b>Sectors 13 and 14:</b> Last Coin Standing. Bosses: Hard Lock On.</li>
-   <li><b>Sectors 15 to 17:</b> Beyond the Final Level. Bosses: Overclocked Steel.</li>
-   <li><b>Sectors 18 and 19:</b> Mothership Breach. Bosses: The Final Health Bar.</li>
+   <li><b>Sectors 15 and 16:</b> Mothership Breach. Bosses: The Final Health Bar.</li>
+   <li><b>Sectors 17 to 19:</b> Beyond the Final Level. Bosses: Overclocked Steel.</li>
    <li><b>Dogfights:</b> Banking Toward the Sun.</li>
-   <li><b>The ending:</b> Beyond the Final Level returns.</li>
+   <li><b>The ending:</b> Beyond the Final Level plays on.</li>
   </ul>
   <h3>New in the game</h3>
   <ul>
    <li><b>The story goes on, in orbit:</b> beat the War Machine and there are two more sectors. Climb out of the air to destroy Nightfall, the satellite, with the whole world below you.</li>
-   <li><b>Inside the mothership:</b> then fly in through the bow of the Ark Citadel, past its docking bays, reactor coils and engine works, to the Matriarch. Beat her and get out before it blows.</li>
+   <li><b>The trench run:</b> beat Nightfall and the mothership turns its back on you. Fly a trench the length of it, past wall guns, fighters and its command tower, then swing round the bow and in through its mouth.</li>
+   <li><b>Inside the mothership:</b> then fly in through the bow of the Ark Citadel, past its docking bays, reactor coils and engine works, to the Matriarch. The Chitin crew it: they jump and spit at you from the decks and drop on you in the shafts. Beat her and get out before it blows, past the hundreds of eggs she’s laid in the back of the ship. Shoot them and they burst.</li>
    <li><b>Trophies in one click:</b> see yours any time from the top of the game page. If you're flying, the game pauses and carries on when you close them.</li>
-   <li><b>Better guns for the last two sectors:</b> base refits you with the Mk III on the way in, and again if you restart there.</li>
+   <li><b>Better guns when you leave home:</b> base refits you with the Mk III as you first head into space, and again for the last two sectors.</li>
    <li><b>Your craft drifts where you aim</b> on the rail, up to three metres (less in a headset). Use it to slip past shots.</li>
    <li><b>Gun posts launch missiles,</b> the low ones too. Vehicles now drive round walls and rubble, not through them.</li>
-   <li><b>An ending:</b> beat all nineteen bosses and you fly home with your squadron, seen from outside for the first time, under fireworks, as the credits roll. Skip it whenever you like. The harder Prime and Omega rounds are away while we get the difficulty right.</li>
-   <li><b>The open ocean:</b> sector 16 heads out to sea, with an enemy fleet, two floating fortresses, fighters overhead and a great bridge to fly under.</li>
+   <li><b>An ending:</b> beat all nineteen bosses and you fly home with your squadron, seen from outside for the first time, under fireworks, as the credits roll. Skip it whenever you like, or watch it again with Replay credits, on every menu once you’ve won. The harder Prime and Omega rounds are away while we get the difficulty right.</li>
+   <li><b>The open ocean:</b> sector 16 heads out to sea, with an enemy fleet, two floating fortresses, an aircraft carrier to sink, fighters overhead and a great bridge to fly under.</li>
    <li><b>Livelier water:</b> bigger, faster waves, and pieces of a broken eel now float.</li>
    <li><b>The Kraken comes later:</b> it now waits in sector 15, just before the Leviathan. You’ll see its shadow under the water on the way, and what it does to some boats. When you reach it, a satellite’s beam is already shining down on it. </li>
    <li><b>The Widow comes later, and hits harder:</b> it now guards sector 9. Near the end you'll see it far ahead, tall as a tower, walking in to meet you. The fight starts from where it stops.</li>
@@ -252,13 +271,14 @@
    <li><b>Smoother way into hidden paths:</b> you bank over to the cracked wall, smash through it and carry the turn on into the tunnel.</li>
    <li><b>Tougher trains:</b> you can't reach the engine until every car's weapons are destroyed. Then it has to lose its own guns before you can hit its reactor, which takes far more damage. Trains fire more often, too.</li>
    <li><b>Tougher enemies:</b> flying enemies now take more hits as the sectors go on, and ground vehicles toughen up faster.</li>
-   <li><b>Novas collect power-ups:</b> a Nova now picks up every power-up in view, as the nuke does.</li>
+   <li><b>Novas collect power-ups:</b> a Nova now picks up every power-up in view, as the nuke does, and breaks any forcefield in view.</li>
    <li><b>Fixed:</b> power lines in the cities no longer hang in mid-air.</li>
    <li><b>Cross into the next valley:</b> in some crevasses the walls drop to a low ridge. Aim left or right to cross over it, or stay where you are.</li>
    <li><b>Five new bosses:</b> the Maw is now an armoured attack helicopter, and the Widow a giant walking spider you can fly under. Break four of its legs, bottom joint first, to bring it down. Then watch out: missile turrets rise from its back, and it pounces. The Reaper is a hovering war harvester that slashes with scythes and charges you. The Hydra is a flying carrier with three snaking heads, and each one you destroy splits into two drones. The Kraken is a mechanical octopus that grabs you and drags you toward its beak: roll clear, or shoot its arms to break free.</li>
    <li><b>Every boss has a title:</b> it's shown with its name when it appears, such as Kraken, The Terror of the Deep.</li>
    <li><b>Bolder bosses:</b> enemy planes keep attacking until the boss is destroyed, and the Maw charges you (barrel roll to dodge it), breaks off now and then and comes back with a new squadron.</li>
    <li><b>Rockslides:</b> lean the other way when boulders come down, or blast them apart.</li>
+   <li><b>Nightfall’s ranging shots:</b> in sector 17 a gold ring marks where the next one will hit. Lean the other way, or barrel roll.</li>
    <li><b>Enemies can lose their nerve:</b> damaged ones may turn and run, often in the early sectors and hardly ever by the last. Shoot them before they get away.</li>
    <li><b>Trains switch sides more:</b> your track crosses over a long one two or three times, and you won't know when.</li>
    <li><b>Letter shortcuts</b> can be turned off in Options, and Space now presses whichever button is selected.</li>
@@ -294,7 +314,7 @@
    <li><b>Ground units:</b> gun jeeps, troop carriers, light and heavy tanks, and Buzz Hounds.</li>
    <li><b>Better paced sectors:</b> steadier lengths, more variety and checkpoints closer together.</li>
   </ul>
-  <button type="button" class="news-ok">Got it</button>
+  <button type="button" class="key key--accent news-ok">Got it</button>
  </div>
 </dialog>
 <main>
@@ -303,33 +323,34 @@
   <canvas id="cv" role="img" aria-label="First-person view from a strike craft's cockpit down a glowing red wireframe tunnel, with spiky neon enemies ahead and two cyan twin-barrel cannons at the bottom"></canvas>
   <p id="fin-t" aria-hidden="true" hidden>Victory</p>
   <div id="fin-c" aria-hidden="true" hidden><p class="as"></p><p class="who"></p><p class="more"></p></div>
-  <button type="button" id="fin-skip" hidden>Skip</button>
+  <button type="button" class="key key--hud" id="fin-pause" hidden>Pause</button>
+  <button type="button" class="key key--hud" id="fin-skip" hidden>Skip</button>
   <div id="hud" hidden>
    <span id="h-sector">Sector 1</span>
    <span><span id="h-score">0</span> <span id="h-combo"></span></span>
    <span id="h-pw"></span>
    <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <progress id="h-chg" max="14" value="0" aria-label="Cannon charge"></progress></span>
    <span class="shbox"><span class="vh" id="h-shield-t">Shield 5 of 5</span><span id="h-shield-n" aria-hidden="true">Shield 5/5</span> <span class="pips" id="h-shield" aria-hidden="true"></span></span>
-   <div class="btns l"><button type="button" id="dodge">Dodge</button><button type="button" id="defl" aria-pressed="false">Deflector</button><button type="button" id="boost" title="Tap to boost, hold to brake (T)" hidden>Boost</button><button type="button" id="sat">Satellite ×1</button><button type="button" id="air" disabled>Airstrike ×0</button></div>
-   <button type="button" id="gear" aria-label="Options" title="Options (pauses the game)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button>
+   <div class="btns l"><button type="button" class="key key--hud" id="dodge">Dodge</button><button type="button" class="key key--hud" id="defl" aria-pressed="false">Deflector</button><button type="button" class="key key--hud" id="boost" data-tooltip="Tap to boost, hold to brake (T)" hidden>Boost</button><button type="button" class="key key--hud" id="sat">Satellite ×1</button><button type="button" class="key key--hud" id="air" disabled>Airstrike ×0</button></div>
+   <button type="button" class="key key--hud" id="gear" aria-label="Options" data-tooltip="Options (pauses the game)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button>
    <button type="button" id="roll-l" class="roll-side" aria-label="Barrel roll left" title="Barrel roll left (Z)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
    <button type="button" id="roll-r" class="roll-side" aria-label="Barrel roll right" title="Barrel roll right (X)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
    <div id="pad" role="group" aria-label="Aim"><i class="nub" aria-hidden="true"></i><button type="button" id="pad-u" aria-label="Aim up"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-r" aria-label="Aim right"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-d" aria-label="Aim down"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button><button type="button" id="pad-l" aria-label="Aim left"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 6 20 17H4z"/></svg></button></div>
-   <button type="button" id="fire">Fire</button>
-   <div class="btns r"><button type="button" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" id="spec" disabled>Special ×0</button><button type="button" id="bomb" disabled>Nova ×0</button></div>
+   <button type="button" class="key key--hud" id="fire">Fire</button>
+   <div class="btns r"><button type="button" class="key key--hud" id="spsw" aria-label="Switch special weapon" disabled>Swap</button><button type="button" class="key key--hud" id="spec" disabled>Special ×0</button><button type="button" class="key key--hud" id="bomb" disabled>Nova ×0</button></div>
    <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <progress id="h-boss" max="1" value="1" aria-label="Bastion health"></progress></div>
    <div id="h-rev" role="group" aria-label="Pick a special weapon" hidden></div>
    <div id="h-trophy" aria-hidden="true" hidden></div>
    <div id="h-left"><div id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
    <div id="h-roll" aria-hidden="true" hidden></div>
    <div id="h-clear" aria-hidden="true" hidden><b>All clear</b><small>Returning to the rail</small></div>
-   <div id="h-dfo" role="group" aria-labelledby="h-dfo-t" hidden><p id="h-dfo-t">Enemy squadron</p><button type="button" id="dfo-join"><span class="arr" aria-hidden="true">▲</span> <span id="dfo-j">Join Dog Fight</span> <span class="beta" id="dfo-b">Beta</span></button><button type="button" id="dfo-stay">Stay on Rail</button><p class="hint" id="dfo-h" aria-hidden="true">or aim up and hold to join</p></div>
-   <div id="h-fol" hidden><span id="fol-s" aria-hidden="true">Locking on…</span><button type="button" id="fol-b" hidden>Press H to follow</button></div><div id="h-turn-l" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-turn-r" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-edge-l" class="h-edge" aria-hidden="true"></div><div id="h-edge-r" class="h-edge" aria-hidden="true"></div>
+   <div id="h-dfo" role="group" aria-labelledby="h-dfo-t" hidden><p id="h-dfo-t">Enemy squadron</p><button type="button" class="key key--hud" id="dfo-join"><span class="arr" aria-hidden="true">▲</span> <span id="dfo-j">Join Dog Fight</span> <span class="beta" id="dfo-b">Beta</span></button><button type="button" class="key key--hud" id="dfo-stay">Stay on Rail</button><p class="hint" id="dfo-h" aria-hidden="true">or aim up and hold to join</p></div>
+   <div id="h-fol" hidden><span id="fol-s" aria-hidden="true">Locking on…</span><button type="button" class="key key--hud" id="fol-b" hidden>Press H to follow</button></div><div id="h-turn-l" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-turn-r" class="h-turn" aria-hidden="true" hidden><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M25 8 12 20 25 32"/><path d="M33 8 20 20 33 32"/></svg><span></span></div><div id="h-edge-l" class="h-edge" aria-hidden="true"></div><div id="h-edge-r" class="h-edge" aria-hidden="true"></div>
    <p id="h-hint" aria-hidden="true" hidden></p>
    <progress id="h-prog" max="100" value="0" aria-label="Sector progress"></progress>
   </div>
   <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mt" aria-describedby="mp">
-   <div class="card"><button type="button" id="mx" aria-label="Close" hidden>✕</button><h2 id="mt" class="logo">Vector Run</h2><p id="mp">Loading the track…</p><div id="ml"></div><div id="mb"></div></div>
+   <div class="card"><button type="button" class="key key--sq key--accent" id="mx" aria-label="Close" hidden>✕</button><h2 id="mt" class="logo">Vector Run</h2><p id="mp">Loading the track…</p><div id="ml"></div><div id="mb"></div></div>
   </div>
   <noscript><p class="nojs">Vector Run is drawn live on a canvas and needs JavaScript to run. <a href="/instructions">Read how it plays</a>.</p></noscript>
  </div>
@@ -338,61 +359,61 @@
 <!-- (the page itself never scrolls: the full instructions are at /instructions, this copy is for the guide in the game's menu, and the options open there too) -->
   <p id="how-sum" class="vh">Aim with arrow keys or W A S D, fire with Space, dodge with Shift or K, barrel roll left with Z or right with X (the craft swoops out that way and back), aim up to climb over buildings, aim up or down to pass a low bridge, deflector shield on and off with E, special weapon with F, switch special with Q, nova bomb with B, satellite strike with V, boss airstrike with C, in a dogfight fly with the mouse or W A S D, press H to follow a plane you’ve locked on to, tap T to boost or hold it to brake, pause with Escape, full screen on and off with G.</p>
 <div hidden>
- <form class="panel" id="opts">
+ <form id="opts">
   <h2>Options</h2>
   <fieldset>
    <legend>Applied straight away and remembered in this browser.</legend>
-   <label class="o-beta" for="o-help" hidden>Test help (beta) <select id="o-help" aria-describedby="o-help-n"><option value="full">Can't die, every weapon, easier aiming</option><option value="life">Can't die</option><option value="off">Off</option></select></label>
+   <div class="o-sel o-beta" hidden><label for="o-help">Test help (beta)</label> <span class="select"><select class="input" id="o-help" aria-describedby="o-help-n"><option value="full">Can't die, every weapon, easier aiming</option><option value="life">Can't die</option><option value="off">Off</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note o-beta" id="o-help-n" hidden>For our testers, so you can see all of the game. Runs with it on don't earn trophies or best scores.</p>
-   <label for="o-speed">Game speed <select id="o-speed"><option value="2">200%</option><option value="1.5">150%</option><option value="1.25">125%</option><option value="1" selected>100%</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select></label>
-   <label><input type="checkbox" id="o-assist"> Aim assist: larger hit zones</label>
-   <label><input type="checkbox" id="o-auto"> Auto-fire when the reticle is on an enemy</label>
-   <label><input type="checkbox" id="o-autoPu"> Auto-fire when the reticle is on a power-up</label>
-   <label><input type="checkbox" id="o-autoRoll"> Auto-roll: your craft barrel rolls for you whenever the game tells you to. Ordinary shots are still yours to dodge</label>
-   <label><input type="checkbox" id="o-letters"> Letter shortcuts: turn off if speech input or stray keys set things off. The arrows, Space, Shift and Escape still work, and everything else has a button</label>
-   <label><input type="checkbox" id="o-heat"> Cannons overheat: fired for forty-five seconds without a break, they lock for two</label>
-   <label><input type="checkbox" id="o-calm"> Reduce motion: no banking or screen shake</label>
-   <label for="o-rolls">Barrel rolls <select id="o-rolls" aria-describedby="o-rolls-n"><option value="true">True barrel rolls</option><option value="sim">Simulated barrel rolls</option></select></label>
+   <div class="o-sel"><label for="o-speed">Game speed</label> <span class="select"><select class="input" id="o-speed"><option value="2">200%</option><option value="1.5">150%</option><option value="1.25">125%</option><option value="1" selected>100%</option><option value="0.85">85%</option><option value="0.7">70%</option><option value="0.55">55%</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-assist"><span class="key"></span></span><span class="check__text">Aim assist: larger hit zones</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-auto"><span class="key"></span></span><span class="check__text">Auto-fire when the reticle is on an enemy</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-autoPu"><span class="key"></span></span><span class="check__text">Auto-fire when the reticle is on a power-up</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-autoRoll"><span class="key"></span></span><span class="check__text">Auto-roll: your craft barrel rolls for you whenever the game tells you to. Ordinary shots are still yours to dodge</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-letters"><span class="key"></span></span><span class="check__text">Letter shortcuts: turn off if speech input or stray keys set things off. The arrows, Space, Shift and Escape still work, and everything else has a button</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-heat"><span class="key"></span></span><span class="check__text">Cannons overheat: fired for forty-five seconds without a break, they lock for two</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-calm"><span class="key"></span></span><span class="check__text">Reduce motion: no banking or screen shake</span></label>
+   <div class="o-sel"><label for="o-rolls">Barrel rolls</label> <span class="select"><select class="input" id="o-rolls" aria-describedby="o-rolls-n"><option value="true">True barrel rolls</option><option value="sim">Simulated barrel rolls</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note" id="o-rolls-n">True: your whole view turns right round. Simulated: your view stays level while you swoop out to the side, and in VR your guns spin instead. Choose Simulated if spinning makes you feel unwell; Reduce motion always keeps the view level.</p>
-   <label><input type="checkbox" id="o-rollFlash"> Flash the barrel roll button to press when enemy fire is about to hit you</label>
-   <label><input type="checkbox" id="o-dogfight"> Dogfights: enemy carriers come through portals and offer a fight off the rail in open sky</label>
-   <label for="o-fly">Dogfight flying <select id="o-fly" aria-describedby="o-fly-n"><option value="free">Free flight</option><option value="auto">Auto-follow</option></select></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-rollFlash"><span class="key"></span></span><span class="check__text">Flash the barrel roll button to press when enemy fire is about to hit you</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-dogfight"><span class="key"></span></span><span class="check__text">Ask before dogfights: choose to fly free or stay and circle when an enemy carrier comes. Off, you always stay and circle</span></label>
+   <div class="o-sel"><label for="o-fly">Dogfight flying</label> <span class="select"><select class="input" id="o-fly" aria-describedby="o-fly-n"><option value="free">Free flight</option><option value="auto">Auto-follow</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note" id="o-fly-n">Free flight: you steer the whole time. Auto-follow: your craft goes after a fighter and stays on it until it's down, then the carrier's guns when no fighters are left, and you just aim.</p>
-   <label for="o-steer">Free flight controls <select id="o-steer" aria-describedby="o-steer-n"><option value="mouse">Mouse or W A S D</option><option value="keys">W A S D, mouse only aims</option></select></label>
+   <div class="o-sel"><label for="o-steer">Free flight controls</label> <span class="select"><select class="input" id="o-steer" aria-describedby="o-steer-n"><option value="mouse">Mouse or W A S D</option><option value="keys">W A S D, mouse only aims</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note" id="o-steer-n">For a keyboard and mouse. With “Mouse or W A S D” you fly where you aim: the further from the middle, the harder you turn, but never while the mouse is over a button. The arrow keys also aim. On a touch screen, or with letter shortcuts off, your aim always steers.</p>
-   <label><input type="checkbox" id="o-vig"> VR comfort: darken the edges of your view while it turns in a dogfight</label>
-   <label><input type="checkbox" id="o-radar"> Radar: enemies, squadrons on their way and how far off they are</label>
-   <label><input type="checkbox" id="o-meters"> Power meters: how much strength is left in fighters, ground vehicles, big guns, carriers and bosses</label>
-   <label><input type="checkbox" id="o-range"> Distance to target: a small number by the reticle, for the one thing you’re aiming at</label>
-   <label><input type="checkbox" id="o-marks"> Bright target markers: keep the corner brackets on every target solid, not only the ones near your aim</label>
-   <label><input type="checkbox" id="o-edgeGlow"> Glow the edge of the screen that incoming fire will hit (yellow, turning red as it closes in)</label>
-   <label for="o-pic">Picture <select id="o-pic" aria-describedby="o-pic-n"><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="smooth">Smoothest</option></select></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-vig"><span class="key"></span></span><span class="check__text">VR comfort: darken the edges of your view while it turns in a dogfight</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-radar"><span class="key"></span></span><span class="check__text">Radar: enemies, squadrons on their way and how far off they are</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-meters"><span class="key"></span></span><span class="check__text">Power meters: how much strength is left in fighters, ground vehicles, big guns, carriers and bosses</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-range"><span class="key"></span></span><span class="check__text">Distance to target: a small number by the reticle, for the one thing you’re aiming at</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-marks"><span class="key"></span></span><span class="check__text">Bright target markers: keep the corner brackets on every target solid, not only the ones near your aim</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-edgeGlow"><span class="key"></span></span><span class="check__text">Glow the edge of the screen that incoming fire will hit (yellow, turning red as it closes in)</span></label>
+   <div class="o-sel"><label for="o-pic">Picture</label> <span class="select"><select class="input" id="o-pic" aria-describedby="o-pic-n"><option value="auto">Automatic</option><option value="sharp">Sharpest</option><option value="smooth">Smoothest</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note" id="o-pic-n">Automatic: if your device can't keep up, the picture gets a little softer so the game stays smooth.</p>
-   <label><input type="checkbox" id="o-wide"> Phones and tablets: full screen and sideways when you play. Turn it off if you need to hold yours upright</label>
-   <label><input type="checkbox" id="o-buzz"> Vibration: your phone or game controller buzzes when you're hit</label>
-   <label><input type="checkbox" id="o-sound"> Sound effects</label>
-   <label for="o-announcer">Announcer <select id="o-announcer" aria-describedby="o-announcer-n"><option value="on">On</option><option value="polite">Polite</option><option value="off">Off</option></select></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-wide"><span class="key"></span></span><span class="check__text">Phones and tablets: full screen and sideways when you play. Turn it off if you need to hold yours upright</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-buzz"><span class="key"></span></span><span class="check__text">Vibration: your phone or game controller buzzes when you're hit</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-sound"><span class="key"></span></span><span class="check__text">Sound effects</span></label>
+   <div class="o-sel"><label for="o-announcer">Announcer</label> <span class="select"><select class="input" id="o-announcer" aria-describedby="o-announcer-n"><option value="on">On</option><option value="polite">Polite</option><option value="off">Off</option></select><svg class="icon select__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
    <p class="note" id="o-announcer-n">Your craft’s computer calls out warnings. Polite: only the important ones, each once a level. Needs sound effects on.</p>
-   <label><input type="checkbox" id="o-voices"> Radio voices: your copilot, Base and the Guard squadron talk to you. Needs sound effects on</label>
-   <button type="button" id="o-heard" aria-describedby="o-heard-n">Reset announcements</button>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-voices"><span class="key"></span></span><span class="check__text">Radio voices: your copilot, Base and the Guard squadron talk to you. Needs sound effects on</span></label>
+   <button type="button" class="key" id="o-heard" aria-describedby="o-heard-n">Reset announcements</button>
    <p class="note" id="o-heard-n">How-to tips are read out loud once, then only shown on screen. Reset to hear them all again.</p>
    <p class="note">If you use a screen reader, you may want the announcer and radio voices off: it reads the same words.</p>
-   <label><input type="checkbox" id="o-music"> Glory metal soundtrack (<kbd>M</kbd> toggles it in play)</label>
-   <label><input type="checkbox" id="o-musPause"> Pause music on the pause menu: it picks up where it left off</label>
-   <label><input type="checkbox" id="o-musSave" aria-describedby="o-musSave-n"> Download the music for offline play (~80MB)</label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-music"><span class="key"></span></span><span class="check__text">Glory metal soundtrack (<kbd>M</kbd> toggles it in play)</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-musPause"><span class="key"></span></span><span class="check__text">Pause music on the pause menu: it picks up where it left off</span></label>
+   <label class="check"><span class="well switch"><input type="checkbox" id="o-musSave" aria-describedby="o-musSave-n"><span class="key"></span></span><span class="check__text">Download the music for offline play (~80MB)</span></label>
    <p class="note" id="o-musSave-n">Untick to remove it from this device. <span id="o-musSave-s"></span></p>
-   <label for="o-mvol">Music volume <input type="range" id="o-mvol" min="0" max="100" step="5"></label>
+   <label for="o-mvol">Music volume <input type="range" class="fader" id="o-mvol" min="0" max="100" step="5"></label>
    <div class="row" role="radiogroup" aria-label="Track colour">
-    <label><input type="radio" name="pal" id="p-red" value="red"> Sector colours</label>
-    <label><input type="radio" name="pal" id="p-bone" value="bone"> Bone white everywhere</label>
+    <label class="well"><input type="radio" name="pal" id="p-red" value="red"><span class="key">Sector colours</span></label>
+    <label class="well"><input type="radio" name="pal" id="p-bone" value="bone"><span class="key">Bone white everywhere</span></label>
    </div>
   </fieldset>
   <p class="note">Sector colours give every sector its own landscape colour: Crimson, Cobalt, Amber, then Silver, repeating. Bone white keeps every sector bone white, which suits anyone who finds some colours hard to see. Your cyan cannons and the enemies keep their own colours and shapes either way.</p>
   <fieldset class="disp">
    <legend>Screen</legend>
    <div class="row">
-    <button type="button" id="o-fs" aria-pressed="false">Full screen</button>
-    <button type="button" id="o-vr">VR headset</button>
+    <button type="button" class="key key--cyan" id="o-fs" aria-pressed="false">Full screen</button>
+    <button type="button" class="key key--cyan" id="o-vr">VR headset</button>
    </div>
    <p class="note" id="o-disp" aria-live="polite">Full screen fills your display with the normal game (<kbd>G</kbd> toggles it). VR headset plays in a headset such as Meta Quest, from the headset's own browser.</p>
   </fieldset>

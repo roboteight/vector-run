@@ -32,9 +32,9 @@ const PACE = 0.6,
   DOG_SEEN = 150;
 /** these jump at you: Buzz Hounds, and the hive's stalkers and lampreys */
 const HOPS = (t: string) => t === 'hound' || t === 'stalker' || t === 'lamprey';
-const DRIVE = ['field', 'grot', 'hall', 'canyon', 'city'];
+const DRIVE = ['field', 'grot', 'hall', 'canyon', 'city', 'bay', 'works'];
 /** how far from the middle they keep, between walls */
-const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9 };
+const ROOM: Partial<Record<Biome, number>> = { hall: 7.5, canyon: 5.6, city: 9, bay: 18, works: 9 };
 
 function muzzle(e: Enemy, k: number): V3 {
   const s = GROUND[e.type as GroundType],

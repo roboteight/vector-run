@@ -22,7 +22,7 @@ export function stepArrivals(on: boolean) {
     announce('You’ve come down on the infested planet, over the Hive city: towers and bridges of living bone. The carrier with the firing key is somewhere ahead.');
   } else if (G.sector > 1 && !isHive(G.sector) && isHive(G.sector - 1)) {
     L.said = 1;
-    radio('base', 'Guard Vector One! You’re back! We’d written you off!', 'That carrier beat you home, and the key’s armed. The Kraken has it. Get to the coast!');
+    radio('base', 'Say again? Guard Vector One! You’re back! We’d written you off!', 'That carrier beat you home, and the key’s armed. The Kraken has it. Get to the coast!');
     announce('You’re home. The firing key got here first, armed, and the satellite has started to charge. Head for the coast.');
   }
 }

@@ -27,15 +27,15 @@ export const hush = (on: boolean) => void (quiet = on);
 const NOW = new RegExp(
   [
     /* get out of the way */
-    String.raw`\broll\b|charge|seconds|barbs|torpedoes|slip|Rockslide|roof's coming down|giving way|hanging over us|is collapsing|get moving|gun tower across|right across|across the track|going to spit`,
+    String.raw`\broll\b|charge|seconds|barbs|torpedoes|slip|Rockslide|roof's coming down|giving way|hanging over us|is collapsing|get moving|gun tower across|right across|across the track|a ring in our way|across the trench|going to spit`,
     /* it's coming at you */
     `diving on us|(?<!They're )coming (straight|right) (at|for) us|coming alongside|cutting across us|going for that barge|behind us|in front of us|It's diving|on your six|circling us|It's coming up!|coming back!|(?<!don't think )it's seen us|hurt, and it knows|throwing eggs|ripping itself apart`,
     /* a scene playing out in front of you */
-    `calling Nightfall|satellite targeting|That cut it off|one more tower|tearing the city apart|going through the ice|core's going up|I see the doors|There she goes|got TEETH|not three ships|coming round\\. Rotors|down its throat|straight through (that|its)|over its own gun post|carrier is going down|Got it! It's going down|Here it comes, |smashed them to pieces|I've lost it`,
+    `calling Nightfall|satellite targeting|That cut it off|one more tower|tearing the city apart|going through the ice|core's going up|I see the doors|There she goes|got TEETH|not three ships|coming round\\. Rotors|down its throat|straight through (that|its)|over its own gun post|carrier is going down|Splash one carrier! It's going down|Here it comes, |smashed them to pieces|I've lost it`,
     /* the first sight of something huge, while it's there to be seen */
     `Something's coming at us|What's that\\? It's cutting|What is that (thing|on the horizon)|There it is again|under the water|gunships over the rooftops|behind us! It's coming over|Straight at us!|Dust on the horizon|Look at that ridge|something in that ice|sand is moving|towers just moved|gone on ahead`,
     /* someone's been hit */
-    `Guard Two is hit|Lay off the civilians|landed on the traffic|lost a vehicle`,
+    `Guard Two is hit|Check your fire|landed on the traffic|lost a vehicle`,
   ].join('|'),
   'i',
 );
@@ -57,33 +57,61 @@ export const atOnce = (line: string, detail: string) => !ADVICE.test(line) && NO
 /** how long one waits at most, in milliseconds */
 const WAIT = 24000;
 let waitT = 0,
-  waiting: { who: Who; line: string; detail: string; till: number; keep: boolean }[] = [],
+  waiting: { who: Who; line: string; detail: string; till: number; keep: boolean; story?: boolean }[] = [],
   /** a boss's name stays up long enough to read, with the voices off too */
-  held = 0;
+  held = 0,
+  /** until when a call with no recording is being read */
+  shown = 0;
 
-/** keep: part of a scene, so it's never dropped for the call after it. now: about something happening this second, so it's said on the dot */
-export function radio(who: Who, line: string, detail: string, keep: boolean | 'now' = false) {
+/** other ways of saying the calls you hear most, so they don't wear thin: one is picked each time, never the same twice running */
+const OTHERS: Record<string, [string, string][]> = {
+  'Bandits inbound, dead ahead!': [['More bandits, dead ahead!', 'Here they come. Pick them off before they close.'], ['Incoming Chitin swarm!', 'Straight ahead. Don’t let them through!']],
+  'Bandits on your six!': [['Check six! Fighters behind us!', 'Hold steady, they’ll come right past. Then light them up.'], ['They’re on our tail again!', 'Wait for them to pull ahead, then open fire.']],
+  'All bandits down.': [['That’s the lot.', 'Good shooting. Back to the rail, Guard Vector One.'], ['Sky’s clear!', 'Nobody flies like you do. Back to the rail, Guard Vector One.']],
+  'The carrier is going down!': [['She’s burning!', 'Keep clear of her, and finish off those fighters.']],
+  'Contact, dead ahead! Large ship coming through!': [['Contact! Portal opening, dead ahead!', 'Here comes another carrier, Guard Vector One.']],
+  'Its guns are down, it is pulling out!': [['Last gun’s gone!', 'It’s making a run for it. Hit the hull!']],
+};
+const turn: Record<string, number> = {};
+/** the first time it's said as it always was (it's the one that tells you what to do), then another way each time */
+const another = (line: string, detail: string): [string, string] => {
+  /* (shot down from the rail, there's no going back to it) */
+  const all = line === 'All bandits down.' && !detail.includes('rail') ? undefined : OTHERS[line],
+    k = (turn[line] = (turn[line] ?? -1) + 1);
+  return all && k ? [[line, detail] as [string, string], ...all][k % (all.length + 1)] : [line, detail];
+};
+/** keep: part of a scene, so it's never dropped for the call after it. story: the plot, which goes ahead of the crates and checkpoints. now: about something happening this second, so it's said on the dot */
+export function radio(who: Who, line: string, detail: string, keep: boolean | 'now' | 'story' = false) {
   if (quiet) return;
+  /* (how it's treated goes by the words it has always had) */
+  const now = keep === 'now' || atOnce(line, detail),
+    must = !!keep || who === 'base' || ADVICE.test(line) || NAMES.test(line) || KEEP.test(plain(`${line} ${detail}`));
+  [line, detail] = another(line, detail);
   announce(`${WHO[who]}: ${line} ${detail}`);
   /* (the airliner's captain isn't talking to you: heard over everyone) */
   if (who === 'pilot') return put(who, line, detail);
   clearTimeout(waitT);
   waiting = waiting.filter((c) => c.keep);
-  if (keep === 'now' || atOnce(line, detail)) {
+  if (now) {
     put(who, line, detail, keep === 'now' ? 'scene' : 'now');
     if (waiting.length) waitT = window.setTimeout(next, 400);
     return;
   }
-  const must = !!keep || who === 'base' || ADVICE.test(line) || NAMES.test(line) || KEEP.test(plain(`${line} ${detail}`));
   /* (someone's in the middle of a sentence: let them finish. Only the newest bit of chatter waits, as anything older is out of date, but
      mission news, a boss's name and how to fight it all keep their places) */
-  waiting.push({ who, line, detail, till: performance.now() + (must ? WAIT : STALE), keep: must });
+  const story = keep === 'story',
+    call = { who, line, detail, till: performance.now() + (must ? WAIT : STALE), keep: must, story };
+  /* (behind any of the story that's still to be told, and ahead of the rest) */
+  if (story) waiting.splice(waiting.filter((c) => c.story).length, 0, call);
+  else waiting.push(call);
   next();
 }
 function next() {
   const c = waiting[0];
   if (!c) return;
   const t = performance.now();
+  /* (words with no recording yet stay up long enough to be read) */
+  if (t < shown && t < c.till) return void (waitT = window.setTimeout(next, 150));
   if ((callLeft() > 0.3 && t < c.till) || t < held) return void (waitT = window.setTimeout(next, 150));
   waiting.shift();
   /* (its moment has passed) */
@@ -105,11 +133,13 @@ function put(who: Who, line: string, detail: string, how: 'now' | 'scene' | '' =
   void el.offsetWidth;
   el.classList.add('on');
   clearTimeout(hideT);
-  hideT = window.setTimeout(() => (el.hidden = true), 4500);
+  const read = Math.max(4500, (line.length + detail.length) * 62);
+  hideT = window.setTimeout(() => (el.hidden = true), read);
   /* (the Guard Leader's wingmate speaks for themselves) */
   const v = who === 'guard' && line.startsWith('Guard Two') ? 'two' : VOICE[who],
     clip = v ? clipFor(v, `${line} ${detail}`) : null;
   /* (the words stay up as long as they're being said) */
+  shown = clip || who === 'pilot' || line.length + detail.length < 90 ? (how ? 0 : performance.now() + Math.max(1500, (line.length + detail.length) * 55)) : performance.now() + read * 0.85;
   if (clip)
     (who === 'pilot' ? sayOver : sayCall)(clip, (secs) => {
       clearTimeout(hideT);
@@ -120,16 +150,30 @@ function put(who: Who, line: string, detail: string, how: 'now' | 'scene' | '' =
   tone(1250, 1250, 0.06, 'square', 0.04, 0.12);
 }
 
+/** whether a call is still waiting for its turn */
+export const queued = (line: string) => waiting.some((c) => c.line === line);
 /** whether a call is on screen now */
 export const onAir = () => !$('#h-radio').hidden;
 
+/** what a call was about is over (you've passed the hidden path, or the Wardens are down): that call goes, on screen or waiting, and no other */
+export function callOver(about: RegExp) {
+  waiting = waiting.filter((c) => !about.test(c.line));
+  const el = $('#h-radio');
+  if (el.hidden || !about.test(el.querySelector('b')?.textContent ?? '')) return;
+  clearTimeout(hideT);
+  clearTimeout(waitT);
+  held = shown = 0;
+  hushCall();
+  el.hidden = true;
+  if (waiting.length) waitT = window.setTimeout(next, 300);
+}
 /** clear any call still on screen (a new run, or leaving the game) */
 export function radioOff() {
   quiet = false;
   clearTimeout(hideT);
   clearTimeout(waitT);
   waiting = [];
-  held = 0;
+  held = shown = 0;
   hushCall();
   $('#h-radio').hidden = true;
 }

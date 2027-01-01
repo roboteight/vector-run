@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/check-bestiary.mjs && vite build && vite build --mode bestiary && vite build --mode site && vite build --mode soundtrack && vite build --mode gameplay && vite build --mode instructions && vite build --mode vr && vite build --mode guns3d && node scripts/stamp-sw.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests",
     "format": "prettier --write \"src/**/*.{ts,css}\"",
     "build:bestiary": "vite build --mode bestiary",
     "stills": "node scripts/stills.mjs",
@@ -18,16 +18,31 @@
     "check:locked": "node scripts/check-locked.mjs",
     "check:bestiary": "node scripts/check-bestiary.mjs",
     "check:levels": "node scripts/check-levels.mjs",
-    "check:calls": "node scripts/check-calls.mjs"
+    "check:calls": "node scripts/check-calls.mjs",
+    "test": "npm run typecheck && npm run test:unit && npm run build && npm run test:browser",
+    "test:unit": "vitest run",
+    "test:browser": "playwright test",
+    "coverage": "vitest run --coverage && COVERAGE=1 playwright test && node tests/coverage.mjs",
+    "check": "npm run typecheck && npm run test:unit && npm run check:bestiary && npm run check:calls",
+    "prepare": "node scripts/hooks.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "happy-dom": "^21.0.4",
+    "monocart-coverage-reports": "^3.3.3",
     "prettier": "^3.10.2",
+    "sass": "^1.109.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
+    "simar-ui": "1.3.1",
     "three": "^0.187.0"
   }
 }

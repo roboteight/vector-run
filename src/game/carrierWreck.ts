@@ -27,7 +27,7 @@ const fits = (z: number) => {
 export function leaveWreck() {
   const c = G.cv;
   G.wrk = null;
-  if (!c || c.ph !== 'down' || G.dfOnly) return;
+  if (!c || c.flat || c.ph !== 'down' || G.dfOnly) return;
   let z = Math.max(c.p[2], G.z + 240);
   const last = z + 420;
   while (z < last && !fits(z)) z += 20;

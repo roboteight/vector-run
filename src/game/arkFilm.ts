@@ -33,6 +33,11 @@ export const shipRoll = (c: Cut) => {
   const u = arkTime(c) - GOES - 1.5;
   return S.calm || u < 0 ? 0 : 0.3 * Math.exp(-u * 1.3) * Math.sin(u * 7);
 };
+/** just before it goes, one fighter races out of the doors, close by you, and into a portal that shuts behind it. (Who's in it, and where it went,
+    is never said: see the empty ship in game/flee.ts) */
+export const OUT = 3.3,
+  GONE = 5.1;
+export const holeAt = (c: Cut): V3 => [c.at[0] + 58, c.at[1] - 9, c.at[2] + V * 4.4 - 45];
 export const doorAt = (c: Cut): V3 => [c.at[0] - 60, c.at[1] + 40, c.at[2] - BACK];
 
 let from = { x: 0, y: 0, yaw: 0, pitch: 0 };
@@ -64,6 +69,9 @@ const film: Film = {
     };
   },
   words(c) {
+    const o = S.calm ? 0.4 : OUT + 0.3,
+      q = S.calm ? SWAP - 0.3 : GOES + 0.6;
+    if (c.t > o && c.t < q) return { as: 'Out of the bow doors', who: 'One fighter got away', more: 'Who was flying it?', k: Math.min(1, (c.t - o) / 0.4, (q - c.t) / 0.3) };
     const a = S.calm ? SWAP + 0.5 : GOES + 2.4,
       b = film.len() - 0.5;
     return c.t < a || c.t > b ? null : { as: 'The Matriarch’s fortress', who: 'The Ark Citadel', more: 'Destroyed', k: Math.min(1, (c.t - a) / 0.6, (b - c.t) / 0.4) };
@@ -71,6 +79,8 @@ const film: Film = {
   step(c, was) {
     const past = (t: number) => was < t && c.t >= t;
     for (const t of [1.2, 2.3, 3.2, 3.9, 4.5, 5]) if (past(t)) crunch(0.2, 0.9, 420);
+    if (past(S.calm ? 0.3 : OUT)) tone(140, 520, 1.5, 'sawtooth', 0.05);
+    if (past(S.calm ? 1.5 : GONE)) tone(900, 90, 0.5, 'sine', 0.1);
     if (past(S.calm ? SWAP : GOES)) {
       crunch(0.6, 3.6, 240);
       tone(70, 22, 3.8, 'sine', 0.3);
@@ -91,7 +101,7 @@ export function startArkFilm() {
   from = { x: C.x, y: C.y, yaw: C.yaw, pitch: C.pitch };
   /* (open space all round) */
   G.af = { ph: 'back', space: true, t: 0, up: 0, z0: G.z, ground: C.y - 150, c: at, R: 900, floor: 0, ceil: 0, p: at, yaw: 0, pitch: 0, bank: 0, tgt: null, warn: 0, allies: [], stash: [] } as AirFight;
-  const ok = roll(film, at, 'Clear of the Ark Citadel, the view swings round to look back. Fires run along its hull, its reactor goes, and it breaks into three and burns. Press Escape to skip.');
+  const ok = roll(film, at, 'Clear of the Ark Citadel, the view swings round to look back. One fighter races out of its doors and away through a portal. Fires run along its hull, its reactor goes, and it breaks into three and burns. Press Escape to skip.');
   if (!ok) G.af = null;
   return ok;
 }

@@ -5,9 +5,9 @@ import { F, FAR, H, W } from '../config';
 import { ctx } from '../dom';
 import { DECKS, lostShip, RACK_X, racksIn } from '../game/docks';
 import { blaze } from '../game/flee';
-import { NIGHT_AT, mWorld, nightLens, NK, throat } from '../game/arkShape';
+import { ARK_AT, NIGHT_AT, mWorld, nightLens, NK, throat } from '../game/arkShape';
 import { bWorld } from '../game/bossShape';
-import { bayAt, doorsAt, isArkIn, isOrbit } from '../level/orbit';
+import { bayAt, doorsAt, inArkSector, isOrbit } from '../level/orbit';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
 import { G } from '../state';
@@ -15,20 +15,24 @@ import type { Boss, V3 } from '../types';
 import { levBeam } from './bossLev';
 import { C, clipN, cs } from './camera';
 import { glow } from './canvas';
+import { globe, type Placed, type World } from './globe';
 import { drawGuard } from './fighter';
 import { clamps, innards, type Walls } from './inner';
 import { drawMatriarch } from './matriarch';
-import { drawMothership, MS } from './mothership';
+import { nest } from './nest';
+import { drawMothership, MS, SHIP_COL } from './mothership';
 import { drawNightfall } from './nightfall';
 import { drawRaider } from './raider';
 import { rec } from './record';
-import { Solid } from './solid';
+import { seams, Solid } from './solid';
 
 /** what the heavens and the hall are drawn with: colours as text, points as the camera sees them */
 export interface Pen {
   line(a: V3, b: V3, c: string, k: number): void;
   poly(p: V3[], c: string, k: number): void;
   glow(v: V3, size: number, c: string, k: number): void;
+  /** (the headset's) a whole world, put in place rather than drawn */
+  world?(w: Placed): void;
 }
 /** the flat view's */
 export const flatPen = (al = 1): Pen => ({
@@ -76,71 +80,48 @@ export const flatPen = (al = 1): Pen => ({
   },
 });
 
-const STARS = Array.from({ length: 260 }, (_, i) => {
-    const r = (n: number) => Math.abs(Math.sin((i + 1) * n) * 43758.5) % 1;
-    return [r(12.9898) * 6.283, Math.asin(r(78.233) * 1.9 - 0.95), 0.3 + r(39.425) * 0.65, i % 17 ? '#cfe0ff' : '#ffd9a0'] as const;
+const sr = (i: number, n: number) => Math.abs(Math.sin((i + 1) * n) * 43758.5) % 1,
+  /** the great band of stars right across the sky, and the clouds of gas along it: where on it (0 to 1), and how far to one side */
+  BANDED = (u: number, off: number): [number, number] => {
+    const a = u * 6.283;
+    return [a, 0.62 * Math.sin(a + 0.9) + off];
+  },
+  STARS = Array.from({ length: 520 }, (_, i) => {
+    const band = i % 5 > 1,
+      [b, u] = band ? BANDED(sr(i, 12.9898), (sr(i, 78.233) + sr(i, 31.7) + sr(i, 53.1) - 1.5) * 0.42) : [sr(i, 12.9898) * 6.283, Math.asin(sr(i, 78.233) * 1.9 - 0.95)],
+      big = i % 23 === 0;
+    return { b, u, size: big ? 26 : band ? 7 : 11, k: big ? 0.95 : (band ? 0.16 : 0.3) + sr(i, 39.425) ** 2 * 0.62, col: big && i % 2 ? '#ffd9a0' : i % 17 ? (i % 7 ? '#cfe0ff' : '#b9b4ff') : '#ffd9a0', big };
+  }),
+  GAS = Array.from({ length: 22 }, (_, i) => {
+    const [b, u] = BANDED(i / 22 + sr(i, 5.1) * 0.03, (sr(i, 9.7) - 0.5) * 0.3);
+    return { b, u, size: 900 + sr(i, 3.3) * 1000, k: 0.05 + sr(i, 7.7) * 0.07, c: i % 3 };
   }),
   /** the world below: which way it is, how far down, and how much of the sky it fills */
   WORLD = { brg: 0.5, up: -0.98, r: 0.92 };
 const away = (brg: number, up: number, R: number): V3 => cs(C.x + Math.sin(brg) * Math.cos(up) * R, C.y + Math.sin(up) * R, C.z + Math.cos(brg) * Math.cos(up) * R);
 const gone = () => (G.L.pas ? Math.min(1, Math.max(0, G.z / G.L.len)) ** 0.7 : 0);
-/** a point on the world's face: rho from its middle (0) to its rim (1), round it by a */
-function onWorld(rho: number, a: number, R: number): V3 {
-  /* (flying to another world, the one you left shrinks away below and behind) */
-  const away = gone(),
-    brg = WORLD.brg,
-    up = WORLD.up + 0.34 * away,
-    r = WORLD.r * (1 - 0.62 * away),
-    g = Math.asin(Math.sin(r) * rho),
-    [s, c] = [Math.sin(g), Math.cos(g)],
-    /* the middle's direction, and two at right angles to it */
-    d: V3 = [Math.sin(brg) * Math.cos(up), Math.sin(up), Math.cos(brg) * Math.cos(up)],
-    u: V3 = [Math.cos(brg), 0, -Math.sin(brg)],
-    v: V3 = [-Math.sin(brg) * Math.sin(up), Math.cos(up), -Math.cos(brg) * Math.sin(up)];
-  return cs(...([0, 1, 2].map((i) => [C.x, C.y, C.z][i] + (d[i] * c + (u[i] * Math.cos(a) + v[i] * Math.sin(a)) * s) * R) as V3));
-}
-/** stars all round, and the world's great curve below, its night side pricked with cities */
+/** which world you've just left, or are over */
+const below = (): World => { const to = G.L.pas?.to; return to === 'moon' ? 'dunes' : to === 'hive' ? 'moon' : to === 'home' ? 'hive' : 'home'; };
+/** stars all round, thick along one great band with gas glowing in it, and the world's great curve below, lit from one side */
 export function heavens(p: Pen, k = 1, w = k) {
   if (k < 0.02) return;
-  const N = 56,
-    R = 2300,
-    ring = (rho: number) => Array.from({ length: N + 1 }, (_, i) => onWorld(rho, (i / N) * 6.2832, R));
-  for (const [b, u, a, c] of STARS) p.glow(away(b, u, R), 11, c, a * k);
+  const R = 2300,
+    /* (colder at home, stranger toward the hive) */
+    odd = below() === 'moon' || below() === 'hive' || G.cut?.leg === 'hive',
+    GASES = odd ? ['#7a3fc0', '#c04a8a', '#3f4fc0'] : ['#3a55c8', '#6a48c4', '#2a7aa8'];
+  for (const g of GAS) p.glow(away(g.b, g.u, R), g.size, GASES[g.c], g.k * k);
+  for (const s of STARS) {
+    const v = away(s.b, s.u, R);
+    p.glow(v, s.size, s.col, s.k * k);
+    if (s.big && v[2] > 1) for (const [x, y] of [[17, 0], [0, 17]]) p.line([v[0] - x, v[1] - y, v[2]], [v[0] + x, v[1] + y, v[2]], s.col, 0.5 * k);
+  }
   /* (and from inside the Ark, only the stars) */
   if (w < 0.02) return;
-  k = w;
-  const rim = ring(1),
-    band = [1, 0.985, 0.95, 0.86, 0.7, 0].map(ring),
-    /* (whose world it is: ours, or on the later flights the desert asteroid's or the ice moon's) */
-    ice = G.L.pas && G.L.pas.to !== 'dunes',
-    sand = G.L.pas?.to === 'moon',
-    bone = G.L.pas?.to === 'home',
-    pale = sand ? '#ffe0a8' : '#e2dfff',
-    cols = bone ? ['#a58fc4', '#7d6a86', '#57485f', '#382e3e', '#241c28'] : sand ? ['#d9a45c', '#a8743a', '#7a5128', '#54371c', '#382413'] : ice ? ['#b7b2ff', '#8580d8', '#5e58b0', '#403b86', '#2b2762'] : ['#4b7be0', '#24479c', '#122a66', '#0a1a45', '#071232'];
-  for (let j = 0; j < 5; j++) for (let i = 0; i < N; i++) p.poly([band[j][i], band[j][i + 1], band[j + 1][i + 1], band[j + 1][i]], cols[j], k);
-  for (let i = 0; i < N; i++) p.line(rim[i], rim[i + 1], ice ? pale : '#a9c4ff', 0.9 * k);
-  if (ice) {
-    /* (craters, and no lights at all) */
-    for (let i = 0; i < 16; i++) {
-      const h = (n: number) => Math.abs(Math.sin((i + 1) * n) * 9137.7) % 1,
-        q = 0.03 + h(5.1) * 0.07,
-        a = h(7.1) * 6.283,
-        rho = 0.15 + h(3.3) * 0.72;
-      for (let j = 0; j < 9; j++) {
-        const e = (g: number) => onWorld(rho + Math.cos(g) * q, a + (Math.sin(g) * q) / rho, R - 4);
-        p.line(e((j / 9) * 6.283), e(((j + 1) / 9) * 6.283), pale, 0.5 * k);
-      }
-    }
-    return;
-  }
-  /* lines of cities, and coasts */
-  for (let i = 0; i < 90; i++) {
-    const h = (n: number) => Math.abs(Math.sin((i + 1) * n) * 9137.7) % 1,
-      cl = Math.floor(i / 9),
-      a = Math.abs(Math.sin(cl * 5.7) * 91.7) % 6.283,
-      rho = 0.35 + (Math.abs(Math.sin(cl * 3.1) * 77.3) % 0.52);
-    p.glow(onWorld(rho + (h(3.3) - 0.5) * 0.1, a + (h(7.1) - 0.5) * 0.3, R - 4), 13, i % 4 ? '#ffc46b' : '#ff8a3d', (0.35 + h(1.7) * 0.5) * k);
-  }
+  /* (flying to another world, the one you left shrinks away below and behind) */
+  const left = G.L.pas?.to === 'ark' ? 0 : gone(),
+    up = WORLD.up + 0.34 * left,
+    r = WORLD.r * (1 - 0.62 * left);
+  globe(below(), [C.x + Math.sin(WORLD.brg) * Math.cos(up) * R, C.y + Math.sin(up) * R, C.z + Math.cos(WORLD.brg) * Math.cos(up) * R], R * Math.sin(r) / (below() === 'dunes' ? 1.15 : 1), 5, w * 0.8, p.world, true);
 }
 
 /** the reactor hall: a great ribbed drum, with pipes climbing its walls, lit windows, and a well of light in the floor */
@@ -232,8 +213,19 @@ function farNight() {
   drawNightfall(m, G.z * 0.02, { open: 1, charge: 0.35 + 0.25 * Math.sin(clock() * 0.8), fine: z - C.z > 900 ? 0 : 1 });
   m.paint();
 }
+/** the Matriarch, folded up at the far end of the last hall: a shape in the dark from a long way off, and clearer the nearer you get */
+function farMatron() {
+  const z = G.L.len + ARK_AT,
+    y = Y(G.L.len),
+    m = new Solid((p) => { const q = mWorld(p); return [X(z) + q[0], y + q[1], z + q[2]]; }, false, Math.min(1, Math.max(0, (MATRON_SEEN - (z - G.z)) / 420)));
+  m.size = 3.6;
+  drawMatriarch(m, clock(), { armour: 1, jaws: 0, charge: 0.2 + 0.2 * Math.sin(clock() * 0.9), fold: 1, fine: z - C.z > 500 ? 0 : 1, has: () => true, lit: () => false });
+  m.paint();
+}
+/** how far off she's first made out */
+const MATRON_SEEN = 1000;
 /** the Ark Citadel: its doorway at a place in the world, its trench running on from there toward yaw and pitch */
-function ark(at: V3, yaw: number, pitch: number, al = 1, door = 1) {
+export function ark(at: V3, yaw: number, pitch: number, al = 1, door = 1) {
   const [s, c, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)],
     m = new Solid(
       ([x, y, z]) => {
@@ -264,20 +256,53 @@ function racks(out: [number, () => void][]) {
     if (z >= (G.dkz ?? 0)) for (const h of DECKS) out.push([z - C.z, () => drawRaider([X(z) + s * RACK_X, Y(z) + h, z], 0, 0, z + h, false, -s * 1.1)]);
   }
   const z = lostShip();
-  if (z && z > C.z - 4 && z < C.z + FAR) out.push([z - C.z, () => drawGuard([X(z) + 20, Y(z) - 3, z], 0.12, 0, 3, -1.9)]);
+  if (z && z > C.z - 4 && z < C.z + FAR) out.push([z - C.z, () => drawGuard([X(z) + 8.5, Y(z) + 1.5, z], 0.5, 0, 3, -2.2)]);
+}
+/** torn pieces of its hull and girders, coming down as you get out */
+function torn(out: [number, () => void][]) {
+  for (const d of G.L.deco) {
+    const dz = d.z - C.z;
+    if (!d.hull || d.gone || dz < 1 || dz > FAR) continue;
+    out.push([dz, () => {
+      const a = d.a + G.z * 0.02 * d.sp,
+        [c, s] = [Math.cos(a), Math.sin(a)],
+        [ct, st] = [Math.cos(a * 0.7), Math.sin(a * 0.7)],
+        [x0, y0] = [X(d.z) + d.x, Y(d.z) + d.y],
+        m = new Solid(([x, y, z]) => {
+          const u = x * c - z * s,
+            w = x * s + z * c;
+          return [x0 + (u * ct - y * st) * d.r, y0 + (u * st + y * ct) * d.r, d.z + w * d.r];
+        }, d.hit > 0),
+        o = { dark: 0.16, lit: 0.55 };
+      if (Math.floor(d.a * 7) % 3) {
+        /* (a square plate, ribbed on the back, with one end ripped) */
+        m.box([-1.3, 0.9, -0.95, 0.95], -0.1, 0.1, SHIP_COL, o, { top: seams(0.33, 0.66) });
+        for (const z of [-0.6, 0.6]) m.box([-1.3, 0.9, z - 0.09, z + 0.09], -0.34, -0.1, '#a9a2c4', o);
+        for (const [z, e] of [[-0.6, 1.7], [0.05, 1.35], [0.65, 1.6]]) m.face([[0.9, 0, z - 0.32], [e, 0.08, z], [0.9, 0, z + 0.32]], [0, -1, 0], SHIP_COL, { ...o, two: true });
+      } else {
+        /* (a length of girder) */
+        for (const y of [-0.4, 0.4]) m.box([-1.7, 1.7, -0.32, 0.32], y - 0.09, y + 0.09, '#a9a2c4', o);
+        m.box([-1.6, 1.6, -0.08, 0.08], -0.32, 0.32, SHIP_COL, o);
+      }
+      m.paint();
+    }]);
+  }
 }
 /** everything out there on the rail, each at its own depth */
 export function arkScenery(walls: Walls): [number, () => void][] {
   const out: [number, () => void][] = [];
   if (G.L.sky || G.af || G.fin) return out;
   if (isOrbit(G.sector) && !G.boss && G.z > 200) out.push([G.L.len + NIGHT_AT - C.z, farNight]);
-  if (isArkIn(G.sector)) {
+  if (inArkSector()) {
     const d = doorsAt(G.sector),
       e = bayAt(G.sector);
     /* (behind the bays, which open off the end of its trench) */
     if (C.z < bayAt(G.sector) - 6) out.push([Math.max(FAR + 20, d - C.z), () => ark([X(d), Y(d), d], Math.atan((X(e) - X(d)) / (e - d)), Math.atan((Y(e) - Y(d)) / (e - d)))]);
+    if (!G.boss && !G.flee && !G.cut && G.L.len + ARK_AT - G.z < MATRON_SEEN) out.push([G.L.len + ARK_AT - C.z, farMatron]);
     racks(out);
+    torn(out);
     innards(out, walls);
+    nest(out, walls);
     afterglow(out);
   }
   return out;
@@ -289,6 +314,6 @@ export function reveal() {
   if (!b || !f || b.kind !== 'nightfall' || b.phase !== 'die') return;
   const a = (f.seen ??= Math.atan2(b.at![0] - f.p[0], b.at![1] - f.p[2])),
     k = Math.max(0, Math.min(1, (6.4 - b.dieT) / 2.5));
-  /* (nose toward you and a little to one side, its doors shut) */
-  if (k) ark([f.p[0] + Math.sin(a + 0.16) * 1150, f.p[1] + 250, f.p[2] + Math.cos(a + 0.16) * 1150], a + 0.55, 0.05, k, 0);
+  /* (its stern toward you and a little to one side, its engines lit: it has turned its back on you, so the way in is at the far end) */
+  if (k) ark([f.p[0] + Math.sin(a + 0.16) * 1150, f.p[1] + 250, f.p[2] + Math.cos(a + 0.16) * 1150], a + Math.PI + 0.55, 0.05, k, 0);
 }

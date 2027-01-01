@@ -2,6 +2,7 @@
    hands over its shapes in camera space (x right, y up, z forward), so the Three.js look can rebuild exactly the
    same models, in exactly the same poses, as solid crystals with neon edges. */
 import type { V3 } from '../types';
+import type { Placed } from './globe';
 
 export interface Part {
   /** vertices in camera space, and pairs of indices into them */
@@ -29,6 +30,8 @@ export interface Part {
   flash?: number;
   /** a glowing heart at this point, with this radius */
   core?: { at: V3; r: number };
+  /** (headset) a whole world, put in place rather than drawn */
+  world?: Placed;
 }
 
 export const rec = {

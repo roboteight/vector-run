@@ -86,7 +86,7 @@ export function krakenMove(b: Boss, f: AirFight, dt: number): number {
     if (b.phase === 'die') return b.hgt ?? 3;
   }
   /* dev only: ?film=1 takes its arms off as the fight starts */
-  if (import.meta.env.DEV && !b.crip && b.phase === 'fight' && b.t > 2 && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film')) {
+  if (import.meta.env.DEV && !b.crip && b.phase === 'fight' && b.t > 2 && new URLSearchParams(location.search.replace(/\?/g, '&')).get('film') === '1') {
     for (const g of b.segs) if (isArm(g.i)) g.gone = 1;
     armOff(b);
   }

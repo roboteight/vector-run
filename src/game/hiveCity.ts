@@ -99,6 +99,6 @@ export function stepChase(dt: number, on: boolean) {
   crunch(0.9, 2, 280);
   tone(70, 24, 2, 'sine', 0.26);
   if (!S.calm) G.shake = Math.max(G.shake, 0.35);
-  radio('copilot', 'It’s down! Scanning the wreck. No. No, no. The key’s not on it!', 'The hive’s armed it and sent it back to our home. They’re taking it to the Kraken!');
+  radio('copilot', 'It’s down! Scanning the wreck. Negative. No, no. The key’s not on it!', 'The hive’s armed it and sent it back to our home. They’re taking it to the Kraken!');
   announce('The carrier has crashed, but the firing key isn’t aboard. It has already been sent back to your home planet. The way out is at the far end of the city.');
 }

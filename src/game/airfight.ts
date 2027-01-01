@@ -37,7 +37,8 @@ import { vr } from '../vr/flag';
 import { hurt, kill, makePu, rate, target } from './combat';
 import { leaveWreck } from './carrierWreck';
 import { maxShield } from './upgrades';
-import { carrierFoeDown, carrierTargets, carrierPush, carrierStay, foeHp, openAhead } from './carrier';
+import { shipName } from './flotilla';
+import { carrierFoeDown, carrierTargets, carrierPush, carrierStay, CV_NAME, foeHp, openAhead } from './carrier';
 import { look } from './bossShape';
 import { WATER } from './eel';
 import { cvWorld } from './carrierShape';
@@ -61,7 +62,8 @@ const YOU_SPD = 58,
   ALLY_SPD = 56;
 /** how long the offer stands, how long you hold your aim up to take it, and the climb out */
 const OFFER_T = 7,
-  HOLD_T = 0.45,
+  HOLD_T = 0.6,
+  CHOOSE_T = 0.7,
   IN_T = 1.8,
   BACK_T = 2.6;
 
@@ -147,13 +149,37 @@ export function offerBoss() {
   $<HTMLButtonElement>('#dfo-join').focus({ preventScroll: true });
   announce(`Warning. ${look.name}, ${b.def.title}, is ahead: ${b.def.intro}. The game is paused. Fly free round it, or stay on the rail and circle it.`);
 }
+/** a carrier has come, in the sky or on the water, and it's fought like a boss (Chris): fly free round it, or stay on the rail and circle it. There's no going past.
+    (With Dogfights off, you circle it without being asked) */
+export function offerShip() {
+  if (G.af || mode !== 'play') return;
+  offerAirFight(true, true);
+  const f = G.af as AirFight | null;
+  if (!f) return;
+  f.ship = 'ring';
+  if (!S.dogfight) return enter();
+  offerText(true);
+  const c = G.cv!,
+    name = c.flat ? 'Aircraft carrier' : c.kind ? CV_NAME[c.kind] : 'Enemy carrier';
+  $('#h-dfo-t').textContent = `${name} ahead`;
+  $('#h-dfo').hidden = false;
+  $<HTMLButtonElement>('#dfo-join').focus({ preventScroll: true });
+  announce(`Warning. ${c.flat ? 'An enemy aircraft carrier is ahead, with eight guns and four escort ships' : `${name} ahead, with ${c.guns.length} guns`}. The game is paused. Fly free round it, or stay on the rail and circle it.`);
+}
 /** the offer's words: for a dogfight, or for a boss */
 function offerText(boss: boolean) {
   $('#dfo-j').textContent = boss ? 'Fly free' : 'Join Dog Fight';
   $('#dfo-b').hidden = boss;
   $('#dfo-stay').textContent = boss ? 'Stay and circle it' : 'Stay on Rail';
-  $('#dfo-h').textContent = boss ? 'or aim up and hold to fly free' : 'or aim up and hold to join';
 }
+/** how to take it by aiming. What's on offer is often high up, just where you're already aiming at it, and that isn't a choice (Chris): your aim has to come down first */
+function offerHow(f: AirFight) {
+  const t = `or ${f.low ? '' : 'lower your aim, then '}aim up and hold to ${f.bs || f.ship ? 'fly free' : 'join'}`,
+    el = $('#dfo-h');
+  if (el.textContent !== t) el.textContent = t;
+}
+/** (a click or a tap in its first moment was meant for what you were shooting at) */
+const hasty = () => G.af?.ph === 'offer' && G.af.t < CHOOSE_T;
 function offerOff() {
   const el = $('#h-dfo');
   /* (don't strand keyboard focus on a button that's going away) */
@@ -164,14 +190,15 @@ function offerOff() {
 function joinOffer() {
   if (G.af?.ph !== 'offer') return;
   if (G.af.bs) G.af.bs = 'free';
+  if (G.af.ship) G.af.ship = 'free';
   enter();
 }
 /** the offer's two buttons */
 export function initAirOffer() {
-  $('#dfo-join').addEventListener('click', joinOffer);
+  $('#dfo-join').addEventListener('click', () => void (hasty() || joinOffer()));
   $('#dfo-stay').addEventListener('click', () => {
-    if (G.af?.ph !== 'offer') return;
-    if (G.af.bs) return enter();
+    if (G.af?.ph !== 'offer' || hasty()) return;
+    if (G.af.bs || G.af.ship) return enter();
     offerOff();
     G.af = null;
     /* (a carrier sends a squadron after you, and leaves) */
@@ -271,8 +298,15 @@ function enter() {
     f.c = [(cv.p[0] + X(z0)) / 2, f.ground + 70, (cv.p[2] + z0) / 2];
     f.R = R_CV;
     f.ceil = Math.max(f.ceil, cv.p[1] + 40);
+    /* (one that floats is on the arena's water) */
+    if (cv.flat) cv.p[1] = cv.pp[1] = f.ground;
     cv.ph = 'fight';
     cv.t = 0;
+    /* (the one you circle: the arena is round it, and reaches back to where you are) */
+    if (f.ship) {
+      f.c = [cv.p[0], f.ground + 70, cv.p[2]];
+      f.R = Math.max(520, Math.hypot(X(z0) - cv.p[0], z0 - cv.p[2]) + 40);
+    }
   }
   if (f.bs && G.boss) {
     /* (a boss: the arena is round it, out ahead of you. Over a lagoon the ground is the water) */
@@ -294,6 +328,7 @@ function enter() {
   f.pitch = 0;
   f.bank = 0;
   f.roll0 = G.off || 0;
+  if (f.ship) f.ph = 'fight';
   if (f.bs) {
     placeBoss(f);
     /* (no climb out: circling starts at once, or the controls are yours at once) */
@@ -327,7 +362,7 @@ function enter() {
     e.hp = Math.max(e.hp, foeHp(e.type, cv?.lvl ?? Math.max(0, G.sector - 3)));
   }
   /* (now and then a transport has come with them, well back) */
-  if (!f.bs && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
+  if (!f.bs && !f.ship && wantLifter()) addPlane('lifter', [f.p[0] + Math.sin(yaw) * 230, f.floor + 70, f.p[2] + Math.cos(yaw) * 230], yaw + 1.2, 'loop');
   /* your Guard squadron comes with you */
   /* (all but in the Ark Citadel, where they're holding outside, and on the hive's worlds, where nobody followed you) */
   const alone = f.hall || isHive(G.sector);
@@ -383,20 +418,21 @@ function enter() {
   else if (f.bs && G.boss?.kind === 'icebreaker') radio('copilot', 'It’s only got us to look at.', 'Break its tracks to slow it, and take off those guns. Its heart’s in the cage on its deck!');
   else if (f.bs && G.boss?.kind === 'devourer') radio('copilot', 'It’s just us out here.', 'Break those rings. When it rears back, get ready to roll!');
   else if (f.bs) radio('guard', `Guard Vector One, ${look.name} ahead!`, 'It isn’t going anywhere. Neither are we.');
-  else radio(
+  else if (!f.ship) radio(
     'guard',
     'Guard Vector One, breaking off the rail to engage!',
     f.allies.length ? 'Guard squadron is with you. Shoot down the bandits.' : 'Shoot down the bandits.',
   );
-  const flying = f.bs ? f.bs === 'free' : S.pilot !== 'auto',
+  const round = f.bs ?? f.ship,
+    flying = round ? round === 'free' : S.pilot !== 'auto',
     wasd = !vr.on && flying && S.letters && !byTouch() && !byPad();
   announce(
-    (f.bs ? (flying ? 'Flying free.' : 'Circling it.') : 'Dogfight. You have broken off the rail into open sky.') +
+    (round ? (flying ? 'Flying free.' : 'Circling it.') : 'Dogfight. You have broken off the rail into open sky.') +
       (!flying
-        ? f.bs ? ' Aim and shoot.' : " Your craft takes on the bandits and the carrier's guns one at a time: aim and shoot."
+        ? round ? ' Aim and shoot.' : " Your craft takes on the bandits and the carrier's guns one at a time: aim and shoot."
         : ` Steer with ${vr.on ? 'the left thumbstick: click it to boost, hold the click to brake' : `${wasd ? (S.fly === 'keys' ? 'W A S D, and aim with the mouse or arrow keys' : 'your aim, or W A S D') : 'your aim'}. Tap T to boost, hold it to brake`}.`),
   );
-  if (f.bs && !flying) popText(W / 2, H * 0.3, 'Circling it. Just aim and shoot', '#2ee8ff', 3);
+  if (round && !flying) popText(W / 2, H * 0.3, 'Circling it. Just aim and shoot', '#2ee8ff', 3);
   if (vr.on && flying) popText(W / 2, H * 0.3, 'Left stick flies. Click: boost. Hold: brake', '#2ee8ff', 3);
   crunch(0.2, 0.6, 600);
   tone(330, 660, 0.4, 'sawtooth', 0.05);
@@ -575,7 +611,7 @@ function lockOn(o: Mark) {
   f.cand = null;
   f.brk = f.idle = f.want = f.lkA = 0;
   f.az = undefined;
-  announce(`Locked on: ${isGun(o) ? 'carrier gun' : planeName(o.type)}.`);
+  announce(`Locked on: ${isGun(o) ? (o.kind === 'ship' ? shipName(o) : 'carrier gun') : planeName(o.type)}.`);
   tone(880, 1320, 0.09, 'square', 0.04);
 }
 /** (Auto-follow) something to go after, and you stay on it until it's destroyed: fighters flying across your view never take you off it, so
@@ -598,7 +634,7 @@ function autoLock(rdt: number) {
   const far = (o: Mark) => {
       const q = spot(o),
         off = Math.abs(wrap(Math.atan2(q[0] - f.p[0], q[2] - f.p[2]) - f.yaw));
-      return dist(q, f.p) + (vr.on ? 0 : off * 130) + (!isGun(o) && o.ap!.mode === 'flee' ? 2000 : 0);
+      return dist(q, f.p) + (vr.on ? 0 : off * 130) + (!isGun(o) && o.ap!.mode === 'flee' ? 2000 : 0) + (isGun(o) && o.kind === 'ship' ? 260 : 0);
     },
     near = (l: Mark[]) => l.filter((o) => o !== was && lockable(o) && (isGun(o) || isFoe(o))).sort((a, b) => far(a) - far(b))[0],
     gun = near(carrierTargets()),
@@ -778,7 +814,7 @@ export function thrust(down: boolean) {
   if (!f || mode !== 'play') return false;
   if (down) {
     if (youFly()) f.held = 0;
-    else if (f.ph === 'fight' && !f.bs) {
+    else if (f.ph === 'fight' && !f.bs && !f.ship) {
       /* (say why, rather than nothing happening) */
       popText(W / 2, H * 0.3, 'Boost needs Free flight', '#ffd23d', 1.6);
       announce('Boost and brake need Free flight, in Options.');
@@ -823,6 +859,12 @@ function stickNow(rdt: number): [number, number] {
     m = S.fly === 'keys' ? [0, 0] : push(STILL);
   return [clamp(st[0] + m[0], -1, 1), clamp(st[1] + m[1], -1, 1)];
 }
+/** what you circle: the boss (or, while it's away, the middle of the arena), or the aircraft carrier; and how high, how far out, and the height you
+    look at. (Off its bow there's clear water between you and it) */
+const SHIP_RING = { y: 60, r: 185, look: 14 };
+const hub = (): [number, number] | undefined => (G.af?.ship ? (G.cv ? [G.cv.p[0], G.cv.p[2]] : [G.af.c[0], G.af.c[2]]) : (G.boss?.hub ?? G.boss?.at));
+/** (one in the sky: a little below it, where its guns and its belly can both be seen) */
+const ringNow = () => (G.af?.ship ? (G.cv && !G.cv.flat ? { y: Math.max(46, G.cv.pp[1] - G.af.ground - 26), r: 175, look: G.cv.pp[1] - G.af.ground } : SHIP_RING) : ringFor(G.boss));
 /** round a boss in the open: flying free, how you're turning; carried round it (staying on the rail, or with the
     controls let go), null */
 function roundBoss(dt: number, rdt: number): [number, number] | null {
@@ -830,11 +872,13 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
   f.lock = null;
   f.tgt = null;
   f.gun = false;
-  if (f.bs === 'free') {
+  const free = (f.bs ?? f.ship) === 'free',
+    mid = hub();
+  if (free) {
     if (tagAlong(dt, rdt)) return null;
     if (G.boss?.kind === 'stormcrow') return freeHand(rdt);
   }
-  if (f.bs === 'free') {
+  if (free) {
     const [ax, ay] = stickNow(rdt),
       byKeys = vr.on || (keysFly() && keyStick().some(Boolean)),
       /* (steered by your aim: only once it's well out from the middle, and not while it's on the boss) */
@@ -844,7 +888,7 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
     f.rest = busy ? 0 : (f.rest ?? 0) + rdt;
     if (busy) f.flown = 1;
     if (!f.flown && f.t < 8) return glide(dt), null;
-    if (f.rest < 0.4 || !G.boss) {
+    if (f.rest < 0.4 || !mid) {
       f.way = undefined;
       /* (coming off the ring, your sideways drift dies away rather than stopping dead) */
       if (f.cv) {
@@ -858,9 +902,9 @@ function roundBoss(dt: number, rdt: number): [number, number] | null {
       return [ax * k * (vr.on ? VR_TURN : 1.5) * tight, ay ? -ay * k * (vr.on ? VR_TURN : 1.1) * tight : -f.pitch * 0.5];
     }
   }
-  if (!G.boss?.at) return [0, 0];
+  if (!mid) return [0, 0];
   /* (while it's away you circle the middle of the arena, among its planes) */
-  carry(G.boss.hub ?? G.boss.at, dt, rdt);
+  carry(mid, dt, rdt);
   return null;
 }
 /** following something because you asked to: flown along behind it. Says whether you are */
@@ -901,8 +945,8 @@ function freeHand(rdt: number): [number, number] {
     nose on the boss (and backing off if it comes at you) */
 function glide(dt: number) {
   const f = G.af!,
-    b = G.boss?.at,
-    far = b ? Math.hypot(b[0] - f.p[0], b[1] - f.p[2]) - ringFor(G.boss).r : 99;
+    b = f.ship ? hub() : G.boss?.at,
+    far = b ? Math.hypot(b[0] - f.p[0], b[1] - f.p[2]) - ringNow().r : 99;
   f.spd = (f.spd ?? YOU_SPD) + (clamp(far * 0.8, -20, YOU_SPD) - (f.spd ?? YOU_SPD)) * Math.min(1, dt * 2);
   f.p[0] += Math.sin(f.yaw) * f.spd * dt;
   f.p[2] += Math.cos(f.yaw) * f.spd * dt;
@@ -912,13 +956,14 @@ function glide(dt: number) {
   f.bank -= f.bank * Math.min(1, dt * 3);
   f.warn = 0;
   f.yr = 0;
-  hullPush(f.p);
+  if (f.ship) carrierPush(f.p);
+  else hullPush(f.p);
   rollSwoop();
 }
 /** slide round a boss with your nose turned in to it, easing into it from however you were flying */
 function carry(at: [number, number], dt: number, rdt: number) {
   const f = G.af!,
-    ring = ringFor(G.boss),
+    ring = ringNow(),
     x = f.p[0] - at[0],
     z = f.p[2] - at[1],
     r = Math.hypot(x, z) || 1,
@@ -946,7 +991,8 @@ function carry(at: [number, number], dt: number, rdt: number) {
   f.warn = 0;
   f.yr = 0;
   f.spd = Math.max(YOU_SPD * 0.6, Math.hypot(...v));
-  hullPush(f.p);
+  if (f.ship) carrierPush(f.p);
+  else hullPush(f.p);
   rollSwoop();
 }
 
@@ -964,7 +1010,7 @@ function stepYou(dt: number, rdt: number) {
     pr = clamp((0.4 * (1 - f.t / IN_T) - f.pitch) * 3, -1, 1);
   } else if (f.ph === 'fight' && krakenHolds()) {
     return heldStep(krakenHolds()!, f, dt, vr.on);
-  } else if (f.ph === 'fight' && f.bs) {
+  } else if (f.ph === 'fight' && (f.bs || f.ship)) {
     const go = roundBoss(dt, rdt);
     if (!go) return;
     [yr, pr] = go;
@@ -1057,7 +1103,9 @@ function stepYou(dt: number, rdt: number) {
     f.p[2] = f.c[2] + (f.p[2] - f.c[2]) * k;
   }
   f.p[1] = clamp(f.p[1], f.floor, f.ceil + 10);
-  const off = hullPush(f.p);
+  /* (round the aircraft carrier it's as with a boss: its hull throws you clear, and costs you nothing) */
+  const mid = f.ship && carrierPush(f.p) ? hub()! : null,
+    off = mid ? Math.atan2(f.p[0] - mid[0], f.p[2] - mid[1]) : hullPush(f.p);
   if (off != null && !((f.safe ?? 0) > 0)) {
     /* (off a boss's hull: thrown clear, but it costs you nothing) */
     f.safe = 1.5;
@@ -1069,11 +1117,11 @@ function stepYou(dt: number, rdt: number) {
     if (!S.calm) G.shake = Math.max(G.shake ?? 0, 0.2);
   }
   /* (it only counts against you while you're the one steering) */
-  if (carrierPush(f.p) && youFly()) strike();
+  if (!f.ship && carrierPush(f.p) && youFly()) strike();
 }
 
 /** planes that fly in during a boss fight circle the boss, and keep breaking off to come at you until it's destroyed */
-const escorts = () => G.af?.bs && G.boss?.phase === 'fight' && (G.boss.hub ?? G.boss.at);
+const escorts = () => (G.af?.ship ? !!G.cv && ['fight', 'pull'].includes(G.cv.ph) && hub() : G.af?.bs && G.boss?.phase === 'fight' && hub());
 /** the last few, with the carrier out of it: they stop circling and come after you, so you never have to hunt for them */
 const lastFew = () => !escorts() && airLeft() <= 3 && (!G.cv || ['crash', 'down', 'leave', 'gone'].includes(G.cv.ph));
 /** one more enemy plane in the arena */
@@ -1398,7 +1446,9 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       return;
     }
     /* (not in VR, where you point at the buttons or push a thumbstick) */
-    f.up = !vr.on && aimY() < H * 0.28 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
+    if (aimY() > H * 0.34) f.low = 1;
+    offerHow(f);
+    f.up = !vr.on && f.low && aimY() < H * 0.28 ? f.up + rdt : Math.max(0, f.up - rdt * 2);
     $('#h-dfo').style.setProperty('--k', String(Math.min(1, f.up / HOLD_T)));
     if (f.up >= HOLD_T) joinOffer();
     return;
@@ -1417,6 +1467,8 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
     f.ph = 'fight';
     f.t = 0;
   } else if (f.ph === 'fight' && !f.bs) {
+    /* (the aircraft carrier is sinking, and that's the fight, as with a boss: its planes come down with it) */
+    if (f.ship && (!G.cv || ['crash', 'down', 'gone'].includes(G.cv.ph))) planesFall(dt);
     const left = G.en.filter((e) => e.ap && !e.gone).length,
       /* (it's never over while the carrier is there, unless it has been a wreck on the ground for a moment, or while anything it sent is
          still flying) */
@@ -1426,7 +1478,7 @@ export function stepAir(dt: number, rdt: number, on: boolean) {
       radio('guard', 'All bandits down.', 'Nice flying. Back to the rail, Guard Vector One.');
       $('#h-clear').hidden = false;
       announce('All clear. Every bandit is down. Returning to the rail.');
-      mark('dogfight');
+      if (!f.ship || !G.L.flat) mark('dogfight');
       tone(660, 660, 0.18, 'triangle', 0.06);
       tone(990, 990, 0.32, 'triangle', 0.06, 0.18);
       f.ph = 'back';

@@ -2,6 +2,7 @@
    beside you, a skimmer, a corvette and a destroyer. Like everything on the ground they're slower than you: you catch them up and pass over.
    Between them stand the sea fortresses, floating gun platforms: shoot off all five guns and it goes down. Your craft eases off as it comes up to
    one, so there's time to. Hovercraft go on lagoons and open ground as well. Drawn by render/navy.ts. */
+import { cvWorld } from './carrierShape';
 import { mark } from './goals';
 import { FAR, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
@@ -26,7 +27,7 @@ const PACE: Record<Exclude<SeaType, 'mount'>, number> = { wavebike: 0.72, gunboa
   SLOW = 0.5,
   NEAR = 260;
 const WARN: Partial<Record<SeaType, [string, string]>> = {
-  wavebike: ['Wave bikes on the water!', 'Small and quick, and they come in packs.'],
+  wavebike: ['Contacts on the water! Wave bikes!', 'Small and quick, and they come in packs.'],
   gunboat: ['Gunboats ahead!', 'They’ll keep a gun on us as we pass.'],
   hovercraft: ['Hovercraft ahead!', 'It goes anywhere flat, land or water.'],
   hydrofoil: ['Hydrofoils, fast ones!', 'Shoot down their rockets.'],
@@ -140,7 +141,7 @@ function shot(e: Enemy, n: number) {
 /** a fortress's gun: it stays where it's mounted, turning on you */
 function stepMount(e: Enemy, dt: number, on: boolean) {
   const f = e.gv!.fort!,
-    p = fortAt(f, seaAt(f.x, f.z))(e.gv!.at!);
+    p = e.gv!.ship && G.cv ? cvWorld(G.cv, e.gv!.at!) : fortAt(f, seaAt(f.x, f.z))(e.gv!.at!);
   e.ox = p[0] - X(p[2]);
   e.oy = p[1] - Y(p[2]) + 1.6;
   e.z = p[2];
@@ -178,7 +179,10 @@ export function stepNavy(dt: number, on: boolean) {
   }
   if (!G.sea.told && atSea(G.L, G.z)) {
     G.sea.told = 1;
-    if (G.L.fleet && G.z < G.L.fleet.end) radio('copilot', 'That’s the ocean. And that’s their whole fleet!', 'Stay low, and watch both sides.');
+    if (G.L.fleet && G.z < G.L.fleet.end) {
+      radio('copilot', 'That’s the ocean. And that’s their whole fleet!', 'Stay low, and watch both sides.', true);
+      if (!G.endless) radio('base', 'That whole fleet is sitting right where the key went down. They’re guarding something.', 'Break through, and find out what.');
+    }
   }
   let slow = false;
   for (const f of n.forts) {

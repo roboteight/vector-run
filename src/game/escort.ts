@@ -1,6 +1,7 @@
 /* The escort over the suspension bridge: a Guard convoy drives the deck ahead of you, and enemy blockades stand in its way. It stops at each until both
    gun posts are down, then drives on. Fly past one still standing and the convoy rams its own way through, which costs it a vehicle.
    The bridge and its blockades are laid out in level/convoy.ts and level/city.ts; the blockades' guns are the city roadblocks' (city.ts). */
+import { telling } from './story';
 import { mark } from './goals';
 import { ECOL, H, W } from '../config';
 import { tone } from '../audio/sfx';
@@ -29,6 +30,7 @@ export function stepEscort(dt: number, on: boolean) {
     c.done = 1;
     G.esc = { t: 0, units: COLUMN.map((type, i) => ({ type, x: i % 2 ? 4.4 : -4.4, z: G.z - 20 - i * GAP, t: i })) };
     radio('base', 'Base to Guard Vector One, our convoy has to cross this bridge.', 'Enemy blockades ahead. Shoot out the gun posts to let it through.');
+    if (telling(5)) radio('base', 'One of those trucks is carrying a sealed crate.', 'Get it across, and don’t ask me what’s in it.', 'story');
     announce(`Friendly convoy on the bridge. ${stops.length} blockades to clear.`);
     return;
   }
@@ -56,7 +58,7 @@ export function stepEscort(dt: number, on: boolean) {
     T.score();
     popText(W / 2, H * 0.26, through ? `${all ? 'Whole convoy' : `${through} of ${COLUMN.length} vehicles`} across +${pts}` : 'The convoy is cut off', through ? ECOL.pu : '#ff9a4a', 2.4);
     if (through) radio('base', all ? 'The whole convoy is across. Outstanding, Guard Vector One!' : `${through} of ${COLUMN.length} vehicles made it across.`, all ? 'They owe you one.' : 'Good work out there.');
-    else radio('base', 'The convoy is cut off. They’re turning back.', 'We’ll find them another way.');
+    else radio('base', 'Be advised, the convoy is cut off. They’re turning back.', 'We’ll find them another way.');
     announce(through ? `${through} of ${COLUMN.length} vehicles made it across the bridge. ${pts} bonus points.` : 'A blockade is still standing. The convoy is turning back.');
     if (all) mark('escort');
     if (all) tone(523, 1046, 0.5, 'triangle', 0.09);
@@ -79,6 +81,6 @@ export function blockadeMissed() {
   const u = wait[0];
   u.gone = 1;
   blastAt(BX(u.z) + u.x, Y(u.z) + floor(u.z) + 2, u.z, 6);
-  radio('base', 'The convoy’s ramming through! They’ve lost a vehicle.', 'Clear the next one for them.');
+  radio('base', 'Be advised, the convoy’s ramming through! They’ve lost a vehicle.', 'Clear the next one for them.');
   announce('You left a blockade standing. The convoy rammed through it and lost a vehicle.');
 }

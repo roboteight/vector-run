@@ -151,7 +151,7 @@ export const biomeAt = (z: number) => zoneAt(G.L, z);
 /** where the ground is much further down, with a street or an expressway to look down on */
 export const LOW: Partial<Record<Biome, number>> = { city: -20, road: -14, bridge: -14, space: -70 };
 /** how far below the rail vehicles drive on each kind of ground */
-export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, city: -20, road: -14, bridge: -14 })[b as 'hall'] ?? -5;
+export const floorOf = (b: Biome) => ({ hall: -6, canyon: -6.2, bay: -11.4, works: -7.2, city: -20, road: -14, bridge: -14 })[b as 'hall'] ?? -5;
 const hover = (b: Biome) => LOW[b] ?? (b === 'tube' ? -8.2 : b === 'hall' ? -4.8 : -3.6);
 export const floorAt = (z: number) => blend(z, hover);
 /** the height of the ground as it is drawn under open sky (the open range and the lagoon are drawn 5 below the

@@ -1,7 +1,7 @@
 /* Trophies: accomplishments in bronze, silver, gold and platinum, kept in this browser.
    Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
-import { endGoals, STARS } from './goals';
+import { counted, endGoals, STARS } from './goals';
 import { endTally } from './tally';
 import { tone } from '../audio/sfx';
 import { END } from '../config';
@@ -97,6 +97,13 @@ export const TROPHIES: Def[] = ([
     goal: 'Clear the first four sectors without retrying from a checkpoint.',
     tier: 'gold',
   },
+  { id: 'flight', name: 'Threading the needle', goal: 'Fly from one world to the next through the asteroids without losing a shield.', tier: 'silver' },
+  { id: 'rock', name: 'Rock breaker', goal: 'Destroy one of the great asteroids that come straight at you.', tier: 'silver' },
+  { id: 'rings', name: 'Gate crasher', goal: 'Shoot open every ring gate on the flight home.', tier: 'silver' },
+  { id: 'trench', name: 'Trench warfare', goal: 'Destroy every gun in the mothership’s trench.', tier: 'gold' },
+  { id: 'eggs', name: 'Scrambled eggs', goal: 'Destroy 50 of the Matriarch’s eggs as you escape.', tier: 'silver' },
+  { id: 'signal', name: 'Signal lost', goal: 'Cut off the War Machine’s call to Nightfall with 5 seconds to spare.', tier: 'silver' },
+  { id: 'whole', name: 'No second chances', goal: 'Finish the whole story without a retry. You can stop and carry on later.', tier: 'gold' },
   { id: 'fast125', name: 'Pedal down', goal: 'Clear a sector with Game speed at 125% or faster.', tier: 'bronze', fast: 1 },
   { id: 'fast150', name: 'Time and a half', goal: 'Clear a sector with Game speed at 150% or faster.', tier: 'silver', fast: 1 },
   { id: 'fast200', name: 'Double time', goal: 'Clear a sector with Game speed at 200%.', tier: 'gold', fast: 1 },
@@ -113,12 +120,16 @@ interface Saved {
 }
 const blank = (): Saved => ({ got: {}, stats: { kills: 0, crystals: 0, poles: 0, soaks: 0 } });
 let S: Saved = blank();
-try {
-  const v = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (v) S = { got: v.got || {}, stats: { ...blank().stats, ...v.stats } };
-} catch {
-  /* storage blocked or corrupt: start fresh */
+/** read them again (an account has just added some from another device) */
+export function readTrophies() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (v) S = { got: v.got || {}, stats: { ...blank().stats, ...v.stats } };
+  } catch {
+    /* storage blocked or corrupt: start fresh */
+  }
 }
+readTrophies();
 const save = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
@@ -131,7 +142,7 @@ export const progress = () => ({ got: { ...S.got }, stats: { ...S.stats } });
 export const earned = () => TROPHIES.filter((t) => S.got[t.id]).length;
 
 /* ---------- the per-run record (reset by makeRun) ---------- */
-export const newTrack = (): RunTrack => ({ hit: false, cp: false, cheat: false, pace: 9, used: [] });
+export const newTrack = (): RunTrack => ({ hit: false, cp: false, whole: false, fly: true, cheat: false, pace: 9, used: [] });
 /** called every step of play: how slow this sector has been played at its slowest */
 export const keepPace = () => {
   if (G.tr) G.tr.pace = Math.min(G.tr.pace, +SET.speed || 1);
@@ -190,9 +201,24 @@ export const T = {
     if (u.length >= 4) unlock('arsenal');
   },
   /** a shield lost (not soaked by the Deflector) */
-  hit: () => G.tr && (G.tr.hit = true),
+  hit: () => G.tr && ((G.tr.hit = true), (G.tr.fly = false)),
+  /** a great asteroid shot apart */
+  rock: () => unlock('rock'),
+  /** the far end of a flight between worlds */
+  flown() {
+    const P = G.L.pas;
+    if (!P || P.to === 'ark') return;
+    if (G.tr?.fly) unlock('flight');
+    if (P.to === 'home' && G.L.gates.length && counted('gate') >= G.L.gates.length) unlock('rings');
+  },
+  /** a gun in the trench, of this many */
+  trench: (of: number) => counted('trench') >= of && unlock('trench'),
+  egg: () => counted('egg') >= 50 && unlock('eggs'),
+  /** the War Machine's signal cut off, with this many seconds to go */
+  signal: (left: number) => left >= 5 && unlock('signal'),
   boss(kind: BossKind, loop: number) {
     unlock(kind);
+    if (kind === 'matriarch' && G.tr!.whole) unlock('whole');
     if (kind === 'matriarch' && G.tr!.pace >= 2) unlock('fastend');
     if (loop >= 1) unlock('prime');
     if (loop >= 2) unlock('omega');
@@ -246,18 +272,18 @@ function next() {
 /* ---------- the trophy room (a list inside the menu card) ---------- */
 export function trophyList(): HTMLElement {
   const ul = document.createElement('ul');
-  ul.className = 'trophies';
+  ul.className = 'trophies tile-list';
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   /* (testing: ?earned=cameo shows one as earned, without saving it) */
   const show = import.meta.env.DEV ? new URLSearchParams(location.search).get('earned') : null;
   for (const t of TROPHIES) {
     const at = S.got[t.id] ?? (show === t.id ? Date.now() : undefined),
       li = document.createElement('li');
-    li.className = `tier-${t.tier}${at ? ' got' : ''}`;
+    li.className = `tile tier-${t.tier}${at ? ' got' : ''}`;
     const status = at
       ? `${TIER_NAME[t.tier]} · earned ${fmt.format(at)}`
       : `${TIER_NAME[t.tier]} · locked${t.stat ? ` · ${Math.min(S.stats[t.stat], t.need!).toLocaleString()} of ${t.need!.toLocaleString()}` : ''}`;
-    li.innerHTML = `${CUP}<span><b></b> <span class="goal"></span><small></small></span>`;
+    li.innerHTML = `<span class="tile__lead">${CUP}</span><span class="tile__body"><b class="tile__title"></b><span class="goal tile__text"></span><small class="tile__text"></small></span>`;
     li.querySelector('b')!.textContent = t.secret && !at ? 'Secret trophy' : t.name;
     li.querySelector('.goal')!.textContent = !at ? (t.secret ? 'Keep your eyes open.' : t.goal) : t.note ? `${t.goal} ${t.note}` : t.goal;
     li.querySelector('small')!.textContent = status;

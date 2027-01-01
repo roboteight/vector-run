@@ -123,6 +123,8 @@ export class Solid {
   size = 1;
   /** how much sooner than its lines its faces fill in, as it comes out of the haze: 1 is together */
   body = 1;
+  /** its engines are off: no glows */
+  cold = false;
   constructor(
     private at: (p: V3) => V3,
     private hot = false,
@@ -138,6 +140,7 @@ export class Solid {
     const s = new Solid((p) => this.at(f(p)), hot, this.al, this.items, this.low);
     s.size = this.size;
     s.body = this.body;
+    s.cold = this.cold;
     return s;
   }
   private cam(p: V3) {
@@ -245,6 +248,7 @@ export class Solid {
   }
   /** a glow at a point, r across in world units */
   glow(p: V3, r: number, col: string, a: number, bias = 0) {
+    if (this.cold) return;
     r *= this.size;
     const c = this.cam(p);
     if ((c[2] < NEAR && !rec.all) || a < 0.02) return;

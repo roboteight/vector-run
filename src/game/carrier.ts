@@ -1,25 +1,29 @@
 /* The enemy carrier: what starts a dogfight. From sector 3 on (tougher in later sectors), a flash
-   of light opens a portal in the sky far ahead and a huge, bulbous airship slowly emerges from it, hovering high
+   of light opens a portal in the sky far ahead and a huge armoured warship slowly emerges from it, hovering high
    over the track. The game holds still while you choose: join the dogfight, or stay on the rail (it sends a
    squadron after you and leaves). In the dogfight it hovers over the arena, above where you fly, launching
    fighters and Screamers from the tubes along its sides; gatling turrets round its middle and a heat-seeker turret
    underneath fire on you. Destroy every gun and it stops launching, opens a new portal and retreats through it.
    The dogfight ends once it has gone and every fighter it launched is down. One a sector at most, never in a tunnel, and
    never with a boss about (Chris: a dogfight and a boss together goes wrong): a boss arriving sends any carrier away. */
-import { cameo, isUnit, pickPlane, planeSpd, unitHp } from './fliers';
+import { telling } from './story';
+import { isUnit, pickPlane, planeSpd, unitHp } from './fliers';
 import { W, H } from '../config';
 import { crunch, howl, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { dX, openSky, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { S } from '../settings';
+import { mark } from './goals';
 import { carrierRoom } from '../level/rules';
 import { G, mode } from '../state';
 import type { Carrier, CarrierGun, Enemy, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { chased } from './hiveCity';
-import { airVel, offerAirFight, blast } from './airfight';
-import { CV_TUBES, cvAt, cvWorld, makeCarrier } from './carrierShape';
+import { airVel, offerAirFight, offerShip, blast } from './airfight';
+import { DECK, deckAt, cvWorld, makeCarrier, skinAt, tubesOf } from './carrierShape';
+import { escortDown, escortPush, escorts, nextPlane, stepDeck, stepEscorts } from './flotilla';
+import { sinkFlat, startFlat, under } from './flattop';
 import { spawnWave } from './update';
 
 
@@ -34,7 +38,7 @@ export function openAhead(d: number) {
 }
 /** can a carrier come now? Where the layout has room for one (level/rules.ts), with nothing else going on */
 function clearSky() {
-  if (!S.dogfight || G.boss || G.af || G.cv || G.cave || mode !== 'play' || !G.live) return false;
+  if (G.boss || G.af || G.cv || G.cave || mode !== 'play' || !G.live) return false;
   if (G.train && G.train.ph !== 'dead') return false;
   return openAhead(60) && carrierRoom(G.L, G.z, G.v);
 }
@@ -43,6 +47,14 @@ function plan() {
   if (G.cvL === G.L) return;
   G.cvL = G.L;
   G.cvAt = G.dfOnly ? [] : G.L.carriers.filter((z) => z > G.z);
+  /* (started again at a checkpoint passed just as one came: it comes again, or a retry would have no carrier) */
+  if (G.cvOwed && !G.dfOnly) G.cvAt.unshift(G.z + 15);
+  G.cvOwed = undefined;
+}
+/** is there one about, or due, that's still to be dealt with? (for the checkpoint) */
+export function carrierOwed() {
+  const c = G.cv;
+  return c ? !c.thief && ['portal', 'emerge', 'wait'].includes(c.ph) : !!G.cvAt?.length && G.cvAt[0] <= G.z;
 }
 /** called each frame on the rail: bring the next carrier in when its place comes and the sky is clear (if it
     isn't, a little later) */
@@ -62,7 +74,8 @@ export function carrierDue() {
     return;
   }
   G.cvAt!.shift();
-  startCarrier(G.sector);
+  if (G.L.flat) startFlat();
+  else startCarrier(G.sector);
 }
 /** a boss is coming: no carrier stays about, nor (at the end of the sector: last) comes after it. One still in its portal never came; one that's out backs away */
 export function carrierAway(last = false) {
@@ -79,20 +92,36 @@ export function carrierAway(last = false) {
   }
 }
 
+/** which sort comes in each sector, so no two in a row are fought the same way (the others are the ordinary one), and what the Guard says of it */
+const KINDS: Record<number, Carrier['kind']> = { 4: 'swarm', 5: 'guns', 6: 'run', 7: 'swarm', 8: 'run', 9: 'guns', 10: 'swarm', 15: 'guns', 17: 'run' };
+export const CV_NAME = { swarm: 'Swarm carrier', guns: 'Gunship carrier', run: 'Runner carrier' } as const;
+const SAID = {
+  swarm: ['That’s a swarm carrier!', 'Not many guns, but it’s packed with Screamers. Keep moving!'],
+  guns: ['Look at the guns on that one!', 'It’s hardly got a fighter aboard. Strip it bare!'],
+  run: ['That one’s built to run!', 'Once its guns are gone, hit the hull fast, or we’ll lose it!'],
+} as const;
 /** a carrier comes: a portal opens far ahead, high over the track */
 export function startCarrier(sector: number) {
   const zc = G.z + 560;
-  G.cv = { ...makeCarrier([X(zc), Y(zc) + 112, zc], Math.atan(dX(zc)) + Math.PI, Math.max(0, Math.min(8, sector - 3))) };
+  G.cv = { ...makeCarrier([X(zc), Y(zc) + 112, zc], Math.atan(dX(zc)) + Math.PI, Math.max(0, Math.min(8, sector - 3)), G.dfOnly ? undefined : KINDS[sector]) };
+  const kind = G.cv.kind;
   tone(90, 900, 1.2, 'sawtooth', 0.06);
   crunch(0.25, 1, 500);
-  radio('guard', 'Large ship coming through, dead ahead!', 'Enemy carrier. It launches fighters. Take out its guns.');
+  radio('guard', 'Contact, dead ahead! Large ship coming through!', 'Enemy carrier. It launches fighters. Take out its guns.');
+  if (telling(3)) radio('guard', 'It hasn’t launched a thing yet. It’s scanning the ground.', 'What’s it after?', 'story');
+  if (kind) radio('guard', SAID[kind][0], SAID[kind][1], true);
   announce('Warning: a large enemy ship is approaching through a portal ahead.');
   popText(W / 2, H * 0.2, 'Large ship approaching!', '#ff5a8a', 2.6);
 }
 /* ---------- each frame ---------- */
 
 /** its guns, for the reticle to lock on to (only once it's out and fighting) */
-export const carrierTargets = (): CarrierGun[] => (!G.cv ? [] : G.cv.ph === 'fight' || G.cv.ph === 'wait' ? G.cv.guns : G.cv.ph === 'pull' && G.cv.hull ? [G.cv.hull] : []);
+export const carrierTargets = (): CarrierGun[] => {
+  const c = G.cv;
+  if (!c) return [];
+  if (c.ph === 'wait') return c.guns;
+  return c.ph === 'fight' ? [...c.guns, ...escorts(c)] : c.ph === 'pull' && c.hull ? [c.hull, ...escorts(c)] : [];
+};
 
 /** the enemy fighters it launches are tougher than the rail's: hard to shoot down, so the Guard can't take them
     all before you get a shot in */
@@ -136,8 +165,21 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
     if (g.mf) g.mf = Math.max(0, g.mf - dt);
   }
   if (c.hull) c.hull.hit = Math.max(0, c.hull.hit - dt);
+  if (air) stepEscorts(c, dt, on);
+  stepDeck(c, dt);
   if (air) stepDoom(c, dt);
-  if (c.ph === 'portal') {
+  else if (c.flat && (c.ph === 'crash' || c.ph === 'down')) {
+    drift(c, dt);
+    sinkFlat(c, dt, false);
+    if (under(c) || c.p[2] < G.z - 130) c.ph = 'gone';
+  }
+  if (c.flat && c.ph === 'emerge') {
+    /* it's there on the water: you've a moment to take it in */
+    if (c.t > 2.6) {
+      c.ph = 'wait';
+      c.t = 0;
+    }
+  } else if (c.ph === 'portal') {
     /* the portal flashes open */
     c.portal = Math.min(1, c.t / 1.2);
     if (c.t > 1.4) {
@@ -156,12 +198,14 @@ export function stepCarrier(dt: number, on: boolean, air: boolean) {
   } else if (c.ph === 'wait') {
     /* it hangs there: the dogfight is offered  */
     if (G.boss) carrierAway();
-    else if (!G.af && (!openAhead(60) || (!S.dogfight && !G.dfOnly))) {
-      /* (you're under a roof, or about to be, or you've just turned dogfights off: it leaves) */
+    else if (!c.flat && !G.af && !openAhead(60)) {
+      /* (you're under a roof, or about to be, so it leaves; and tries again once you're out) */
       c.ph = 'leave';
       c.t = 0;
-      /* (you took a hidden path as it came: it tries again once you're out) */
-      if (G.cave) (G.cvAt ??= []).unshift(G.cave.s.to + 40);
+      if (!G.dfOnly) (G.cvAt ??= []).unshift(G.cave ? G.cave.s.to + 40 : G.z + G.v * 6);
+    } else if (!G.dfOnly) {
+      /* (every carrier is fought like a boss: there's no going past it. Chris) */
+      offerShip();
     } else if (!G.af) {
       offerAirFight();
     }
@@ -193,7 +237,9 @@ function stepGuns(c: Carrier, dt: number, on: boolean) {
       d = Math.hypot(dx, dy, dz),
       /* (only toward the side of the hull it's on) */
       out = [w[0] - ctr[0], w[1] - ctr[1], w[2] - ctr[2]],
-      faces = out[0] * dx + out[1] * dy + out[2] * dz > 0;
+      faces = c.flat
+        ? /* (the ones along its sides: not across its own deck) */ g.kind === 'can' || f.p[1] - w[1] > 14 || ((f.p[0] - ctr[0]) * Math.cos(c.yaw) - (f.p[2] - ctr[2]) * Math.sin(c.yaw)) * g.l[0] > 0
+        : out[0] * dx + out[1] * dy + out[2] * dz > 0;
     g.yw = Math.atan2(dx, dz) - c.yaw;
     g.fire -= dt;
     if (!on || !faces || g.fire > 0) continue;
@@ -215,9 +261,21 @@ function stepGuns(c: Carrier, dt: number, on: boolean) {
       g.fire = Math.max(3.2, 7 - c.lvl * 0.4);
       g.mf = 0.3;
       for (const s of [-1, 1])
-        G.bul.push({ x: w[0] + s * 2, y: w[1] - 2, z: w[2], vx: (dx / d) * 40 + s * 12, vy: -10, vz: (dz / d) * 40, t: 0, hp: 2, hit: 0, hm: 1, rkt: 1 });
+        G.bul.push({ x: w[0] + s * 2, y: w[1] + (c.flat ? 6 : -2), z: w[2], vx: (dx / d) * 40 + s * 12, vy: c.flat ? 22 : -10, vz: (dz / d) * 40, t: 0, hp: 2, hit: 0, hm: 1, rkt: 1 });
       tone(180, 90, 0.4, 'sawtooth', 0.05);
       announce('Heat seekers coming after you.');
+    } else if (g.kind === 'can' && d < 420) {
+      /* a great cannon: its muzzles have been glowing for most of a second (render/flattop.ts), then two heavy shells at where you'll be */
+      g.fire = Math.max(3.4, 5.6 - c.lvl * 0.2) * (0.85 + Math.random() * 0.3);
+      g.mf = 0.2;
+      const v = airVel(f),
+        T = d / 190;
+      for (const s of [-1, 1]) {
+        const q = s * 3;
+        G.bul.push({ x: w[0], y: w[1] + 4.5, z: w[2], vx: (f.p[0] + v[0] * T + q - w[0]) / T, vy: (f.p[1] + v[1] * T - w[1] - 4.5) / T, vz: (f.p[2] + v[2] * T + q - w[2]) / T, t: s > 0 ? -0.12 : 0, hp: 2, hit: 0, rl: 1 });
+      }
+      crunch(0.35, 0.5, 500);
+      tone(120, 45, 0.4, 'sine', 0.16);
     }
   }
 }
@@ -227,14 +285,17 @@ function stepLaunch(c: Carrier, dt: number) {
   const f = G.af!,
     up = G.en.filter((e) => e.ap && !e.gone).length;
   c.launchT -= dt;
-  if (c.launchT > 0 || up >= 5 + c.lvl) return;
-  c.launchT = Math.max(2.2, 5.5 - c.lvl * 0.35) * (0.8 + Math.random() * 0.4);
-  const i = c.tube++ % CV_TUBES.length,
-    tb = CV_TUBES[i],
+  /* (round the aircraft carrier, no more at once than round a boss) */
+  if (c.launchT > 0 || up >= (c.flat ? 6 : c.kind === 'guns' ? 3 : c.kind === 'swarm' ? 8 : f.ship ? 6 : 5 + c.lvl)) return;
+  c.launchT = (c.kind === 'swarm' ? 1.9 : c.kind === 'guns' ? 7 : Math.max(2.2, 5.5 - c.lvl * 0.35)) * (0.8 + Math.random() * 0.4);
+  const all = tubesOf(c),
+    i = c.tube++ % all.length,
+    tb = all[i],
     m = cvWorld(c, tb.mouth),
     r = cvWorld(c, tb.root),
     yaw = Math.atan2(m[0] - r[0], m[2] - r[2]),
-    type = pickPlane(Math.random() < 0.4 ? 'drone' : 'raider');
+    type = c.flat ? nextPlane(c) : c.kind === 'swarm' ? (Math.random() < 0.85 ? 'drone' : 'raider') : pickPlane(Math.random() < 0.4 ? 'drone' : 'raider');
+  if (!type) return;
   c.tf[i] = 0.6;
   const e: Enemy = {
     type,
@@ -253,13 +314,12 @@ function stepLaunch(c: Carrier, dt: number) {
     life: 1,
     hit: 0,
     dog: 1,
-    ...cameo(type),
     ap: {
       x: m[0],
       y: m[1],
       z: m[2],
       yaw,
-      pitch: -0.15,
+      pitch: c.flat ? 0.3 : -0.15,
       bank: 0,
       spd: planeSpd(type) ?? 54 + Math.random() * 8,
       mode: 'break',
@@ -279,11 +339,23 @@ function stepLaunch(c: Carrier, dt: number) {
 /** its guns gone, how long before it's away through a new portal; how much its hull takes; and how much of that one of its
     fighters shot down takes off, and each Guard fighter raking it (a second) */
 const PULL_T = 25,
+  /** (the aircraft carrier: how long its hull burns before it blows up without you) */
+  BURN_T = 50,
   hullHp = (lvl: number) => 60 + lvl * 12,
   FOE_WORTH = 0.12,
   GUARD_RAKE = 0.5;
+/** (the one built to run is away sooner) */
+const pullT = (c: Carrier) => (c.kind === 'run' ? 16 : PULL_T);
+/** how much of the carrier is left, guns and hull, and how much it had: for its health bar */
+export function shipHealth(): [number, number] | null {
+  const c = G.cv,
+    f = G.af;
+  if (!c || !f?.ship || f.ph !== 'fight' || (c.ph !== 'fight' && c.ph !== 'pull')) return null;
+  const hull = hullHp(c.lvl);
+  return [c.guns.reduce((n, g) => n + (g.gone ? 0 : Math.max(0, g.hp)), c.hull ? Math.max(0, c.hull.hp) : hull), c.guns.reduce((n, g) => n + g.max, hull)];
+}
 /** seconds until it gets away */
-export const escapeIn = () => (G.cv?.ph === 'pull' ? Math.max(0, Math.ceil(PULL_T - G.cv.t)) : 0);
+export const escapeIn = () => (G.cv?.ph === 'pull' && !G.cv.flat ? Math.max(0, Math.ceil(pullT(G.cv) - G.cv.t)) : 0);
 const foesUp = () => G.en.filter((e) => e.ap && !e.gone).length;
 /** what's left to do once the carrier is out of it */
 function mopUp() {
@@ -297,25 +369,45 @@ function gunsDown(c: Carrier) {
   const hp = hullHp(c.lvl);
   c.ph = 'pull';
   c.t = 0;
-  c.hull = { cg: 1, kind: 'hull', l: [cvAt(0)[0], 3, 0], hp, max: hp, fire: 0, yw: 0, hit: 0, sx: null };
+  c.hull = { cg: 1, kind: 'hull', l: c.flat ? [0, 12, 0] : [skinAt(c, 0)[0], 3, 0], hp, max: hp, fire: 0, yw: 0, hit: 0, sx: null };
   G.score += 1500;
   popText(W / 2, H * 0.22, 'Guns down! +1500', '#ff5a8a', 2.6);
-  popText(W / 2, H * 0.3, 'Hit the hull before it escapes', '#ffd23d', 2.6);
-  announce('Every carrier gun destroyed. It is retreating. Shoot its hull to bring it down before it escapes.');
-  radio('guard', 'Its guns are down, it is pulling out!', 'Hit its hull before it escapes, then finish its fighters.');
+  popText(W / 2, H * 0.3, c.flat ? 'Hit the hull to sink it' : 'Hit the hull before it escapes', '#ffd23d', 2.6);
+  announce(c.flat ? 'Every gun destroyed. Its hangars are burning. Shoot its hull to sink it.' : 'Every carrier gun destroyed. It is retreating. Shoot its hull to bring it down before it escapes.');
+  if (c.flat) radio('guard', 'That’s the last of its guns!', 'Its hangars are on fire. Hit the hull and put it on the bottom!');
+  else radio('guard', 'Its guns are down, it is pulling out!', 'Hit its hull before it escapes, then finish its fighters.');
   tone(330, 990, 0.5, 'square', 0.07);
   tone(495, 1480, 0.5, 'square', 0.05, 0.2);
 }
+/** sector 8's always gets away, however hard you hit it: Iggy goes after it through its portal (game/story.ts) */
+const slips = (c: Carrier) => c.kind === 'run' && telling(8);
+/** off through a new portal behind it */
+function away(c: Carrier, words: string) {
+  c.ph = 'leave';
+  c.t = 0;
+  if (c.hull) c.hull.sx = null;
+  c.pp = cvWorld(c, [0, 0, -40]);
+  announce(words);
+  mopUp();
+}
 /** it's had enough: it blows up from end to end and slowly comes down */
 export function shotDown(c: Carrier) {
+  if (slips(c)) {
+    mark('cvHurt');
+    G.score += 1500;
+    popText(W / 2, H * 0.22, 'Carrier crippled! +1500', '#ff9a3d', 3);
+    return away(c, 'The carrier is crippled, but it’s running for its portal.');
+  }
   c.ph = 'crash';
+  if (!c.flat && !c.thief) mark('cvDown');
   c.t = 0;
   c.vy = 0;
   if (c.hull) c.hull.gone = 1;
   G.score += 3000;
   popText(W / 2, H * 0.22, 'Carrier going down! +3000', '#ff9a3d', 3);
   announce('The carrier is going down.');
-  if (chased()) radio('copilot', 'Got it! It’s going down!', 'Keep your distance from that thing.');
+  if (c.flat) radio('guard', 'It’s going down by the bow!', 'Its fighters have nowhere left to land.');
+  else if (chased()) radio('copilot', 'Splash one carrier! It’s going down!', 'Keep your distance from that thing.');
   else radio('guard', 'The carrier is going down!', 'Stay clear of it, and finish off its fighters.');
   crunch(0.7, 1.6, 400);
   tone(110, 28, 2.2, 'sawtooth', 0.14);
@@ -323,6 +415,7 @@ export function shotDown(c: Carrier) {
 /** one of its fighters shot down: with its guns gone, that hurts it too */
 export function carrierFoeDown() {
   const c = G.cv;
+  if (c && !c.flat && !c.thief) mark('cvFoe');
   if (c?.ph !== 'pull' || !c.hull) return;
   c.hull.hp -= c.hull.max * FOE_WORTH;
   if (c.hull.hp <= 0) shotDown(c);
@@ -334,6 +427,7 @@ export function carrierGunDown(g: CarrierGun) {
     if (c?.ph === 'pull') shotDown(c);
     return;
   }
+  if (g.kind === 'ship') return escortDown(g);
   g.gone = 1;
   G.score += 300;
   if (g.sx != null) {
@@ -356,20 +450,25 @@ export function puff(c: Carrier, l: V3, r: number, life: number, hot = false) {
 }
 /** somewhere on its skin */
 export function onSkin(slim = 1): V3 {
-  const z = -50 + Math.random() * 100,
+  const c = G.cv ?? G.wrk?.c,
+    z = (-50 + Math.random() * 100) * (c?.flat ? 1.7 : 1),
     a = Math.random() * 6.283,
-    [hw, hh, yc] = cvAt(z);
+    [hw, hh, yc] = c ? skinAt(c, z) : [20, 16, 0];
   return [Math.cos(a) * hw * slim, yc + Math.sin(a) * hh * slim, z];
 }
-/** guns gone, falling, or wrecked: smoke, explosions and the long way down */
-function stepDoom(c: Carrier, dt: number) {
-  const f = G.af;
+/** its smoke rises and spreads */
+function drift(c: Carrier, dt: number) {
   for (const p of c.puffs ?? []) {
     p.t += dt;
     for (let i = 0; i < 3; i++) p.p[i] += p.v[i] * dt;
     p.r += dt * (p.hot ? 3 : 4);
   }
   if (c.puffs) c.puffs = c.puffs.filter((p) => p.t < p.life);
+}
+/** guns gone, falling, or wrecked: smoke, explosions and the long way down */
+function stepDoom(c: Carrier, dt: number) {
+  const f = G.af;
+  drift(c, dt);
   if (!f) return;
   const often = (per: number) => Math.random() < dt * per;
   if (c.ph === 'pull' && c.hull) {
@@ -380,15 +479,16 @@ function stepDoom(c: Carrier, dt: number) {
     /* smoke from where its guns were, thicker the worse it's hurt */
     if (often(3 + hurt * 9)) puff(c, c.guns[Math.floor(Math.random() * c.guns.length)].l, 4 + hurt * 5, 2.6);
     if (hurt > 0.4 && often(hurt * 2.5)) puff(c, onSkin(), 5, 0.8, true);
-    if (c.t > PULL_T) {
-      c.ph = 'leave';
-      c.t = 0;
-      c.hull.sx = null;
-      c.pp = cvWorld(c, [0, 0, -40]);
+    if (c.flat) {
+      /* (it isn't going anywhere. Its magazines go up in the end, if you leave it to burn) */
+      if (c.t > BURN_T) shotDown(c);
+    } else if (c.t > pullT(c)) {
       popText(W / 2, H * 0.22, 'The carrier got away', '#ff5a8a', 2.4);
-      announce('The carrier got away.');
-      mopUp();
+      away(c, 'The carrier got away.');
     }
+  } else if (c.flat && (c.ph === 'crash' || c.ph === 'down')) {
+    sinkFlat(c, dt, true);
+    if (c.ph === 'down' && under(c)) c.ph = 'gone';
   } else if (c.ph === 'crash') {
     /* slowly at first, then faster, tipping and leaning as it goes */
     c.vy = Math.min(17, (c.vy ?? 0) + 2.6 * dt);
@@ -451,8 +551,26 @@ export function carrierPush(p: V3): boolean {
     lx = dx * co - dz * si,
     lz = dx * si + dz * co,
     ly = p[1] - c.p[1];
+  if (c.flat) {
+    if (escortPush(c, p)) return true;
+    /* a ship: its hull up to the deck, and the two towers on it */
+    if (Math.abs(lz) > 110 || c.ph === 'down') return false;
+    const box = (x0: number, x1: number, top: number) => {
+      if (lx < x0 || lx > x1 || ly > top) return false;
+      const nx = lx - x0 < x1 - lx ? x0 : x1,
+        rise = top - ly < Math.abs(nx - lx);
+      if (rise) p[1] = c.p[1] + top;
+      else {
+        p[0] = c.p[0] + nx * co + lz * si;
+        p[2] = c.p[2] - nx * si + lz * co;
+      }
+      return true;
+    };
+    const w = deckAt(lz);
+    return (lz > -44 && lz < 36 && box(5, 29, 42)) || box(-w - 9, w + 7, DECK + 7);
+  }
   if (Math.abs(lz) > 64) return false;
-  const [hw, hh, yc] = cvAt(lz),
+  const [hw, hh, yc] = skinAt(c, lz),
     ex = lx / (hw + 6),
     ey = (ly - yc) / (hh + 6),
     k = Math.hypot(ex, ey);

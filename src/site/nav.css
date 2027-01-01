@@ -1,4 +1,4 @@
-/* The header every page of the site shares, and the site's buttons. */
+/* The header every page of the site shares: simar-ui's app bar, whose links fold away behind a Menu button on a narrow screen (site/bar.ts). */
 /* ---------- top bar ---------- */
 .nav {
   position: fixed;
@@ -10,6 +10,8 @@
   padding: 12px clamp(16px, 4vw, 40px);
   background: linear-gradient(#000000e6, #000000a0 70%, transparent);
   backdrop-filter: blur(6px);
+  flex-wrap: nowrap;
+  box-shadow: none;
   white-space: nowrap; /* names and links in the header never stack on two lines */
 }
 .nav {
@@ -38,7 +40,9 @@
   filter: drop-shadow(0 0 4px var(--cyan));
 }
 /* Play now sits at the top right on every page, whatever else is in the header */
-.nav > .btn {
+/* (and never gives up any of its width) */
+.nav > .key {
+  flex: none;
   margin-left: auto;
 }
 .nav ul {
@@ -54,11 +58,14 @@
   font: 0.85rem 'Share Tech Mono', ui-monospace, monospace;
   text-transform: uppercase;
   letter-spacing: 0.12em;
+  min-height: 0;
+  padding: 0;
 }
 .nav ul a:hover {
+  text-decoration: none;
   color: var(--ink);
 }
-@media (max-width: 1240px) {
+@media (max-width: 1380px) {
   .nav ul {
     gap: 13px;
   }
@@ -67,20 +74,21 @@
     letter-spacing: 0.02em;
   }
 }
-@media (max-width: 880px) {
-  .nav nav {
-    display: none;
+@media (max-width: 1040px) {
+  .nav {
+    gap: 12px;
   }
-  .brand {
-    margin-right: auto;
+  .nav ul {
+    gap: 8px;
   }
 }
-
 .nav ul a {
   position: relative;
 }
 /* where you are: blue, with a small light under it, so it isn't told by colour alone (no underline: from Chris) */
 .nav ul a[aria-current] {
+  box-shadow: none;
+  font-weight: 400;
   color: var(--cyan);
   text-shadow: 0 0 10px #2ee8ff99;
 }
@@ -102,78 +110,109 @@
   }
 }
 
-/* (the other pages keep their links on a small screen, in rows of their own under the name) */
-@media (max-width: 980px) {
-  .nav.sub {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .nav.sub nav {
-    display: block;
-    order: 3;
-    width: 100%;
-  }
-  .nav.sub ul {
-    flex-wrap: wrap;
-    gap: 0 18px;
-    margin: 0;
-  }
-  .nav.sub ul a {
-    display: inline-block;
-    padding: 6px 0;
-    font-size: 0.8rem;
-    letter-spacing: 0.06em;
-  }
-  .nav.sub ~ main {
-    padding-top: 176px;
-  }
+/* the Menu button: three bars (its name is there for screen readers) */
+.appbar__menu {
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
-
-/* ---------- buttons ---------- */
-.btn {
+.appbar__menu .key {
   display: inline-flex;
   align-items: center;
-  gap: 0.6em;
-  padding: 0.85em 1.6em;
-  background: var(--cyan);
-  color: #001418;
-  font: 700 1rem 'Chakra Petch', sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  text-decoration: none;
-  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
-  box-shadow: 0 0 24px #2ee8ff80;
-  transition:
-    background 0.2s,
-    transform 0.2s var(--ease);
+  justify-content: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-width: 1.5px;
 }
-.btn:hover {
-  background: var(--cyan-hi);
-  transform: translateY(-2px);
+.appbar__menu .key span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.btn-ghost {
-  background: transparent;
-  color: var(--cyan);
-  box-shadow: inset 0 0 0 1.5px var(--cyan);
+.appbar__menu svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
 }
-.btn-ghost:hover {
-  background: #2ee8ff1a;
+@media (max-width: 991.68px) {
+  .nav {
+    flex-wrap: wrap;
+  }
+  .nav[data-open] {
+    background: #060102f7;
+    border-bottom: 1px solid #2ee8ff66;
+  }
+  .nav > .key {
+    margin-left: 0;
+  }
+  .nav > .appbar__menu {
+    margin-left: auto;
+  }
+  .nav .appbar__nav {
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+  }
+  .nav .appbar__nav ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0 16px;
+    margin: 0;
+    padding: 4px;
+  }
+  .nav .appbar__nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0 0 16px;
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+  }
+  /* (the light that marks where you are points at the name from the left) */
+  .nav ul a[aria-current]::after {
+    top: 50%;
+    bottom: auto;
+    left: 2px;
+    margin: -5px 0 0;
+    border: 5px solid transparent;
+    border-right-width: 0;
+    border-left-color: currentColor;
+  }
 }
-.btn-small {
-  padding: 0.55em 1.1em;
-  font-size: 0.85rem;
+@media (max-width: 560px) {
+  .nav {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+  .brand {
+    gap: 8px;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+  }
 }
-.btn-big {
-  font-size: clamp(1.05rem, 1rem + 0.6vw, 1.4rem);
-  padding: 1em 2em;
+/* (the smallest screens: the mark says it) */
+@media (max-width: 370px) {
+  .brand span {
+    display: none;
+  }
 }
-
-/* A button's cut corners (its clip-path) would cut off an outline drawn outside it, so its outline goes inside: dark on
-   the filled cyan button, bright on the see-through one. */
-.btn:focus-visible {
-  outline: 3px solid #001418;
-  outline-offset: -7px;
+/* without the script there's no button, so the links stay, in rows of their own, and the bar takes its own room */
+@media (scripting: none) and (max-width: 991.68px) {
+  .nav {
+    position: static;
+  }
+  .nav nav {
+    order: 1;
+    width: 100%;
+  }
 }
-.btn-ghost:focus-visible {
-  outline-color: var(--cyan-hi);
+@media (forced-colors: active) {
+  .nav[data-open] {
+    border-bottom-color: CanvasText;
+  }
 }

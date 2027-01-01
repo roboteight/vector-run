@@ -35,7 +35,7 @@ export const isLev = isOcean;
 /** how high it hovers over the rail at the start of its fight (as in boss.ts) */
 const hover = (S: number) => 7 * BDEF.leviathan.dist * S + 6 * (S - 1);
 
-function levOf(loop: number): Boss {
+export function levOf(loop: number): Boss {
   const def = BDEF.leviathan;
   return {
     kind: 'leviathan', def, loop, S: Math.min(1.45, 1 + 0.15 * loop) * (def.sz ?? 1), phase: 'in', t: 0, d: 0, z: 0, ox: 0, oy: 0, bank: 0, lg: 0, open: 0, rot: 0, rot2: 0, fireT: 9, minT: 9, wasOpen: 0, dieT: 0, nextBoom: 0, emit: 0,

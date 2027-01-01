@@ -18,9 +18,9 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav sub" id="top">
+<header class="appbar nav sub" id="top" data-menu="lg">
  <a class="brand" href="/" aria-label="Vector Run home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a>
- <nav aria-label="Main">
+ <nav class="appbar__nav" aria-label="Main">
   <ul>
    <li><a href="/#ride">The run</a></li>
    <li><a href="/#arsenal">Arsenal</a></li>
@@ -28,24 +28,24 @@
    <li><a href="/#bosses">Bosses</a></li>
    <li><a href="/bestiary">Bestiary</a></li>
    <li><a href="/gameplay">Game play</a></li>
-   <li><a href="/soundtrack" aria-current="page">Soundtrack</a></li>
    <li><a href="/instructions">How to play</a></li>
+   <li><a href="/soundtrack" aria-current="page">Soundtrack</a></li>
   </ul>
  </nav>
- <a class="btn btn-small" href="/play">Play now</a>
+ <a class="key key--cut key--small" href="/play">Play now</a>
 </header>
 
 <main id="main" class="ost">
  <h1 class="big">Soundtrack</h1>
- <p class="blurb wide">Nineteen songs carry the run. Most sectors share a level track in twos or threes, and a faster partner takes over when a boss or an armoured train arrives. Beyond the Final Level comes back for the ending.</p>
+ <p class="blurb wide">Nineteen songs carry the run. Each level track plays for two sectors, and the last one stays on for the finale. In every pair, a faster partner takes over when a boss or an armoured train arrives. Beyond the Final Level comes back for the ending.</p>
  <p class="by">Music by ChrisSimari</p>
  <section class="buy" aria-labelledby="buy-h">
   <h2 id="buy-h">Support the game</h2>
   <p>The game is free, and so is listening here. If you’d like to support it, the soundtrack is for sale and streaming, by ChrisSimari, on these services.</p>
   <ul>
-   <li><a class="btn btn-small" href="https://music.youtube.com/playlist?list=OLAK5uy_krZ1WLJg6puejiYYpLhRMKIYnY0yQFjC0" target="_blank" rel="noopener">YouTube Music<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
-   <li><a class="btn btn-small" href="https://music.apple.com/us/album/vector-run-original-video-game-soundtrack/6849701407" target="_blank" rel="noopener">Apple Music<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
-   <li><a class="btn btn-small" href="https://open.spotify.com/album/46OMwpEfUjF5URhqfki7lO" target="_blank" rel="noopener">Spotify<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
+   <li><a class="key key--cut key--small" href="https://music.youtube.com/playlist?list=OLAK5uy_krZ1WLJg6puejiYYpLhRMKIYnY0yQFjC0" target="_blank" rel="noopener">YouTube Music<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
+   <li><a class="key key--cut key--small" href="https://music.apple.com/us/album/vector-run-original-video-game-soundtrack/6849701407" target="_blank" rel="noopener">Apple Music<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
+   <li><a class="key key--cut key--small" href="https://open.spotify.com/album/46OMwpEfUjF5URhqfki7lO" target="_blank" rel="noopener">Spotify<span class="sr"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a></li>
   </ul>
  </section>
  <ol class="groups">
@@ -155,22 +155,7 @@
    </div>
   </li>
   <li>
-   <h2>Sectors 15 to 17</h2>
-   <div class="pair">
-    <div class="song lvl">
-     <p class="tag">Level · 3:01</p>
-     <h3 id="s-08-beyond-the-final-level">Beyond the Final Level</h3>
-     <audio controls preload="none" src="/music/08-beyond-the-final-level.mp3" aria-label="Beyond the Final Level"></audio>
-    </div>
-    <div class="song boss">
-     <p class="tag">Boss · 2:40</p>
-     <h3 id="s-08-overclocked-steel-boss">Overclocked Steel</h3>
-     <audio controls preload="none" src="/music/08-overclocked-steel-boss.mp3" aria-label="Overclocked Steel"></audio>
-    </div>
-   </div>
-  </li>
-  <li>
-   <h2>Sectors 18 and 19</h2>
+   <h2>Sectors 15 and 16</h2>
    <div class="pair">
     <div class="song lvl">
      <p class="tag">Level · 2:59</p>
@@ -181,6 +166,21 @@
      <p class="tag">Boss · 3:00</p>
      <h3 id="s-09-the-final-health-bar-boss">The Final Health Bar</h3>
      <audio controls preload="none" src="/music/09-the-final-health-bar-boss.mp3" aria-label="The Final Health Bar"></audio>
+    </div>
+   </div>
+  </li>
+  <li>
+   <h2>Sectors 17 to 19</h2>
+   <div class="pair">
+    <div class="song lvl">
+     <p class="tag">Level · 3:01</p>
+     <h3 id="s-08-beyond-the-final-level">Beyond the Final Level</h3>
+     <audio controls preload="none" src="/music/08-beyond-the-final-level.mp3" aria-label="Beyond the Final Level"></audio>
+    </div>
+    <div class="song boss">
+     <p class="tag">Boss · 2:40</p>
+     <h3 id="s-08-overclocked-steel-boss">Overclocked Steel</h3>
+     <audio controls preload="none" src="/music/08-overclocked-steel-boss.mp3" aria-label="Overclocked Steel"></audio>
     </div>
    </div>
   </li>

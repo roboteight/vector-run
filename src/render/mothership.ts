@@ -86,7 +86,9 @@ function bow(m: Solid, fine: number, door: number, t: number) {
         windows(m, [s * (a.o - 0.16), a.y - 1.9, a.z + 0.2], [s * (b.o - 0.16), b.y - 1.75, b.z - 0.2], 18);
         gun(m, [s * mix(a.i, a.o, 0.38), a.y, a.z + 1.4], 1);
         /* the trench's own guns, on its walls */
-        m.tube([s * a.i, 0.5, a.z + 1.5], [s * (a.i - 0.35), 0.5, a.z + 1.5], 0.34, 0.24, 7, STEEL, { lit: 0.5 });
+        /* (square armoured mounts, bolted to a plate: round grey ones looked like rocks, from Chris) */
+        m.box([Math.min(s * a.i, s * (a.i - 0.1)), Math.max(s * a.i, s * (a.i - 0.1)), a.z + 0.9, a.z + 2.1], 0, 1, HULL, { lit: 0.4 });
+        m.box([Math.min(s * a.i, s * (a.i - 0.34)), Math.max(s * a.i, s * (a.i - 0.34)), a.z + 1.2, a.z + 1.8], 0.25, 0.75, HULL, { lit: 0.5 });
         m.tube([s * (a.i - 0.25), 0.5, a.z + 1.6], [s * (a.i - 0.5), 0.45, a.z + 2.5], 0.07, 0.06, 5, HULL, { lit: 0.6 });
       }
       /* lights running in along the trench */

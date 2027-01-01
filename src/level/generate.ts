@@ -1,3 +1,4 @@
+import { placeRays } from './rays';
 /* Procedural sectors: zones of landscape, tunnel forks, enemy waves, scenery and checkpoint flags. */
 import { dunes, isDunes } from './dunes';
 import { caves, isCaves } from './caves';
@@ -888,6 +889,7 @@ export function build(seed: number, n: number, battle: Battle, extras: Extra[], 
     );
     L.waves.sort((a, b) => a.z - b.z);
   }
+  placeRays(L, seed, n);
   return L;
 }
 
@@ -976,6 +978,16 @@ function placeCarriers(L: Level, seed: number, n: number, v: number) {
     cr = rng(seed + n * 7919 + 1717),
     all: number[] = [];
   if (!want) return;
+  /* out on the ocean it's the last of their fleet: an aircraft carrier, on the water before the great bridge (Chris) */
+  if (L.sea && L.fleet && !L.sky) {
+    L.flat = { side: cr() < 0.5 ? -1 : 1 };
+    L.carriers.push(Math.round(L.fleet.end - v * 0.5));
+    /* (nothing else on that side of the water, and no small craft in the way) */
+    const z0 = L.fleet.end,
+      z1 = L.sea.br;
+    L.sea.ships = L.sea.ships.filter((q) => q.z < z0 - 60 || q.z > z1 + 60);
+    return;
+  }
   for (let z = 300; z < L.len; z += 20) if (carrierRoom(L, z, v) && carrierRoom(L, z + 80, v)) all.push(z);
   /* (clear of the times the Kraken goes by) */
   /* (tried a few at a time, spread out: it takes a while to work out) */

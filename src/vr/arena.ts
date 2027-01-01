@@ -2,6 +2,7 @@
    yellow fence and beacon pylons round the edge of the combat area, and mountains beyond. Here it goes all the way
    round you, since you can turn your head, with solid ground and hills, and stars overhead. The level horizon and
    the stars are also something steady to look at while you turn, for comfort. */
+import type { Placed } from '../render/globe';
 import { carSmoke } from '../render/below';
 import { towersVR } from '../render/towers';
 import { iceHall } from '../render/whiteout';
@@ -26,6 +27,7 @@ export interface Brush {
   line(a: V3, b: V3, c: THREE.Color, k: number): void;
   halo(a: V3, b: V3, c: THREE.Color, k: number): void;
   poly(pts: V3[], c: THREE.Color, k: number): void;
+  world(w: Placed): void;
   glow(v: V3, size: number, c: THREE.Color, k: number): void;
   rgb(css: string): THREE.Color;
 }
@@ -40,6 +42,7 @@ const STARS = Array.from({ length: 180 }, (_, i) => {
 
 /** the scene's batches, as the pen the heavens and the reactor hall are drawn with */
 export const penOf = (b: Brush): Pen => ({
+  world: (w) => b.world(w),
   line: (p, q, c, k) => b.line(p, q, b.rgb(c), k),
   poly: (p, c, k) => b.poly(p, b.rgb(c), k),
   glow: (v, s, c, k) => b.glow(v, s, b.rgb(c), k),

@@ -1,6 +1,7 @@
 /* The Bastion's entrance. Over the last stretch of its sector a shape as tall as a tower comes marching straight down the track toward you, the
    ground shaking and throwing up dust with every step. It walks over one of its own gun posts without slowing down, and plants itself. The fight starts
    from exactly there. (It uses the same place in the game as the Widow's walk in, game/widowFar.ts: one boss, one sector.) */
+import { telling } from './story';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
 import { spdOf } from '../level/rules';
@@ -57,6 +58,7 @@ export function stepBastion(dt: number, on: boolean, clear: () => boolean) {
       G.L.towers.push(w);
       G.wid.wall = w;
       radio('copilot', 'Something’s walking out there. Straight at us!', 'Feel that? The whole ground is shaking.');
+      if (telling(1)) radio('base', 'That’s the Bastion. We built it to guard this city, and the Chitin have turned it.', 'It’s walked straight past every town on its way. It’s looking for something.', 'story');
       announce('Far ahead, a walking fortress as tall as a tower is marching down the track toward you.');
       tone(40, 26, 1.4, 'sine', 0.12);
     }

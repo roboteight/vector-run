@@ -2,6 +2,7 @@
    and it breaks out. In the fight it stalks round the lake, its hips going one way and its body turning to you. It throws boulders of ice, sweeps its
    spinning guns across you, sends missiles up out of its hump, sets its four arms whirling to fling shards, and pounds the lake until ice bursts up
    at you. Worn down, it whips up a blizzard and hides in it, with only its eyes showing (its shots always show). With its weapons gone it breathes ice. */
+import { telling } from './story';
 import { H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
@@ -71,6 +72,7 @@ export function stepWhite(dt: number, on: boolean) {
   b.open = u < OUT_AT ? 0 : Math.sin(Math.min(1, (u - OUT_AT) / (1 - OUT_AT)) * Math.PI);
   if (was < 0.22 && u >= 0.22) {
     radio('copilot', 'There’s something in that ice.', 'Is it me, or did it just open its eyes?');
+    if (telling(13)) radio('copilot', 'That’s not one of theirs. Somebody built it to fight the Chitin.', 'And now they’ve turned it on us.', 'story');
     announce('A frozen lake. At its far end, inside a huge block of ice, a row of eyes lights up.');
     tone(40, 34, 2.4, 'sine', 0.16);
   }

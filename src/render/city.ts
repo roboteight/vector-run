@@ -816,7 +816,7 @@ function crushedTo(x: number, z: number) {
   const dx = x - c.p[0],
     dz = z - c.p[2],
     on = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
-  if (Math.abs(on) > 68 || Math.abs(dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)) > cvAt(on)[0] + 14) return Infinity;
+  if (Math.abs(on) > 68 || Math.abs(dx * Math.cos(c.yaw) - dz * Math.sin(c.yaw)) > cvAt(on)[0] + 14 || c.flat) return Infinity;
   const [, hh, yc] = cvAt(on);
   return Math.max(0.6 + h01(x, z) * 1.6, cvWorld(c, [0, yc - hh, Math.max(-56, Math.min(56, on))])[1] - G.af!.ground);
 }

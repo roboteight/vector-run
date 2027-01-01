@@ -10,6 +10,7 @@ import { gore } from '../game/gore';
 import { drawCracks } from './cracks';
 import { drawGlass, drawGore, goreScenery } from './gore';
 import { landScenery } from './land';
+import { rayScenery } from './rays';
 import { passScenery } from './passage';
 import { iceScenery } from './ice';
 import { pipeScenery } from './pipe';
@@ -52,6 +53,7 @@ import { boreAhead, prof16, arena, arenaFit, backdrop, drawSolid, hills, mouthOf
 import { drawRadar, radarText } from './radar';
 import { airScene, drawAirAllies, swell, skyFades } from './airfight';
 import { drawCarrier, drawCarrierWreck } from './carrier';
+import { drawFoeShip, escortsBy } from './flotilla';
 import { drawTrain } from './train';
 import { drawArenaShips, drawSeaVR, seaScenery } from './navy';
 import { drawMeters, rangeNow } from './meters';
@@ -180,7 +182,7 @@ export function render() {
       heli = !!air && !air.far;
     if (!heli) drawAir();
     /* (an enemy carrier coming out of its portal, far off and high over the track) */
-    drawCarrier();
+    if (!G.cv?.flat) drawCarrier();
     drawFireworks();
     world();
     const low: [number, () => void][] = heli && screened([X(G.z) + air.x, Y(G.z) + air.y, air.z], 6) ? [[air.z - C.z, drawAir]] : [];
@@ -191,10 +193,12 @@ export function render() {
     const krak: [number, () => void][] = G.kr?.b.z ? [[krakDepth(), drawKrak]] : [];
     /* (and the carrier you brought down, burning beside the track) */
     const wrk: [number, () => void][] = G.wrk ? [[Math.max(8, G.wrk.c.p[2] - C.z), drawCarrierWreck]] : [];
+    /* (and the aircraft carrier, on the water among it all, so nothing beyond it shows through) */
+    const flt: [number, () => void][] = G.cv?.flat ? [[Math.max(8, G.cv.p[2] - C.z), drawCarrier], ...escortsBy(G.cv).map(([, g]): [number, () => void] => [Math.max(8, g.sh!.p[2] - C.z), () => drawFoeShip(g, performance.now() / 1000)])] : [];
     /* (and the Widow, walking in from the horizon) */
     const wid: [number, () => void][] = G.wid?.b.z ? [[G.wid.b.z - C.z, drawWidowFar]] : [];
     const wrm: [number, () => void][] = G.wrm ? [[wormDepth(), drawWorm]] : [];
-    drawSolid([...wrm, ...duneScenery(), ...pipeScenery(), ...iceScenery(), ...hiveScenery(), ...caveScenery(), ...passScenery(), ...landScenery(), ...goreScenery(), ...planesAmong(), ...low, ...orb, ...krak, ...wid, ...wrk, ...arkScenery(prof16), ...seaScenery()]);
+    drawSolid([...flt, ...wrm, ...duneScenery(), ...pipeScenery(), ...iceScenery(), ...hiveScenery(), ...caveScenery(), ...passScenery(), ...landScenery(), ...rayScenery(), ...goreScenery(), ...planesAmong(), ...low, ...orb, ...krak, ...wid, ...wrk, ...arkScenery(prof16), ...seaScenery()]);
     if (heli && !low.length) drawAir();
     /* (everything from here on is painted over the scenery: a tunnel's walls still cover what's past them) */
     boreAhead();
@@ -441,7 +445,7 @@ function renderVR() {
   for (const [, f] of iceScenery()) f();
   for (const [, f] of hiveScenery().sort((p, q) => q[0] - p[0])) f();
   for (const [, f] of caveScenery().sort((p, q) => q[0] - p[0])) f();
-  for (const [, f] of [...passScenery(), ...landScenery()].sort((p, q) => q[0] - p[0])) f();
+  for (const [, f] of [...passScenery(), ...landScenery(), ...rayScenery()].sort((p, q) => q[0] - p[0])) f();
   drawWorm();
   drawOrb();
   drawKrak();

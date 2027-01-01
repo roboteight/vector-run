@@ -2,6 +2,7 @@
    sloped armour, louvres and pipe runs, a cannon car, flatbeds with their drones standing on the deck, and the engine
    with stacks, a wedge nose and its reactor at the back, behind the first car. The battle is in game/train.ts. */
 import { nearAim } from './nearAim';
+import { warLoad } from './warLoad';
 import { ECOL, F, FAR, H, HIT, NEAR, W } from '../config';
 import { ctx } from '../dom';
 import { carPose, engineBare, HALF, halfOf, MUZ, partYaw, TRAIN_COL } from '../game/trainShape';
@@ -216,6 +217,11 @@ function drawCar(c: TrainCar) {
   }
   if (c.kind === 'can') {
     m.block([-2.5, 2.5, 6.4, 9.2], 4.6, [-2, 2, 6.8, 8.8], 6.4, COL, o, { left: louvres(0.15, 0.85, 0.2, 0.8, 3), right: louvres(0.15, 0.85, 0.2, 0.8, 3) });
+  } else if (c.kind === 'haul') {
+    slabs(c, m, 1.2, 2.5, 4.3, 4.2, 0.6 - L, L - 0.6, o, 6);
+    bulkhead(m, 3.6, o, L, 4.4);
+    m.box([-4.3, 4.3, 0.4 - L, L - 0.4], 2.1, 2.7, COL, o, { left: seams(0.25, 0.5, 0.75), right: seams(0.25, 0.5, 0.75), top: seams(0.2, 0.8) });
+    warLoad(m, c);
   } else if (c.kind === 'flat') {
     /* the deck: long enough for its Screamers nose to tail, hazard bars down the sides */
     const bars: Det = (q) => Array.from({ length: Math.round(L * 1.2) }, (_, i) => [q((i * 0.83) / L, 0), q((i * 0.83) / L + 0.6 / L, 1)]);

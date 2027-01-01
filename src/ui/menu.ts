@@ -1,4 +1,5 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { rename } from './tip';
 import { hushVoice, speak, voicesAfresh, voicesInit } from '../audio/voice';
 import { arrive, legTo } from '../game/arriveFilm';
 import { depart } from '../game/departFilm';
@@ -17,19 +18,20 @@ import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
 import { startFlee } from '../game/flee';
 import { passageTo } from '../level/passage';
-import { clearCp, cpName, devParam, enter, flyTo, fromCp, loadCp, makeRun, saveCp, sectorCp, sectorStart, uncheated } from '../game/run';
+import { clearCp, cpName, devParam, enter, flyTo, fromCp, loadCp, makeRun, retried, saveCp, sectorCp, sectorStart, uncheated } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { look } from '../game/bossShape';
 import { levelList, startLevel } from '../game/levels';
-import { markReached } from '../game/reached';
+import { hasWon, markReached, markWon } from '../game/reached';
 import { endEndless, endlessBest, endlessSector, sectorName, startEndless } from '../game/endless';
 import { tourClear, tourLeft, tourSector } from '../game/tour';
-import { G, inp, mode, saved, setMode, setSaved } from '../state';
+import { G, inp, mode, saved, setG, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
-import { startFinale } from '../game/finale';
+import { accountsOn, asking, forget, going, googleButton, settle, signedIn, signOut, sync } from '../account';
+import { endFinale, goFinale, holdFinale, startFinale } from '../game/finale';
 import { openNews } from './news';
 import { goWide } from './phone';
 import { homeOptions, OPTS, RESET, resetHeard, stepOption, takeOptions, type OptKey } from './options';
@@ -51,9 +53,7 @@ const vrText = () => (vr.on ? 'Leave VR' : vr.ok && __VR__ ? 'Enter VR' : 'VR he
 const vrBtn = (): [string, Action][] => (vr.on || (vr.ok && __VR__) ? [[vrText(), 'vr']] : []);
 /** the headset icon's name, which says what it does now */
 export function vrTop() {
-  const b = $('#vr-top');
-  b.setAttribute('aria-label', vrText());
-  b.title = vrText();
+  rename($('#vr-top'), vrText());
 }
 /* in the headset: each hand fires its own cannon, or both follow one hand */
 const linkText = () => (vr.linked ? 'Cannons: linked to one hand' : 'Cannons: one in each hand');
@@ -68,6 +68,10 @@ const optBtn = (k: OptKey): [string, Action] => [OPTS[k].label(), `opt-${k}`];
 const howBtn = (): [string, Action][] => [['How to play', 'how']];
 /* this release's notes (not in the headset, which can't show the page's own dialogs) */
 const newsBtn = (): [string, Action][] => (vr.on ? [] : [["What's new", 'news']]);
+/* the ending again, from any menu once you've won (from Chris) */
+const credBtn = (): [string, Action][] => (hasWon() ? [['Replay credits', 'credits']] : []);
+/* keeping your progress in an account (not in the headset, which can't show Google's sign-in) */
+const acctBtn = (): [string, Action][] => (accountsOn() && !vr.on ? [[signedIn() ? 'Your account' : 'Log in', 'account']] : []);
 /* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
 const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
 
@@ -78,7 +82,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'heard';
+  'account' | 'ac-out' | 'ac-del' | 'ac-del!' | 'ac-add' | 'ac-own' | `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'heard' | 'credits' | 'fin-end';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -95,7 +99,7 @@ export function vrRelabel() {
 }
 
 /** a screen opened from a menu (the instructions, the options, the trophies): it closes back to that menu */
-const sub = () => [GUIDE, OPTIONS, LEVELS, 'Trophies'].includes(MT.textContent!);
+const sub = () => [GUIDE, OPTIONS, LEVELS, ACCOUNT, LOGIN, DELETE, 'Trophies'].includes(MT.textContent!);
 /** the title screen's buttons in rows (from Chris): a class for each row, its name for screen readers, and its buttons */
 type Row = [cls: string, name: string, btns: [string, Action][]];
 /** the settings, bottom right: the same ones in the same places on the title screen and the pause menu (from Chris), after any that only one has */
@@ -107,13 +111,16 @@ const ABOUT: Partial<Record<Action, string>> = {
   endless: 'One life, no last sector',
   dfm: 'Carrier after carrier',
 };
-function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement, rows?: Row[]) {
+/** what's on the menu, to come back to after the credits */
+let shownNow: [string, string, [string, Action][], HTMLElement?, Row[]?] = ['', '', []];
+export function show(title: string, text: string, btns: [string, Action][], list?: HTMLElement, rows?: Row[]) {
   if (title !== OPTIONS || vr.on) homeOptions();
+  shownNow = [title, text, btns, list, rows];
   MT.textContent = title;
   /* the close button, top right, on those screens */
   const mx = $<HTMLButtonElement>('#mx');
   mx.hidden = !sub();
-  mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : title === OPTIONS ? 'the options' : title === LEVELS ? 'Level select' : 'the trophies'}`);
+  mx.setAttribute('aria-label', `Close ${title === GUIDE ? 'the instructions' : title === OPTIONS ? 'the options' : title === LEVELS ? 'Level select' : title === LOGIN ? 'the log in screen' : title === ACCOUNT || title === DELETE ? 'your account' : 'the trophies'}`);
   /* the title screen wears the front page's chrome-cyan logo lettering; other menus keep the red headline */
   MT.classList.toggle('logo', title === 'Vector Run');
   MP.textContent = text;
@@ -122,9 +129,13 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
   Object.assign(menuNow, { title, text, btns, v: menuNow.v + 1 });
   ML.replaceChildren(...(list ? [list] : []));
   ML.hidden = !list;
-  const make = ([l, a]: [string, Action], about?: string) => {
+  /* (only the first button of all is filled, the one to press, or all of the upgrades) */
+  let first = true;
+  const make = ([l, a]: [string, Action], about?: string, fill = false) => {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = `key${fill || first ? ' key--accent' : ''}`;
+    first = false;
     b.dataset.a = a;
     b.textContent = l;
     if (about) b.append(Object.assign(document.createElement('small'), { textContent: about }));
@@ -140,7 +151,7 @@ function show(title: string, text: string, btns: [string, Action][], list?: HTML
           d.append(...bs.map((b) => {
             /* (an upgrade: its name, with what it does under it) */
             const [n, does] = cls === 'picks' ? b[0].split(': ') : [];
-            return does ? make([n, b[1]], does[0].toUpperCase() + does.slice(1)) : make(b, cls === 'modes' ? ABOUT[b[1]] : undefined);
+            return does ? make([n, b[1]], does[0].toUpperCase() + does.slice(1), true) : make(b, cls === 'modes' ? ABOUT[b[1]] : undefined);
           }));
           return d;
         })
@@ -172,7 +183,7 @@ export function play() {
 /** a new run replaces your saved checkpoint: past the first sector, ask first */
 function askNew() {
   const c = loadCp();
-  if (!c || !(c.sector > 1) || (import.meta.env.DEV && (devParam('boss') || devParam('flee')))) return newRun();
+  if (!c || !(c.sector > 1) || (import.meta.env.DEV && (devParam('boss') || devParam('pas') || devParam('flee')))) return newRun();
   show('Start a new run?', `Story mode starts again from sector 1, and it replaces your saved checkpoint: ${cpName(c)}${c.start ? '' : ` in sector ${c.sector}`}.`, [
     ['Keep my checkpoint', 'back'],
     ['Start a new run', 'new!'],
@@ -183,6 +194,7 @@ function newRun() {
   clearCp();
   voicesAfresh();
   makeRun(Math.floor(Math.random() * 1e6), 1, 0, 5, true);
+  if (G.tr) G.tr.whole = G.sector === 1;
   play();
   /* dev only: &arrive=1 with a sector link plays the scene that leads into it */
   if (import.meta.env.DEV && devParam('arrive')) arrive(legTo(G.sector));
@@ -227,15 +239,15 @@ export function titleMenu() {
   hudEl.hidden = true;
   /* (dev only: a test link offers just its own fight: Continue would carry on a normal run instead) */
   const sec = import.meta.env.DEV && devParam('sector'),
-    linked = import.meta.env.DEV && (devParam('boss') || sec),
+    linked = import.meta.env.DEV && (devParam('boss') || sec || devParam('pas')),
     free = import.meta.env.DEV && devParam('free'),
     c = loadCp(),
     top: [string, Action][] = [];
-  if (linked) top.push([sec ? `Play sector ${sec} from the start` : `Fight the ${linked}`, 'new']);
+  if (linked) top.push([sec ? `Play sector ${sec} from the start` : devParam('pas') ? (linked === 'ark' ? 'Fly the trench' : `Fly to ${linked}`) : `Fight the ${linked}`, 'new']);
   else if (c?.sector) {
     top.push([
       /* (dev only: Free play carries on from your checkpoint; the button after it starts a sector afresh) */
-      `${free ? 'Free play: carry on in' : 'Continue'} sector ${c.sector} from ${c.start ? 'its start' : c.pas ? 'the asteroid belt' : c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
+      `${free ? 'Free play: carry on in' : 'Continue'} sector ${c.sector} from ${c.start ? 'its start' : c.pas ? (c.pas === 'ark' ? 'the mothership’s trench' : 'the asteroid belt') : c.boss ? 'the boss' : `checkpoint ${c.n}`}`,
       'cpl',
     ]);
     if (free) top.push([`Start again from sector ${tourSector(0)}`, 'new']);
@@ -245,7 +257,7 @@ export function titleMenu() {
   const rows: Row[] = [
     ['main', 'Your run', top],
     ['modes', 'Game modes', [...(linked || free ? [] : [['Story mode', 'new'] as [string, Action]]), ['Level select', 'levels'], ['Endless mode (beta)', 'endless'], ['Dogfight mode (beta)', 'dfm']]],
-    ['quiet', 'Trophies and news', [[trophyLabel(), 'trophies'], ...newsBtn()]],
+    ['quiet', 'Trophies and news', [[trophyLabel(), 'trophies'], ...newsBtn(), ...acctBtn(), ...credBtn()]],
     ['foot-l', 'Help', howBtn()],
     ['foot-r', 'Settings', settings(tester() ? [optBtn('help')] : [])],
   ];
@@ -263,7 +275,52 @@ export function openOptions() {
   fromGear = true;
   options();
 }
+/** the ending, paused */
+function pauseFinale() {
+  holdFinale();
+  const rows: Row[] = [
+    ['main', 'The ending', [['Resume', 'resume'], ['Replay credits', 'credits']]],
+    ['leave', 'Leave the ending', [[replay ? 'Back to the menu' : 'Skip to your results', 'fin-end']]],
+    ['foot-l', 'Help', howBtn()],
+    ['foot-r', 'Settings', settings([])],
+  ];
+  show('Paused', 'You’re flying home with your squadron.', rows.flatMap((r) => r[2]), undefined, rows);
+  announce('Paused');
+}
+/** whether it's being played again from a menu, and not because you've just won */
+let replay = false;
+/** the credits again. In the ending itself, from the top; from any other menu, your run is put away first, and it's all as you left it afterwards */
+function replayCredits() {
+  homeOptions();
+  if (G.fin && mode === 'pause') {
+    menu.hidden = true;
+    cv.classList.add('play');
+    return startFinale(G.fin.done);
+  }
+  const run = G,
+    was = mode,
+    back = shownNow,
+    hudWas = hudEl.hidden,
+    trWas = trTop.hidden;
+  makeRun(Math.floor(Math.random() * 1e6), END, 0, 5, false);
+  replay = true;
+  menu.hidden = true;
+  trTop.hidden = true;
+  cv.classList.add('play');
+  startFinale(() => {
+    replay = false;
+    setG(run);
+    setMode(was);
+    hudEl.hidden = hudWas;
+    trTop.hidden = trWas;
+    resetHud();
+    show(...back);
+    MB.querySelector<HTMLElement>('[data-a="credits"]')?.focus({ preventScroll: true });
+    announce(`${back[0]}.`);
+  });
+}
 export function pause() {
+  if (mode === 'end' && G.fin) return pauseFinale();
   if (mode !== 'play') return;
   fromGear = false;
   const song = songNow();
@@ -292,6 +349,7 @@ export function pause() {
           ...(G.solo ? ([['Level select', 'levels']] as [string, Action][]) : []),
           ['Main menu', 'title'],
           [trophyLabel(), 'trophies'],
+          ...credBtn(),
         ],
       ],
       ['foot-l', 'Help', howBtn()],
@@ -309,7 +367,7 @@ let res: { title: string; text: string; full: string; rows: Row[] } | null = nul
 const brief = () => `${tallyShort()}${starsShort()}`;
 /** in rows, like the pause menu (from Chris): what comes next (or the upgrades to pick from) on one line, and everything else under it */
 function showResults(title: string, more: string, full: string, next: Row, rest: [string, Action][] = []) {
-  res = { title, text: `${brief()}${more}`, full, rows: [next, ['leave', 'More', [...rest, ['See details', 'more']]]] };
+  res = { title, text: `${brief()}${more}`, full, rows: [next, ['leave', 'More', [...rest, ...credBtn(), ['See details', 'more']]]] };
   showRows(title, res.text, res.rows);
 }
 const showRows = (title: string, text: string, rows: Row[]) => show(title, text, rows.flatMap((r) => r[2]), undefined, rows);
@@ -400,6 +458,7 @@ function won() {
       keep = ['cheat', 'opts', 'test', 'free'].flatMap((k) => (q.has(k) ? [[k, q.get(k)!]] : []));
     history.replaceState(null, '', location.pathname + (keep.length ? '?' + new URLSearchParams(keep) : ''));
   }
+  markWon();
   track('run_won', { sector: G.sector, score: G.score });
   /* you fly home first, seen from outside; then the results */
   if (import.meta.env.DEV) localStorage.setItem('played-finale', '1');
@@ -427,6 +486,7 @@ export function over(why = '') {
   const nb = G.endless ? endEndless() : G.score > best && !G.tr?.cheat && !G.solo;
   if (nb && !G.endless) setBest(G.score);
   overNb = nb;
+  retried();
   overMenu();
   announce(`${why ? `Mission failed. ${why}` : 'Run over.'} Score ${G.score}.`);
   track('run_over', { sector: G.sector, score: G.score });
@@ -455,7 +515,7 @@ function overMenu() {
       : G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`),
     [
       ['main', 'Try again', [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), [G.solo ? 'Restart sector' : 'Run it again', G.dfOnly ? 'dfm' : G.endless ? 'endless' : G.solo ? `lv-${G.sector}` : 'new']]],
-      ['leave', 'More', [...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], ...vrBtn()]],
+      ['leave', 'More', [...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], ...credBtn(), ...vrBtn()]],
     ],
   );
 }
@@ -487,7 +547,7 @@ function toggleVR() {
     .catch(() => announce("Couldn't start VR. Check the headset is on and try again."));
 }
 
-const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
+export const trophyLabel = () => `Trophies ${earned()}/${TROPHIES.length}`;
 
 /** the trophy room: every trophy, earned or not, with how to get the locked ones */
 /** the Trophies button at the top of the page: over whatever you were doing, which closing them goes back to */
@@ -509,7 +569,7 @@ trTop.addEventListener('click', () => {
 function trophyRoom() {
   const n = earned(),
     box = document.createElement('div');
-  box.className = 'troom';
+  box.className = 'panel troom';
   box.tabIndex = 0;
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', 'Trophy list');
@@ -522,6 +582,70 @@ function trophyRoom() {
   );
 }
 
+/* ---------- your account ---------- */
+const ACCOUNT = 'Your account',
+  LOGIN = 'Log in',
+  DELETE = 'Delete your account?';
+const GOING = {
+  saving: 'Saving your progress…',
+  saved: 'Your progress is saved to your account.',
+  offline: 'Can’t reach your account just now. Your progress is safe in this browser, and is copied over once you’re back online.',
+  out: '',
+};
+let acFails = '';
+function accountRoom() {
+  if (asking())
+    return show(ACCOUNT, 'The progress in this browser belongs to a different account. Add it to the one you’ve just signed in to?', [
+      ['Use only my account’s progress', 'ac-own'],
+      ['Add this browser’s progress', 'ac-add'],
+    ]);
+  if (signedIn())
+    return show(ACCOUNT, `You’re signed in with Google. ${GOING[going]}\nSign in on another device to carry on there. Settings stay with each device.`, [
+      ['Back', 'back'],
+      ['Log out', 'ac-out'],
+      ['Delete my account', 'ac-del'],
+    ]);
+  const box = document.createElement('div'),
+    holder = document.createElement('div'),
+    note = document.createElement('p');
+  box.className = 'acct';
+  holder.className = 'gsi';
+  note.setAttribute('role', 'status');
+  note.textContent = acFails;
+  acFails = '';
+  box.append(holder, note);
+  show(
+    LOGIN,
+    'Your progress is already saved in this browser. Sign in with Google to keep it in an account too, and carry on from any device. It’s optional. We keep only an ID number from Google and your progress, never your name or email address.',
+    [['Back', 'back']],
+    box,
+  );
+  void googleButton(holder, (why) => {
+    const t = why === 'google' ? 'Google’s sign-in didn’t load. Check your connection, or any ad blocker, then open this screen again.' : 'Signing in didn’t work. Please try again.';
+    /* (the screen may have been drawn again since) */
+    const at = ML.querySelector('.acct p');
+    if (at) at.textContent = t;
+    else acFails = t;
+  });
+}
+/** something about the account has changed: the screen says so, if it's open */
+export function accountNews() {
+  if (menu.hidden) return;
+  if (MT.textContent === ACCOUNT || MT.textContent === LOGIN) {
+    const was = (document.activeElement as HTMLElement | null)?.dataset?.a;
+    accountRoom();
+    if (was) MB.querySelector<HTMLElement>(`[data-a="${was}"]`)?.focus({ preventScroll: true });
+    announce(MP.textContent!);
+  } else progressNews();
+}
+/** progress has come in from another device: the title screen offers the right sector, trophies and so on */
+export function progressNews() {
+  if (menu.hidden || mode !== 'title' || MT.textContent !== 'Vector Run') return;
+  const was = (document.activeElement as HTMLElement | null)?.dataset?.a;
+  titleMenu();
+  if (was) MB.querySelector<HTMLElement>(`[data-a="${was}"]`)?.focus({ preventScroll: true });
+}
+
 export const OPTIONS = 'Options';
 /** the options, in the game's own screen: the page's form, or in the headset a button for each */
 function options() {
@@ -531,18 +655,18 @@ function options() {
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');
-  box.className = 'troom guide optbox';
+  box.className = 'panel troom guide optbox';
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', OPTIONS);
   box.append(...takeOptions());
   show(OPTIONS, 'Scroll for more. ✕, Back, Escape or a click outside returns.', [['Back', 'back'], ...fsBtn()], box);
-  box.querySelector<HTMLElement>('select')!.focus({ preventScroll: true });
+  [...box.querySelectorAll<HTMLElement>('.picker__button')].find((b) => b.getClientRects().length)?.focus({ preventScroll: true });
 }
 
 export const GUIDE = 'How to play';
 /** the controls in the headset, as the instructions' text there (the headset menu can't scroll a long list) */
 export const VR_GUIDE =
-  'Trigger: fire. Grip: special weapon. Thumbstick: flick left or right to barrel roll, up to change special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X satellite strike, Y airstrike. In a dogfight the left thumbstick flies: click it to boost, hold the click to brake.';
+  'Trigger: fire. Grip: special weapon. Thumbstick: flick left or right to barrel roll, up to change special, down for the deflector, click to dodge. Right hand: A nova, B pause. Left hand: X Guard satellite strike, Y airstrike. In a dogfight the left thumbstick flies: click it to boost, hold the click to brake.';
 
 /* the controller picture (Meta's art: see public/controls/NOTICE.txt) with each button labelled: [label, x, y of
    the button, x, y of the label] in the picture's own pixels; the trigger is on the front, out of sight */
@@ -569,7 +693,7 @@ function controllerPic() {
   svg.setAttribute('role', 'img');
   svg.setAttribute(
     'aria-label',
-    'Meta Quest Touch Plus controllers, left and right, labelled: on each, the thumbstick and the grip (special weapon); on the left, X satellite strike and Y airstrike; on the right, A nova and B pause.',
+    'Meta Quest Touch Plus controllers, left and right, labelled: on each, the thumbstick and the grip (special weapon); on the left, X Guard satellite strike and Y airstrike; on the right, A nova and B pause.',
   );
   svg.append(
     el('image', { href: '/controls/quest-touch-plus.png', x: 0, y: 0, width: 711, height: 448, class: 'pic' }),
@@ -605,7 +729,7 @@ const inHeadset = /OculusBrowser|Quest|PicoBrowser|Pico /i.test(navigator.userAg
     controllers. How the game itself works is in the booklet (/instructions) */
 function guide() {
   const box = document.createElement('div');
-  box.className = 'troom guide';
+  box.className = 'panel troom guide';
   box.tabIndex = 0;
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', 'Controls');
@@ -622,7 +746,7 @@ function guide() {
         'Flick left or right: barrel roll that way. Hold it over: steer into a fork or hidden path. Up: switch special. Down: deflector. Click: dodge',
       ],
       ['A and B (right hand)', 'A nova bomb, B pause'],
-      ['X and Y (left hand)', 'X satellite strike, Y airstrike'],
+      ['X and Y (left hand)', 'X Guard satellite strike, Y airstrike'],
       ['Climb', 'Point a controller up as a building comes up'],
       ['Menus', 'Point at a button and pull the trigger, or flick a thumbstick and press A; B or Y goes back'],
     ]);
@@ -641,7 +765,7 @@ function guide() {
         ['D-pad up', 'Change special weapon'],
         ['D-pad down', 'Deflector shield on and off'],
         ['A', 'Nova bomb: clears the screen'],
-        ['X', 'Satellite strike; in a dogfight, follow the plane you’ve locked on to'],
+        ['X', 'Guard satellite strike; in a dogfight, follow the plane you’ve locked on to'],
         ['Y', 'Airstrike on a boss'],
         ['Click the left stick', 'In a dogfight: tap to boost, hold to brake'],
         ['B or Menu', 'Pause'],
@@ -678,7 +802,7 @@ function guide() {
         ['F', 'Fire your special weapon'],
         ['Q', 'Change special weapon'],
         ['B', 'Nova bomb: clears the screen'],
-        ['V', 'Satellite strike down the track'],
+        ['V', 'Guard satellite strike down the track'],
         ['C', 'Airstrike on a boss'],
         ['T', 'In a dogfight: tap to boost, hold to brake'],
         ['H', 'In a dogfight: follow the plane you’ve locked on to'],
@@ -742,6 +866,23 @@ export function act(a: Action) {
     return announce(l);
   }
   if (a === 'trophies') return trophyRoom();
+  if (a === 'account') {
+    void sync();
+    return accountRoom();
+  }
+  if (a === 'ac-out') return void signOut().then(() => announce('You’re logged out. Your progress is still in this browser.'));
+  if (a === 'ac-del')
+    return show(DELETE, 'This deletes your account and the progress saved in it, for good. The progress in this browser stays.', [
+      ['Keep my account', 'account'],
+      ['Delete my account', 'ac-del!'],
+    ]);
+  if (a === 'ac-del!')
+    return void forget().then((ok) => {
+      if (ok) titleMenu();
+      else MP.textContent = menuNow.text = 'That didn’t work, so your account hasn’t been deleted. Check your connection and try again.';
+      announce(ok ? 'Your account is deleted.' : MP.textContent!);
+    });
+  if (a === 'ac-add' || a === 'ac-own') return void settle(a === 'ac-add');
   if (a === 'more' && res) {
     show(DETAILS, res.full, [['Back', 'less']]);
     return announce(res.full);
@@ -761,11 +902,11 @@ export function act(a: Action) {
       homeOptions();
       return act('resume');
     }
-    if (mode === 'pause') (setMode('play'), pause());
+    if (mode === 'pause') (setMode(G.fin ? 'end' : 'play'), pause());
     else if (mode === 'over') overMenu();
     else titleMenu();
     /* (back on the button that opened it) */
-    if (from === OPTIONS) MB.querySelector<HTMLElement>('[data-a="opts"]')?.focus({ preventScroll: true });
+    if (from === OPTIONS || from === ACCOUNT || from === LOGIN || from === DELETE) MB.querySelector<HTMLElement>(`[data-a="${from === OPTIONS ? 'opts' : 'account'}"]`)?.focus({ preventScroll: true });
     return;
   }
   if (a === 'title') {
@@ -797,13 +938,24 @@ export function act(a: Action) {
     G.up = { ...saved.up };
     setSaved({});
     play();
+  } else if (a === 'credits') replayCredits();
+  else if (a === 'fin-end') {
+    menu.hidden = true;
+    setMode('end');
+    endFinale();
+  } else if (a === 'resume' && G.fin) {
+    homeOptions();
+    menu.hidden = true;
+    cv.classList.add('play');
+    goFinale();
   } else if (a === 'resume') play();
   else if (a === 'cp' && G.cp) {
+    retried();
     fromCp(G.cp);
     play();
   } else if (a === 'cpl' || a === 'rs') {
     let c = loadCp();
-    if (c && a === 'rs') c = sectorStart(c);
+    if (c && a === 'rs') c = { ...sectorStart(c), whole: false };
     if (c) {
       /* (?cheat=none means none: a checkpoint saved with cheats on leaves them behind, and what they gave you) */
       fromCp(noCheats() ? uncheated(c) : c);
@@ -839,6 +991,13 @@ export function act(a: Action) {
 
 $('#mx').addEventListener('click', () => act('back'));
 /* a click outside the panel closes the instructions or trophies, back to the menu they came from */
+$('#fin-pause').addEventListener('click', pause);
+/* (Escape or P pauses the ending, as it does the game) */
+addEventListener('keydown', (e) => {
+  if (mode !== 'end' || !G.fin || G.cut || (e.key !== 'Escape' && e.key.toLowerCase() !== 'p')) return;
+  e.preventDefault();
+  pause();
+});
 $('#menu').addEventListener('click', (e) => {
   if (e.target === e.currentTarget && sub()) act('back');
 });
@@ -874,7 +1033,7 @@ menu.addEventListener('keydown', (e) => {
   }
   if (e.key !== 'Tab') return;
   /* the trap cycles the buttons, the scrollable list and the options (a set of radio buttons is one stop) */
-  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #ml select, #ml button, #ml input:not([type="radio"]:not(:checked)), #mb button')],
+  const bs = [...menu.querySelectorAll<HTMLElement>('#ml [tabindex="0"], #ml button, #ml input:not([type="radio"]:not(:checked)), #ml iframe, #mb button')].filter((b) => b.getClientRects().length),
     i = bs.indexOf(document.activeElement as HTMLElement);
   e.preventDefault();
   bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();

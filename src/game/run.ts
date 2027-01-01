@@ -27,12 +27,15 @@ import { noSpecials } from './special';
 import { maxShield } from './upgrades';
 import { tourSector, waveIs } from './tour';
 
-const CP_KEY = 'vector-run-checkpoint';
+const CP_KEY = 'vector-run-checkpoint',
+  /** when it last changed, for an account to tell which device's is newest */
+  CP_AT = 'vector-run-checkpoint-at';
 export const saveCp = (c: Checkpoint) => {
   /* (a sector from Level select keeps its checkpoints to itself) */
   if (G?.solo) return;
   try {
     localStorage.setItem(CP_KEY, JSON.stringify({ ...c, v: 5 }));
+    localStorage.setItem(CP_AT, String(Date.now()));
   } catch {
     /* storage blocked */
   }
@@ -58,6 +61,7 @@ export const clearCp = () => {
   try {
     localStorage.removeItem(CP_KEY);
     localStorage.removeItem('rail-shooter-checkpoint');
+    localStorage.setItem(CP_AT, String(Date.now()));
   } catch {
     /* storage blocked */
   }
@@ -125,7 +129,7 @@ export function makeRun(
   if (bi >= 0) sector = bi + 1 + (devParam('prime') ? BORDER.length : 0);
   /* dev only: ?pas=dunes|moon|hive|home starts with that flight between worlds (&at=belt|end for later in it) */
   const pd = import.meta.env.DEV && first ? (devParam('pas') as PassTo | null) : null;
-  if (pd === 'dunes' || pd === 'moon' || pd === 'hive' || pd === 'home') {
+  if (pd === 'dunes' || pd === 'moon' || pd === 'hive' || pd === 'home' || pd === 'ark') {
     sector = passSector(pd);
     via = pd;
   }
@@ -332,9 +336,19 @@ export function makeRun(
     G.z = G.L.crash.z - G.v * 4;
     G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
+  /* dev only: ?flat=1 starts just before the ocean's aircraft carrier */
+  if (import.meta.env.DEV && devParam('flat') && G.L.flat) {
+    G.z = G.L.carriers[0] - G.v * 2;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
   /* dev only: ?slide=1 starts just before the first rockslide */
   if (import.meta.env.DEV && devParam('slide') && G.L.slides?.[0]) {
     G.z = G.L.slides[0].z - G.v * 6;
+    G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
+  }
+  /* dev only: ?rays=1 starts just before the first of Nightfall's beams (with &sector=17) */
+  if (import.meta.env.DEV && devParam('rays') && G.L.rays?.[0]) {
+    G.z = G.L.rays[0].z - G.v * 8;
     G.wi = Math.max(0, G.L.waves.findIndex((w) => w.z > G.z + 30));
   }
   /* dev only: ?valley=1 starts just before the first crossing between valleys (try &sector=2) */
@@ -390,6 +404,8 @@ export function enter(L: Level = layout()) {
     gl: {},
     sideZ: 260 + Math.random() * 200,
     midDone: 0,
+    told: [],
+    rayT: undefined,
     train: null,
     trainDone: 0,
     art: null,
@@ -425,7 +441,7 @@ export function enter(L: Level = layout()) {
   G.lift = 0;
   G.dy = 0;
   G.flo = [0, 0];
-  if (G.tr) (G.tr.hit = false), (G.tr.pace = 9);
+  if (G.tr) (G.tr.hit = false), (G.tr.fly = true), (G.tr.pace = 9);
   G.ms = [];
   G.lz = 0;
   G.jet = null;
@@ -436,6 +452,7 @@ export function enter(L: Level = layout()) {
   G.enter = null;
   G.dive = null;
   G.lean = 0;
+  G.ev = [0, 0];
   G.brl = null;
   G.brlCool = 0;
   G.wing = null;
@@ -450,7 +467,6 @@ export function enter(L: Level = layout()) {
   G.wrk = null;
   G.flee = null;
   $('#hud').style.opacity = '';
-  G.lost = 0;
   G.ease = 1;
   G.fit = 0;
   G.dkz = 0;
@@ -486,7 +502,14 @@ export const gear = () => ({
   loaded: !!G.loaded,
   helped: !!G.helped,
   cheat: !!G.tr?.cheat,
+  whole: !!G.tr?.whole,
 });
+/** something is being started again: this story isn't one without a retry any more, however it's carried on from here */
+export function retried() {
+  if (!G.tr?.whole) return;
+  G.tr.whole = false;
+  if (G.cp) saveCp((G.cp = { ...G.cp, whole: false }));
+}
 
 /** the boss is down: the start of the next sector becomes the checkpoint, so dying there never means
     fighting that boss again */
@@ -507,7 +530,7 @@ export function sectorCp(sector = G.sector + 1, landed = false) {
 
 /** what to call a checkpoint in menus and messages */
 export const cpName = (c: Checkpoint) =>
-  c.pas ? 'the asteroid belt' : c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
+  c.pas === 'ark' ? 'the mothership’s trench' : c.pas ? 'the asteroid belt' : c.start ? `the start of sector ${c.sector}` : c.boss ? 'the checkpoint before the boss' : `checkpoint ${c.n}`;
 
 /** a checkpoint without the cheats it was saved with. Unlimited ammo takes its guns and specials with it */
 export const uncheated = (c: Checkpoint): Checkpoint => ({
@@ -561,8 +584,9 @@ export function fromCp(c: Checkpoint) {
   }
   if (!c.st && c.start) G.g0 = gear();
   G.cp = c;
+  if (c.cv) G.cvOwed = 1;
   /* a retry doesn't count toward Iron run, and the sector so far doesn't count toward Untouchable */
-  G.tr = { ...G.tr!, cp: true, hit: true, cheat: !!c.cheat };
+  G.tr = { ...G.tr!, cp: true, hit: true, whole: !!c.whole, fly: !!c.start, cheat: !!c.cheat };
   if (!c.start) backTally(c.tly);
   if (!c.start) backGoals(c.gl, c.boss);
   G.z = c.z;

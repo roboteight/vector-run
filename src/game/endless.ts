@@ -36,7 +36,7 @@ export function startEndless() {
   makeRun(seed, endlessSector(seed, 1), 0, 5, true, 1, 1, false, 1);
 }
 /** what to call the sector you're in */
-export const sectorName = () => (G.endless ? `Endless ${G.endless}` : G.L?.pas ? { dunes: 'Into space', moon: 'To the ice moon', hive: 'To the hive', home: 'The way home' }[G.L.pas.to] : `Sector ${G.sector}`);
+export const sectorName = () => (G.endless ? `Endless ${G.endless}` : G.L?.pas ? { dunes: 'Into space', moon: 'To the ice moon', hive: 'To the hive', home: 'The way home', ark: 'Over the mothership' }[G.L.pas.to] : `Sector ${G.sector}`);
 
 /* ---------- how far you've got ---------- */
 const KEY = 'vector-run-endless';

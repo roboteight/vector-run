@@ -7,7 +7,9 @@ import { isPlane, isUnit } from '../game/fliers';
 import { drawUnit } from './units';
 import { drawHull, drawSplit } from './bossHydra';
 import { drawOldDrone } from './oldDrone';
-import { drawDrone, SCREAMER, FAN_THROWN, fanShape } from './drone';
+import { FAN_R } from '../game/bossShape';
+import { drawDrone, drawThrownFan, SCREAMER } from './drone';
+import { look } from '../game/bossShape';
 import { ECOL, F, FAR, GUN, H, HIT, isSpecial, NEAR, TYPES, W } from '../config';
 import { ctx } from '../dom';
 import { X, Y } from '../level/track';
@@ -28,7 +30,6 @@ import { isSea } from '../game/navyShape';
 import { drawFort, drawSeaFoe } from './navy';
 import { drawJumper } from './jumper';
 import { drawDart, drawRaider } from './raider';
-import { isDunes } from '../level/dunes';
 import { drawIceShot } from './ice';
 import { drawEgg } from './hiveQueen';
 import { Solid } from './solid';
@@ -143,92 +144,21 @@ function drawTracer(o: Bullet, sx: number, sy: number, k: number) {
     would stack up to a white blob; the more there are, the fainter each one's glow */
 let bulA = 1;
 /** orange enemy plasma with a fading tail; capped in size so it never swells to fill the screen */
-/** a lift fan hurled by the crippled Leviathan: a brass-rimmed disc tumbling at you, its blades still spinning, a
-    trail of smoke behind it */
-function drawFan(o: Bullet, k: number) {
-  const pj = (p: V3) => {
-      const c = cs(p[0], p[1], p[2]);
-      return c[2] > NEAR ? ([W / 2 + (c[0] / c[2]) * F, H / 2 - (c[1] / c[2]) * F, c[2]] as const) : null;
-    },
-    f = fanShape(o),
-    hot = o.hit > 0;
-  for (let i = (o.trail?.length ?? 0) - 1; i >= 0; i--) {
-    const q = pj(o.trail![i]);
-    if (!q) continue;
+/** a turbine hurled by the crippled Leviathan, and its trail of smoke */
+function drawFan(o: Bullet) {
+  for (let i = (o.trail?.length ?? 0) - 1; !rec.on && i >= 0; i--) {
+    const c = cs(...o.trail![i]);
+    if (c[2] <= NEAR) continue;
     const age = (i + 1) / 16,
-      r = Math.min(60, Math.max(4, ((1.2 + age * 3.5) * F) / q[2]));
+      r = Math.min(60, Math.max(4, ((1.2 + age * 3.5) * F) / c[2]));
     ctx.globalAlpha = 0.5 * (1 - age);
-    ctx.drawImage(glow('#7a7068'), q[0] - r, q[1] - r, r * 2, r * 2);
-  }
-  /* solid: the far face first, then the casing panels from the back round to the front, then the near face */
-  const C = (p: V3) => cs(p[0], p[1], p[2])[2],
-    [nearF, farF] = C(f.faces[0].mid) < C(f.faces[1].mid) ? f.faces : [f.faces[1], f.faces[0]],
-    fillPoly = (P: V3[], col: string, a: number) => {
-      const q = P.map(pj);
-      if (q.some((x) => !x)) return;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      q.forEach((x, i) => (i ? ctx.lineTo(x![0], x![1]) : ctx.moveTo(x![0], x![1])));
-      ctx.closePath();
-      ctx.fill();
-    },
-    path = (pts: (readonly [number, number, number] | null)[]) =>
-      pts.forEach((p, i) => p && (i && pts[i - 1] ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))),
-    rimC = hot ? HIT : '#ffb44a',
-    bladeC = hot ? HIT : '#4ff0d0',
-    lw = Math.min(5, Math.max(1.5, 0.35 * k));
-  ctx.lineJoin = 'round';
-  fillPoly(farF.rim, '#0c1a1a', 0.95);
-  /* the casing, lit on the panels turned toward you (nearer panels drawn last) */
-  const order = f.sides.map((P, i) => ({ P, i, d: C([(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2, (P[0][2] + P[2][2]) / 2]) })).sort((x, y) => y.d - x.d);
-  for (const { P, i } of order) {
-    fillPoly(P, i % 2 ? '#183434' : '#1f4440', 1);
-    const q = P.map(pj);
-    if (q.every(Boolean)) {
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = rimC;
-      ctx.lineWidth = lw * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(q[0]![0], q[0]![1]);
-      ctx.lineTo(q[3]![0], q[3]![1]);
-      ctx.stroke();
-    }
-  }
-  /* the near face: dark, its blades spinning behind the rim */
-  fillPoly(nearF.rim, '#0a1414', 0.88);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = bladeC;
-  ctx.lineWidth = Math.min(3, Math.max(1, 0.2 * k));
-  ctx.beginPath();
-  path(nearF.hub.map(pj));
-  for (const [a, b] of nearF.spokes) path([pj(a), pj(b)]);
-  ctx.stroke();
-  ctx.strokeStyle = rimC;
-  ctx.lineWidth = lw;
-  ctx.beginPath();
-  path(nearF.rim.map(pj));
-  path(nearF.inner.map(pj));
-  path(farF.rim.map(pj));
-  ctx.stroke();
-  ctx.lineWidth = lw * 0.6;
-  ctx.globalAlpha = 0.8;
-  ctx.beginPath();
-  path(f.seam.map(pj));
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  /* sparks off the torn mounting */
-  const c = pj(f.mid);
-  if (c && !S.calm) {
-    ctx.globalCompositeOperation = 'lighter';
-    const r = Math.min(40, (1.6 * F) / c[2]) * (0.7 + 0.3 * Math.sin(o.t * 40));
-    ctx.drawImage(glow('#ff9a4a'), c[0] - r, c[1] - r, r * 2, r * 2);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(glow('#7a7068'), W / 2 + (c[0] / c[2]) * F - r, H / 2 - (c[1] / c[2]) * F - r, r * 2, r * 2);
   }
   ctx.globalAlpha = 1;
+  drawThrownFan(o, G.boss?.S || 1, look.col, look.core);
 }
 function drawBullet(o: Bullet, sx: number, sy: number, k: number) {
-  if (o.fan) return drawFan(o, k);
+  if (o.fan) return drawFan(o);
   if (o.ice) return drawIceShot(o);
   if (o.egg) return drawEgg(o);
   if (o.rkt) return drawRocket(o, sx, sy, o.big ? k * 2.8 : k);
@@ -278,7 +208,10 @@ export function drawObj(o: Enemy | Bullet) {
   const w: V3 = isEnemy ? [X(o.z) + o.ox, Y(o.z) + o.oy, o.z] : [o.x, o.y, o.z],
     c = cs(w[0], w[1], w[2]);
   o.sx = null;
-  if (c[2] < NEAR * 2 || c[2] > FAR || (isEnemy && o.sub)) {
+  /* (a turbine thrown at you is there to be shot at from the moment it comes off, however far that is) */
+  const fan = !isEnemy && !!o.fan;
+  if (c[2] < NEAR * 2 || c[2] > (fan ? 800 : FAR) || (isEnemy && o.sub)) {
+    if (fan && rec.on && !o.gone) drawFan(o);
     /* (in a dogfight in VR, bandits beside and behind you are still there when you turn your head) */
     if (!rec.on || !isEnemy || !o.ap || Math.hypot(...c) > FAR * 1.6) return;
     if (o.old) drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
@@ -293,11 +226,11 @@ export function drawObj(o: Enemy | Bullet) {
     sy = H / 2 - (c[1] / c[2]) * F,
     k = F / c[2];
   [o.sx, o.sy] = toScr(sx, sy);
-  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r : 'fan' in o && o.fan ? FAN_THROWN : 'vx' in o && o.big ? 3.5 : 1) * k);
+  o.sr = Math.max(7, (isEnemy ? TYPES[o.type].r : fan ? FAN_R * (G.boss?.S || 1) : 'vx' in o && o.big ? 3.5 : 1) * k);
   o.cz = c[2];
   if (!isEnemy) return drawBullet(o, sx, sy, k);
   if (o.type === 'pu') return drawPu(o, c, sx, sy, k);
-  if (o.old) return drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? (o.head ? undefined : 0), o.ap?.pitch ?? o.pit ?? 0);
+  if (o.old) return drawOldDrone(w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? (o.head ? undefined : 0), o.ap?.pitch ?? o.pit ?? 0, 2);
   if (o.split === 2 && o.ap) return drawHull(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (o.split && o.ap) return drawSplit(w, o.ang ?? 0, o.t, o.hit > 0, o.ap.yaw, o.ap.pitch);
   if (isUnit(o.type)) return drawUnit(o.type, w, o.ang ?? 0, o.t, o.hit > 0, o.ap?.yaw ?? 0, o.ap?.pitch ?? o.pit ?? 0, wound(o));
@@ -334,8 +267,8 @@ export function drawObj(o: Enemy | Bullet) {
   if (o.type === 'kami') return drawJumper(o);
   if (isChain(o.type)) return drawChain(o, w);
   if (o.type === 'grub') return drawCrystal(w, o.t, o.ph, o.hit > 0);
-  if (o.type === 'wisp' && isDunes(G.sector)) {
-    /* (the Dune sea's mines are Burrowers, sprung out of the sand) */
+  if (o.nest != null) {
+    /* (the Dune sea's mines are Burrowers, sprung out of the sand; a mine adrift anywhere else is only a mine) */
     const m = new Solid((p) => [w[0] + p[0] * 1.5, w[1] - 2.4 + p[1] * 1.5, w[2] + p[2] * 1.5], o.hit > 0);
     XENO.burrower.draw(m, S.calm ? 0.6 : o.t + o.ph, { fine: c[2] < 110 ? 2 : 0, open: o.nest });
     return m.paint();

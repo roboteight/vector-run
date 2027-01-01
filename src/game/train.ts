@@ -8,11 +8,12 @@
    draws away again. Part-way through, your rail crosses right over it: you climb over its roof and come down on its
    other side. In some sectors you catch up with one from behind instead and work your way
    along it, held beside each car until its weapons are gone, up to the engine. Run out of railway and it pulls away. Drawn by render/train.ts. */
+import { telling } from './story';
 import { mark } from './goals';
 import { ECOL, H, KINDS, pickSpecial, TYPES, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { railSide, X, Y } from '../level/track';
+import { openSky, railSide, X, Y } from '../level/track';
 import { boom, popText } from '../render/fx';
 import { rotY } from '../render/solid';
 import { S } from '../settings';
@@ -20,10 +21,14 @@ import { G } from '../state';
 import type { CarKind, Train, TrainCar, TrainPart, V3 } from '../types';
 import { radio } from '../ui/radio';
 import { blastAt } from './blast';
+import { SPAWN } from './inbound';
 import { makePu, maxShots, shootAt } from './combat';
-import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars, trainFull } from './trainShape';
+import { PITCH, backTo, halfOf, roomOf, TRAIN_COL, carPose, partYaw, MUZ, passed, engineAlone, engineBare, makeCars, makeHaul, trainFull } from './trainShape';
 import { T } from './trophies';
+import { crowdRoom, spawnWave } from './update';
 
+/** how long you run beside sector 8's before it outruns you, seconds */
+const HAUL_T = 38;
 const muzzle = (c: TrainCar, p: TrainPart, k: number): V3 => {
   const m = MUZ[p.kind as 'gat'],
     q = rotY(m[k % m.length], partYaw(c, p));
@@ -40,14 +45,20 @@ export const trainTargets = (): TrainPart[] => {
 export const trainLeft = () => G.train?.cars.reduce((s, c) => s + c.parts.reduce((q, p) => q + (p.kind === 'drone' || p.gone || c.wreck != null || passed(c) ? 0 : Math.max(0, p.hp)), 0), 0) ?? 0;
 
 export function startTrain() {
-  const pass = !!G.L.train!.pass,
+  /* (sector 8's is the War Machine on its way to be built: it can't be stopped. Chris) */
+  const haul = telling(8),
+    pass = !haul && !!G.L.train!.pass,
     /* (one you overtake is far ahead; otherwise it comes up from behind) */
-    cars = makeCars(G.sector, pass, (span) => (pass ? G.z + 235 + span : G.z - 30)),
+    from = (span: number) => (pass ? G.z + 235 + span : G.z - 30),
+    cars = haul ? makeHaul(from) : makeCars(G.sector, pass, from),
     z0 = cars[0].z;
-  G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
+  G.train = { ph: 'in', t: 0, z: z0, v: G.v, adv: 0, sg: 0, surges: 0, ...(pass ? { pass: 1 as const } : {}), ...(haul ? { haul: { t: 3.5, n: 0 } } : {}), side: G.L.train!.side, cars, q: [], boomT: 0, total: 0 };
   G.train.total = trainLeft();
   const left = G.L.train!.side < 0 ? 'left' : 'right';
-  if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Shoot the weapons off every car to reach the engine.');
+  if (haul) {
+    radio('base', 'Guard Vector One, armoured train coming up beside you, and it’s hauling something huge!', 'Find out what it is!', 'now');
+    announce(`Armoured train on your ${left}.`);
+  } else if (pass) radio('base', `Base to Guard Vector One, you are gaining on an armoured train, ${left} side!`, 'Shoot the weapons off every car to reach the engine.');
   else if (G.L.worms) radio('copilot', `Desert train, on our ${left}! It’s supplying whatever’s out here.`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   else radio('base', `Base to Guard Vector One, armoured train on your ${left}!`, 'Wreck its cars from the back. Then the engine: guns first, then its reactor.');
   popText(W / 2, H * 0.16, 'Armoured train!', TRAIN_COL, 2.4);
@@ -85,7 +96,7 @@ function platesOff(c: TrainCar, p: TrainPart) {
   if (!t.told) announce('Its armour is off. Keep firing to finish it.');
   t.told = 1;
 }
-const NAME: Record<CarKind, string> = { loco: 'Engine', gat: 'Gun car', msl: 'Missile car', can: 'Cannon car', flat: 'Drone car' };
+const NAME: Record<CarKind, string> = { loco: 'Engine', gat: 'Gun car', msl: 'Missile car', can: 'Cannon car', flat: 'Drone car', haul: 'Flatbed' };
 function wreck(c: TrainCar, quiet = false) {
   c.wreck = 0;
   for (const p of c.parts) p.gone = 1;
@@ -100,6 +111,10 @@ function wreck(c: TrainCar, quiet = false) {
   const [x, y] = c.parts[0].sx != null ? [c.parts[0].sx!, c.parts[0].sy!] : [W / 2, H * 0.3];
   popText(x, y - 40, `${NAME[c.kind]} wrecked +600`, '#fff3e6', 1.6);
   G.en.push(makePu(Math.max(G.z + 30, Math.min(G.z + 110, c.z)), G.train!.side * 4, 1, Math.random() < 0.35 ? pickSpecial(Math.random(), G.sector) : KINDS[Math.floor(Math.random() * 4)]));
+  /* (the first one to go shows you what's inside) */
+  if (!quiet && G.train!.cars.filter((q) => q.wreck != null).length === 1) {
+    if (telling(2)) radio('copilot', 'There’s no troops on that train.', 'Look at it! It’s all scanners!', 'story');
+  }
   const left = G.train!.cars.filter((q) => q.kind !== 'loco' && q.wreck == null && !passed(q)).length;
   if (left) announce(`${NAME[c.kind]} wrecked. ${left} left.`);
 }
@@ -116,7 +131,7 @@ function passSpeed(t: Train) {
     there, and it draws ahead again */
 function surge(t: Train, n: number, span: number, dt: number) {
   /* (never nearer than three cars to the engine: that waits until all the others are wrecked) */
-  const most = Math.max(0, span - 3 * PITCH - 12),
+  const most = Math.max(0, span - (t.haul ? 18 : 3 * PITCH + 12)),
     /* (with a crossing coming up you move up alongside for it, and stay there until you're over, so the train is
        under you as you go) */
     soon = G.L.train!.cross.some((c) => c - G.z < G.v * 9 && c - G.z > -G.v * 1.5),
@@ -149,6 +164,24 @@ function surge(t: Train, n: number, span: number, dt: number) {
       tone(160, 420, 0.9, 'sawtooth', 0.04);
     }
   }
+}
+/** sector 8's escort: squadron after squadron from ahead while you run beside it, so nobody gets a shot at the train. No more than you can shoot down */
+function stepEscorts(t: Train, dt: number) {
+  const h = t.haul!,
+    z = G.z + SPAWN;
+  h.t -= dt;
+  if (h.t > 0 || G.cave || !openSky(G.z) || !openSky(z) || !openSky(z + 40)) return;
+  const room = crowdRoom() + 1;
+  if (room < 2) return;
+  h.t = 4.4;
+  h.n++;
+  const n = Math.min(room, 4),
+    /* (on the side away from the train, so they come across its front at you) */
+    x = -t.side * [5, 13, -3][h.n % 3],
+    y = [3, 7, 10][h.n % 3];
+  spawnWave({ z, type: h.n % 3 ? 'raider' : 'drone', offs: Array.from({ length: n }, (_, i): [number, number] => [x + (i - (n - 1) / 2) * 6, y + (i % 2) * 2]), hd: true, boss: 1 });
+  if (h.n === 2) radio('copilot', 'Those are machine parts on that train. Big ones.', 'What are they building?', 'story');
+  if (h.n === 3) radio('guard', 'Break, break! Its escort’s all over us!', 'All callsigns, stay on those fighters!', 'story');
 }
 /** the reactor goes: the whole train blows up, one car after another */
 function trainDown() {
@@ -213,11 +246,15 @@ export function stepTrain(dt: number, on: boolean) {
       announce('The engine is exposed: hit its reactor.');
       tone(880, 1320, 0.2, 'triangle', 0.07);
     }
-    if (G.z > G.L.train!.end - (t.pass ? G.v * 3 : 0)) {
+    if (t.haul && t.ph === 'fight' && on) stepEscorts(t, dt);
+    if (G.z > G.L.train!.end - (t.pass ? G.v * 3 : 0) || (t.haul && t.t > HAUL_T)) {
       t.ph = 'out';
       t.t = 0;
       t.q = [];
-      if (G.L.worms) radio('copilot', 'The train’s getting away!', 'Let it go. The worm’s still out here somewhere.');
+      if (t.haul) {
+        radio('copilot', 'Negative, Base, it’s pulling away! We never got a shot at it.', 'Whatever they’re building, they’ve got the parts for it.', 'now');
+        announce('The train has got away.');
+      } else if (G.L.worms) radio('copilot', 'The train’s getting away!', 'Let it go. The worm’s still out here somewhere.');
       else radio('base', 'Base to Guard Vector One, the train is getting away!', 'It has outrun you. Carry on down the track.');
     }
   } else if (t.ph === 'out') t.z += (G.v + 12 + t.t * 40) * dt;
@@ -267,7 +304,7 @@ export function stepTrain(dt: number, on: boolean) {
     G.trainDone = 1;
     return;
   }
-  if (!on || t.ph !== 'fight') return;
+  if (!on || t.ph !== 'fight' || t.haul) return;
   /* shots on their way */
   for (const q of t.q) {
     if (q.at > t.t) continue;

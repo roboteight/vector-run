@@ -1,5 +1,5 @@
 /* The soundtrack: recorded tracks (made with Gemini), streamed from /music rather than built into the page.
-   Every two sectors or so have a level track and the faster boss-rush track made to go with it; dogfights have their own.
+   Every two sectors have a level track and the faster boss-rush track made to go with it; dogfights have their own.
    Two players crossfade, so a track never stops before the next one starts. In a tunnel, hall or cave the music
    echoes and reverberates off the walls (audio/tunnel.ts) until you come out. If a track can't be played
    (offline before it was ever heard, say), the synthesised score in music.ts plays instead. */
@@ -19,9 +19,8 @@ export interface Track {
   /** where it plays */
   use: string;
 }
-/** which sector each pair of tracks starts at: two sectors to a pair, one from the Kraken to the War
-    Machine, and the last pair for the last two, so all nine are heard in the nineteen sectors (after that, round again) */
-const STARTS = [1, 3, 5, 7, 9, 11, 13, 15, 18];
+/** which sector each pair of tracks starts at: two sectors to each, and the last pair stays on for the nineteenth (after that, round again) */
+const STARTS = [1, 3, 5, 7, 9, 11, 13, 15, 17];
 /** each group's level track and boss-rush track: always the two that were made to go together */
 export const SECTOR_TRACKS: [Track, Track][] = [
   ['01-terminal-velocity-breach', 'Terminal Velocity Breach', '01-locked-on-target-boss', 'Locked On Target'],
@@ -31,8 +30,8 @@ export const SECTOR_TRACKS: [Track, Track][] = [
   ['05-juggernaut-at-zenith', 'Juggernaut at Zenith', '05-terminal-velocity-run-boss', 'Terminal Velocity Run'],
   ['06-iron-wing-ascent', 'Iron Wing Ascent', '06-against-the-iron-wall-boss', 'Against the Iron Wall'],
   ['07-last-coin-standing', 'Last Coin Standing', '07-hard-lock-on-boss', 'Hard Lock On'],
-  ['08-beyond-the-final-level', 'Beyond the Final Level', '08-overclocked-steel-boss', 'Overclocked Steel'],
   ['09-mothership-breach', 'Mothership Breach', '09-the-final-health-bar-boss', 'The Final Health Bar'],
+  ['08-beyond-the-final-level', 'Beyond the Final Level', '08-overclocked-steel-boss', 'Overclocked Steel'],
 ].map(([lf, lt, bf, bt], g) => {
   const a = STARTS[g],
     z = (STARTS[g + 1] ?? 20) - 1,
@@ -49,8 +48,8 @@ export function pairFor(sector: number): [Track, Track] {
   while (g < STARTS.length - 1 && STARTS[g + 1] <= n) g++;
   return SECTOR_TRACKS[g];
 }
-/** the ending: the War Machine's level track comes back */
-export const ENDING_TRACK: Track = { ...SECTOR_TRACKS[7][0], use: 'The ending' };
+/** the ending: the last sectors' level track comes back */
+export const ENDING_TRACK: Track = { ...SECTOR_TRACKS[8][0], use: 'The ending' };
 export const DOGFIGHT_TRACK: Track = { file: 'dogfight-banking-toward-the-sun', title: 'Banking Toward the Sun', use: 'Dogfights' };
 
 /** where the music sounds closed in */

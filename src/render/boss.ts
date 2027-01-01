@@ -282,7 +282,7 @@ const SEG_FACES = [
 
 export function bossDraw() {
   /* (a boss that goes into the water is cut off at its surface) */
-  water.on = !!G.boss?.def.sea;
+  water.on = !!G.boss?.def.sea && G.cut?.film?.k !== 'sink';
   /* (and the Leviathan's hull hides what's behind it) */
   const lev = G.boss?.kind === 'leviathan';
   occ.test = lev ? levHides() : G.af?.bs && G.boss && solid(G.boss) ? hides(G.boss) : null;

@@ -13,9 +13,9 @@
 </head>
 <body>
 <a class="skip" href="#models">Skip to the models</a>
-<header class="nav sub" id="top">
+<header class="appbar nav sub" id="top" data-menu="lg">
  <a class="brand" href="/" aria-label="Vector Run home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6h24L16 28z"/><path d="M10 10h12l-6 11z"/></svg><span>Vector Run</span></a>
- <nav aria-label="Main">
+ <nav class="appbar__nav" aria-label="Main">
   <ul>
    <li><a href="/#ride">The run</a></li>
    <li><a href="/#arsenal">Arsenal</a></li>
@@ -23,11 +23,11 @@
    <li><a href="/#bosses">Bosses</a></li>
    <li><a href="/bestiary" aria-current="page">Bestiary</a></li>
    <li><a href="/gameplay">Game play</a></li>
-   <li><a href="/soundtrack">Soundtrack</a></li>
    <li><a href="/instructions">How to play</a></li>
+   <li><a href="/soundtrack">Soundtrack</a></li>
   </ul>
  </nav>
- <a class="btn btn-small" href="/play">Play now</a>
+ <a class="key key--cut key--small" href="/play">Play now</a>
 </header>
 <main id="models" tabindex="-1">
 <div class="top">
@@ -44,41 +44,41 @@
    <div class="deck-top">
     <span class="dot" aria-hidden="true"></span>
     <p class="who"><b id="hg-name">Bastion</b> <span id="hg-aka"></span></p>
-    <button type="button" id="hg-hide" aria-expanded="true" aria-controls="hg-body">Hide<span class="vh"> controls</span></button>
+    <button type="button" class="key" id="hg-hide" aria-expanded="true" aria-controls="hg-body">Hide<span class="vh"> controls</span></button>
    </div>
    <div id="hg-body">
     <fieldset class="keys two"><legend>Show</legend><div id="hg-set"></div></fieldset>
     <div class="pick">
-     <button type="button" id="hg-prev" aria-label="Previous model">◀</button>
+     <button type="button" class="key" id="hg-prev" aria-label="Previous model">◀</button>
      <label class="vh" for="hg-boss">Model</label>
-     <select id="hg-boss"></select>
-     <button type="button" id="hg-next" aria-label="Next model">▶</button>
+     <select class="input" id="hg-boss"></select>
+     <button type="button" class="key" id="hg-next" aria-label="Next model">▶</button>
     </div>
     <fieldset class="keys three" data-for="boss"><legend>Version</legend><div id="hg-vers"></div></fieldset>
     <fieldset class="keys" data-for="boss"><legend>Condition</legend><div id="hg-state"></div></fieldset>
     <fieldset class="keys two" data-for="boss"><legend>Attack</legend><div id="hg-attack"></div></fieldset>
     <div class="ticks">
-     <label><input type="checkbox" id="hg-orbit"> Auto-orbit camera</label>
-     <button type="button" id="hg-play">Pause</button>
+     <label class="check"><span class="well switch"><input type="checkbox" id="hg-orbit"><span class="key"></span></span><span class="check__text">Auto-orbit camera</span></label>
+     <button type="button" class="key" id="hg-play">Pause</button>
     </div>
     <div class="ticks">
-     <label><input type="checkbox" id="hg-craft" checked> Your craft, to scale</label>
-     <button type="button" id="hg-near">See it up close</button>
+     <label class="check"><span class="well switch"><input type="checkbox" id="hg-craft" checked><span class="key"></span></span><span class="check__text">Craft to scale</span></label>
+     <button type="button" class="key" id="hg-near" aria-label="Focus on your craft">Focus</button>
     </div>
    </div>
   </div>
   <div class="deck side">
    <fieldset class="swatches" id="hg-dye"><legend>Palette</legend><div id="hg-pal"></div></fieldset>
    <div class="cam" role="group" aria-label="Camera">
-    <button type="button" data-cam="left" aria-label="Turn left">◀</button>
-    <button type="button" data-cam="right" aria-label="Turn right">▶</button>
-    <button type="button" data-cam="up" aria-label="Look from higher">▲</button>
-    <button type="button" data-cam="down" aria-label="Look from lower">▼</button>
-    <button type="button" data-cam="in" aria-label="Zoom in">+</button>
-    <button type="button" data-cam="out" aria-label="Zoom out">−</button>
-    <button type="button" data-cam="reset">Reset<span class="vh"> camera</span></button>
-    <button type="button" id="hg-full">Full screen</button>
-    <button type="button" id="hg-save">Save picture</button>
+    <button type="button" class="key" data-cam="left" aria-label="Turn left" data-tooltip="Turn left"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7"/></svg></button>
+    <button type="button" class="key" data-cam="right" aria-label="Turn right" data-tooltip="Turn right"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button type="button" class="key" data-cam="up" aria-label="Look from higher" data-tooltip="Look from higher"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 15 7-7 7 7"/></svg></button>
+    <button type="button" class="key" data-cam="down" aria-label="Look from lower" data-tooltip="Look from lower"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 9 7 7 7-7"/></svg></button>
+    <button type="button" class="key" data-cam="in" aria-label="Zoom in" data-tooltip="Zoom in"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" class="key" data-cam="out" aria-label="Zoom out" data-tooltip="Zoom out"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></button>
+    <button type="button" class="key" data-cam="reset" aria-label="Reset camera" data-tooltip="Reset camera"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v6h6M4.6 10A8 8 0 1 1 4 14"/></svg></button>
+    <button type="button" class="key" id="hg-full" aria-label="Full screen" data-tooltip="Full screen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button type="button" class="key" id="hg-save" aria-label="Save picture" data-tooltip="Save picture"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg></button>
    </div>
   </div>
   <p class="hint" id="hg-hint"></p>
@@ -87,8 +87,8 @@
 <div class="bar">
  <nav aria-label="Models"><ul><li><a href="#bosses">Bosses</a></li><li><a href="#enemies">Enemies</a></li><li><a href="#sea">At sea</a></li><li><a href="#hive">The hive</a></li><li><a href="#friends">On your side</a></li></ul></nav>
  <div class="still" role="group" aria-label="Pictures below">
-  <button type="button" id="play" aria-pressed="true">Pause turning</button>
-  <label><input type="checkbox" id="stills"> Still pictures</label>
+  <button type="button" class="key key--cyan" id="play" aria-pressed="true">Pause turning</button>
+  <label class="check"><span class="well switch"><input type="checkbox" id="stills"><span class="key"></span></span><span class="check__text">Still pictures</span></label>
   <span id="stills-help" role="status"></span>
  </div>
 </div>
@@ -148,7 +148,7 @@
    <img class="still" src="/enemies/widow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Widow: a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly.">
    <canvas role="img" aria-label="Widow: a giant purple mechanical spider standing on eight long jointed legs, each with a red joint between two miniguns, a canopy of missile racks and gun turrets over its back, eight red eyes and a laser under its belly." hidden></canvas>
    <h3 id="n-widow">Widow</h3>
-   <p class="aka">The Towering Terror</p>
+   <p class="aka">The Arachnid Threat</p>
   </article>
   <article class="card boss" data-boss="stormcrow" aria-labelledby="n-stormcrow" style="--c:#7fc4ff">
    <img class="still" src="/enemies/stormcrow-base-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Storm Crow: a large sky-blue strike jet with swept wings and big lift turbines, carrying Gatling guns, missile boxes and rocket pods above and below its wings, a gun turning under its chin and another in its tail.">
@@ -367,14 +367,14 @@
    <p>The armoured train, fitted out for the desert.</p>
   </article>
   <article class="card wide" data-id="carrier" aria-labelledby="n-carrier" style="--c:#b45cff">
-   <img class="still" src="/enemies/carrier-3d.webp" width="1152" height="448" loading="lazy" decoding="async" alt="Enemy carrier: a huge bulbous airship with a spine of fins, glowing veins, flared launch tubes along its sides and gun turrets round its middle.">
-   <canvas role="img" aria-label="Enemy carrier: a huge bulbous airship with a spine of fins, glowing veins, flared launch tubes along its sides and gun turrets round its middle." hidden></canvas>
+   <img class="still" src="/enemies/carrier-3d.webp" width="1152" height="448" loading="lazy" decoding="async" alt="Enemy carrier: a huge violet warship under overlapping armour plates, with a horned prow, blades and a bridge along its back, three launch bays down each side, gun turrets round its middle and five glowing engines.">
+   <canvas role="img" aria-label="Enemy carrier: a huge violet warship under overlapping armour plates, with a horned prow, blades and a bridge along its back, three launch bays down each side, gun turrets round its middle and five glowing engines." hidden></canvas>
    <h3 id="n-carrier">Enemy carrier</h3>
-   <p>Comes through a portal and brings a dogfight with it.</p>
+   <p>Comes through a portal. Shoot off its guns, then bring it down.</p>
   </article>
   <article class="card wide" data-id="thief" aria-labelledby="n-thief" style="--c:#c3e04a">
-   <img class="still" src="/enemies/thief-3d.webp" width="1152" height="448" loading="lazy" decoding="async" alt="Key thief: a long, narrow yellow-green carrier with a split, hooked beak, plates down its back, swept wings, bone ribs open beneath it and four long engines.">
-   <canvas role="img" aria-label="Key thief: a long, narrow yellow-green carrier with a split, hooked beak, plates down its back, swept wings, bone ribs open beneath it and four long engines." hidden></canvas>
+   <img class="still" src="/enemies/thief-3d.webp" width="1152" height="448" loading="lazy" decoding="async" alt="Key thief: a long, narrow yellow-green carrier covered in overlapping scales, with a split, hooked beak lined with teeth, plates down its back, swept wings, bone ribs open beneath it and four long engines.">
+   <canvas role="img" aria-label="Key thief: a long, narrow yellow-green carrier covered in overlapping scales, with a split, hooked beak lined with teeth, plates down its back, swept wings, bone ribs open beneath it and four long engines." hidden></canvas>
    <h3 id="n-thief">Key thief</h3>
    <p>It stole the firing key, and it’s running.</p>
   </article>
@@ -451,10 +451,10 @@
    <p>A railgun on the bow and turrets down both sides.</p>
   </article>
   <article class="card" data-id="flattop" aria-labelledby="n-flattop" style="--c:#d86bff">
-   <img class="still" src="/enemies/flattop-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side and jets parked along the edge.">
-   <canvas role="img" aria-label="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side and jets parked along the edge." hidden></canvas>
+   <img class="still" src="/enemies/flattop-3d.webp" width="720" height="720" loading="lazy" decoding="async" alt="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side, and Rooks, Raiders and Screamers parked on it.">
+   <canvas role="img" aria-label="Aircraft carrier: a huge magenta aircraft carrier with an angled flight deck, two island towers to one side, and Rooks, Raiders and Screamers parked on it." hidden></canvas>
    <h3 id="n-flattop">Aircraft carrier</h3>
-   <p>Their biggest ship, with nine jets on deck.</p>
+   <p>Eight guns, and a deck of Rooks, Raiders and Screamers. Silence the guns, then sink it.</p>
   </article>
  </div>
 </section>

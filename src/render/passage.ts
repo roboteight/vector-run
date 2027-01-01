@@ -1,8 +1,10 @@
 /* The flights between worlds (level/passage.ts): space junk, the asteroid belt with the wrecks of enemy craft caught in it, the carrier running
    ahead, the world you're coming to, and the others far beyond it */
+import { RING_SEE } from '../level/gate';
 import { F, FAR, H, W } from '../config';
 import { makeCarrier } from '../game/carrierShape';
-import { passWay, ROCK_R, SHOOT_AT } from '../game/passage';
+import { SIDE } from '../level/passage';
+import { beside, passWay, ROCK_R, SHOOT_AT } from '../game/passage';
 import type { Adrift, Passage } from '../level/passage';
 import { X, Y } from '../level/track';
 import { S } from '../settings';
@@ -10,8 +12,11 @@ import { G } from '../state';
 import type { CaveIce, V3 } from '../types';
 import { C, cs, toScr } from './camera';
 import { drawCarrier } from './carrier';
+import { ringHull } from './gate';
+import { globe, rings } from './globe';
 import { drawDart, drawRaider } from './raider';
 import { louvres, seams, Solid } from './solid';
+import { trenchScenery } from './trench';
 
 const n1 = (a: number, b: number) => {
     const s = Math.sin(a * 91.7 + b * 47.3) * 43758.5;
@@ -21,27 +26,10 @@ const n1 = (a: number, b: number) => {
 /** what a wreck looks like: burnt out, no lights */
 const DEAD = '#8d7a86';
 
-/** a rough ball of rock with r its size, col its colours; bump says how far each point stands out */
-export function ball(m: Solid, c: V3, r: number, rows: number, cols: number, seed: number, rough: number, col: (i: number, j: number) => string, o: { dark: number; lit: number }) {
-  const P = (i: number, j: number): V3 => {
-    const e = -Math.PI / 2 + (i / rows) * Math.PI,
-      a = ((j % cols) / cols) * 6.2832 + (i % 2 ? 0 : 0.22),
-      q = r * (1 - rough * 0.5 + rough * n1(seed + i * 3.1, i === 0 || i === rows ? 0 : j % cols));
-    return [c[0] + Math.cos(a) * Math.cos(e) * q, c[1] + Math.sin(e) * q, c[2] + Math.sin(a) * Math.cos(e) * q];
-  };
-  for (let i = 0; i < rows; i++)
-    for (let j = 0; j < cols; j++) {
-      const a = P(i, j),
-        b = P(i, j + 1),
-        d = P(i + 1, j + 1),
-        e = P(i + 1, j);
-      m.face(i === 0 ? [a, d, e] : i === rows - 1 ? [a, b, d] : [a, b, d, e], c, col(i, j), o);
-    }
-  return P;
-}
-const EARTHY = ['#b98a63', '#a07a68', '#c79a72'],
-  ICY = ['#9a8fc8', '#847bb4', '#ada3da'];
-const tones = () => (G.L.pas?.to === 'hive' ? ICY : EARTHY);
+const ICY = ['#9a8fc8', '#847bb4', '#ada3da'];
+/** the rock itself: cold slate, paler and more violet by the hive (never brown: Chris) */
+const SLATE = ['#6f8cc4', '#566da6', '#8fa8dc'],
+  tones = () => (G.L.pas?.to === 'hive' ? ICY : SLATE);
 const spun = (at: V3, a: number, b: number) => {
   const [c, s, d, e] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
   return (p: V3): V3 => {
@@ -51,22 +39,119 @@ const spun = (at: V3, a: number, b: number) => {
   };
 };
 
-export function asteroid(at: V3, r: number, seed: number, turn: number, far: boolean, hit = false) {
+/** a rock's faces, life size 1: what's left of a block when flat slices are taken off it at every angle, so it's all hard edges and flats */
+interface Cut {
+  n: V3;
+  mid: V3;
+  poly: V3[];
+  /** how far across it is */
+  r: number;
+}
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cuts = new Map<string, Cut[]>();
+function hewn(seed: number, N: number): Cut[] {
+  const key = `${seed.toFixed(3)}/${N}`,
+    had = cuts.get(key);
+  if (had) return had;
+  /* (longer one way than the others, and no two alike) */
+  const L: V3 = [1.12 + n1(seed, 71) * 0.2, 0.66 + n1(seed, 72) * 0.2, 0.84 + n1(seed, 73) * 0.2],
+    planes = Array.from({ length: N }, (_, i) => {
+      const y = 1 - (2 * (i + 0.5)) / N + (n1(seed, i + 3) - 0.5) * 0.3,
+        q = Math.sqrt(Math.max(0, 1 - Math.min(1, y * y))),
+        a = i * 2.39996 + (n1(seed, i + 40) - 0.5) * 0.9,
+        d: V3 = [Math.cos(a) * q, Math.max(-1, Math.min(1, y)), Math.sin(a) * q],
+        at = 0.72 + n1(seed, i + 80) * 0.24,
+        p = d.map((v, k) => v * at * L[k]) as V3,
+        m = d.map((v, k) => v / L[k]) as V3,
+        l = Math.hypot(...m),
+        n = m.map((v) => v / l) as V3;
+      return { n, d: dot(n, p) };
+    }),
+    out: Cut[] = [];
+  for (const P of planes) {
+    const u0: V3 = Math.abs(P.n[1]) < 0.9 ? [P.n[2], 0, -P.n[0]] : [0, -P.n[2], P.n[1]],
+      ul = Math.hypot(...u0),
+      u = u0.map((v) => v / ul) as V3,
+      w: V3 = [P.n[1] * u[2] - P.n[2] * u[1], P.n[2] * u[0] - P.n[0] * u[2], P.n[0] * u[1] - P.n[1] * u[0]];
+    let poly = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([a, b]) => [0, 1, 2].map((k) => P.n[k] * P.d + u[k] * a + w[k] * b) as V3);
+    for (const Q of planes) {
+      if (Q === P || !poly.length) continue;
+      const next: V3[] = [];
+      poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length],
+          da = dot(Q.n, a) - Q.d,
+          db = dot(Q.n, b) - Q.d;
+        if (da <= 0) next.push(a);
+        if (da <= 0 !== db <= 0) next.push(a.map((v, k) => v + ((b[k] - v) * da) / (da - db)) as V3);
+      });
+      poly = next;
+    }
+    if (poly.length < 3) continue;
+    const mid = [0, 1, 2].map((k) => poly.reduce((t, v) => t + v[k], 0) / poly.length) as V3,
+      r = Math.min(...poly.map((v) => Math.hypot(v[0] - mid[0], v[1] - mid[1], v[2] - mid[2])));
+    if (r > 0.03) out.push({ n: P.n, mid, poly, r });
+  }
+  if (cuts.size > 400) cuts.clear();
+  cuts.set(key, out);
+  return out;
+}
+/** the crystals growing out of some of them, and their light */
+const GEM = ['#b68cff', '#d9c4ff'];
+
+export function asteroid(at: V3, r: number, seed: number, turn: number, far: boolean, hit = false, gold = false) {
   const m = new Solid(spun(at, seed + turn, seed * 0.7 + turn * 0.4), hit),
     T = tones(),
-    big = r > 18;
-  ball(m, [0, 0, 0], r, far ? 4 : big ? 7 : 5, far ? 6 : big ? 11 : 8, seed, big ? 0.34 : 0.42, (i, j) => T[(i * 2 + j) % 3], { dark: 0.1, lit: 0.42 });
-  /* craters */
-  if (!far) for (let k = 0; k < (big ? 5 : 2); k++) {
-    const a = n1(seed, k) * 6.283,
-      e = (n1(seed, k + 9) - 0.5) * 1.6,
-      d: V3 = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)],
-      u: V3 = [-Math.sin(a), 0, Math.cos(a)],
-      v: V3 = [-Math.cos(a) * Math.sin(e), Math.cos(e), -Math.sin(a) * Math.sin(e)],
-      q = r * (0.13 + n1(seed, k + 20) * 0.14);
-    if (m.sees([d[0] * r, d[1] * r, d[2] * r], d))
-      m.lines([Array.from({ length: 9 }, (_, i): V3 => [0, 1, 2].map((x) => d[x] * r * 1.02 + (u[x] * Math.cos(i * 0.785) + v[x] * Math.sin(i * 0.785)) * q) as V3)], T[2], 1.1, 0.7, r * 0.1);
-  }
+    big = r > 18,
+    A = { dark: 0.12, lit: 0.6 },
+    /* (a big one is two grown together) */
+    lobes: [V3, number, number][] = [[[0, 0, 0], 1, far ? 12 : big ? 26 : 17]];
+  if (!far && r > 5) lobes.push([[0.62 * (n1(seed, 5) > 0.5 ? 1 : -1), 0.22, (n1(seed, 6) - 0.5) * 0.7], 0.56, big ? 16 : 12]);
+  lobes.forEach(([c, k, N], l) => {
+    const R = r * k,
+      put = (p: V3): V3 => [c[0] * r + p[0] * R, c[1] * r + p[1] * R, c[2] * r + p[2] * R],
+      C0 = put([0, 0, 0]),
+      F0 = hewn(seed + l * 3.7, N);
+    F0.forEach((f, i) => {
+      m.face(f.poly.map(put), C0, gold && n1(seed, i + l * 50 + 9) < 0.3 ? '#ffb52e' : T[Math.floor(n1(seed, i + l * 50) * 3)], A);
+      if (far || f.r < 0.2 || !m.sees(put(f.mid), f.n)) return;
+      const kind = n1(seed, i + 130),
+        lift = (p: V3): V3 => put([p[0] + f.n[0] * 0.02, p[1] + f.n[1] * 0.02, p[2] + f.n[2] * 0.02]),
+        on = (q: number, i0: number): V3 => f.mid.map((v, x) => v + (f.poly[i0 % f.poly.length][x] - v) * q) as V3;
+      if (kind < 0.42) {
+        /* a crater, sunk in the flat of it: its rim, and its floor in shadow to one side */
+        const a = f.poly[0].map((v, x) => v - f.mid[x]) as V3,
+          al = Math.hypot(...a),
+          u = a.map((v) => v / al) as V3,
+          w: V3 = [f.n[1] * u[2] - f.n[2] * u[1], f.n[2] * u[0] - f.n[0] * u[2], f.n[0] * u[1] - f.n[1] * u[0]],
+          ring = (q: number, o: number) => Array.from({ length: 9 }, (_, j): V3 => lift(f.mid.map((v, x) => v + (u[x] * (Math.cos(j * 0.785) + o) + w[x] * Math.sin(j * 0.785)) * q) as V3));
+        m.lines([ring(f.r * 0.52, 0), ring(f.r * 0.3, 0.3)], T[2], 1.2, 0.75, r * 0.1);
+      } else if (kind < 0.62) {
+        /* a split, from edge to edge */
+        const e = on(0.94, 0),
+          g = on(0.94, Math.floor(f.poly.length / 2)),
+          j = on(0.3, 1);
+        m.lines([[lift(e), lift(j), lift(g)]], '#20283f', 2.2, 0.9, r * 0.1);
+      }
+    });
+    /* a cluster of crystals, standing out of one of its flats */
+    if (l || (!gold && (far || n1(seed, 7) > 0.5))) return;
+    const gem = gold ? ['#ffb52e', '#ffe08a'] : GEM,
+      f = [...F0].sort((a, b) => b.r - a.r)[Math.floor(n1(seed, 8) * 4)];
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.26 + seed,
+        o = i ? f.r * 0.5 : 0,
+        side: V3 = [Math.cos(a), Math.sin(a * 1.7) * 0.8, Math.sin(a)],
+        h = i ? 0.2 + n1(seed, i + 60) * 0.18 : 0.5,
+        b = f.mid.map((v, x) => v + side[x] * o - f.n[x] * 0.06) as V3,
+        t = b.map((v, x) => v + (f.n[x] + side[x] * (i ? 0.45 : 0.08)) * h) as V3,
+        n = b.map((v, x) => v + (t[x] - v) * 0.7) as V3;
+      m.tube(put(b), put(n), 0.075 * R, 0.065 * R, 5, gem[i % 2], { dark: 0.4, lit: 0.8 });
+      m.tube(put(n), put(t), 0.065 * R, 0.004 * R, 5, gem[1], { dark: 0.5, lit: 0.9 });
+    }
+    /* (gold shows whichever way it has turned) */
+    if (gold) m.glow(C0, R * 1.5, gem[0], 0.5);
+    else if (m.sees(put(f.mid), f.n)) m.glow(put(f.mid.map((v, x) => v + f.n[x] * 0.2) as V3), R * 0.5, gem[0], 0.35);
+  });
   m.paint();
 }
 
@@ -132,7 +217,7 @@ function chunks(q: CaveIce, at: V3, size = 1, cols?: string[]) {
   if (t > 1.5) return;
   const m = new Solid((p) => [at[0] + p[0], at[1] + p[1], at[2] + p[2]], false, Math.min(1, (1.5 - t) * 2));
   m.size = size;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     const a = n1(q.a, i) * 6.283,
       e = (n1(q.a, i + 30) - 0.5) * 2.6,
       d = size * (0.5 + n1(q.a, i + 20) * 0.6) + t * (7 + n1(q.a, i + 60) * 11) * Math.sqrt(size),
@@ -147,7 +232,7 @@ function chunks(q: CaveIce, at: V3, size = 1, cols?: string[]) {
 function inWay(q: CaveIce, way: boolean) {
   const at: V3 = [X(q.z) + q.x, Y(q.z), q.z],
     b = q.bit;
-  if (q.crum) return chunks(q, at);
+  if (q.crum) return chunks(q, at, q.open ? 2 : 1);
   if (b && !b.gone) {
     const c = cs(...at);
     if (c[2] < 4) b.sx = null;
@@ -158,6 +243,8 @@ function inWay(q: CaveIce, way: boolean) {
     }
   }
   asteroid(at, ROCK_R * q.s, q.a, clock() * 0.5, false, (b?.hit ?? 0) > 0);
+  if (q.open)
+    for (const [i, [x, y]] of beside(q).entries()) asteroid([at[0] + x, at[1] + y, at[2] + 1 + i], SIDE, q.a + i * 1.7 + 1, clock() * (i % 2 ? 0.7 : -0.6), false);
   if (!way) return;
   const s = q.x > 0 ? -1 : 1,
     m = new Solid((p) => [at[0] + p[0], at[1] + 1 + p[1], at[2] - 5]);
@@ -172,125 +259,41 @@ function inWay(q: CaveIce, way: boolean) {
 /** how far past the end of the flight it is, and how big */
 const THERE = { dunes: 580, moon: 620, hive: 580, home: 640 },
   SIZE = { dunes: 250, moon: 300, hive: 285, home: 330 };
+/** how fine a world is drawn: less for one far off */
+const FINE = (S1 = 1) => (S1 < 0.6 ? 3 : 4);
 export function iceMoon(at: V3, S1 = 1) {
-  const R = SIZE.moon;
   /* the ringed planet, far beyond it and off to one side */
-  const B = new Solid((p) => [at[0] + (1500 + p[0]) * S1, at[1] + (560 + p[1]) * S1, at[2] + (2300 + p[2]) * S1]);
-  B.size = 60;
-  const ring = (far: boolean) => {
-    for (const [k, c] of [[1.5, '#8d86e8'], [1.72, '#5e58b8'], [1.98, '#a49cf5']] as const)
-      B.lines(Array.from({ length: 24 }, (_, i) => i).filter((i) => i < 12 !== far).map((i): V3[] => [0, 1].map((d): V3 => {
-        const a = ((i + d) / 24) * 6.2832 + Math.PI,
-          x = Math.cos(a) * 700 * k,
-          z = Math.sin(a) * 700 * k;
-        return [x, z * 0.2 + x * 0.33, z];
-      })), c, 2.4, 0.8, far ? -900 : 900);
-  };
-  ring(true);
-  ball(B, [0, 0, 0], 700, 10, 18, 1, 0, (i) => ['#4a478f', '#6d68c8', '#3a3778', '#8a83e0', '#524ea0'][i % 5], { dark: 0.14, lit: 0.5 });
-  ring(false);
-  B.paint();
-  const turn = spun([0, 0, 0], 0.4, 0),
-    m = new Solid((p) => { const q = turn(p); return [at[0] + q[0] * S1, at[1] + q[1] * S1, at[2] + q[2] * S1]; });
-  m.size = 26;
-  ball(m, [0, 0, 0], R, 11, 20, 4, 0.03, (i, j) => (i < 2 || i > 8 ? '#e2dfff' : (i * 3 + j) % 4 ? '#a9a4ff' : '#c9c6ff'), { dark: 0.16, lit: 0.56 });
-  /* great cracks across its ice, and craters */
-  for (let k = 0; k < 7; k++) {
-    const pl: V3[] = [];
-    for (let i = 0; i < 9; i++) {
-      const a = -1.57 + (n1(3, k) - 0.5) * 2 + (i / 8 - 0.5) * (0.7 + n1(5, k) * 0.7),
-        e = (n1(7, k) - 0.5) * 1.8 + (n1(k + 2, i) - 0.5) * 0.12 + (i / 8 - 0.5) * (n1(9, k) - 0.5);
-      pl.push([Math.cos(a) * Math.cos(e) * R * 1.015, Math.sin(e) * R * 1.015, Math.sin(a) * Math.cos(e) * R * 1.015]);
-    }
-    m.lines([pl], k % 2 ? '#8d92ff' : '#ff62c8', 1.6, 0.8, 30);
-  }
-  m.paint();
+  const B: V3 = [at[0] + 1500 * S1, at[1] + 560 * S1, at[2] + 2300 * S1];
+  rings(B, 700 * S1, true);
+  globe('giant', B, 700 * S1, FINE(S1));
+  rings(B, 700 * S1, false);
+  globe('moon', at, SIZE.moon * S1, FINE(S1));
 }
-/** an asteroid big enough to hold a desert: broken rock at its ends, sand drifted into long dunes round its middle, and giant ribs sticking out */
+/** an asteroid big enough to hold a desert: broken, cratered rock at its ends, and long dunes round its middle */
 export function dustRock(at: V3) {
-  const R = SIZE.dunes,
-    m = new Solid((p) => [at[0] + p[0] * 1.45, at[1] + p[1] * 0.88 + p[0] * 0.16, at[2] + p[2]]);
-  m.size = 24;
-  const SAND = ['#e8b45e', '#d49a48', '#f0c67a'],
-    P = ball(m, [0, 0, 0], R, 10, 18, 21, 0.17, (i, j) => (i > 2 && i < 8 && (i + j) % 6 ? SAND[(i * 2 + j) % 3] : EARTHY[(i + j) % 3]), { dark: 0.12, lit: 0.46 }),
-    out = (q: V3, k: number): V3 => [q[0] * k, q[1] * k, q[2] * k];
-  /* dune crests, one behind another */
-  for (let k = 0; k < 13; k++) {
-    const e = -0.75 + k * 0.125,
-      a0 = 3.5 + n1(2, k) * 0.7,
-      w = 1.3 + n1(3, k) * 0.9;
-    m.lines([Array.from({ length: 12 }, (_, i): V3 => {
-      const a = a0 + (i / 11) * w,
-        h = e + Math.sin(i * 1.1 + k * 2) * 0.03;
-      return [Math.cos(a) * Math.cos(h) * R * 0.99, Math.sin(h) * R * 0.99, Math.sin(a) * Math.cos(h) * R * 0.99];
-    })], k % 3 ? '#ffe0a8' : '#8a5a2a', 1.5, 0.75, 34);
-  }
-  /* bones of something enormous, and the holes of whatever still lives here */
-  for (let k = 0; k < 7; k++) {
-    const q = P(6, 10 + Math.floor(k / 2)),
-      s = k % 2 ? 1 : -1,
-      b: V3 = [q[0] + (k - 3) * 9, q[1] + 6, q[2] - 8];
-    m.lines([[b, [b[0] + s * 16, b[1] + 26, b[2] - 12], [b[0] + s * 10, b[1] + 48, b[2] - 10], [b[0] - s * 4, b[1] + 58, b[2] - 4]]], '#efe6cc', 3, 0.95, 40);
-  }
-  for (let k = 0; k < 3; k++) {
-    const q = out(P(4 + (k % 2), 11 + k * 2), 1.02),
-      r = 13 + k * 4;
-    m.lines([Array.from({ length: 11 }, (_, i): V3 => [q[0] + Math.cos(i * 0.628) * r, q[1] + Math.sin(i * 0.628) * r * 0.8, q[2]]), Array.from({ length: 11 }, (_, i): V3 => [q[0] + Math.cos(i * 0.628) * r * 0.6, q[1] + Math.sin(i * 0.628) * r * 0.45, q[2]])], '#6b3f1c', 2.4, 0.95, 40);
-  }
-  m.paint();
+  globe('dunes', at, SIZE.dunes, FINE());
 }
-/** the hive's planet, half of it grown over with ribs, bone towers and glowing hives */
+/** the hive's planet, half of it grown over: pale growth with light in its veins, and bone towers you can see from space */
 export function hiveRock(at: V3, S1 = 1) {
-  const R = SIZE.hive,
-    m = new Solid((p) => [at[0] + p[0] * S1, at[1] + p[1] * S1, at[2] + p[2] * S1]);
+  const R = SIZE.hive;
+  globe('hive', at, R * S1, FINE(S1));
+  const m = new Solid((p) => [at[0] + p[0] * S1, at[1] + p[1] * S1, at[2] + p[2] * S1]);
   m.size = 22;
-  const P = ball(m, [0, 0, 0], R, 9, 16, 12, 0.1, (i, j) => ((i * 5 + j * 3) % 7 < 2 ? '#a58fc4' : (i + j) % 3 ? '#7d6a86' : '#94806f'), { dark: 0.09, lit: 0.4 });
-  const BONE = '#d9cfae',
-    out = (q: V3, k: number): V3 => [q[0] * k, q[1] * k, q[2] * k],
-    t = clock();
-  for (let k = 0; k < 34; k++) {
-    /* (all over the face you're coming in to, thicker toward the top) */
-    const i = 3 + Math.floor(n1(1, k) * 5),
-      j = 9 + Math.floor(n1(2, k) * 6),
-      q = P(i, j),
-      hot = k % 4 === 0;
-    if (!m.sees(q, q)) continue;
-    if (hot) {
-      m.tube(out(q, 0.97), out(q, 1.05), 17, 11, 7, '#a58fc4', { dark: 0.14, lit: 0.44, bias: 8 });
-      m.glow(out(q, 1.07), 1.5, '#ffb13d', 0.6 + 0.2 * Math.sin(t * 1.4 + k), 26);
-    } else {
-      const h = 1.14 + n1(4, k) * 0.24,
-        tip = out(q, h);
-      tip[1] += 24 * n1(6, k);
-      m.tube(out(q, 0.96), tip, 9 + n1(8, k) * 6, 0.6, 5, BONE, { dark: 0.12, lit: 0.46, bias: 10 });
-    }
+  for (let k = 0; k < 54; k++) {
+    const y = 0.95 - n1(1, k) * 1.5,
+      a = 3.0 + n1(2, k) * 3.4,
+      q = Math.sqrt(1 - y * y),
+      d: V3 = [Math.cos(a) * q, y, Math.sin(a) * q],
+      out = (r: number, x = 0): V3 => [d[0] * R * r + x, d[1] * R * r, d[2] * R * r];
+    if (!m.sees(out(1), d)) continue;
+    /* (thin, and in clumps, each leaning a little) */
+    m.tube(out(0.99), out(1.05 + n1(4, k) * 0.09, (n1(6, k) - 0.5) * 14), 3 + n1(8, k) * 3.4, 0.4, 5, '#d9cfae', { dark: 0.12, lit: 0.46 });
   }
-  /* ribs arching over its back, and veins of light between the hives */
-  for (let k = 0; k < 8; k++) {
-    const x = (k - 3.5) * 56,
-      h = Math.sqrt(Math.max(0.1, 1 - (x / (R * 1.05)) ** 2));
-    m.lines([Array.from({ length: 11 }, (_, i): V3 => { const a = 1.9 + (i / 10) * 2.1; return [x + 10 * Math.sin(i), Math.sin(a - 0.9) * R * h * 1.17, -Math.abs(Math.cos(a - 0.9)) * R * h * 1.12 - 20]; })], BONE, 4, 0.95, 30);
-  }
-  for (let k = 0; k < 9; k++) m.lines([Array.from({ length: 6 }, (_, i) => out(P(3 + ((k + i) % 5), 9 + ((k * 2 + Math.floor(i / 2)) % 6)), 1.02))], '#ffb13d', 1.4, 0.5, 14);
   m.paint();
 }
-
-/** our own world: seas, broken green land, white at its ends, and cloud */
+/** our own world: seas and broken green land, white at its ends, cloud over it, and cities lit on its night side */
 export function earth(at: V3) {
-  const m = new Solid((p) => [at[0] + p[0], at[1] + p[1], at[2] + p[2]]),
-    R = SIZE.home;
-  m.size = 26;
-  ball(m, [0, 0, 0], R, 12, 22, 7, 0, (i, j) => (i < 1 || i > 10 ? '#dfeaff' : n1(Math.floor(i / 2) + 3, Math.floor(j / 3)) > 0.56 && n1(i, j) > 0.2 ? '#4fae7c' : (i + j) % 2 ? '#3f74e0' : '#3566cc'), { dark: 0.16, lit: 0.5 });
-  for (let k = 0; k < 9; k++) {
-    const e = (n1(k, 5) - 0.5) * 1.9,
-      a = 3.6 + n1(k, 6) * 2.2;
-    m.lines([Array.from({ length: 8 }, (_, i): V3 => {
-      const b = a + i * 0.09,
-        h = e + 0.05 * Math.sin(i * 1.3 + k);
-      return [Math.cos(b) * Math.cos(h) * R * 1.015, Math.sin(h) * R * 1.015, Math.sin(b) * Math.cos(h) * R * 1.015];
-    })], '#e8f1ff', 2.6, 0.7, 40);
-  }
-  m.paint();
+  globe('home', at, SIZE.home, FINE());
 }
 export const WORLDS = { dunes: dustRock, moon: iceMoon, hive: hiveRock, home: earth };
 /** the worlds you aren't going to yet, far off either side of the one you are (from Chris): always the same way off, however far you fly */
@@ -302,11 +305,13 @@ export function farWorlds(to: Passage['to'], from: V3) {
 export function passScenery(): [number, () => void][] {
   const P = G.L.pas as Passage | undefined;
   if (!P || G.af) return [];
+  if (P.tr) return trenchScenery(P.tr);
+  const to = P.to as Exclude<Passage['to'], 'ark'>;
   const out: [number, () => void][] = [],
-    zt = G.L.len + THERE[P.to],
+    zt = G.L.len + THERE[to],
     ze = G.L.len;
-  const at: V3 = [X(ze) + (P.to === 'moon' ? -40 : 30), Y(ze) + 20, zt];
-  out.push([zt - C.z, () => WORLDS[P.to](at)], [Math.max(2600, zt - C.z + 1), () => farWorlds(P.to, [C.x, C.y, C.z])]);
+  const at: V3 = [X(ze) + (to === 'moon' ? -40 : 30), Y(ze) + 20, zt];
+  out.push([zt - C.z, () => WORLDS[to](at)], [Math.max(2600, zt - C.z + 1), () => farWorlds(to, [C.x, C.y, C.z])]);
   const cv = P.cv;
   if (cv && cv.p[2] < zt - 120)
     out.push([cv.p[2] - C.z, () => {
@@ -336,13 +341,14 @@ export function passScenery(): [number, () => void][] {
         b.sr = Math.max(7, (q.r * (q.k === 'rock' ? 0.85 : 1.8) * F) / c[2]);
       }
     }
-    out.push([d, () => (q.k === 'rock' ? asteroid(at, q.r, q.a, q.hulk ? 0 : (t * 0.6) / Math.sqrt(q.r), d > 190, (b?.hit ?? 0) > 0) : junk(q, at, t * 0.35))]);
+    out.push([d, () => (q.k === 'rock' ? asteroid(at, q.r, q.a, q.hulk ? 0 : (t * 0.6) / Math.sqrt(q.r), d > 190, (b?.hit ?? 0) > 0, !!q.gold) : junk(q, at, t * 0.35))]);
     if (q.hulk) out.push([d - q.r * (q.hulk.k === 'carrier' ? 0.8 : 1), () => hulk(q, at)]);
   }
+  for (const g of G.L.gates) if (g.ring && g.z - C.z > 1 && g.z - C.z < RING_SEE + 30) out.push([g.z - C.z + 0.6, () => ringHull(g)]);
   const way = passWay();
   for (const q of P.rocks) {
     const d = q.z - C.z;
-    if (d > 1 && d < FAR && (!q.bit?.gone || q.crum)) out.push([d, () => inWay(q, q === way)]);
+    if (d > 1 && d < (q.open ? 640 : FAR) && (!q.bit?.gone || q.crum)) out.push([d, () => inWay(q, q === way)]);
   }
   return out;
 }

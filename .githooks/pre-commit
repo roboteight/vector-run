@@ -1,0 +1,4 @@
+#!/bin/sh
+# Vector Run: the quick checks before every commit: types, the rules tests, the Bestiary and the radio calls (see CONTRIBUTING.md).
+set -e
+npm run --silent check

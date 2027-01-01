@@ -1,5 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
+import { readFileSync } from 'node:fs';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { GOOGLE_ID } from './src/googleId';
 
 /* each page builds into one self-contained HTML file in dist/: the game (play.html, served at /play) first, which
    empties dist/; then the enemy viewer (`--mode bestiary`), the landing page (`--mode site`, index.html, the
@@ -20,6 +22,27 @@ const asVr = (): Plugin => ({
   },
 });
 
+/** simar-ui's tooltips live in its core, which also starts a buzz on every button, its icons and more. This takes only the tooltips from it, as
+    'virtual:simar-tooltips', and stops the build if a new version of simar-ui has moved them */
+export const tooltips = (): Plugin => ({
+  name: 'vector-run:simar-tooltips',
+  resolveId: (id) => (id === 'virtual:simar-tooltips' ? '\0simar-tooltips' : null),
+  load(id) {
+    if (id !== '\0simar-tooltips') return null;
+    const core = readFileSync(new URL('./node_modules/simar-ui/src/core.js', import.meta.url), 'utf8'),
+      cut = (from: string, to: string) => {
+        const a = core.indexOf(from),
+          b = core.indexOf(to, a);
+        if (a < 0 || b < 0) throw new Error(`simar-ui's core has changed: "${from}" isn't where it was (vite.config.ts)`);
+        return core.slice(a, b);
+      };
+    return `${cut('const el = ', 'const num = ')}
+const report = (at, what) => console.warn('[simar-ui]', what, at);
+${cut('const tipped = ', '// Haptics use')}
+export { enhanceTooltips, listenForTooltips };`;
+  },
+});
+
 /** on the dev server the pages answer at the same addresses as on the live site (/play, /instructions and so on) */
 const names = (): Plugin => ({
   name: 'vector-run:names',
@@ -36,6 +59,14 @@ const names = (): Plugin => ({
       next();
     });
   },
+});
+
+/** (tests bring their own) */
+const ID = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.VITE_GOOGLE_ID || GOOGLE_ID;
+/** what the pages say about accounts: <!--acct-->with them<!--no-acct-->without<!--/acct--> */
+const accounts = (): Plugin => ({
+  name: 'vector-run:accounts',
+  transformIndexHtml: { order: 'pre', handler: (html) => html.replace(/<!--acct-->([\s\S]*?)<!--no-acct-->([\s\S]*?)<!--\/acct-->/g, ID ? '$1' : '$2') },
 });
 
 const PAGE: Record<string, string> = {
@@ -63,7 +94,9 @@ export default defineConfig(({ mode }) =>
       }
     : {
         base: './',
-        plugins: [names(), viteSingleFile(), ...(mode === 'vr' ? [asVr()] : [])],
+        /* (accounts, in development: `npx wrangler dev` answers for them) */
+        server: { proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: true, headers: { origin: 'http://localhost:8787' } } } },
+        plugins: [names(), accounts(), tooltips(), viteSingleFile(), ...(mode === 'vr' ? [asVr()] : [])],
         /* the VR renderer is in the VR edition and on the dev server only */
         define: { __VR__: JSON.stringify(mode === 'vr' || mode === 'development') },
         build: {

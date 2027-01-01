@@ -20,20 +20,24 @@ const sec = (s: number, x: number, y: number, z0: number, z1: number, h: number)
 /** how big a Raider is drawn: about 14 across, a little bigger than you */
 export const RAIDER = 1.5;
 /** at a place in the world, its nose along +z when yaw is 0 (away from you, down the track). seed sets its wingtip lights blinking */
-export function drawRaider(at: V3, roll: number, t: number, seed: number, hit: boolean, yaw = 0, pitch = 0, col = ECOL.raider, dead?: 1 | -1) {
+export function drawRaider(at: V3, roll: number, t: number, seed: number, hit: boolean, yaw = 0, pitch = 0, col = ECOL.raider, dead?: 1 | -1, big = 1) {
+  const [cr, sr, cp, sp, cy, sy] = [Math.cos(roll), Math.sin(roll), Math.cos(pitch), Math.sin(pitch), Math.cos(yaw), Math.sin(yaw)],
+    m = new Solid((p) => {
+      const x = (p[0] * cr - p[1] * sr) * RAIDER * big,
+        y = (p[0] * sr + p[1] * cr) * RAIDER * big,
+        z = p[2] * RAIDER * big,
+        Z = -y * sp + z * cp;
+      return [at[0] + x * cy + Z * sy, at[1] + y * cp + z * sp, at[2] - x * sy + Z * cy];
+    }, hit, 1, undefined, 0.36);
+  raiderOn(m, t, seed, rec.full || Math.hypot(...cs(...at)) < 110, col, dead);
+  m.paint();
+}
+/** its parts, in a frame of their own (in the air, or parked on a deck) */
+export function raiderOn(m: Solid, t: number, seed: number, fine: boolean, col = ECOL.raider, dead?: 1 | -1) {
   /* (dead: a burnt-out wreck, drawn in two pieces: -1 the hull with one wing, 1 the other wing) */
   const AM = dead ? '#6e5a50' : AMBER,
     GL = dead ? '#3c3644' : GLASS,
-    ST = dead ? '#77707e' : STEEL;
-  const [cr, sr, cp, sp, cy, sy] = [Math.cos(roll), Math.sin(roll), Math.cos(pitch), Math.sin(pitch), Math.cos(yaw), Math.sin(yaw)],
-    m = new Solid((p) => {
-      const x = (p[0] * cr - p[1] * sr) * RAIDER,
-        y = (p[0] * sr + p[1] * cr) * RAIDER,
-        z = p[2] * RAIDER,
-        Z = -y * sp + z * cp;
-      return [at[0] + x * cy + Z * sy, at[1] + y * cp + z * sp, at[2] - x * sy + Z * cy];
-    }, hit, 1, undefined, 0.36),
-    fine = rec.full || Math.hypot(...cs(...at)) < 110,
+    ST = dead ? '#77707e' : STEEL,
     A = { dark: 0.11, lit: 0.36 };
   if (dead !== 1) {
   /* the hull: a drooping beak, a hump behind the cockpit, a flat tail */
@@ -76,7 +80,6 @@ export function drawRaider(at: V3, roll: number, t: number, seed: number, hit: b
     skin(m, [fin(1.25, -0.5, -2.9, -1.6), fin(1.6, -1.35, -3.3, -2.7)], col, { ...A, bias: 0.1 });
     if (!dead && (S.calm || Math.sin(t * 5 + seed) > 0)) m.glow([s * 4.75, -0.95, 2.4], 0.55, '#ffe14d', 0.9, 0.6);
   }
-  m.paint();
 }
 
 /** a Dart ship at a place in the world, its nose toward -z, turned a about the vertical, then tipped b, after rolling r */

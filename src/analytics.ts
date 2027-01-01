@@ -77,11 +77,9 @@ const CSS = `
  border:2px solid #2ee8ff;border-radius:8px;box-shadow:0 0 22px #2ee8ff40;font:15px/1.45 'Chakra Petch',system-ui,sans-serif}
 #consent p{margin:0;flex:1 1 260px}
 #consent div{display:flex;gap:10px}
-#consent button{font:inherit;font-weight:700;min-height:44px;padding:6px 16px;border-radius:6px;border:2px solid #2ee8ff;cursor:pointer}
+#consent .key{font:inherit;font-weight:700;padding:6px 16px}
 #consent .yes{background:#2ee8ff;color:#001418}
-#consent .no{background:transparent;color:#2ee8ff}
-#consent button:focus-visible{outline:3px solid #fff3e6;outline-offset:2px}
-@media (forced-colors:active){#consent,#consent button{border-color:ButtonText}}`;
+@media (forced-colors:active){#consent,#consent .key{border-color:ButtonText}}`;
 
 function ask(from?: HTMLElement) {
   if (document.querySelector('#consent')) return;
@@ -93,10 +91,11 @@ function ask(from?: HTMLElement) {
   }
   const bar = document.createElement('section');
   bar.id = 'consent';
+  bar.className = 'alert';
   bar.setAttribute('aria-label', 'Cookie choice');
   bar.innerHTML =
     '<p>Vector Run uses Google Analytics cookies to count visits and see how far people get. Nothing is used for ads.</p>' +
-    '<div><button type="button" class="yes">Allow</button><button type="button" class="no">Decline</button></div>';
+    '<div><button type="button" class="key key--cyan yes">Allow</button><button type="button" class="key key--cyan no">Decline</button></div>';
   const done = (c: Choice) => {
     choose(c);
     bar.remove();

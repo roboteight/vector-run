@@ -1,14 +1,21 @@
 // Cloudflare: serves the built game (dist/) as static files. Workers Builds runs `npm run build`, then
 // `npx wrangler deploy`, on every push to main; other branches get preview URLs.
-// Only the songs and the front page's videos go through worker/music.js, so players can ask for them in pieces (Safari needs that).
+// Only the songs and the front page's videos go through worker/music.js, so players can ask for them in pieces (Safari needs that), and /api/* for accounts
+// (worker/account.js), which answer "off" until there's a database bound as DB here and a GOOGLE_ID var, the same as in src/googleId.ts.
 {
   "name": "vector-run",
-  "main": "worker/music.js",
+  "main": "worker/main.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/music/*", "/clips/*"],
+    "run_worker_first": ["/music/*", "/clips/*", "/api/*"],
     "not_found_handling": "404-page"
-  }
+  },
+  // The game's public ID with Google, the same as in src/googleId.ts
+  "vars": { "GOOGLE_ID": "128646511112-4dnq4m8r2tcnr33kc2vfuhetg0nic23f.apps.googleusercontent.com" },
+  // Players' saved progress (worker/migrations has its tables). The ID isn't a secret
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vector-run", "database_id": "5769fd82-5fdb-40ac-a024-cccc3b438a9c", "migrations_dir": "worker/migrations" }
+  ]
 }

@@ -158,7 +158,9 @@ export interface Enemy extends Target {
     /** a Buzz Hound: how long since it stopped to pounce, how far off the ground it is, how far its nose is up, and where it's jumping to (across, up) from how far off */
     pn?: number; up?: number; pt?: number; to?: [number, number, number];
     /** a gun on a sea fortress: whose, where on it, and whether it's one of the light ones */
-    fort?: Fort; at?: V3; side?: 1 };
+    fort?: Fort; at?: V3; side?: 1;
+    /** (its fortress is the aircraft carrier) */
+    ship?: 1 };
   /** a vehicle under a dogfight: which way it faces in the world */
   gw?: number;
   /** a jumper: waiting on a roof, or in the air (t seconds in), from where to where */
@@ -307,6 +309,10 @@ export interface Deco extends Target {
   rock?: 1;
   /** a power-up hidden inside this rock, which pops out when it's shot apart */
   loot?: PowerKind;
+  /** a torn piece of the Ark, coming down round you on the way out (drawn by render/ark.ts): never a rock in there, from Chris */
+  hull?: 1;
+  /** one of the Matriarch's eggs, laid on the floor along the way out of the Ark (drawn by render/nest.ts): how far across the floor it is, 0 to 1 */
+  egg?: number;
   /** a boulder from a rockslide: amber, so it stands out from the wall behind it */
   sl?: 1;
   /** a boulder still coming down in a rockslide: from where to where, and how long after the others it starts */
@@ -321,6 +327,11 @@ export interface Slide {
   seed: number;
   t?: number;
   rocks?: Deco[];
+  /** one of Nightfall's beams, not a rockslide (game/rays.ts): the next burst at its foot, and that you've gone by */
+  night?: 1;
+  past?: 1;
+  /** seconds since it fired */
+  lit?: number;
 }
 
 export interface Pylon extends Target {
@@ -350,6 +361,8 @@ export interface Wave {
   fierce?: 1;
   /** (fighters) they come head-on rather than up from behind: see game/inbound.ts */
   hd?: boolean;
+  /** the very old friend, on its own (see the secret trophy) */
+  old?: 1;
 }
 export type District = 'core' | 'homes' | 'works';
 export interface Zone {
@@ -391,6 +404,8 @@ export interface CityBit extends Target {
   ct: 1;
   kind: 'msl' | 'flak' | 'art' | 'post' | 'bar' | 'dish' | 'tank' | 'span' | 'car' | 'light' | 'slab' | 'ice';
   foe?: 1;
+  /** a gun on the wall of the mothership's trench (game/trench.ts) */
+  tr?: 1;
   x: number;
   y: number;
   z: number;
@@ -438,6 +453,9 @@ export interface CaveIce {
   h: number;
   a: number;
   way?: 1;
+  /** a great asteroid coming straight at you: which ways past it are open (l, r, u, d), and where it meets you */
+  open?: string;
+  z0?: number;
   bit?: CaveBit;
   fall?: number;
   dy?: number;
@@ -450,6 +468,8 @@ export interface CaveIce {
   crum?: { t: number; dy: number; land: boolean };
 }
 export interface CaveBit extends CityBit {
+  /** an asteroid adrift beside your way: auto-fire takes these too, when nothing else is under the reticle */
+  ast?: number;
   cave: CaveIce;
 }
 export interface Span extends Omit<CityBit, 't'> {
@@ -498,7 +518,7 @@ export interface Car extends CityBit {
   wreck?: 1;
 }
 export interface RoadBlock {
-  /** a blockade on the suspension bridge, in the way of the convoy you're escorting (game/escort.ts) */
+  /** a blockade on the suspension bridge, in the way of the convoy you're escorting (game/flotilla.ts) */
   br?: 1;
   /** how many street crossings come before it */
   k?: number;
@@ -595,6 +615,8 @@ export interface Level {
   drops: number[];
   /** where enemy carriers come through */
   carriers: number[];
+  /** the ocean's carrier is a ship, on this side of your way */
+  flat?: { side: number };
   /** a layout for dogfights: open sky from end to end */
   sky?: 1;
   /** the sector's two extras, the hard stretch before its main event, and the crystal run after it */
@@ -607,6 +629,8 @@ export interface Level {
       way it goes */
   hops?: Hop[];
   slides?: Slide[];
+  /** where Nightfall fires on the way (level/rays.ts) */
+  rays?: Slide[];
   /** where the Gyre rolls by before its fight (level/orbs.ts): far off, coming at you, or cutting straight across in front of you */
   orbs?: { z: number; kind: 'far' | 'chase' | 'cross'; done?: 1 }[];
   /** where the Kraken is seen on its way to its fight (level/kraks.ts) */
@@ -653,7 +677,7 @@ export interface Level {
     cross: number[]; clen: number };
 }
 
-export type CarKind = 'loco' | 'gat' | 'msl' | 'can' | 'flat';
+export type CarKind = 'loco' | 'gat' | 'msl' | 'can' | 'flat' | 'haul';
 /** something to shoot on the armoured train, at p in its car's frame */
 export interface TrainPart extends Target {
   tp: 1;
@@ -671,6 +695,8 @@ export interface TrainCar {
   /** broken off the end: which way it tips (away from the side you were on) */
   sd?: -1 | 1;
   kind: CarKind;
+  /** (haul) which piece of the War Machine is on it */
+  load?: 'leg' | 'tusk' | 'head' | 'dish';
   z: number;
   /** its half length, if it's longer than the others (a flatbed) */
   half?: number;
@@ -687,6 +713,9 @@ export interface TrainCar {
   by?: 1;
 }
 export interface Train {
+  /** sector 8's: it's carrying the War Machine in pieces and always gets away, while its escort keeps you busy. Seconds until more of them, and how many
+      squadrons have come */
+  haul?: { t: number; n: number };
   /** crossings over it you've been told about */
   xs?: number;
   /** one you catch up with, and work along from its last car to its engine */
@@ -783,6 +812,8 @@ export interface Gate extends Target {
   hex: [V2, V2][];
   /** (the Hive city) a door that opens like an iris, held shut by two living knots */
   iris?: 1;
+  /** (in space) a great ring adrift across your way, its field held up by three generators round the rim */
+  ring?: 1;
   /** its extent: half its width, its floor and its top */
   hw: number;
   bot: number;
@@ -1318,6 +1349,10 @@ export interface Checkpoint {
   loaded?: boolean;
   helped?: boolean;
   cheat?: boolean;
+  /** nothing started again since the story began */
+  whole?: boolean;
+  /** an enemy carrier was here, or due, and hadn't been dealt with: it comes again */
+  cv?: 1;
   /** what you came into the sector with, to start it again (title screen: Sector X: new run) */
   st?: Partial<Checkpoint>;
 }
@@ -1347,6 +1382,10 @@ export interface RunTrack {
   hit: boolean;
   /** restarted from a checkpoint at some point */
   cp: boolean;
+  /** this whole story, from sector 1, without starting anything again */
+  whole: boolean;
+  /** this flight between worlds from its start, without losing a shield */
+  fly: boolean;
   /** used the skip-to-boss cheat */
   cheat: boolean;
   /** the slowest game speed it's been played at since the sector began */
@@ -1532,6 +1571,8 @@ export interface AirFight {
   tallT?: number;
   /** a boss fought in the open (game/open.ts): you fly free, or you're carried round it in a ring; and whether it's a lagoon */
   bs?: 'free' | 'ring';
+  /** the same, round the enemy's aircraft carrier (game/flattop.ts) */
+  ship?: 'free' | 'ring';
   /** the boss is down: seconds until the next of its planes falls */
   drop?: number;
   /** (flying free round a boss) you've taken the controls */
@@ -1553,6 +1594,8 @@ export interface AirFight {
   way?: 1 | -1;
   /** it's over a city */
   city?: boolean;
+  /** (on offer) your aim has been down from the top of the view since it came, so holding it up there is a choice */
+  low?: 1;
   ph: 'offer' | 'in' | 'fight' | 'back';
   /** fighters shot down since the last power-up */
   dry?: number;
@@ -1680,6 +1723,8 @@ export interface Wing {
 /** a satellite strike in progress: t counts from the call; the beam lands after a second of targeting */
 export interface Sat {
   t: number;
+  /** how far down the track it can reach: as far as the next roof */
+  end: number;
   hit?: 1;
   /** the next impact flash along the beam's path */
   fx: number;
@@ -1777,9 +1822,8 @@ export interface Game {
   droll: number;
   sk?: { f: number; c: number; h: number; s?: number; w?: number };
   /** racing out of the Ark Citadel (game/flee.ts): how long so far, and until the next blast */
-  flee?: { t: number; n: number } | null;
+  flee?: { t: number; n: number; ship?: number } | null;
   /** the empty Guard fighter in the Ark's bay has been pointed out */
-  lost?: 1 | 0;
   /** your guns have been seen to on the way into the last two sectors */
   fit?: 1 | 0;
   /** the Ark's docked fighters: how far down the rail they're out, seconds to the next launch, and whether you've been told */
@@ -1805,6 +1849,10 @@ export interface Game {
   midDone?: 0 | 1;
   /** the armoured train, while it's here, and whether this sector's has been */
   train?: Train | null;
+  /** Base has said that Nightfall is being aimed from the ground (game/rays.ts) */
+  rayT?: 1;
+  /** the story calls already made this sector (game/story.ts) */
+  told?: string[];
   trainDone?: 0 | 1;
   sideT?: number;
   /** coming up out of a hidden path: seconds since you broke the surface, and where */
@@ -1813,6 +1861,8 @@ export interface Game {
   enter?: { t: number; side: number; rock: boolean } | null;
   /** leaning toward a hidden path you're steering for: -1 left to 1 right */
   lean?: number;
+  /** getting clear of a great asteroid: how far across and up you've swung */
+  ev?: [number, number];
   /** climbing: how high above the rail the mech is now (world units), and the building it's climbing for
       (it stays up until it's past that one) */
   lift?: number;
@@ -1856,6 +1906,8 @@ export interface Game {
   wrk?: { c: Carrier; t: number; told?: 1 } | null;
   /** where this sector's carriers come (track z), worked out for each new sector */
   cvAt?: number[];
+  /** one is owed to you: see carrierOwed (game/carrier.ts) */
+  cvOwed?: 1;
   cvL?: object;
   /** Dogfight mode from the menu: carrier after carrier, nothing else */
   dfOnly?: number;
@@ -1930,7 +1982,7 @@ export interface Game {
   } | null;
   /** a supply convoy (game/convoy.ts): seconds, how long it lasts, its units and how many trucks */
   con?: { side: number; rows: number; t: number; T: number; units: Enemy[]; all: number } | null;
-  /** the friendly convoy you're escorting over a bridge (game/escort.ts): seconds, and its vehicles, the leader first; out: the mission's over */
+  /** the friendly convoy you're escorting over a bridge (game/flotilla.ts): seconds, and its vehicles, the leader first; out: the mission's over */
   esc?: { t: number; units: { type: GroundType; x: number; z: number; t: number; gone?: 1 }[]; out?: 1 } | null;
   /** boss airstrikes earned (up to 2), and kills toward the next one */
   air: number;
@@ -1952,7 +2004,9 @@ export interface Saved {
 /** a gun on the enemy carrier: a gatling turret round its middle, or the heat-seeker turret underneath */
 export interface CarrierGun extends Target {
   cg: 1;
-  kind: 'gat' | 'msl' | 'hull';
+  kind: 'gat' | 'msl' | 'can' | 'hull' | 'ship';
+  /** (one of the aircraft carrier's escorts, game/flotilla.ts) which ship, where it is in the world and its heading; how long it's been sinking */
+  sh?: { k: 'destroyer' | 'corvette' | 'gunboat'; i: number; p: V3; yaw: number; dead?: number };
   /** where it sits on the carrier (its own frame: x across, y up, z toward its nose) */
   l: V3;
   hp: number;
@@ -1967,6 +2021,15 @@ export interface CarrierGun extends Target {
 export interface Carrier {
   /** the one that stole the firing key, and that you follow between worlds: it has a shape of its own (render/thief.ts) */
   thief?: 1;
+  /** the aircraft carrier, out on the ocean (game/flattop.ts) */
+  flat?: 1;
+  /** what sort it is, past the ordinary one: launches swarms of Screamers, is thick with guns, or makes a run for its portal */
+  kind?: 'swarm' | 'guns' | 'run';
+  /** the ships with it, and seconds until one of them may fire again */
+  esc?: CarrierGun[];
+  escT?: number;
+  /** the planes on its deck, in their places: seconds until there's one there again */
+  deck?: { k: 'rook' | 'raider' | 'drone'; out: number }[];
   /** pull: guns gone, getting ready to leave; crash: shot down and falling; down: wrecked on the ground */
   ph: 'portal' | 'emerge' | 'wait' | 'fight' | 'pull' | 'crash' | 'down' | 'leave' | 'gone';
   t: number;

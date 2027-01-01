@@ -17,7 +17,8 @@ const from = process.argv[2],
 if (!from) throw new Error('Which folder are the recordings in?');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voices-'));
 fs.mkdirSync(to, { recursive: true });
-const all = fs.readdirSync(from, { recursive: true }).map(String).filter((f) => /(^|\/)(ann|cop|base|guard|two|air)-\d+(-(left|right))?\.(wav|mp3|m4a)$/i.test(f));
+/* (cop-144 isn't said any more) */
+const all = fs.readdirSync(from, { recursive: true }).map(String).filter((f) => /(^|\/)(ann|cop|base|guard|two|air)-\d+(-(left|right))?\.(wav|mp3|m4a)$/i.test(f) && !/cop-144/.test(f));
 for (const f of all) {
   const id = path.basename(f).replace(/\.\w+$/, '').toLowerCase(),
     wav = path.join(tmp, id + '.wav');

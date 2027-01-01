@@ -14,9 +14,9 @@ import { radio } from '../ui/radio';
 import { hurt } from './combat';
 import { hint } from '../ui/hints';
 
-/** the rockslide you have to get round now, if any of it is in your way, or about to be */
+/** the rockslide (or one of Nightfall's beams) you have to get round now, if any of it is in your way, or about to be */
 export const slideNow = (): Slide | null =>
-  G.af || G.cave || G.boss || mode !== 'play' ? null : (G.L.slides?.find((s) => s.t != null && s.z - G.z > -4 && s.rocks!.some((d) => !d.gone && Math.abs(d.roll ? d.roll.to[0] : d.x) < 4.5)) ?? null);
+  G.af || G.cave || G.boss || mode !== 'play' ? null : (G.L.slides?.find((s) => s.t != null && s.z - G.z > -4 && s.rocks!.some((d) => !d.gone && Math.abs(d.roll ? d.roll.to[0] : d.x) < 4.5)) ?? G.L.rays?.find((s) => s.t != null && !s.past) ?? null);
 
 function start(s: Slide) {
   const r = rng(s.seed);

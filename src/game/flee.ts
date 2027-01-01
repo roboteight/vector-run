@@ -7,6 +7,7 @@ import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G } from '../state';
 import { radio } from '../ui/radio';
+import { telling } from './story';
 import { startArkFilm } from './arkFilm';
 
 export const FLEE_T = 26,
@@ -52,8 +53,16 @@ export function stepFlee(dt: number): boolean {
     was = e.t;
   e.t += dt;
   const past = (t: number) => was < t && e.t >= t;
-  if (past(9)) radio('copilot', 'It’s right behind us!', 'I can feel it through the hull. Keep going!');
-  if (past(17)) radio('guard', 'I see the doors! They’re still open!', 'Come on, Vector One, come on!');
+  if (past(5) && !telling()) radio('copilot', 'It’s right behind us!', 'I can feel it through the hull. Keep going!');
+  /* (past an empty Guard ship) */
+  if (past(5.6)) e.ship = G.z + 4.6 * G.v * rush();
+  /* (said the moment it's in sight, well before you're past it) */
+  if (past(6.2) && telling()) {
+    radio('copilot', 'That’s Iggy’s ship.', 'So where’s Iggy?', 'now');
+    radio('base', 'No names!', '', 'story');
+    radio('copilot', 'I think this is mission complete.', 'The Matriarch has fallen and the Ark is going down!', 'story');
+  }
+  if (past(18.5)) radio('guard', 'I see the doors! They’re still open!', 'Come on, Vector One, come on!');
   if (past(22.5)) popText(W / 2, H * 0.24, 'You’re out!', '#7fffd4', 2);
   /* blasts tearing through the walls either side (never more than two a second) */
   if ((e.n -= dt) <= 0 && e.t < 22) {

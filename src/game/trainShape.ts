@@ -72,6 +72,14 @@ export const engineBare = () =>
 /** how much of a full battle the train is, 0 (the first one, in sector 2) to 1 (sector 13): the early ones have fewer cars,
     lighter guns and plates, and fewer cars firing at once */
 export const trainFull = (n: number) => Math.max(0, Math.min(1, (n - 2) / 11));
+/** sector 8's: the engine and five flatbeds, with nothing on them to shoot at */
+export function makeHaul(z0: (span: number) => number): TrainCar[] {
+  const eng: TrainPart = { tp: 1, kind: 'eng', p: [0, 5.6, -10.6], hp: 99, max: 99, arm: 50, hit: 0, sx: null },
+    cars: TrainCar[] = [{ kind: 'loco', z: 0, parts: [eng], fireT: 9, launchT: 9 }, ...(['head', 'leg', 'tusk', 'dish', 'leg'] as const).map((load): TrainCar => ({ kind: 'haul', load, z: 0, parts: [], fireT: 9, launchT: 9 }))],
+    z = z0(backTo(cars, cars.length - 1));
+  cars.forEach((c, i) => (c.z = z - backTo(cars, i)));
+  return cars;
+}
 /** a train's cars for sector n, the engine at z0 and the rest behind it */
 export function makeCars(n: number, pass: boolean, z0: (span: number) => number): TrainCar[] {
   const part = (kind: TrainPart['kind'], p: V3, hp: number): TrainPart => ({ tp: 1, kind, p, hp, max: hp, hit: 0, sx: null, ...(kind === 'drone' ? {} : { arm: hp * (1 - PLATING) }) }),
@@ -92,6 +100,7 @@ export function makeCars(n: number, pass: boolean, z0: (span: number) => number)
       gat: () => [part('gat', [0, 7, -5], gun), part('gat', [0, 7, 5], gun), ...more('msl', [0, 8.6, 0])],
       msl: () => [part('msl', [0, 5.6, -5], gun), part('msl', [0, 5.6, 5], gun), ...more('gat', [0, 8.4, 0])],
       can: () => [part('can', [0, 5.8, 1], (31 + m * 5) * k), ...more('gat', [0, 7.9, 7.8])],
+      haul: () => [],
       flat: () => [part('hut', [0, 4.6, bed - 2], (16 + m * 4) * k), ...Array.from({ length: load }, (_, i) => part('drone', [0, PERCH, -bed + 5.8 + i * BERTH], TYPES.drone.hp))],
     },
     kinds: CarKind[] = ['loco', ...ORDER.slice(0, pass ? Math.min(6, 4 + Math.floor(n / 6)) : Math.min(6, 2 + Math.floor(n / 2)))],
