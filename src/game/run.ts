@@ -1,5 +1,6 @@
 /* Starting runs and sectors, and checkpoints (three to six gold gates a sector, and the start of the next sector once
    its boss is beaten; the latest survives a reload). */
+import { later } from './clock';
 import { backGoals } from './goals';
 import { backTally, newTally } from './tally';
 import { $ } from '../dom';
@@ -151,6 +152,7 @@ export function makeRun(
     /* (dev only: a ?dogfight= link always gets the open layout too) */
     sky: sky || (import.meta.env.DEV && devParam('dogfight') != null),
     endless,
+    time: { s: 0 },
     seed,
     sector,
     score,
@@ -503,9 +505,19 @@ export const gear = () => ({
   helped: !!G.helped,
   cheat: !!G.tr?.cheat,
   whole: !!G.tr?.whole,
+  time: { ...G.time },
 });
+/** note how long you've played in the checkpoint you'd carry on from, so that what came after it counts too */
+export function keepTime() {
+  if (!G.cp || G.cp.time?.s === G.time.s) return;
+  G.cp = { ...G.cp, time: { ...G.time } };
+  /* (the saved one may have moved on since, on another device: only its time is touched, and only if it's this run's) */
+  const c = loadCp();
+  if (!G.solo && c?.seed === G.seed && (c.time?.s ?? 0) < G.time.s) saveCp({ ...c, time: later(G.time, c.time) });
+}
 /** something is being started again: this story isn't one without a retry any more, however it's carried on from here */
 export function retried() {
+  keepTime();
   if (!G.tr?.whole) return;
   G.tr.whole = false;
   if (G.cp) saveCp((G.cp = { ...G.cp, whole: false }));
@@ -545,11 +557,14 @@ export const sectorStart = (c: Checkpoint): Checkpoint => ({
   ...c,
   worm: undefined,
   ...c.st,
+  /* (not what it was back then: you've played on since) */
+  time: c.time,
   st: undefined,
   pas: undefined,
   lay: undefined,
   tly: undefined,
   gl: undefined,
+  cv: undefined,
   /* (part-way through the flight to it: the flight too) */
   landed: !c.pas,
   z: 0,
@@ -566,6 +581,7 @@ export function fromCp(c: Checkpoint) {
   via = c.pas ?? (c.start && !c.landed ? passageTo(c.sector) : null);
   makeRun(c.seed, c.sector, c.score, 5, true, c.bombs ?? 1, c.tier || 1);
   G.solo = solo;
+  G.time = c.time ? { ...c.time } : { s: 0, part: 1 };
   if (G.tr) G.tr.pace = c.start ? 9 : (c.pace ?? 0);
   G.up = { ...c.up };
   G.ammo = c.ammo ?? G.ammo;

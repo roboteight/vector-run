@@ -1,6 +1,8 @@
 /* The in-screen dialog: title, pause, sector clear and game over. Focus is trapped inside it while open. */
+import { type Icon, icon, LINE } from './icons';
 import { rename } from './tip';
 import { hushVoice, speak, voicesAfresh, voicesInit } from '../audio/voice';
+import { played } from '../game/clock';
 import { arrive, legTo } from '../game/arriveFilm';
 import { depart } from '../game/departFilm';
 import { goalsNow, goalText, STARS, stars, starsShort } from '../game/goals';
@@ -18,7 +20,7 @@ import { maxShield, offerUps, takeUp, UPS } from '../game/upgrades';
 import type { UpKind } from '../types';
 import { startFlee } from '../game/flee';
 import { passageTo } from '../level/passage';
-import { clearCp, cpName, devParam, enter, flyTo, fromCp, loadCp, makeRun, retried, saveCp, sectorCp, sectorStart, uncheated } from '../game/run';
+import { clearCp, cpName, devParam, enter, flyTo, fromCp, keepTime, loadCp, makeRun, retried, saveCp, sectorCp, sectorStart, uncheated } from '../game/run';
 import { best, S, save, setBest, THM } from '../settings';
 import { look } from '../game/bossShape';
 import { levelList, startLevel } from '../game/levels';
@@ -27,6 +29,7 @@ import { endEndless, endlessBest, endlessSector, sectorName, startEndless } from
 import { tourClear, tourLeft, tourSector } from '../game/tour';
 import { G, inp, mode, saved, setG, setMode, setSaved } from '../state';
 import { resetHud } from './hud';
+import { install, installable } from '../install';
 import { earned, trophyList, TROPHIES } from '../game/trophies';
 import { fsAble, isFs, toggleFs } from './fullscreen';
 import { track } from '../analytics';
@@ -72,6 +75,8 @@ const newsBtn = (): [string, Action][] => (vr.on ? [] : [["What's new", 'news']]
 /* the ending again, from any menu once you've won (from Chris) */
 const credBtn = (): [string, Action][] => (hasWon() ? [['Replay credits', 'credits']] : []);
 /* keeping your progress in an account (not in the headset, which can't show Google's sign-in) */
+/* installing it, where it can be and isn't yet (not in the headset, which can't show the browser's question) */
+const instBtn = (): [string, Action][] => (installable() && !vr.on ? [['Install', 'install']] : []);
 const acctBtn = (): [string, Action][] => (accountsOn() && !vr.on ? [[signedIn() ? 'Your account' : 'Log in', 'account']] : []);
 /* in the headset, where there's no keyboard to type them on: the VR keyboard for cheat codes */
 const codeBtn = (): [string, Action][] => (vr.on ? [['Cheat code', 'code']] : []);
@@ -83,7 +88,7 @@ const MT = $('#mt'),
   hudEl = $('#hud');
 
 export type Action =
-  'account' | 'ac-out' | 'ac-del' | 'ac-del!' | 'ac-add' | 'ac-own' | `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'heard' | 'credits' | 'fin-end';
+  'account' | 'ac-out' | 'ac-del' | 'ac-del!' | 'ac-add' | 'ac-own' | `up-${UpKind}` | `lv-${number}` | 'levels' | 'rs' | `opt-${OptKey}` | 'opts' | 'new' | 'new!' | 'title' | 'mus' | 'dfm' | 'endless' | 'cont' | 'resume' | 'cp' | 'cpl' | 'next' | 'trophies' | 'more' | 'less' | 'back' | 'fs' | 'vr' | 'link' | 'code' | 'how' | 'news' | 'heard' | 'credits' | 'fin-end' | 'install';
 
 /** what the menu shows now, for the VR view's own copy of it; v changes whenever it does */
 export const menuNow = { title: '', text: '', btns: [] as [string, Action][], v: 0 };
@@ -262,8 +267,9 @@ export function titleMenu() {
   else if (saved.sector) top.push([`Continue sector ${saved.sector}`, 'cont']);
   const rows: Row[] = [
     ['main', 'Your run', top],
-    ['modes', 'Game modes', [...(linked || free ? [] : [['Story mode', 'new'] as [string, Action]]), ['Level select', 'levels'], ['Endless mode (beta)', 'endless'], ['Dogfight mode (beta)', 'dfm']]],
-    ['quiet', 'Trophies and news', [[trophyLabel(), 'trophies'], ...newsBtn(), ...acctBtn(), ...credBtn()]],
+    ['modes', 'Game modes', [...(linked || free ? [] : /* (with a run to go on with, it says what it does: in the headset there's nothing else to explain it) */
+      [[c?.sector || saved.sector ? 'New story run' : 'Story mode', 'new'] as [string, Action]]), ['Level select', 'levels'], ['Endless mode (beta)', 'endless'], ['Dogfight mode (beta)', 'dfm']]],
+    ['quiet', 'Trophies and news', [[trophyLabel(), 'trophies'], ...newsBtn(), ...acctBtn(), ...instBtn(), ...credBtn()]],
     ['foot-l', 'Help', howBtn()],
     ['foot-r', 'Settings', settings(tester() ? [optBtn('help')] : [])],
   ];
@@ -326,6 +332,8 @@ function replayCredits() {
   });
 }
 export function pause() {
+  /* (you may be about to close the page) */
+  keepTime();
   if (mode === 'end' && G.fin) return pauseFinale();
   if (mode !== 'play') return;
   fromGear = false;
@@ -361,7 +369,7 @@ export function pause() {
       ['foot-l', 'Help', howBtn()],
       ['foot-r', 'Settings', settings([...linkBtn(), ...codeBtn()])],
     ];
-  show('Paused', `${sectorName()} · score ${G.score}.${goalsNow() ? `\n${goalsNow()}\n` : ''}${song ? ` Song: ${song}.` : ''}${vr.on ? VR_KEYS : ''}`, rows.flatMap((r) => r[2]), undefined, rows);
+  show('Paused', `${sectorName()} · score ${G.score} · ${played()} played.${goalsNow() ? `\n${goalsNow()}\n` : ''}${song ? ` Song: ${song}.` : ''}${vr.on ? VR_KEYS : ''}`, rows.flatMap((r) => r[2]), undefined, rows);
   announce('Paused');
 }
 
@@ -399,7 +407,7 @@ export function clear() {
   showResults(
     `${sectorName()} clear`,
     `${ups.length ? `${import.meta.env.DEV && devParam('boss') && !devParam('on') ? 'Test link: pick an upgrade to fight this boss again.' : 'Pick an upgrade. It lasts the whole run.'}` : G.endless ? 'On to the next one.' : `Sector ${to} is faster, longer and meaner.`}`,
-    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}.\n` : ''}${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}.`,
+    `${G.siege && G.siege.all > 1 ? `Roadblocks cleared: ${G.siege.got} of ${G.siege.all}.\n` : ''}${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. Play time ${played()}.`,
     ups.length
       ? ['picks', 'Upgrades', ups.map((k): [string, Action] => [`${UPS[k].name}: ${UPS[k].does}`, `up-${k}`])]
       : ['main', 'What next', [[`Enter ${G.endless ? `Endless ${G.endless + 1}` : `sector ${to}`}`, 'next']]],
@@ -412,7 +420,7 @@ export function clear() {
 /** a sector from Level select is done: nothing carries on from it */
 function soloClear() {
   const n = G.sector;
-  showResults(`Sector ${n} clear`, `Score ${G.score}.`, `${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}.`, [
+  showResults(`Sector ${n} clear`, `Score ${G.score}.`, `${tallyText()}${goalText()}Score ${G.score}. Shield ${G.shield} of ${maxShield()}. Play time ${played()}.`, [
     'main',
     'What next',
     [
@@ -475,7 +483,7 @@ function results() {
   trTop.hidden = false;
   setMode('over');
   overMenu();
-  announce(`You win! ${look.name} was the last of them. ${brief()}Score ${G.score}.`);
+  announce(`You win! ${look.name} was the last of them. ${brief()}Score ${G.score}. Play time ${played()}.`);
   [523, 659, 784, 1047].forEach((q, i) => tone(q, q, i === 3 ? 0.9 : 0.22, 'triangle', 0.12, i * 0.18));
 }
 /** the run ends; why: what lost it, if it wasn't your shields */
@@ -494,7 +502,7 @@ export function over(why = '') {
   overNb = nb;
   retried();
   overMenu();
-  announce(`${why ? `Mission failed. ${why}` : 'Run over.'} Score ${G.score}.`);
+  announce(`${why ? `Mission failed. ${why}` : 'Run over.'} Score ${G.score}. Play time ${played()}.`);
   track('run_over', { sector: G.sector, score: G.score });
   setSaved({});
 }
@@ -508,17 +516,17 @@ function overMenu() {
   if (overWon)
     return showResults(
       'You win!',
-      `Score ${G.score}${nb ? ', a new best' : ''}.`,
-      `All ${END} bosses are down, and ${look.name} was the last of them.\n${tallyText()}${goalText()}Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}.${note} Harder rounds are on the way.`,
+      `Score ${G.score}${nb ? ', a new best' : ''}. Play time ${played()}.`,
+      `All ${END} bosses are down, and ${look.name} was the last of them.\n${tallyText()}${goalText()}Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. Play time ${played()}.${note} Harder rounds are on the way.`,
       ['main', 'What next', [['Play again', G.solo ? `lv-${G.sector}` : 'new'], ...(G.solo ? [['Level select', 'levels'] as [string, Action]] : [])]],
       [['Main menu', 'title'], [trophyLabel(), 'trophies'], ...vrBtn()],
     );
   showRows(
     overWhy ? 'Mission failed' : 'Run over',
     (overWhy ? `${overWhy}\n` : '') + (G.endless
-      ? `You reached ${sectorName()}, with ${G.endless - 1} sector${G.endless === 2 ? '' : 's'} cleared.\nScore ${G.score}${nb ? ', your best endless run yet' : endlessBest() ? ` · best run: ${furthest()}` : ''}.${note}`
-      : G.solo ? `You were playing sector ${G.sector} from Level select. Score ${G.score}.${note}`
-      : G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`),
+      ? `You reached ${sectorName()}, with ${G.endless - 1} sector${G.endless === 2 ? '' : 's'} cleared.\nScore ${G.score}${nb ? ', your best endless run yet' : endlessBest() ? ` · best run: ${furthest()}` : ''}. Play time ${played()}.${note}`
+      : G.solo ? `You were playing sector ${G.sector} from Level select. Score ${G.score}. Play time ${played()}.${note}`
+      : G.dfOnly ? `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached carrier ${G.dfOnly}. Play time ${played()}.${note}` : `Score ${G.score}${nb ? ', a new best' : ` · best ${best}`}. You reached sector ${G.sector}. Play time ${played()}.${note}${cp ? ` Retry from ${cpName(cp)} with your score and cannons as they were there, and 3 shields.` : ''}`),
     [
       ['main', 'Try again', [...(cp ? [['Retry from checkpoint', 'cp'] as [string, Action]] : []), [G.solo ? 'Restart sector' : 'Run it again', G.dfOnly ? 'dfm' : G.endless ? 'endless' : G.solo ? `lv-${G.sector}` : 'new']]],
       ['leave', 'More', [...(G.solo ? [['Level select', 'levels'] as [string, Action]] : []), ['Main menu', 'title'], ...credBtn(), ...vrBtn()]],
@@ -586,6 +594,14 @@ function trophyRoom() {
     [['Back', 'back']],
     box,
   );
+}
+
+/** the game can be installed now, or can't any more: the title screen's button comes or goes */
+export function installNews() {
+  if (menu.hidden || MT.textContent !== 'Vector Run' || installable() === !!MB.querySelector('[data-a="install"]')) return;
+  const was = (document.activeElement as HTMLElement | null)?.dataset?.a;
+  titleMenu();
+  if (was) MB.querySelector<HTMLElement>(`[data-a="${was}"]`)?.focus({ preventScroll: true });
 }
 
 /* ---------- your account ---------- */
@@ -685,7 +701,7 @@ export const OPTIONS = 'Options';
 function options() {
   if (vr.on)
     return show(OPTIONS, 'Pick one to change it. It applies straight away.', [
-      ...(Object.keys(OPTS) as OptKey[]).filter((k) => !['fly', 'pic', 'wide', 'buzz', 'musSave'].includes(k) && (tester() || k !== 'help')).flatMap((k): [string, Action][] => (k === 'voices' ? [optBtn(k), [RESET, 'heard']] : [optBtn(k)])),
+      ...(Object.keys(OPTS) as OptKey[]).filter((k) => !['fly', 'pic', 'wide', 'pad', 'buzz', 'musSave'].includes(k) && (tester() || k !== 'help')).flatMap((k): [string, Action][] => (k === 'voices' ? [optBtn(k), [RESET, 'heard']] : [optBtn(k)])),
       ['Back', 'back'],
     ]);
   const box = document.createElement('div');
@@ -748,11 +764,15 @@ const row = (dl: HTMLElement, k: string, v: string) => {
   dd.textContent = v;
   dl.append(dt, dd);
 };
-function section(title: string, rows: [string, string][]) {
+function section(title: string, rows: [string, string, ...Icon[]][]) {
   const h = document.createElement('h3'),
     dl = document.createElement('dl');
   h.textContent = title;
-  for (const [k, v] of rows) row(dl, k, v);
+  for (const [k, v, ...ics] of rows) {
+    row(dl, k, v);
+    /* (a phone's buttons are icons: each is shown beside its name) */
+    if (ics.length) dl.querySelector('dt:last-of-type')!.prepend(...ics.map((i) => icon(LINE[i])));
+  }
   return [h, dl];
 }
 /** the instructions: every control on keyboard and mouse, touch and the VR controllers, then how each part of a
@@ -809,20 +829,20 @@ function guide() {
   else if (matchMedia('(hover: none) and (pointer: coarse)').matches)
     box.append(
       ...section('Touch', [
-        ['Round pad', 'Slide your thumb to aim, like a trackpad. Tap an arrow to nudge, or the middle to centre your aim'],
+        ['Round pad', `${S.pad === 'stick' ? 'A joystick: hold your thumb toward where you want to aim, and nearer the rim to go faster' : 'Slide your thumb to aim, like a trackpad'}. Tap an arrow to nudge, or the middle to centre your aim. Change it in Options`],
         ['Chat button', 'On a phone: read the last few messages'],
         ['Fire', 'Hold to keep firing'],
         ['Tap the picture', 'Aim and fire right there'],
         ['Climb', 'Aim high'],
-        ['Sideways', 'Turn your phone on its side for a bigger picture'],
-        ['Dodge', 'Slide out of the way'],
+        ['Sideways', 'Turn your phone on its side for a wider view'],
+        ['Dodge', 'Slide out of the way', 'dodge'],
         ['Roll', 'The two buttons by Fire: a bigger swing that way'],
-        ['Deflector', 'Shield on and off'],
-        ['Satellite', 'Clears the track ahead'],
-        ['Airstrike', 'Hits a boss'],
-        ['Swap, Special', 'Change special weapon, and fire it'],
-        ['Nova', 'Clears the screen'],
-        ['Boost', 'In a dogfight: tap to boost, hold to brake'],
+        ['Deflector', 'Shield on and off', 'defl'],
+        ['Satellite', 'Clears the track ahead', 'sat'],
+        ['Airstrike', 'Hits a boss', 'air'],
+        ['Swap, Special', 'Change special weapon, and fire it', 'spsw', 'spec'],
+        ['Nova', 'Clears the screen', 'bomb'],
+        ['Boost', 'In a dogfight: tap to boost, hold to brake', 'boost'],
       ]),
     );
   else {
@@ -971,9 +991,11 @@ export function act(a: Action) {
     );
     G.ammo = saved.ammo ?? G.ammo;
     G.up = { ...saved.up };
+    G.time = saved.time ?? { s: 0, part: 1 };
     setSaved({});
     play();
   } else if (a === 'credits') replayCredits();
+  else if (a === 'install') void install();
   else if (a === 'fin-end') {
     menu.hidden = true;
     setMode('end');

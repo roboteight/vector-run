@@ -10,12 +10,12 @@ type Call = [id: string, sector: number, when: () => boolean | undefined, who: W
 const at = (s: number) => G.z > G.v * s && G.z < G.v * (s + 10);
 const IGGY = 'Iggy’s gone after a carrier, straight through its portal!';
 const APOL = 'Apologies are for assholes, Captain.';
-const CALLS: Call[] = [
+export const CALLS: Call[] = [
   ['brief', 1, () => at(1.5), 'base', 'Guard Vector One, this is Base. How copy? The Chitinids are in our orbit,', 'and their world has never been this close to ours.'],
-  ['turned', 1, () => at(1.6), 'base', 'They’ve got into Nightfall, our defence satellite, and used it to turn our own machines against us.', 'They can’t turn you. You’re human. Good luck up there. Base out.'],
+  ['turned', 1, () => at(1.6), 'base', 'They’ve brought a satellite with them, Nightfall, and its signal has turned our own machines against us.', 'They can’t turn you. You’re human. Good luck up there. Base out.'],
   ['sat', 2, () => at(3), 'base', 'Your satellite strike still works.', 'It comes from a small Guard satellite the Chitin never got into. Make it count.'],
   ['search', 4, () => G.L.city?.roads.some((r) => !r.br && r.done), 'copilot', 'The Chitin are going street by street, door by door.', 'What are they looking for?'],
-  ['truth', 6, () => at(6), 'base', 'I owe you the truth. Nightfall is a weapon. It can burn a whole city.', 'The Chitin can use its signal, but they can’t fire it without the key. And the key is in that crate.'],
+  ['truth', 6, () => at(6), 'base', 'I owe you the truth. Nightfall is more than a signal. It’s a weapon, and it can burn a whole city.', 'But the Chitin can’t fire it without the key. We stole that key, and it’s in that crate.'],
   ['route', 7, () => G.orb?.kind === 'chase' && G.orb.t > 1.5, 'guard', 'Be advised, Vector One, it’s on the convoy’s route!', 'The Chitin know we’ve got the key!'],
   ['tapped', 7, () => said('route') && !G.orb, 'base', 'They knew our route. The Chitin are on our network, listening to every word.', 'All callsigns, switch to secure, now.'],
   /* (Iggy flies in your squadron. Whether you joined the dogfight or stayed on the rail, the carrier's gone, and Iggy with it) */

@@ -1,8 +1,22 @@
-/* Fixed numbers and palettes. The canvas is drawn in a 768×448 virtual space and scaled up to the screen. */
+/* Fixed numbers and palettes. The canvas is drawn in a virtual space, 768×448 on a computer, and scaled up to the screen. */
 import type { Biome, BossKind, EnemyType, PowerKind, SpecialKind } from './types';
 
-export const W = 768;
-export const H = 448;
+/** the view's size on a computer and in the headset */
+export const W0 = 768,
+  H0 = 448;
+/** the view's size now. A phone or tablet fills its whole screen (render/canvas.ts): the same view, with more of the world to the sides or
+    above and below */
+export let W = W0,
+  H = H0;
+export function view(w: number, h: number) {
+  W = w;
+  H = h;
+}
+/** the smallest view at least 768×448 in the shape of a w×h screen */
+export const viewFor = (w: number, h: number): [number, number] => {
+  const k = Math.max(W0 / w, H0 / h);
+  return [Math.round(w * k), Math.round(h * k)];
+};
 /** focal length, near and far clip, and the spacing of track rings */
 export const F = 430;
 export const NEAR = 0.8;

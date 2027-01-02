@@ -17,6 +17,8 @@ export const vr = {
   muzzle: null as V3 | null,
   /** game messages to show at your left, newest last, and when each one goes (performance.now) */
   notes: [] as { txt: string; col: string; until: number }[],
+  /** the trophy card showing in the headset now, or nothing */
+  trophy: '',
   /** both cannons follow one hand, as on a flat screen, instead of each hand firing its own (saved) */
   linked: (() => {
     try {

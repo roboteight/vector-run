@@ -957,6 +957,30 @@ input[type='radio'] {
 }
 
 /* bottom button rows: dodge and deflector on the left; special weapons and nova on the right */
+/* (the icon is for a phone or tablet; a computer's buttons have their names) */
+.btns .ic {
+  display: none;
+}
+.btns .ct {
+  font: inherit;
+}
+.ic {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.guide dt .ic {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  vertical-align: middle;
+  color: #2ee8ff;
+}
 .btns {
   position: absolute;
   bottom: 20px;
@@ -1052,13 +1076,19 @@ input[type='radio'] {
     flex: 1 1 auto;
     min-width: 0;
     padding: 0 4px;
-    font-size: clamp(11px, 1.9vw, 14px);
+    font-size: clamp(11px, 1.35vw, 14px);
     /* (a long label takes two short lines) */
     line-height: 1.1;
     white-space: normal;
   }
-  #hud .btns #defl {
+  #hud .btns :is(#defl, #dodge) {
     min-width: max-content;
+  }
+  /* (a boss's words stay clear of the gear, on two lines if they have to) */
+  :root:not(.touch) #h-bossw {
+    box-sizing: border-box;
+    padding-inline: 56px;
+    text-align: center;
   }
   .visor:fullscreen .screen {
     width: min(100vw, (100vh - var(--tray)) * 12 / 7);
@@ -2344,8 +2374,8 @@ input[type='radio'] {
   }
 }
 
-/* touch screens: an aiming pad for your left thumb and Fire for your right, both clear of the picture. Upright, the picture goes across the top with
-   everything else under it; sideways, it sits in the middle with the controls down either side */
+/* touch screens: an aiming pad for your left thumb and Fire for your right, over the
+   picture, which fills the whole screen (Chris, 2027-01-01) */
 #pad,
 #fire {
   display: none;
@@ -2362,12 +2392,17 @@ input[type='radio'] {
 }
 .touch .play > header {
   grid-area: 1 / 1;
+  z-index: 2;
+}
+/* (only over the menus: the picture is the whole screen while you play) */
+.touch .play:has(#menu[hidden]) > header {
+  display: none;
 }
 .touch .play > .foot {
   display: none;
 }
 .touch .play > main {
-  grid-area: 2 / 1;
+  grid-area: 1 / 1 / 3 / 2;
   container-type: size;
   display: block;
   padding: 0;
@@ -2383,8 +2418,10 @@ input[type='radio'] {
 .touch .play .screen {
   --cw: 100cqw;
   --ch: 100cqh;
-  --ph: calc(var(--pw) * 7 / 12);
-  --left: calc((var(--cw) - var(--pw)) / 2);
+  --pw: var(--cw);
+  --ph: var(--ch);
+  --left: 0px;
+  --top: 0px;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -2477,9 +2514,47 @@ input[type='radio'] {
   outline: 3px solid var(--hi);
   outline-offset: 2px;
 }
-.touch .play #hud .btns button {
-  min-height: 44px;
+/* the buttons are small and round, with an icon and how many are left (ui/icons.ts): eight fit across a phone held upright */
+.touch .play .screen {
+  --bs: clamp(34px, (100cqw - 44px) / 8, 46px);
+}
+.touch .play #hud .btns button,
+.touch #gear {
+  position: relative;
+  flex: none;
+  width: var(--bs);
+  min-width: 0;
+  height: var(--bs);
+  min-height: 0;
+  padding: calc(var(--bs) * 0.22);
+  border-radius: 50%;
   touch-action: manipulation;
+}
+.touch #gear {
+  position: absolute;
+}
+.touch .btns .ic {
+  display: block;
+}
+.touch .btns .nm {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.touch .btns .ct {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 18px;
+  padding: 1px 3px;
+  border-radius: 9px;
+  border: 1px solid;
+  background: #000000;
+  font-size: 11px;
+  line-height: 13px;
 }
 .touch .roll-side {
   width: 52px;
@@ -2490,36 +2565,45 @@ input[type='radio'] {
   touch-action: manipulation;
 }
 @media (orientation: portrait) {
+  /* (the dogfight offer, clear of the buttons) */
+  .touch #h-dfo {
+    bottom: calc(var(--st) + 108px);
+  }
   .touch .play .screen {
-    --top: 0px;
-    --pw: min(var(--cw), (var(--ch) - 330px) * 12 / 7);
-    /* the pad, and Fire with the roll buttons over it, are the same height */
-    --ps: clamp(168px, min(47cqw, var(--ch) - var(--ph) - 216px), 260px);
-    --fs: max(110px, var(--ps) - 64px);
+    --ps: clamp(124px, min(39cqw, var(--ch) * 0.3), 240px);
+    --fs: max(108px, var(--ps) - 64px);
+    /* (how high the pad, or Fire and the roll buttons, come) */
+    --st: max(var(--ps), var(--fs) + 58px);
   }
   .touch .play .btns {
     left: calc(8px - var(--left));
     right: calc(8px - var(--left));
     width: auto;
-    top: calc(100% + 8px);
-    bottom: auto;
+    top: auto;
+    bottom: calc(var(--st) + 24px);
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 4px;
+  }
+  .touch .play .btns.l {
+    right: auto;
   }
   .touch .play .btns.r {
-    top: calc(100% + 58px);
+    left: auto;
   }
-  .touch .play #hud .btns button {
-    flex: 1 1 auto;
-    font-size: clamp(12px, 3.4vw, 16px);
+  /* (under both lines of readouts) */
+  .touch #gear {
+    top: 56px;
   }
-  /* the radio and messages: under the buttons, off the picture */
+  .touch #h-hint {
+    bottom: calc(var(--st) + 108px);
+  }
+  /* the radio and messages: under the readouts */
   .touch .play #h-left {
-    top: calc(100% + 110px);
+    top: 104px;
     left: calc(8px - var(--left));
     width: calc(var(--cw) - 16px);
     max-width: none;
-    max-height: calc(var(--ch) - var(--ph) - var(--ps) - 132px);
+    max-height: calc(var(--ch) / 2 - 130px);
     overflow: hidden;
   }
   /* (under the shield count, not over it) */
@@ -2536,7 +2620,7 @@ input[type='radio'] {
     top: calc(var(--ch) - var(--fs) - 12px);
   }
   .touch .roll-side {
-    top: calc(var(--ch) - var(--ps) - 12px);
+    top: calc(var(--ch) - var(--fs) - 70px);
   }
   .touch #roll-l {
     left: auto;
@@ -2546,7 +2630,7 @@ input[type='radio'] {
     right: calc(16px - var(--left));
   }
   .touch .play :is(#fin-t, #fin-c) {
-    top: calc(var(--ph) / 2);
+    top: 50%;
     bottom: auto;
   }
 }
@@ -2573,18 +2657,18 @@ input[type='radio'] {
   .touch .play #hud {
     flex-wrap: nowrap;
     gap: 8px;
-    padding: 6px 10px;
+    padding: 6px calc(var(--side) + 4px);
     white-space: nowrap;
-    font-size: clamp(10.5px, var(--pw) * 0.023, 18px);
+    font-size: clamp(10.5px, var(--hw) * 0.023, 18px);
   }
   .touch .play #h-chg {
-    width: clamp(20px, var(--pw) * 0.07, 60px);
+    width: clamp(20px, var(--hw) * 0.07, 60px);
   }
   .touch .play .pips {
     gap: 2px;
   }
   .touch .play .pips i {
-    width: clamp(7px, var(--pw) * 0.016, 16px);
+    width: clamp(7px, var(--hw) * 0.016, 16px);
     height: 11px;
   }
   .touch .play #h-bossw {
@@ -2594,23 +2678,25 @@ input[type='radio'] {
     white-space: nowrap;
   }
   .touch .play #h-boss {
-    width: clamp(70px, var(--pw) * 0.18, 300px);
+    width: clamp(70px, var(--hw) * 0.18, 300px);
   }
   .touch .play #h-left {
     top: 48px;
+    left: calc(var(--side) + 6px);
+    width: min(360px, var(--hw) * 0.52);
   }
   .touch .play .screen {
     --gut: clamp(116px, 15.5cqw, 176px);
-    --pw: min(var(--cw) - 2 * var(--gut), var(--ch) * 12 / 7);
-    --top: calc((var(--ch) - var(--ph)) / 2);
+    /* the readouts sit between the buttons, which are two across */
+    --side: calc(2 * var(--bs) + 16px);
+    --hw: calc(var(--cw) - 2 * var(--side));
     --ps: min(var(--gut) - 6px, var(--ch) - 196px);
     --fs: min(var(--gut) - 12px, var(--ch) - 212px);
   }
   .touch .play .btns {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    gap: 3px;
-    width: calc(var(--gut) - 12px);
+    flex-wrap: wrap;
+    gap: 4px;
+    width: calc(2 * var(--bs) + 4px);
     top: calc(4px - var(--top));
     bottom: auto;
   }
@@ -2622,10 +2708,10 @@ input[type='radio'] {
     left: auto;
     right: calc(6px - var(--left));
   }
-  .touch .play #hud .btns button {
-    flex: none;
-    width: 100%;
-    font-size: 14px;
+  /* (the gear is the fourth of the four at the top right) */
+  .touch #gear {
+    top: calc(var(--bs) + 8px);
+    right: 6px;
   }
   .touch #pad {
     left: calc((var(--gut) - var(--ps)) / 2 - var(--left));

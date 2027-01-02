@@ -9,7 +9,7 @@ import { biomeAt, ease } from '../level/track';
 import { popText } from '../render/fx';
 import { G } from '../state';
 import type { Enemy, GroundType } from '../types';
-import { radio } from '../ui/radio';
+import { radio, tooLate } from '../ui/radio';
 import { floor, GROUND } from './groundShape';
 import { T } from './trophies';
 
@@ -78,6 +78,7 @@ export function stepConvoy(dt: number, on: boolean) {
   /* (its tanks fight on without it) */
   for (const e of c.units) if (e.gv) (e.gv.con = undefined), (e.hold = Math.max(GROUND.tank.hold, e.z - G.z));
   G.con = null;
+  tooLate(/supply convoy/);
   G.score += pts;
   T.score();
   popText(W / 2, H * 0.26, got === c.all ? `Convoy destroyed +${pts}` : `Convoy: ${got} of ${c.all} trucks stopped${pts ? ` +${pts}` : ''}`, ECOL.pu, 2.4);

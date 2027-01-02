@@ -47,7 +47,7 @@ import { radio, callOver } from '../ui/radio';
 import { stepRollWarn } from '../ui/rollWarn';
 import { headOn, loops, SPAWN, overFleet } from './inbound';
 import { airLoot, airFoe, airHit, airOn, railAgain, stepAir } from './airfight';
-import { carrierOwed, carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
+import { carrierOver, carrierOwed, carrierDue, startCarrier, stepCarrier, openAhead } from './carrier';
 import { spawnGround, stepGround } from './ground';
 import { isGround } from './groundShape';
 import { isSea } from './navyShape';
@@ -823,8 +823,14 @@ function forks(on: boolean) {
   }
 }
 
-function checkpoints() {
+export function checkpoints() {
   const L = G.L;
+  /* (the last checkpoint was passed as the carrier came, and you've fought it since: a retry from there doesn't bring it back. In sector 9 that
+     was two carrier fights in a row) */
+  if (G.cp?.cv && carrierOver()) {
+    G.cp = { ...G.cp, cv: undefined, gl: keepGoals() };
+    saveCp(G.cp);
+  }
   for (const f of L.flags)
     if (!f.hit && G.z >= f.z) {
       f.hit = 1;
@@ -961,7 +967,7 @@ function secrets(on: boolean, dt: number) {
     if (s.done) continue;
     const ahead = s.z - G.z,
       side = s.side < 0 ? 'left' : 'right';
-    if (!s.told && ahead > 0 && ahead < 170) {
+    if (!s.told && ahead > 0 && ahead < Math.max(170, G.boss ? 0 : G.v * 9)) {
       s.told = 1;
       const where =
           s.surf === 'canyon'

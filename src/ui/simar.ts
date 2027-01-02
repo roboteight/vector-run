@@ -1,19 +1,8 @@
-/* simar-ui's (npm) script, one part at a time: a part asks for these three helpers and hands over what it does, which is run only on the elements it's
-   given. The rest of its script (tooltips, a buzz on every button, watching the page) would only get in the game's way. */
-export type Enhance = (claim: (sel: string) => Element[]) => void;
-export const parts: Record<string, Enhance> = {};
+/* simar-ui's (npm) script: its small core, and the parts that are imported after it. Each part runs only on what it's given, and nothing
+   starts by itself: no tooltips (ui/tip.ts has them), no buzz on every button, no watching the page. */
+import '../../node_modules/simar-ui/dist/parts/core-small.min.js';
 
-const CHEVRON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
-(window as unknown as { SimarUI: unknown }).SimarUI = {
-  internal: {
-    el(tag: string, cls: string, into?: Element) {
-      const e = document.createElement(tag);
-      e.className = cls;
-      into?.append(e);
-      return e;
-    },
-    /* (the dropdown's arrow is the only one these parts ask for) */
-    icon: () => CHEVRON,
-    register: (name: string, f: Enhance) => void (parts[name] = f),
-  },
-};
+/* (the one icon these parts ask the page for: the dropdown's arrow) */
+document.body.insertAdjacentHTML('afterbegin', '<svg hidden><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol></svg>');
+/** bring simar-ui's controls in here to life (each only once, however often this is asked) */
+export const enhance = (scope: ParentNode = document) => (window as unknown as { SimarUI: { init(s: ParentNode): void } }).SimarUI.init(scope);

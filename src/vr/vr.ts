@@ -25,7 +25,7 @@ import { crackNow, drawCracks } from '../render/cracks';
 import { drawGlass } from '../render/gore';
 import { isDunes } from '../level/dunes';
 import { isMoon } from '../level/moon';
-import { drawShields, shieldCol } from '../render/shields';
+import { drawShields, shieldCol, shieldShown } from '../render/shields';
 import { flashNow } from '../render/nuke';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -62,6 +62,7 @@ import { hot } from '../game/heat';
 import { JET } from '../game/jets';
 import { maxShield } from '../game/upgrades';
 import { act, CALLOUTS, DETAILS, GUIDE, LEVELS, menuNow, OPTIONS, pause, vrRelabel, type Action } from '../ui/menu';
+import { fit } from '../render/canvas';
 import { vr } from './flag';
 import { placeWorld, tidyWorlds } from './worlds';
 import { Gun } from './guns';
@@ -340,6 +341,7 @@ let menuP: Panel,
   /** the big arrows out in front: aim up, left and right */
   cueP: Panel[],
   noteP: Panel,
+  troP: Panel,
   /** the buttons as drawn on the menu canvas, for pointing at */
   menuRects: { a: string; x: number; y: number; w: number; h: number }[] = [],
   /** the button pointed at or picked with a thumbstick */
@@ -618,7 +620,9 @@ function drawHud() {
     ship = shipHealth(),
     air = ship ? `${G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier'}: ${Math.ceil((ship[0] / ship[1]) * 20) * 5}% left, ${G.cv!.ph === 'pull' ? 'hit its hull' : `${G.cv!.guns.filter((g) => !g.gone).length} guns`}` : G.boss && G.boss.phase === 'fight' ? `${look.name}: ${Math.ceil((bossLeft() / G.boss.total) * 20) * 5}% left, ${bossDoing()}` : G.af && G.af.ph !== 'offer' ? document.getElementById('h-pw')?.textContent || '' : '',
     msg = (G.cue || askHop() || slideNow() || hot() ? tip() : '') || radioText() || air || tip(),
-    key = `${sectorName()}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
+    /* (redrawn while the one you just lost drops away) */
+    lost = shieldShown(),
+    key = `${lost == null ? '' : Math.round(lost * 30)}|${sectorName()}|${G.score}|${G.combo}|${sh}|${G.bombs}|${G.tier}|${G.loaded ? 'all' : G.ammo}|${maxShield()}|${Math.round((G.heat ?? 0) * 10)}|${spec}|${df}|${Math.round(G.de * 10)}|${msg}`;
   if (key === drawnHud) return;
   drawnHud = key;
   /* left: flight data */
@@ -630,12 +634,12 @@ function drawHud() {
     row(x, w, 150, 'Score', G.score.toLocaleString());
     row(x, w, 200, 'Combo', G.combo > 1 ? `×${G.combo}` : '—', G.combo > 1 ? AMBER : '#ffffff');
     row(x, w, 260, 'Shield', `${sh}/${maxShield()}`, shieldCol(sh));
-    bar(x, 30, 276, w - 60, sh / maxShield(), shieldCol(sh), maxShield());
-    row(x, w, 346, 'Nova', String(G.bombs));
+    drawShields(x, w / 2, 273, 0.95);
+    row(x, w, 358, 'Nova', String(G.bombs));
     row(
       x,
       w,
-      396,
+      406,
       'Cannon',
       `Mk ${ROMAN[G.tier] ?? G.tier}${G.loaded ? ' · ∞' : G.tier > 1 ? ` · ${G.ammo}` : ''}${hot() ? ' · hot' : (G.heat ?? 0) > 0.3 ? ` · heat ${Math.round(G.heat! * 10) * 10}%` : ''}`,
       hot() || (G.heat ?? 0) > 0.8 ? RED : '#ffffff',
@@ -1192,6 +1196,42 @@ function drawNotes() {
     x.fillText(n.txt, 26, y + 49);
   });
   noteP.tex.needsUpdate = true;
+}
+
+/** a trophy won: a card on your right, across from the calls, while the page's own is up (game/trophies.ts) */
+const CUP = new Path2D('M7 3h10v4a5 5 0 0 1-10 0zM7 5H4v1a3 3 0 0 0 3 3M17 5h3v1a3 3 0 0 1-3 3M12 12v4M8 20h8M9 16h6l1 4H8z');
+function drawTrophy() {
+  const el = shownEl('h-trophy'),
+    small = el?.querySelector('small')?.textContent ?? '',
+    name = el?.querySelector('b')?.textContent ?? '',
+    key = el ? `${small}: ${name}` : '';
+  troP.mesh.visible = !!el;
+  if (key === vr.trophy) return;
+  vr.trophy = key;
+  if (!el) return;
+  buzz(0.4, 160);
+  const { x, cv } = troP,
+    col = getComputedStyle(el).getPropertyValue('--tc').trim() || '#ffd23d';
+  x.clearRect(0, 0, cv.width, cv.height);
+  x.fillStyle = 'rgba(3, 6, 14, 0.9)';
+  x.fillRect(0, 0, cv.width, cv.height);
+  x.strokeStyle = col;
+  x.lineWidth = 6;
+  x.strokeRect(3, 3, cv.width - 6, cv.height - 6);
+  x.save();
+  x.translate(24, 28);
+  x.scale(5.2, 5.2);
+  x.lineWidth = 1.5;
+  x.stroke(CUP);
+  x.restore();
+  x.textAlign = 'left';
+  x.fillStyle = col;
+  x.font = `600 32px ${FONT}`;
+  x.fillText(small, 176, 74);
+  x.fillStyle = '#ffffff';
+  for (let px = 52; px > 26 && ((x.font = `700 ${px}px ${FONT}`), x.measureText(name).width > cv.width - 200); px--);
+  x.fillText(name, 176, 134);
+  troP.tex.needsUpdate = true;
 }
 
 /* ---------- the scene ---------- */
@@ -1993,6 +2033,8 @@ const stick = (v: number) => (Math.abs(v) < 0.15 ? 0 : (Math.sign(v) * (Math.abs
 function pollInput(): V3 {
   const play = mode === 'play';
   let lean = 0;
+  /* (the browser's own pointer may have been left on a button as you went in, which would hold your aim in the middle) */
+  inp.over = false;
   hands.forEach(aimOf);
   /* a controller in each hand, not linked: each fires its own cannon where it points */
   inp.dual =
@@ -2240,12 +2282,7 @@ function frame(t: number) {
   menuP.mesh.visible = !play && mode !== 'end';
   hudP.mesh.visible = hudR.mesh.visible = play;
   pane(play && !G.fin && !G.cut);
-  hitP.mesh.visible = play && !G.fin && !G.cut && !askP.mesh.visible;
-  if (hitP.mesh.visible) {
-    hitP.x.clearRect(0, 0, 640, 170);
-    drawShields(hitP.x, 320, 24, 1.35);
-    hitP.tex.needsUpdate = true;
-  }
+  hitP.mesh.visible = false;
   skipSign(dt);
   radarP.mesh.visible = play && S.radar;
   if (radarP.mesh.visible) {
@@ -2280,6 +2317,7 @@ function frame(t: number) {
     drawNotes();
     if (!ask?.btns.length) drawGuide();
   }
+  drawTrophy();
   drawRev(play);
   shadeView(dt);
   if (mode === 'end') {
@@ -2353,10 +2391,11 @@ function setup() {
     rig.add(p.mesh);
     return p;
   });
-  /* your shields as you lose one: low down, just above the radar, clear of where you aim */
+  /* the sign for skipping a scene: low down, clear of what's going on */
   hitP = panel(0.34, 0.09, 640, 170);
   hitP.mesh.position.set(0, -0.325, -1.2);
   hitP.mesh.visible = false;
+  hitP.mesh.name = 'low';
   rig.add(hitP.mesh);
   /* the glass in front of you, fixed to the cockpit: what cracks as your shields run out, and what alien blood lands on */
   paneP = panel(3.7, (3.7 * H) / W, 1000, Math.round((1000 * H) / W));
@@ -2367,8 +2406,12 @@ function setup() {
   noteP = panel(0.9, 0.36, 640, 256);
   noteP.mesh.position.set(-1.05, 0.46, -1.8);
   noteP.mesh.rotation.set(0, 0.5, 0);
+  troP = panel(0.9, 0.25, 720, 200);
+  troP.mesh.position.set(1.05, 0.5, -1.6);
+  troP.mesh.rotation.set(0.15, -0.5, 0);
+  troP.mesh.visible = false;
   askP.mesh.visible = guideP.mesh.visible = noteP.mesh.visible = false;
-  rig.add(revP.mesh, menuP.mesh, hudP.mesh, hudR.mesh, radarP.mesh, askP.mesh, guideP.mesh, noteP.mesh);
+  rig.add(troP.mesh, revP.mesh, menuP.mesh, hudP.mesh, hudR.mesh, radarP.mesh, askP.mesh, guideP.mesh, noteP.mesh);
   setupHands(r);
   renderer = r;
   return r;
@@ -2376,6 +2419,7 @@ function setup() {
 
 function ended() {
   vr.on = false;
+  fit();
   session = null;
   renderer?.setAnimationLoop(null);
   inp.pFire = inp.dual = false;
@@ -2396,6 +2440,7 @@ export async function enterVR() {
   r.xr.setFoveation(1);
   session = s;
   vr.on = true;
+  fit();
   drawnMenu = drawnHud = drawnAsk = drawnGuide = drawnNotes = '';
   vr.notes = [];
   hover = 0;
@@ -2452,6 +2497,9 @@ export function fakeHand(
   h.grp.rotation.set(o.pitch ?? 0, -(o.yaw ?? 0), 0, 'YXZ');
   if (!!o.pull !== h.trig) fire(o.pull ? 'selectstart' : 'selectend');
 }
+/** for the tests: the flight display's picture, and whether anything is up in the space just over the radar */
+export const readOut = () => ({ flight: hudP.cv, low: hitP.mesh.visible });
+
 /** dev server only: draw the VR scene on the page from a fixed head, to check it without a headset */
 export function preview(guns = false) {
   showGuns = guns;
@@ -2465,5 +2513,6 @@ export function preview(guns = false) {
   cam.fov = 90;
   cam.updateProjectionMatrix();
   vr.on = true;
+  fit();
   r.setAnimationLoop(frame);
 }

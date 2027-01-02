@@ -12,7 +12,7 @@ import { biomeAt, X, Y } from '../level/track';
 import { popText } from '../render/fx';
 import { G } from '../state';
 import type { Enemy, SeaType, V3, Wave } from '../types';
-import { radio } from '../ui/radio';
+import { radio, tooLate } from '../ui/radio';
 import { blastAt } from './blast';
 import { shootAt } from './combat';
 import { floor } from './groundShape';
@@ -198,6 +198,7 @@ export function stepNavy(dt: number, on: boolean) {
       f.dead = 0;
       G.score += 2500;
       popText(W / 2, H * 0.24, 'Fortress sunk +2500', '#ffd23d', 2.2);
+      tooLate(/sea fortress on your/);
       announce('Sea fortress sunk. 2500 bonus points.');
       mark('fort');
       T.score();

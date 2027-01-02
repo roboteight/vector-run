@@ -30,14 +30,16 @@ export const tooltips = (): Plugin => ({
   resolveId: (id) => (id === 'virtual:simar-tooltips' ? '\0simar-tooltips' : null),
   load(id) {
     if (id !== '\0simar-tooltips') return null;
-    const core = readFileSync(new URL('./node_modules/simar-ui/src/core.js', import.meta.url), 'utf8'),
-      cut = (from: string, to: string) => {
-        const a = core.indexOf(from),
-          b = core.indexOf(to, a);
+    const read = (file: string) => readFileSync(new URL('./node_modules/simar-ui/src/' + file, import.meta.url), 'utf8'),
+      shared = read('shared.js'),
+      core = read('core.js'),
+      cut = (from: string, to: string, src = core) => {
+        const a = src.indexOf(from),
+          b = src.indexOf(to, a);
         if (a < 0 || b < 0) throw new Error(`simar-ui's core has changed: "${from}" isn't where it was (vite.config.ts)`);
-        return core.slice(a, b);
+        return src.slice(a, b);
       };
-    return `${cut('const el = ', 'const num = ')}
+    return `${cut('const el = ', 'const num = ', shared)}
 const report = (at, what) => console.warn('[simar-ui]', what, at);
 ${cut('const tipped = ', '// Haptics use')}
 export { enhanceTooltips, listenForTooltips };`;

@@ -1,5 +1,6 @@
 /* One step of the game: move everything on, draw it and refresh the HUD. The page's frame loop runs it, or the
    headset's while the game is in VR. */
+import { stepClock } from './game/clock';
 import { stepFinale } from './game/finale';
 import { stepBack, stepCut } from './game/strikeCut';
 import { stepBlood } from './game/gore';
@@ -17,6 +18,8 @@ export function step(now: number) {
   const rdt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0,
     sp = +S.speed || 1,
     dt = rdt * sp;
+  /* (the whole of a slow step, which the game itself only takes part of) */
+  if (last) stepClock((now - last) / 1000);
   last = now;
   stepBack(rdt);
   if (G.cut) stepCut(rdt);

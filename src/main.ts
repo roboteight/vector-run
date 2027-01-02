@@ -12,12 +12,13 @@ import { END } from './config';
 import { G, inp, mode, setSaved } from './state';
 import type { Saved } from './types';
 import { $ } from './dom';
-import { accountNews, act, backFromDiscord, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
+import { accountNews, act, backFromDiscord, installNews, menuNow, pause, progressNews, preloadVR, titleMenu, vrPress, vrTop } from './ui/menu';
 import { detectVR, vr } from './vr/flag';
 import { drawMe, initMe } from './ui/me';
 import { initTop } from './ui/top';
 import { initNews } from './ui/news';
 import { initOptions } from './ui/options';
+import { initInstall } from './install';
 import { initPwa } from './pwa';
 import { initFullscreen } from './ui/fullscreen';
 import { stayAwake } from './ui/phone';
@@ -75,6 +76,8 @@ initInput();
 initPwa();
 initFullscreen(pause);
 initAnalytics();
+/* (after analytics, which counts it) */
+initInstall(installNews);
 onAccount(() => (accountNews(), drawMe()), progressNews);
 initAccount();
 initMe();
@@ -90,7 +93,7 @@ detectVR(() => {
 const hot = window.claude?.hot;
 hot?.snapshot?.(() =>
   G && G.live
-    ? { seed: G.seed, sector: G.sector, score: G.score, shield: G.shield, bombs: G.bombs, tier: G.tier, ammo: G.ammo, up: G.up }
+    ? { seed: G.seed, sector: G.sector, score: G.score, shield: G.shield, bombs: G.bombs, tier: G.tier, ammo: G.ammo, up: G.up, time: G.time }
     : {},
 );
 if (hot?.ready) hot.ready(start);

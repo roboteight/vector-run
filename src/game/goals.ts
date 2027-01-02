@@ -16,7 +16,7 @@ import { friendly } from './tally';
 export type Mark =
   | 'worm' | 'dragon' | 'train' | 'gate' | 'convoy' | 'dogfight' | 'secret' | 'roof' | 'crush' | 'escort' | 'lost' | 'block' | 'charge' | 'chased'
   | 'bossHit' | 'midGun' | 'midOver' | 'retry' | 'ring' | 'barge' | 'tread' | 'caveHit' | 'caveOut' | 'spear' | 'creeper' | 'key' | 'brood' | 'door'
-  | 'drone' | 'torp' | 'ship' | 'fort' | 'fan' | 'beamHit' | 'docked' | 'jaw' | 'fleeHit' | 'guard4' | 'trench' | 'egg' | 'cvDown' | 'cvHurt' | 'trFoe' | 'cvFoe';
+  | 'drone' | 'torp' | 'ship' | 'fort' | 'fan' | 'beamHit' | 'docked' | 'jaw' | 'fleeHit' | 'guard4' | 'trench' | 'egg' | 'cvDown' | 'cvHurt' | 'trGun' | 'cvFoe';
 export type Marks = Partial<Record<Mark, number>>;
 
 interface Goal {
@@ -44,7 +44,7 @@ export const GOALS: Record<BossKind, [Goal, Goal, Goal]> = {
   juggernaut: [train, get('Get the whole friendly convoy across the bridge', 'escort'), get('Shoot down 3 of the gunship carrier’s fighters', 'cvFoe', 3)],
   vesper: [keep('Lose no more than 5 towers to the Vesper', (n) => n('lost') <= 5), keep('Lose no more than 2 towers', (n) => n('lost') <= 2), get('Drop a tower on the blockade', 'block')],
   gyre: [keep('Get past the Gyre’s charges without losing a shield', (n) => n('chased') > 0 && !n('charge')), convoy, shot(80)],
-  ironclad: [get('Shoot down 15 of the armoured train’s escort', 'trFoe', 15), get('Shoot down every segment of a dragon', 'dragon'), get('Cripple the runner carrier before it reaches its portal', 'cvHurt')],
+  ironclad: [get('Shoot 8 guns off the armoured train', 'trGun', 8), get('Shoot down every segment of a dragon', 'dragon'), get('Cripple the runner carrier before it reaches its portal', 'cvHurt')],
   widow: [shot(80), train, keep('Lose no more than 2 shields to the Widow', (n) => n('bossHit') <= 2)],
   stormcrow: [get('Shoot off 3 of the Storm Crow’s weapons before it breaks away', 'midGun', 3), convoy, noRetry],
   devourer: [get('Break 4 of the worm’s rings before the last fight', 'ring', 4), get('Destroy the desert train', 'train'), get('Destroy a dune barge', 'barge')],

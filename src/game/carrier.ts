@@ -18,7 +18,7 @@ import { mark } from './goals';
 import { carrierRoom } from '../level/rules';
 import { G, mode } from '../state';
 import type { Carrier, CarrierGun, Enemy, V3 } from '../types';
-import { radio } from '../ui/radio';
+import { callOver, radio, tooLate } from '../ui/radio';
 import { chased } from './hiveCity';
 import { airVel, offerAirFight, offerShip, blast } from './airfight';
 import { DECK, deckAt, cvWorld, makeCarrier, skinAt, tubesOf } from './carrierShape';
@@ -47,8 +47,9 @@ function plan() {
   if (G.cvL === G.L) return;
   G.cvL = G.L;
   G.cvAt = G.dfOnly ? [] : G.L.carriers.filter((z) => z > G.z);
-  /* (started again at a checkpoint passed just as one came: it comes again, or a retry would have no carrier) */
-  if (G.cvOwed && !G.dfOnly) G.cvAt.unshift(G.z + 15);
+  /* (started again at a checkpoint passed just as one came: it comes again, or a retry would have no carrier. But only when the
+     sector's own isn't still ahead, as it is from the sector's start: never two) */
+  if (G.cvOwed && !G.dfOnly && !G.cvAt.length) G.cvAt.unshift(G.z + 15);
   G.cvOwed = undefined;
 }
 /** is there one about, or due, that's still to be dealt with? (for the checkpoint) */
@@ -56,6 +57,8 @@ export function carrierOwed() {
   const c = G.cv;
   return c ? !c.thief && ['portal', 'emerge', 'wait'].includes(c.ph) : !!G.cvAt?.length && G.cvAt[0] <= G.z;
 }
+/** this sector's has been and gone, whichever way it went */
+export const carrierOver = () => G.cvL === G.L && !G.cv && !G.cvOwed && !G.cvAt?.length;
 /** called each frame on the rail: bring the next carrier in when its place comes and the sky is clear (if it
     isn't, a little later) */
 export function carrierDue() {
@@ -95,11 +98,11 @@ export function carrierAway(last = false) {
 /** which sort comes in each sector, so no two in a row are fought the same way (the others are the ordinary one), and what the Guard says of it */
 const KINDS: Record<number, Carrier['kind']> = { 4: 'swarm', 5: 'guns', 6: 'run', 7: 'swarm', 8: 'run', 9: 'guns', 10: 'swarm', 15: 'guns', 17: 'run' };
 export const CV_NAME = { swarm: 'Swarm carrier', guns: 'Gunship carrier', run: 'Runner carrier' } as const;
-const SAID = {
+const SAID: Partial<Record<NonNullable<Carrier['kind']>, readonly [string, string]>> = {
   swarm: ['That’s a swarm carrier!', 'Not many guns, but it’s packed with Screamers. Keep moving!'],
-  guns: ['Look at the guns on that one!', 'It’s hardly got a fighter aboard. Strip it bare!'],
+  /* (nothing for a gunship: "Look at the guns on that one!" came with one carrier after another, and belongs to the key thief alone. Chris) */
   run: ['That one’s built to run!', 'Once its guns are gone, hit the hull fast, or we’ll lose it!'],
-} as const;
+};
 /** a carrier comes: a portal opens far ahead, high over the track */
 export function startCarrier(sector: number) {
   const zc = G.z + 560;
@@ -109,7 +112,8 @@ export function startCarrier(sector: number) {
   crunch(0.25, 1, 500);
   radio('guard', 'Contact, dead ahead! Large ship coming through!', 'Enemy carrier. It launches fighters. Take out its guns.');
   if (telling(3)) radio('guard', 'It hasn’t launched a thing yet. It’s scanning the ground.', 'What’s it after?', 'story');
-  if (kind) radio('guard', SAID[kind][0], SAID[kind][1], true);
+  const said = kind && SAID[kind];
+  if (said) radio('guard', said[0], said[1], true);
   announce('Warning: a large enemy ship is approaching through a portal ahead.');
   popText(W / 2, H * 0.2, 'Large ship approaching!', '#ff5a8a', 2.6);
 }
@@ -406,6 +410,9 @@ export function shotDown(c: Carrier) {
   G.score += 3000;
   popText(W / 2, H * 0.22, 'Carrier going down! +3000', '#ff9a3d', 3);
   announce('The carrier is going down.');
+  /* (shot down before anyone had a gap to point it out: nobody tells you to shoot it now) */
+  if (c.thief) callOver(/stole our key/);
+  tooLate(/Large ship coming through|Portal opening|guns are down|Last gun|aircraft carrier, dead ahead/);
   if (c.flat) radio('guard', 'It’s going down by the bow!', 'Its fighters have nowhere left to land.');
   else if (chased()) radio('copilot', 'Splash one carrier! It’s going down!', 'Keep your distance from that thing.');
   else radio('guard', 'The carrier is going down!', 'Stay clear of it, and finish off its fighters.');

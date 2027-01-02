@@ -6,7 +6,7 @@
    reticle (a little, like the painted ones, so they never tip down and show only their backs); they recoil, spin up, heat and show their ammunition and lock-on lights as in VR. */
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { F, H, W } from '../config';
+import { F, H0 as H, W0 as W } from '../config';
 import { Gun } from '../vr/guns';
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -76,6 +76,9 @@ export function drawGuns3d(
   mz: [number, number][][],
   calm = false,
   warm: number[] = [0, 0],
+  /* the view's size (a phone's is taller or wider: the cannons keep their size, at the foot of it) */
+  vw = W,
+  vh = H,
 ): HTMLCanvasElement | null {
   if (!setup()) return null;
   const r = renderer!,
@@ -88,7 +91,8 @@ export function drawGuns3d(
     for (const m of mats) m.resolution.set(px, py);
   }
   /* the point the reticle looks at, 8 m out along its line of sight */
-  aim.set(((rx - W / 2) / F) * 8, (-(ry - H / 2) / F) * 8, -8);
+  cam.setViewOffset(W, H, (W - vw) / 2, H - vh, vw, vh);
+  aim.set(((rx - vw / 2) / F) * 8, (-(ry - vh + H / 2) / F) * 8, -8);
   const drop = (dip / H) * 0.18;
   guns.forEach((g, i) => {
     g.root.position.copy(HOME[i]);
@@ -105,7 +109,7 @@ export function drawGuns3d(
   r.render(scene, cam);
   guns.forEach((g, i) => {
     g.muzzle(v).project(cam);
-    mz[i] = [[((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H]];
+    mz[i] = [[((v.x + 1) / 2) * vw, ((1 - v.y) / 2) * vh]];
   });
   return cv;
 }

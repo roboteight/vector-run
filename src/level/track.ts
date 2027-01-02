@@ -1,7 +1,7 @@
 /* The rail: the track's centre line is a sum of sine waves, plus a veer onto whichever fork branch was chosen
    (sideways for left/right forks, up or down for vertical ones). */
 import { G } from '../state';
-import type { Biome, Fork, Level, V2, Wav } from '../types';
+import type { Biome, Fork, Level, V2, Wav, V3 } from '../types';
 
 export const sum = (ws: Wav[], z: number) => ws.reduce((s, w) => s + w.a * Math.sin(w.f * z + w.p), 0);
 export const ease = (t: number) => t * t * (3 - 2 * t);
@@ -220,6 +220,17 @@ export function canX(v: number) {
     if (h <= y1) return -(x0 + ((x1 - x0) * (h - y0)) / (y1 - y0));
   }
   return -CAN[0][0];
+}
+
+/** whether a crevasse's wall stands between two places: looking out of one at what's off to the side beyond it */
+export function rockBetween(from: V3, to: V3) {
+  const n = Math.ceil((to[2] - from[2]) / 12);
+  for (let i = 1; i < n; i++) {
+    const t = i / n,
+      z = from[2] + (to[2] - from[2]) * t;
+    if (biomeAt(z) === 'canyon' && Math.abs(from[0] + (to[0] - from[0]) * t - X(z)) > canX(from[1] + (to[1] - from[1]) * t - Y(z)) * 1.1) return true;
+  }
+  return false;
 }
 
 /** how far out from the centre line a flying boss can reach at height v in a crevasse and stay clear of the

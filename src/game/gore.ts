@@ -112,8 +112,8 @@ export const wiperAt = (t: number) => {
   return DOWN + (IN - DOWN) * k * k * (3 - 2 * k);
 };
 /** where the left one turns (the right one mirrors it), and how long it is */
-export const PIVOT = [W * 0.3, H * 1.03],
-  BLADE = Math.hypot(W * 0.3, H * 0.96);
+export const pivot = () => [W * 0.3, H * 1.03],
+  blade = () => Math.hypot(W * 0.3, H * 0.96);
 function stepWipers(dt: number) {
   for (const q of gore.glass) if (q.off != null) q.off += dt;
   for (const q of gore.smears) q.t += dt;
@@ -137,8 +137,8 @@ function stepWipers(dt: number) {
   for (const q of gore.glass) {
     if (q.off != null || q.t < 0) continue;
     const side = q.x < 0.5 ? -1 : 1,
-      dx = PIVOT[0] - (side < 0 ? q.x : 1 - q.x) * W,
-      dy = PIVOT[1] - q.y * H,
+      dx = pivot()[0] - (side < 0 ? q.x : 1 - q.x) * W,
+      dy = pivot()[1] - q.y * H,
       at = Math.atan2(dx, dy);
     if (at < Math.min(a, b) || at > Math.max(a, b)) continue;
     q.off = 0;

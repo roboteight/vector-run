@@ -151,5 +151,191 @@ for (const [what, width, height, touch] of [
         return out;
       });
       expect(over).toEqual([]);
+      /* (and every button's name fits inside it) */
+      if (!touch) expect(await page.evaluate(() => [...document.querySelectorAll('.btns button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.id))).toEqual([]);
     });
   });
+
+/* (Chris: told to lean left or right, nothing happened. Pointing right at the edge put the mouse on a round roll button, which stopped it steering) */
+test.describe('pointing at the edge to lean or cross', () => {
+  for (const [what, side] of [
+    ['right', 1],
+    ['left', -1],
+  ] as const)
+    test(`steers ${what}, even over the barrel roll button`, async ({ page }) => {
+      await fly(page, '?cheat=unstoppable');
+      const q = (await page.locator('.screen').boundingBox())!;
+      await page.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
+      const roll = page.locator(side < 0 ? '#roll-l' : '#roll-r'),
+        b = (await roll.boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+      const aim = await page.evaluate(async () => {
+        const s = await import('/src/state.ts' as string),
+          c = await import('/src/config.ts' as string);
+        return s.aimX() / c.W;
+      });
+      if (side > 0) expect(aim).toBeGreaterThan(0.8);
+      else expect(aim).toBeLessThan(0.2);
+    });
+  test('moving down to another button still doesn’t steer', async ({ page }) => {
+    await fly(page, '?cheat=unstoppable');
+    const q = (await page.locator('.screen').boundingBox())!,
+      b = (await page.locator('#bomb').boundingBox())!;
+    await page.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+    expect(await page.evaluate(async () => (await import('/src/state.ts' as string)).aimX() / (await import('/src/config.ts' as string)).W)).toBe(0.5);
+  });
+});
+
+test('in the VR view, pointing to one side crosses into the next street, wherever the mouse was left', async ({ page }) => {
+  await fly(page, '?sector=4&cheat=unstoppable');
+  const from = await page.evaluate(async () => {
+    const G = window.__G(),
+      t = await import('/src/level/track.ts' as string),
+      h = G.L.hops!.find((q) => !q.valley && !q.fall)!;
+    G.L.waves = [];
+    G.en.length = 0;
+    G.z = h.z - G.v * 5;
+    (await import('/src/vr/vr.ts' as string)).preview();
+    const { inp } = await import('/src/state.ts' as string),
+      { W } = await import('/src/config.ts' as string);
+    inp.over = true;
+    inp.rx = W * 0.9;
+    return { at: h.z, far: h.z + h.len, x: t.X(h.z + h.len) as number };
+  });
+  await expect.poll(() => page.evaluate((z) => window.__G().L.hops!.find((h) => h.z === z)?.s, from.at), { timeout: 20000 }).toBe(1);
+  await expect.poll(() => page.evaluate(async (z) => (await import('/src/level/track.ts' as string)).X(z), from.far)).toBeGreaterThan(from.x + 40);
+});
+
+/* (Chris, in the headset: the worm's health bar stayed behind it) */
+test.describe("in the VR view, a boss's health bar is over it, never inside or behind it", () => {
+  for (const kind of ['devourer', 'bastion', 'leviathan'])
+    test(kind, async ({ page }) => {
+      await fly(page, `?boss=${kind}&cheat=unstoppable`);
+      await page.evaluate(async () => (await import('/src/vr/vr.ts' as string)).preview());
+      await page.waitForFunction(
+        () => {
+          if (window.__G().af?.ph === 'offer') document.querySelector<HTMLButtonElement>('#dfo-stay')!.click();
+          return window.__G().boss?.phase === 'fight' && window.__G().boss!.t > 1.5;
+        },
+        null,
+        { timeout: 60_000, polling: 250 },
+      );
+      for (let i = 0; i < 4; i++) {
+        const hid = await page.evaluate(async () => {
+          const { meters } = await import('/src/render/meters.ts' as string),
+            { rec } = await import('/src/render/record.ts' as string),
+            [x, y, z] = meters(true).find((m: { w: number }) => m.w === 190).at as number[],
+            far = Math.hypot(x, z);
+          /* any of its body nearer than the bar, right where the bar is */
+          return rec.boss.filter((p: { faces?: unknown }) => p.faces).flatMap((p: { v: number[][] }) => p.v).filter((v: number[]) => {
+            const d = Math.hypot(v[0], v[2]);
+            return d < far && v[2] > 0 && Math.abs(v[0] / v[2] - x / z) < 0.18 && Math.abs(v[1] / d - y / far) < 0.02;
+          }).length;
+        });
+        expect(hid).toBe(0);
+        await page.waitForTimeout(1200);
+      }
+    });
+});
+
+/* (Chris: not noticing trophies awarded in VR. The card was only on the page, which the headset doesn't show) */
+test('a trophy won in VR is shown in the headset', async ({ page }) => {
+  await fly(page, '?sector=1');
+  await page.evaluate(async () => (await import('/src/vr/vr.ts' as string)).preview());
+  const shown = () => page.evaluate(async () => (await import('/src/vr/flag.ts' as string)).vr.trophy);
+  expect(await shown()).not.toContain('End of the line');
+  await page.evaluate(async () => (await import('/src/game/trophies.ts' as string)).T.train());
+  /* (one at a time: another may be showing first) */
+  await expect.poll(shown, { timeout: 12_000 }).toContain('End of the line');
+  await expect.poll(shown, { timeout: 12_000 }).not.toContain('End of the line');
+});
+
+/* (Chris: VR showed your shields twice, over the radar and in the left display) */
+test('in VR your shields are in the left display, and nowhere else', async ({ page }) => {
+  await fly(page, '?sector=1');
+  await page.evaluate(async () => (await import('/src/vr/vr.ts' as string)).preview());
+  await page.waitForTimeout(600);
+  const look = () =>
+    page.evaluate(async () => {
+      const { flight, low } = (await import('/src/vr/vr.ts' as string)).readOut(),
+        px = flight.getContext('2d').getImageData(0, 270, flight.width, 48).data as Uint8ClampedArray,
+        w = flight.width as number;
+      /* how many separate shapes the middle of the row crosses that are filled in: one for each shield you have */
+      let n = 0,
+        run = 0;
+      for (let x = 0; x < w; x++) {
+        const i = (20 * w + x) * 4,
+          c = [px[i], px[i + 1], px[i + 2]];
+        run = px[i + 3] > 200 && Math.max(...c) > 150 && Math.max(...c) - Math.min(...c) > 60 ? run + 1 : 0;
+        /* (wider than any border) */
+        if (run === 14) n++;
+      }
+      return { low, n, shield: window.__G().shield };
+    });
+  const all = await look();
+  expect(all.low).toBe(false);
+  expect(all.n).toBe(all.shield);
+  await page.evaluate(async () => (await import('/src/game/combat.ts' as string)).hurt());
+  await page.waitForTimeout(1400);
+  const less = await look();
+  expect(less.low).toBe(false);
+  expect(less.shield).toBe(all.shield - 1);
+  expect(less.n).toBe(less.shield);
+});
+
+test('play time counts while you fly, stops while you are paused, and is on the pause menu', async ({ page }) => {
+  await fly(page);
+  await expect.poll(() => game(page, (g) => g.time.s), { timeout: 20_000 }).toBeGreaterThan(1);
+  await game(page, (g) => void (g.time.s += 3720));
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#mp')).toContainText('1 hr 2 min played');
+  const at = await game(page, (g) => g.time.s);
+  await page.waitForTimeout(500);
+  expect(await game(page, (g) => g.time.s)).toBe(at);
+});
+
+test('play time lasts through a lost try, a retry and a reload', async ({ page }) => {
+  await fly(page, '?sector=3');
+  await game(page, (g) => {
+    g.z = g.L.flags[0].z - 20;
+    g.unstop = true;
+  });
+  await page.waitForFunction(() => localStorage.getItem('vector-run-checkpoint')?.includes('"sector":3'));
+  await game(page, (g) => {
+    g.time.s += 600;
+    g.unstop = false;
+    g.pw.inv = 0;
+  });
+  await shotDown(page);
+  await expect(page.getByRole('button', { name: 'Retry from checkpoint' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('#mp')).toContainText(/Play time 10 min \d+ sec/);
+  /* (close the page here, and come back to it) */
+  await title(page);
+  await page.getByRole('button', { name: /^Continue sector 3/ }).click();
+  await expect(page.locator('#menu')).toBeHidden();
+  expect(await game(page, (g) => g.time.s)).toBeGreaterThan(600);
+});
+
+test('play time is in a sector’s details', async ({ page }) => {
+  await fly(page);
+  await page.evaluate(async () => {
+    const { clear } = await import('/src/ui/menu.ts' as string);
+    window.__G().time.s = 754;
+    clear();
+  });
+  await page.getByRole('button', { name: 'See details' }).click();
+  await expect(page.locator('#mp')).toContainText(/Play time 12 min 3\d sec/);
+  await accessible(page, 'sector details');
+});
+
+test('play time is on the results when you win', async ({ page }) => {
+  await title(page, '?finale=1');
+  await page.locator('#mb button').first().click();
+  await expect(page.locator('#fin-skip')).toBeVisible();
+  await game(page, (g) => void (g.time.s = 11520));
+  await page.locator('#fin-skip').click();
+  await expect(page.locator('#mt')).toHaveText('You win!');
+  await expect(page.locator('#mp')).toContainText('Play time 3 hr 12 min');
+  await accessible(page, 'the win');
+});

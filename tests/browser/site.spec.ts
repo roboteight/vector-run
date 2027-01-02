@@ -195,3 +195,11 @@ test('logged in on a small phone: your picture shows, and the home link keeps it
   await expect(page.locator('.nav').getByRole('link', { name: /Vector Run/i }).first()).toBeVisible();
   await noSideways(page);
 });
+
+/* (Chris: Nightfall "never was" our weapon, it's an alien one) */
+test('the home page never calls Nightfall ours', async ({ page }) => {
+  await page.goto('/');
+  const words = await page.locator('main').innerText();
+  expect(words).toContain('Nightfall');
+  expect(words).not.toMatch(/our defen[cs]e satellite|got into Nightfall|our (own )?satellite/i);
+});

@@ -74,7 +74,8 @@ export function stepKrak(dt: number, on: boolean) {
   const L = G.L,
     v = spdOf(G.sector);
   if (!G.kr) {
-    if (!on || G.boss || G.af || G.cave || G.dfOnly || !isKraken(G.sector)) return;
+    /* (the flight home counts as its sector too, but that's out in space: it waits for its lagoons) */
+    if (!on || G.boss || G.af || G.cave || G.dfOnly || L.pas || !isKraken(G.sector)) return;
     if (G.z >= L.len - v * BEAM_T) return arrive();
     const at = L.kraks?.find((q) => !q.done && G.z >= q.z && G.z < q.z + v * 2);
     if (!at || G.train) return;

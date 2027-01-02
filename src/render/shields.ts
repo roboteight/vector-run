@@ -1,6 +1,6 @@
 /* Your shields, always on screen low down, clear of where you aim: faint while all's well, and at full strength for a moment each time
-   you lose one (the one you lost drops off) and all the time on your last. A row of shields, one for each (from Chris). The flat view draws it just above the bottom left buttons; the headset just above the radar
-   (vr/vr.ts). The small row in the corner is always there (ui/hud.ts). */
+   you lose one (the one you lost drops off) and all the time on your last. A row of shields, one for each (from Chris). The flat view draws it just above the bottom left buttons; the headset in its
+   left display and nowhere else (vr/vr.ts). The small row in the corner is always there (ui/hud.ts). */
 import { maxShield } from '../game/upgrades';
 import { H, W } from '../config';
 import { cv } from '../dom';
@@ -78,9 +78,12 @@ export function drawShieldsLow(x: CanvasRenderingContext2D) {
   const b = cv.getBoundingClientRect(),
     /* (on a phone held sideways the buttons are beside the picture, not over it) */
     at = document.querySelector('.btns.l')?.getBoundingClientRect(),
-    top = at && at.right > b.left + 1 ? at.top : b.bottom,
+    /* (held sideways, a phone's buttons are at the top and your aiming pad is in this corner: they go beside it) */
+    low = at && at.top > b.top + b.height / 2,
+    pad = low ? null : document.querySelector('#pad')?.getBoundingClientRect(),
+    top = low ? at.top : b.bottom,
     k = W / Math.max(1, b.width),
     u = 0.46 * k,
     foot = Math.min(H, (top - b.top) * k) - 10 * k;
-  drawShields(x, 14 * k + (rowW() * u) / 2, foot - CH * u, u);
+  drawShields(x, (Math.max(0, (pad?.right ?? 0) - b.left) + 14) * k + (rowW() * u) / 2, foot - CH * u, u);
 }

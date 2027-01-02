@@ -16,6 +16,7 @@ import { G, inp } from '../state';
 import type { BossSeg, Enemy, Target, V3 } from '../types';
 import { nearAim } from './nearAim';
 import { C, cs, toScr } from './camera';
+import { rec } from './record';
 
 export interface Meter {
   /** strength left and what it was a moment ago (0 to 1), and where armour plates come off, if it has any */
@@ -117,7 +118,29 @@ function bossMeter(): Meter | null {
     k = Math.max(0, Math.min(1, bossLeft() / b.total));
   bossWas = Math.max(k, Math.min(1, bossWas) - 0.006);
   if (b.t < 1) bossWas = k;
-  return { k, was: bossWas, x: 0, y: 0, w: 190, cz: Math.hypot(...c), at: c, hit: false, a: 1 };
+  const at = overBoss(c, b.t < 1);
+  return { k, was: bossWas, x: 0, y: 0, w: 190, cz: Math.hypot(...at), at, hit: false, a: 1 };
+}
+let high = 0;
+/** just over the highest part of it you can see, and nearer than any of it: a fixed height was inside the taller ones (the Devourer
+    hid its own). c: where it goes with nothing to go by. How high eases down, so it doesn't bob as jaws and necks move */
+function overBoss(c: V3, now: boolean): V3 {
+  const out = Math.hypot(c[0], c[2]) || 1;
+  let up = -9,
+    near = out;
+  for (const p of rec.boss)
+    if (p.faces && !p.beam)
+      for (const v of p.v) {
+        const d = Math.hypot(v[0], v[2]);
+        if (d < 1 || v[0] * c[0] + v[2] * c[2] < 0) continue;
+        up = Math.max(up, v[1] / d);
+        near = Math.min(near, d);
+      }
+  /* (none of it in sight: under water) */
+  const want = up < -8 ? c[1] / out : Math.min(0.72, up + 0.035);
+  high = now || want > high ? want : high + (want - high) * 0.03;
+  const d = Math.max(12, near * 0.92);
+  return [(c[0] / out) * d, high * d, (c[2] / out) * d];
 }
 let bossWas = 1;
 

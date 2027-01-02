@@ -511,8 +511,9 @@ export interface Car extends CityBit {
   cross?: 1;
   /** the middle of the street it's on */
   cx: number;
-  /** its lane on an expressway, from the road's own middle, and how far it turns to follow the bends */
+  /** its lane, from the middle of the road, how far along it is (level/city.ts laneAt), and how far it turns to follow the bends */
   ln?: number;
+  s?: number;
   yaw?: number;
   col: number;
   wreck?: 1;
@@ -713,7 +714,7 @@ export interface TrainCar {
   by?: 1;
 }
 export interface Train {
-  /** sector 8's: it's carrying the War Machine in pieces and always gets away, while its escort keeps you busy. Seconds until more of them, and how many
+  /** sector 8's: it's carrying the War Machine in pieces and always gets away, however many of its guns you shoot off. Seconds until more of them, and how many
       squadrons have come */
   haul?: { t: number; n: number };
   /** crossings over it you've been told about */
@@ -1311,11 +1312,19 @@ export interface Boss {
   pnS?: 1;
 }
 
+/** how long a run has been played, in seconds (game/clock.ts). part: some of it was before the game kept count */
+export interface Clock {
+  s: number;
+  part?: 1;
+}
+
 export interface Checkpoint {
   /** which running order of sectors it was saved in (2: with the Dune sea) */
   v?: number;
   sp?: Partial<Record<SpecialKind, number>>;
   up?: Partial<Record<UpKind, number>>;
+  /** how long the run had been played (none: from before the game kept count) */
+  time?: Clock;
   seed: number;
   /** the seed its sector was laid out from */
   lay?: number;
@@ -1743,6 +1752,8 @@ export interface Game {
   tly?: Tally;
   /** what this sector's goals have counted so far (game/goals.ts) */
   gl?: import('./game/goals').Marks;
+  /** how long you've played this run */
+  time: Clock;
   seed: number;
   sector: number;
   score: number;
@@ -1991,6 +2002,7 @@ export interface Game {
 
 /** Run state carried across a reload by the artifact host. */
 export interface Saved {
+  time?: Clock;
   seed?: number;
   sector?: number;
   score?: number;

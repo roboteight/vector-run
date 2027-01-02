@@ -5,6 +5,7 @@ import './theme.scss';
 import './site.css';
 import { initAnalytics } from '../analytics';
 import { showFace } from '../face';
+import { initInstall } from '../install';
 import { menuBar } from './bar';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,6 +13,7 @@ document.documentElement.classList.add('js');
 initAnalytics();
 menuBar();
 showFace();
+initInstall();
 /* keep the footer's copyright year current (the page says 2026 without the script) */
 for (const y of document.querySelectorAll('.year')) y.textContent = String(new Date().getFullYear());
 

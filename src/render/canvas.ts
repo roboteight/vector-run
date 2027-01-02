@@ -1,6 +1,8 @@
 /* Canvas resolution, the bloom buffers and cached glow sprites. */
-import { H, W } from '../config';
+import { H, H0, view, viewFor, W, W0 } from '../config';
 import { cv } from '../dom';
+import { inp } from '../state';
+import { vr } from '../vr/flag';
 
 /** pixels per virtual unit: the canvas renders at the screen's real resolution, up to 2.5× (or less, on a device that can't keep up: pace.ts) */
 export let SC = 1;
@@ -9,17 +11,31 @@ export function sharpness(most: number) {
   cap = most;
   fit();
 }
-function fit() {
-  const b = cv.getBoundingClientRect(),
-    want = Math.min(cap, Math.max(1, (b.width * (window.devicePixelRatio || 1)) / W));
-  if (Math.abs(want - SC) > 0.05 || cv.width !== Math.round(W * SC)) {
+/** the view takes the shape of a touch screen; anywhere else, and in the headset, it's 768×448 */
+function shape(b: DOMRect) {
+  const [w, h] = !vr.on && b.width && b.height && document.querySelector('.touch .play') ? viewFor(b.width, b.height) : [W0, H0];
+  if (w === W && h === H) return;
+  /* (your aim stays at the same place on the screen) */
+  inp.rx *= w / W;
+  inp.ry *= h / H;
+  view(w, h);
+  sm.width = w / 4;
+  sm.height = h / 4;
+  sm2.width = w / 8;
+  sm2.height = h / 8;
+}
+export function fit() {
+  const b = cv.getBoundingClientRect();
+  shape(b);
+  /* (a bigger view is drawn a little less sharp, so it's no more work than a computer's) */
+  const most = Math.max(0.8, cap * Math.sqrt((W0 * H0) / (W * H))),
+    want = Math.min(most, Math.max(0.8, (b.width * (window.devicePixelRatio || 1)) / W));
+  if (Math.abs(want - SC) > 0.05 || cv.width !== Math.round(W * SC) || cv.height !== Math.round(H * SC)) {
     SC = want;
     cv.width = Math.round(W * SC);
     cv.height = Math.round(H * SC);
   }
 }
-new ResizeObserver(fit).observe(cv);
-fit();
 
 const mk = (w: number, h: number) => {
   const c = document.createElement('canvas');
@@ -30,6 +46,8 @@ const mk = (w: number, h: number) => {
 /** quarter- and eighth-size copies of the frame, added back on top for the neon bloom */
 export const [sm, smx] = mk(W / 4, H / 4);
 export const [sm2, sm2x] = mk(W / 8, H / 8);
+new ResizeObserver(fit).observe(cv);
+fit();
 
 const GC: Record<string, HTMLCanvasElement> = {};
 /** a #rrggbb colour part of the way to white */

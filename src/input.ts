@@ -1,6 +1,7 @@
 /* Keyboard, mouse and touch. Nothing needs dragging: tapping aims and fires where you tap, and the aiming pad's four arrows can be tapped
    (sliding a thumb on it is the quick way). */
 import { initChat } from './ui/chat';
+import { dressPad } from './ui/pad';
 import { H, W } from './config';
 import { $, announce, cv, scr } from './dom';
 import { muInit } from './audio/music';
@@ -49,81 +50,8 @@ function initTouch() {
     set = () => document.documentElement.classList.toggle('touch', mq.matches);
   set();
   mq.addEventListener('change', set);
-  /* (simar-ui's D-pad by looks; the script is ours, because its own lets the first few pixels of a slide go, and those matter for aiming) */
-  const pad = $('#pad'),
-    fireB = $('#fire');
-  pad.classList.add('is-enhanced');
-  let id = -1,
-    /* the thumb: where it last was, when, how far it has slid since it landed, and which arrow it landed on */
-    lx = 0,
-    ly = 0,
-    at = 0,
-    t0 = 0,
-    slid = 0,
-    on: Element | null = null;
-  const aimTo = (x: number, y: number) => {
-      inp.over = false;
-      inp.rx = Math.max(0, Math.min(W, x));
-      inp.ry = Math.max(0, Math.min(H, y));
-    },
-    /* (the knob sits under your thumb, as far as the pad's rim) */
-    nub = (e?: PointerEvent) => {
-      const r = pad.getBoundingClientRect(),
-        x = e ? ((e.clientX - r.left) / r.width - 0.5) * 2 : 0,
-        y = e ? ((e.clientY - r.top) / r.height - 0.5) * 2 : 0,
-        d = Math.max(1, Math.hypot(x, y));
-      pad.style.setProperty('--x', String(x / d));
-      pad.style.setProperty('--y', String(y / d));
-      pad.classList.toggle('is-sliding', !!e);
-    },
-    /* like a laptop's trackpad: your aim goes exactly as your thumb slides, a little less than it for a slow, careful slide and further for a
-       quick one, and stops when it stops */
-    slide = (e: PointerEvent) => {
-      const dx = e.clientX - lx,
-        dy = e.clientY - ly,
-        d = Math.hypot(dx, dy);
-      if (!d) return;
-      const v = d / Math.max(4, e.timeStamp - at),
-        gain = (0.85 + 1.75 * Math.max(0, Math.min(1, (v - 0.1) / 0.8))) * (W / cv.getBoundingClientRect().width);
-      lx = e.clientX;
-      ly = e.clientY;
-      at = e.timeStamp;
-      slid += d;
-      aimTo(inp.rx + dx * gain, inp.ry + dy * gain);
-      nub(e);
-    },
-    step = (b: Element | null, k = 1) => {
-      const [x, y] = STEPS[(b as HTMLElement | null)?.dataset.direction ?? ''] ?? [0, 0];
-      aimTo(inp.rx + x * 90 * k, inp.ry + y * 70 * k);
-    },
-    STEPS: Record<string, [number, number]> = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
-  /* (without this a phone's browser holds back the first few millimetres of every slide, in case it's a tap) */
-  pad.addEventListener('touchstart', (e) => mode === 'play' && e.cancelable && e.preventDefault(), { passive: false });
-  pad.addEventListener('pointerdown', (e) => {
-    if (mode !== 'play' || id >= 0) return;
-    e.preventDefault();
-    id = e.pointerId;
-    on = (e.target as Element).closest('button');
-    lx = e.clientX;
-    ly = e.clientY;
-    at = t0 = e.timeStamp;
-    slid = 0;
-    pad.setPointerCapture(id);
-    nub(e);
-  });
-  pad.addEventListener('pointermove', (e) => e.pointerId === id && mode === 'play' && slide(e));
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-    pad.addEventListener(t, (e) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      nub();
-      /* a quick tap, no sliding: an arrow moves your aim a small step, and the middle brings it back to the centre */
-      if (t !== 'pointerup' || mode !== 'play' || slid > 5 || e.timeStamp - t0 > 260) return;
-      if (on) step(on, 0.4);
-      else aimTo(W / 2, H / 2);
-    });
-  /* (a screen reader's or a switch's press: each one moves your aim a bigger step) */
-  for (const b of pad.querySelectorAll('button')) b.addEventListener('click', (e) => e.detail || step(b));
+  dressPad();
+  const fireB = $('#fire');
   let held = -1;
   fireB.addEventListener('pointerdown', (e) => {
     if (mode !== 'play') return;
@@ -146,7 +74,7 @@ function initTouch() {
     inp.kFire = true;
     setTimeout(() => (inp.kFire = held >= 0), 260);
   });
-  for (const el of [pad, fireB]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+  fireB.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 let codeT = 0;
@@ -275,8 +203,13 @@ export function initInput() {
   });
   /* onto one of the buttons over the view: your aim was on its way there, not steering (off any other edge it still counts) */
   cv.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse' && (e.relatedTarget as Element | null)?.closest?.('#hud button')) inp.over = true;
+    if (e.pointerType === 'mouse' && (e.relatedTarget as Element | null)?.closest?.('#hud button:not(.roll-side)')) inp.over = true;
   });
+  /* (but the two barrel roll buttons stand right where you point to lean or to cross into the next street: over those you're still aiming) */
+  for (const b of document.querySelectorAll<HTMLElement>('#hud .roll-side'))
+    b.addEventListener('pointermove', (e) => {
+      if (mode === 'play' && e.pointerType === 'mouse') aimAt(e);
+    });
   $('#gear').addEventListener('click', openOptions);
   initChat();
   cv.addEventListener('pointermove', (e) => {

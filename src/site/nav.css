@@ -354,3 +354,43 @@
     border: 3px solid Highlight;
   }
 }
+
+/* the offer to install the game, along the bottom of a phone (install.ts) */
+.install {
+  position: fixed;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 59;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  font-size: 15px;
+  background: #07141a;
+  box-shadow: 0 0 20px #2ee8ff55;
+}
+.install > div {
+  flex: 1 1 250px;
+  outline-offset: 4px;
+}
+.install :is(p, ol) {
+  margin: 0;
+}
+.install ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+/* (one question at a time: the cookie choice first) */
+body:has(#consent) .install {
+  display: none;
+}
+/* (never over a run; and the menu it's over can still be scrolled clear of it) */
+body:has(#menu[hidden]) .install {
+  display: none;
+}
+body:has(.install) #menu {
+  padding-bottom: 150px;
+  scroll-padding-bottom: 150px;
+}

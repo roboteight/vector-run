@@ -75,10 +75,62 @@ function span(L: Level, z: number): [number, number] {
 /** the expressway's middle, across from the rail: it wanders, swinging out and back in long uneven bends, never close
     enough to run under you, and settles to its usual distance at each end of the stretch */
 export function roadX(L: Level, z: number) {
-  const [a, b] = span(L, z),
-    k = Math.max(0, Math.min(1, (z - a) / 70, (b - z) / 70)),
+  const [a] = span(L, z),
+    { z0, z1 } = ends(L, z),
+    k = Math.max(0, Math.min(1, (z - z0) / 70, (z1 - z) / 70)),
     p = a * 0.37;
   return roadSide(L, z) * (ROAD_X + k * (9 + 8 * Math.sin(z / 47 + p) + 4 * Math.sin(z / 21 + p * 2)));
+}
+/* No road just stops, and no traffic vanishes (Chris saw a highway full of it go into the side of a mountain). Before the land changes, an
+   expressway turns sharply away from you and runs off out of sight; a city's avenue meets one last street, and everyone turns right, on to it or off it. */
+/** how tight the expressway's turn is, in the middle, and how far short of the next landscape its straight ends */
+const BEND = 30,
+  SHORT = 72;
+/** a city's last street, from the edge of the city; its two lanes, from its middle; and the turn from the avenue's outside lane */
+export const LAST = 40;
+const OUT_Z = 6.5,
+  TURN = 7,
+  OUTER = 8;
+/** how far off to the side a road goes on for */
+export const AWAY = 260;
+/** where the straight part of the road or avenue here starts and ends (not at all, where you start the sector on it) */
+export function ends(L: Level, z: number): { z0: number; z1: number } {
+  const b = zoneAt(L, z),
+    /* (a city can be in several pieces) */
+    i = L.zones.findIndex((q) => q.z0 > z);
+  let p = Math.max(0, (i < 0 ? L.zones.length : i) - 1),
+    n = p + 1;
+  while (L.zones[p - 1]?.b === b) p--;
+  while (L.zones[n]?.b === b) n++;
+  const back = b === 'road' ? SHORT : LAST + OUT_Z + TURN,
+    from = p ? L.zones[p].z0 + back : -Infinity,
+    to = L.zones[n] ? L.zones[n].z0 - back : Infinity;
+  return to - from < 20 ? { z0: -Infinity, z1: Infinity } : { z0: from, z1: to };
+}
+/** how tight a lane's own turn is: an expressway's turns as one, away from you; a street's lanes each turn to their own side */
+const tight = (L: Level, z: number, ln: number) => (zoneAt(L, z) === 'road' ? BEND - roadSide(L, z) * ln : TURN + OUTER - Math.abs(ln));
+/** how far along a lane goes, from end to end, off to the side and all */
+export function laneRun(L: Level, z: number, ln: number): [number, number] {
+  const { z0, z1 } = ends(L, z),
+    more = (tight(L, z, ln) * Math.PI) / 2 + AWAY;
+  return [z0 - more, z1 + more];
+}
+/** a place along a lane (or the middle of the road, 0) of the road that z is on, s being z itself on the straight: across from the rail, how far
+    along the track, and which way it runs. cx is the middle of a city's street */
+export function laneAt(L: Level, z: number, ln: number, s: number, cx = 0): [number, number, number] {
+  const { z0, z1 } = ends(L, z),
+    hwy = zoneAt(L, z) === 'road',
+    mid = (q: number) => (hwy ? roadX(L, q) : cx) + ln;
+  if (s >= z0 && s <= z1) return [mid(s), s, hwy ? Math.atan((roadX(L, Math.min(z1, s + 4)) - roadX(L, Math.max(z0, s - 4))) / 8) : 0];
+  const on = s > z1,
+    d = on ? s - z1 : z0 - s,
+    r = tight(L, z, ln),
+    q = (r * Math.PI) / 2,
+    side = hwy ? roadSide(L, z) : Math.sign(ln),
+    a = Math.min(d, q) / r,
+    x = mid(on ? z1 : z0) + side * (r * (1 - Math.cos(a)) + Math.max(0, d - q)),
+    dz = r * Math.sin(a);
+  return on ? [x, z1 + dz, side * a] : [x, z0 - dz, -side * a];
 }
 /** the dirt road a convoy takes over open country, from the rail: it winds */
 export function trailX(L: Level, z: number) {

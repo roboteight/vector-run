@@ -1,7 +1,7 @@
 /* The mech's forearm cannons (one look per Mark, from the concept art), their bolts, and the reticle. */
 import { hot } from '../game/heat';
 import { warmth } from '../game/warm';
-import { ECOL, GUN, H, W } from '../config';
+import { ECOL, GUN, H, W, W0 } from '../config';
 import { ctx, cv } from '../dom';
 import { P, S } from '../settings';
 import { target } from '../game/combat';
@@ -140,7 +140,7 @@ export function cockpit() {
   if (!g3Failed) {
     if (!g3) load3d();
     else {
-      const layer = g3.drawGuns3d(cv.width, cv.height, rx, ry, G.tier, G.rec, G.ammo, !!target(), dip, G.mz, S.calm, [warmth(0), warmth(1)]);
+      const layer = g3.drawGuns3d(cv.width, cv.height, rx, ry, G.tier, G.rec, G.ammo, !!target(), dip, G.mz, S.calm, [warmth(0), warmth(1)], W, H);
       if (layer) {
         G3 = layer;
         return;
@@ -257,7 +257,7 @@ export function artCockpit() {
 /* ---------- the cannons from the promo art ---------- */
 /** promo pixels to screen units: the art is laid out for a 1344-wide view; a touch larger than its framing,
     since the game's buttons sit along the bottom */
-const K = (W / 1344) * 1.2;
+const K = (W0 / 1344) * 1.2;
 /** how far each cannon may swivel from its pose in the art, toward the reticle (radians): enough to follow
     your aim, never so much that it points somewhere odd */
 const SWING_IN = 0.2,
@@ -274,7 +274,8 @@ function artGuns(img: HTMLImageElement, dip: number) {
     mx = (c.muzzle[0] - ux * c.back - bx) * K,
     my = (c.muzzle[1] - uy * c.back - by) * K,
     rest = Math.atan2(uy, ux),
-    px = bx * K,
+    /* (in from the sides of a wider view, as the 3D ones are) */
+    px = bx * K + (W - W0) / 2,
     py = H + 6 + dip;
   [-1, 1].forEach((s, i) => {
     /* work in the left cannon's frame: the right one is the same, mirrored */

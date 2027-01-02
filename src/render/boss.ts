@@ -296,6 +296,7 @@ export function bossDraw() {
     drawBoss();
   } finally {
     calmLines(from);
+    if (rec.on) rec.boss = rec.parts.slice(from);
     rec.all = false;
     flushLayers();
     layers.on = false;

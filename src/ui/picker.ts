@@ -1,6 +1,6 @@
 /* Dropdowns: simar-ui's picker, its own list in place of the browser's. The real <select> stays underneath, hidden, and keeps the value, so the code
    that reads it, sets it and listens to it is none the wiser. Arrows, Home, End and letters move, Enter or Space picks, Escape closes only the list. */
-import { parts } from './simar';
+import { enhance } from './simar';
 import '../../node_modules/simar-ui/dist/parts/picker.min.js';
 
 const built = new Set<HTMLSelectElement>();
@@ -13,7 +13,7 @@ export function picker(select: HTMLSelectElement) {
   if (built.has(select)) return show();
   built.add(select);
   select.dataset.picker = '';
-  parts.picker(() => [select]);
+  enhance(select.parentElement!);
   /* (a browser says nothing when code sets a value, so this does) */
   const VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
   Object.defineProperty(select, 'value', {

@@ -1,6 +1,7 @@
 /* Trophies: accomplishments in bronze, silver, gold and platinum, kept in this browser.
    Only real runs count: not the demo behind the title screen, and not a run where the skip-to-boss cheat was used.
    Unlocking pops a card at the top of the screen (visual) and speaks it through the live region. */
+import { vr } from '../vr/flag';
 import { counted, endGoals, STARS } from './goals';
 import { endTally } from './tally';
 import { tone } from '../audio/sfx';
@@ -266,7 +267,8 @@ function next() {
   tone(top / 2, top / 2, 0.12, 'triangle', 0.08);
   tone(top * 0.75, top * 0.75, 0.12, 'triangle', 0.08, 0.1);
   tone(top, top, 0.35, 'triangle', 0.09, 0.2);
-  setTimeout(next, 3400);
+  /* (a little longer in the headset, where you may be looking the other way) */
+  setTimeout(next, vr.on ? 5000 : 3400);
 }
 
 /* ---------- the trophy room (a list inside the menu card) ---------- */

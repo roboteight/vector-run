@@ -98,3 +98,22 @@ for (const [size, viewport] of Object.entries(SIZES))
     expect(line.y).toBeLessThan(below.y);
     expect(line.width).toBeGreaterThanOrEqual(above.width - 1);
   });
+
+/* (Chris, in the headset: with a run saved, nothing said how to start a new one. The headset draws the same buttons, from menuNow) */
+test('with a run to go on with, the menu still has a button that starts a new one', async ({ page }) => {
+  await title(page);
+  await expect(page.getByRole('button', { name: /^Story mode/ })).toBeVisible();
+  const said = await page.evaluate(async () => {
+    const path = '/src/',
+      menu = await import(/* @vite-ignore */ `${path}ui/menu.ts`),
+      { saved } = await import(/* @vite-ignore */ `${path}state.ts`);
+    saved.sector = 5;
+    menu.titleMenu();
+    return menu.menuNow.btns.map((b: [string, string]) => b[0]);
+  });
+  expect(said).toContain('New story run');
+  expect(said.some((s: string) => s.startsWith('Continue'))).toBe(true);
+  await page.getByRole('button', { name: /^New story run/ }).click();
+  await expect(page.locator('#menu')).toBeHidden();
+  expect(await page.evaluate(() => window.__G().sector)).toBe(1);
+});

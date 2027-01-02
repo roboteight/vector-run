@@ -1,7 +1,7 @@
 /** alien blood (game/gore.ts): thick venom-green drops with a trail behind them, mist, pools on the sand, and what lands on your glass */
 import { H, W } from '../config';
 import { ctx as flat } from '../dom';
-import { BLADE, type Drop, GLASS, gore, PIVOT, type Pool, POOL, type Splat, wiperAt } from '../game/gore';
+import { blade, type Drop, GLASS, gore, pivot, type Pool, POOL, type Splat, wiperAt } from '../game/gore';
 import type { V3 } from '../types';
 import { S } from '../settings';
 import { G } from '../state';
@@ -118,8 +118,8 @@ const OIL = ['#0c1020', '#4d5c88', '#b9c8ff'],
 /** a wiper each side, and what they drag along the glass */
 function drawWipers(ctx: CanvasRenderingContext2D) {
   const at = (side: number, a: number, r: number): [number, number] => {
-    const x = PIVOT[0] - Math.sin(a) * r;
-    return [side < 0 ? x : W - x, PIVOT[1] - Math.cos(a) * r];
+    const x = pivot()[0] - Math.sin(a) * r;
+    return [side < 0 ? x : W - x, pivot()[1] - Math.cos(a) * r];
   };
   ctx.lineCap = 'round';
   for (const q of gore.smears) {
@@ -145,11 +145,11 @@ function drawWipers(ctx: CanvasRenderingContext2D) {
       ctx.stroke();
     };
     /* the rubber, the frame that holds it, and the arm */
-    line(BLADE * 0.34, BLADE, 0, '#04090c', 7);
-    line(BLADE * 0.34, BLADE, 0, '#2ee8ff', 1.6);
-    line(BLADE * 0.5, BLADE * 0.86, 9, '#1b8fa3', 1.6);
-    line(20, BLADE * 0.68, 9, '#04090c', 8);
-    line(20, BLADE * 0.68, 9, '#2ee8ff', 2.2);
+    line(blade() * 0.34, blade(), 0, '#04090c', 7);
+    line(blade() * 0.34, blade(), 0, '#2ee8ff', 1.6);
+    line(blade() * 0.5, blade() * 0.86, 9, '#1b8fa3', 1.6);
+    line(20, blade() * 0.68, 9, '#04090c', 8);
+    line(20, blade() * 0.68, 9, '#2ee8ff', 2.2);
   }
 }
 /** a splash on the glass, running down it as it fades */

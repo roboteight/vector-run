@@ -9,9 +9,9 @@ import { airSize } from '../game/civShape';
 import { F, FAR, H, HIT, NEAR, W } from '../config';
 import { cvAt, cvWorld } from '../game/carrierShape';
 import { CRACK_T, crumbled, dropped, FALLER, heaped, LIES, lights, SAG, sagAt } from '../game/cityShape';
-import { jagged, roadX, ruin, STREET, trailX } from '../level/city';
+import { AWAY, ends, jagged, laneAt, laneRun, LAST, ruin, STREET, trailX } from '../level/city';
 import { hsh } from '../level/rng';
-import { biomeAt, BX, groundAt, LOW, streetsAt, X, Y } from '../level/track';
+import { biomeAt, BX, groundAt, LOW, streetsAt, X, Y, rockBetween } from '../level/track';
 import { P, S, shade } from '../settings';
 import { G } from '../state';
 import type { Block, Car, CityBit, Hop, Span, V3 } from '../types';
@@ -490,7 +490,9 @@ function street() {
     lamp: QItem = { dz: FAR - 1, quads: [], lines: [], nodes: [], col: bone() ? '#fff3dc' : '#8fd8ff' };
   const at = (x: number, y: number, z: number) => cs(BX(z) + x, Y(z) + y, z);
   for (let z = Math.ceil((C.z - 4) / 32) * 32; z < C.z + 170; z += 32) {
-    if (biomeAt(z) !== 'city' || c.stops.some((s) => Math.abs(s - z) < 13)) continue;
+    /* (none past its last street) */
+    const { z0, z1 } = ends(G.L, z);
+    if (biomeAt(z) !== 'city' || z < z0 - 10 || z > z1 + 10 || c.stops.some((s) => Math.abs(s - z) < 13)) continue;
     const dark = c.blocks.length && (G.L.zones.filter((q) => q.z0 <= z).pop()?.dk ?? 0) > 0.5,
       l: Line[] = [];
     for (const [c0, s] of streetsAt(G.L, z).flatMap((c) => [[c, -1], [c, 1]])) {
@@ -584,21 +586,80 @@ function street() {
   }
 }
 
-/** the expressway beside the rail: a dark deck with bright kerbs and lane dashes, lamp masts down the middle */
+/** the expressway beside the rail: a dark deck with bright kerbs and lane dashes, lamp masts down the middle. At each end it turns away from you
+    and runs off out of sight (level/city.ts laneAt) */
 function expressway() {
   const base = LOW.road!,
     st = 10;
-  for (let z = Math.floor(C.z / st) * st; z < C.z + FAR; z += st) {
-    if (biomeAt(z) !== 'road' || biomeAt(z + st) !== 'road') continue;
-    const at = (x: number, y: number, u: number) => cs(X(z + u) + roadX(G.L, z + u) + x, Y(z + u) + base + y, z + u),
-      dz = z + st / 2 - C.z - 0.1,
-      q: QItem = { dz, quads: [[[at(-14, 0.1, 0), at(14, 0.1, 0), at(14, 0.1, st), at(-14, 0.1, st)], 1]], lines: [], nodes: [], fill: '#07080d', col: bone() ? '#d8d0c4' : '#7f9cc8' };
-    for (const x of [-14, 14]) q.lines.push([at(x, 0.1, 0), at(x, 0.1, st), 1], [at(x, 1.1, 0), at(x, 1.1, st), 0.8]);
-    q.lines.push([at(-0.4, 0.1, 0), at(-0.4, 0.1, st), 0.9], [at(0.4, 0.1, 0), at(0.4, 0.1, st), 0.9]);
-    for (const x of [-9.2, -4.9, 4.9, 9.2]) q.lines.push([at(x, 0.1, 1), at(x, 0.1, 6), 0.6]);
-    if (z % 40 === 0 && dz < 150) q.lines.push([at(0, 0, 0), at(0, 7, 0), 0.7], [at(-2.4, 7.4, 0), at(0, 7, 0), 0.9], [at(0, 7, 0), at(2.4, 7.4, 0), 0.9]);
-    queue(q);
+  for (const [i, { b, z0: from }] of G.L.zones.entries()) {
+    const to = G.L.zones[i + 1]?.z0 ?? Infinity;
+    if (b !== 'road' || from > C.z + FAR || to < C.z) continue;
+    const in_ = Math.max(from, C.z) + 0.01,
+      [s0, s1] = laneRun(G.L, in_, 0),
+      { z0, z1 } = ends(G.L, in_),
+      /* (off to the side it's all at one distance: drawn only if that's in view) */
+      a = z0 > C.z - 40 ? s0 : Math.floor(C.z / st) * st,
+      e = z1 < C.z + FAR ? s1 : C.z + FAR;
+    for (let s = Math.max(a, -60); s < e; ) {
+      /* (shorter pieces round the turn) */
+      const bend = (s < z0 && s > z0 - 50) || (s + st > z1 && s < z1 + 50),
+        on = Math.min(e, s + (bend ? 5 : st)),
+        P = [s, on].map((q) => laneAt(G.L, in_, 0, q));
+      if (Math.max(P[0][1], P[1][1]) + 14 < C.z || Math.min(P[0][1], P[1][1]) > C.z + FAR) {
+        s = on;
+        continue;
+      }
+      const at = (x: number, y: number, u: number) => {
+          const [px, pz, yaw] = u === 0 ? P[0] : u === 1 ? P[1] : laneAt(G.L, in_, 0, s + (on - s) * u),
+            z = pz - Math.sin(yaw) * x;
+          return cs(X(z) + px + Math.cos(yaw) * x, Y(z) + base + y, z);
+        },
+        dz = (P[0][1] + P[1][1]) / 2 - C.z - 0.1,
+        q: QItem = { dz, quads: [[[at(-14, 0.1, 0), at(14, 0.1, 0), at(14, 0.1, 1), at(-14, 0.1, 1)], 1]], lines: [], nodes: [], fill: '#07080d', col: bone() ? '#d8d0c4' : '#7f9cc8' };
+      for (const x of [-14, 14]) q.lines.push([at(x, 0.1, 0), at(x, 0.1, 1), 1], [at(x, 1.1, 0), at(x, 1.1, 1), 0.8]);
+      q.lines.push([at(-0.4, 0.1, 0), at(-0.4, 0.1, 1), 0.9], [at(0.4, 0.1, 0), at(0.4, 0.1, 1), 0.9]);
+      for (const x of [-9.2, -4.9, 4.9, 9.2]) q.lines.push([at(x, 0.1, 0.1), at(x, 0.1, 0.6), 0.6]);
+      if (Math.floor(on / 40) !== Math.floor(s / 40) && dz < 150) q.lines.push([at(0, 0, 0), at(0, 7, 0), 0.7], [at(-2.4, 7.4, 0), at(0, 7, 0), 0.9], [at(0, 7, 0), at(2.4, 7.4, 0), 0.9]);
+      queue(q);
+      s = on;
+    }
   }
+}
+
+/** where a city ends, its avenue meets one last street, running off to either side; and striped barriers across, as the avenue goes no further */
+function lastStreets() {
+  const base = LOW.city! + 0.1,
+    h = STREET / 2,
+    kerb = bone() ? '#d8d0c4' : '#7f9cc8';
+  G.L.zones.forEach((q, i) => {
+    if (q.b !== 'city') return;
+    const nx = G.L.zones[i + 1],
+      pv = G.L.zones[i - 1];
+    for (const [z, on] of [pv && pv.b !== 'city' ? [q.z0 + LAST, -1] : null, nx && nx.b !== 'city' ? [nx.z0 - LAST, 1] : null].filter((v) => !!v)) {
+      const dz = z - C.z;
+      if (dz < -h || dz > FAR) continue;
+      const { z0, z1 } = ends(G.L, z);
+      if (z > z0 && z < z1) continue;
+      const c0 = streetsAt(G.L, z)[0],
+        /* (e: toward the edge of the city) */
+        at = (x: number, y: number, e: number) => cs(BX(z + e * on) + c0 + x, Y(z + e * on) + base + y, z + e * on),
+        deck: QItem = { dz: dz + h, quads: [], lines: [], nodes: [], fill: '#07080d', col: kerb };
+      for (const sd of [-1, 1]) {
+        for (let x = 0; x < AWAY; x += 20) {
+          deck.quads.push([[at(sd * x, 0, -h), at(sd * (x + 20), 0, -h), at(sd * (x + 20), 0, h), at(sd * x, 0, h)], 1]);
+          for (const u of [3, 13]) deck.lines.push([at(sd * (x + u), 0, -4), at(sd * (x + u + 4), 0, -4), 0.5]);
+          deck.lines.push([at(sd * x, 0, h), at(sd * (x + 20), 0, h), 1], [at(sd * x, 1, h), at(sd * (x + 20), 1, h), 0.7]);
+          if (x >= 20) deck.lines.push([at(sd * x, 0, -h), at(sd * (x + 20), 0, -h), 1]);
+        }
+        deck.lines.push([at(sd * 15, 0, -h), at(sd * 20, 0, -h), 1]);
+      }
+      queue(deck);
+      if (dz > 190) continue;
+      const wall: QItem = { dz: dz + h * on - 0.05, quads: [[[at(-15, 0, h), at(15, 0, h), at(15, 2.6, h), at(-15, 2.6, h)], 1]], lines: [[at(-15, 0, h), at(15, 0, h), 1], [at(-15, 2.6, h), at(15, 2.6, h), 1]], nodes: [], fill: '#140f05', col: '#ffc83d' };
+      for (let x = -15; x < 15; x += 3) wall.lines.push([at(x, 0, h), at(x + 1.5, 2.6, h), 0.9]);
+      queue(wall);
+    }
+  });
 }
 
 /** the dirt road a supply convoy takes over open country: worn edges and wheel ruts, winding away ahead */
@@ -636,6 +697,7 @@ export function queueCity() {
   }
   for (const h of G.L.hops ?? []) if (h.fall) faller(h);
   if (G.L.city.blocks.length) street();
+  lastStreets();
   expressway();
 }
 
@@ -647,6 +709,8 @@ function mark(o: CityBit | Car, r: number, up: number) {
     y = Y(o.z) + o.y + up,
     c = cs(x, y, o.z);
   if (c[2] < 4 || c[2] > FAR || hidden(x, y, o.z)) return null;
+  /* (a car on a road off to the side, from inside a crevasse) */
+  if ('car' in o && rockBetween([C.x, C.y, C.z], [x, y, o.z])) return null;
   const px = W / 2 + (c[0] / c[2]) * F;
   if (px < -140 || px > W + 140) return null;
   [o.sx, o.sy] = toScr(px, H / 2 - (c[1] / c[2]) * F);
@@ -669,7 +733,7 @@ function drawCar(a: Car, cz: number) {
     );
   /* (the headset has less to spare: its full detail is kept for the ones close by) */
   const [near2, near1] = rec.on ? [24, 62] : [48, 105];
-  drawCiv(m, a.car, col, cz < near2 ? 2 : cz < near1 ? 1 : 0, S.calm ? 0 : (a.cross ? a.x : a.z) * a.dir, a.t);
+  drawCiv(m, a.car, col, cz < near2 ? 2 : cz < near1 ? 1 : 0, S.calm ? 0 : (a.cross ? a.x : (a.s ?? a.z)) * a.dir, a.t);
   m.paint();
 }
 /** the airliner or jet far off in the sky, painted before the rest of the scene so everything else is in front of it; or the news helicopter over the

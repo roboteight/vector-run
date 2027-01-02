@@ -220,10 +220,6 @@ select[hidden] {
   height: 4px;
   background: #ff3b3b33;
 }
-/* (simar-ui 1.4.0 leaves Chrome's own layout on a meter, which fills only half its height) */
-.meter::-webkit-meter-bar {
-  grid-row: 1 / -1;
-}
 .meter::-webkit-meter-optimum-value,
 .loader::-webkit-progress-value {
   border-radius: 0;

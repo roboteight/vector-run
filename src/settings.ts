@@ -49,6 +49,8 @@ export interface Settings {
   pic: 'auto' | 'sharp' | 'smooth';
   /** (a phone or tablet) full screen and sideways as you start to play */
   wide: boolean;
+  /** (a touch screen) the aiming pad: a joystick, which keeps moving your aim while you hold it, or a trackpad, which follows your slide */
+  pad: 'stick' | 'slide';
   /** a phone or a game controller buzzes when you're hit */
   buzz: boolean;
   sound: boolean;
@@ -107,6 +109,7 @@ export const S: Settings = {
   pal: 'red',
   pic: 'auto',
   wide: true,
+  pad: 'stick',
   buzz: true,
   sound: true,
   announcer: 'on',
@@ -123,6 +126,7 @@ try {
   if (S.pilot !== 'auto') S.pilot = 'free';
   if (S.fly !== 'keys') S.fly = 'mouse';
   if (S.pic !== 'sharp' && S.pic !== 'smooth') S.pic = 'auto';
+  if (S.pad !== 'slide') S.pad = 'stick';
   if (S.rolls !== 'sim') S.rolls = 'true';
   /* (it was only ever on or off before) */
   if ((S.announcer as unknown) === false) S.announcer = 'off';

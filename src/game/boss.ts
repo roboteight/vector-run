@@ -40,7 +40,7 @@ import { WATER } from './eel';
 import { X, Y } from '../level/track';
 import { makePu, shootAt } from './combat';
 import { clear } from '../ui/menu';
-import { radio } from '../ui/radio';
+import { radio, tooLate } from '../ui/radio';
 import { isTread, isWheel, ARMOURED, warded, WORN, bossHits, AIR_HULL, bLocal, BDEF, BORDER, bossLoop, armsOf, LEV_FANS, levArms, levLast, LEV_MSL, levMslCan, treadDrop, TREAD_UP, levAim, levCanAim, levLaserTip, levPos, waterAt, bWorld, jugAim, jugAimFrom, jugIdle, jugLauncherAt, jugTurretAim, look, milShot, segPos, LEV_BAYS, LEV_TORP_Z } from './bossShape';
 import { spawnWave } from './update';
 import { carrierAway } from './carrier';
@@ -199,7 +199,8 @@ export function startBoss(mid = false, from: Boss | null = null) {
   else if (kind === 'hivequeen') radio('copilot', `So that’s who built all this. ${look.name}!`, 'And she’s between us and the way out. Through her it is.');
   else if (kind === 'icebreaker') radio('copilot', `That’s ${look.name}!`, 'It’s between us and the way on. Take it apart!');
   else if (kind === 'devourer') radio('copilot', `${look.name}, dead ahead!`, 'It’s between us and that carrier. Bring it down!');
-  else radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`);
+  /* (part-way through a sector nothing has warned you it's coming, so it's said at once, over anyone talking) */
+  else radio('base', b.back ? `Base to Guard Vector One, ${look.name} is back!` : `Base to Guard Vector One, ${look.name} dead ahead!`, mid ? 'It’s coming in fast. Drive it off!' : `They call it ${def.title}. Bring it down.`, mid && 'now');
   tone(220, 220, 0.5, 'square', 0.06);
   tone(165, 165, 0.5, 'square', 0.06, 0.55);
   tone(220, 220, 0.5, 'square', 0.06, 1.1);
@@ -1589,6 +1590,8 @@ function founder(b: Boss) {
 /** nothing left to fight with: it's finished */
 function beaten(b: Boss) {
   b.phase = 'die';
+  /* (its name, and how to fight it) */
+  tooLate(/(dead ahead|is back)!$|^Guard Vector One, .*!$/);
   buzz('boss');
   T.boss(b.kind, b.loop);
   if (b.kind === 'kraken' && b.sky && b.sky.hit == null && guideFor(b) - b.sky.t >= 3) mark('drone');

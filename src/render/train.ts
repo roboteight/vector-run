@@ -276,6 +276,16 @@ function drawCar(c: TrainCar) {
   }
   if (sandy) desertKit(m, c, L, t, o);
   for (const q of c.parts) if (live(q) && q.kind !== 'drone' && q.kind !== 'eng') gunPart(m, c, q, t);
+  /* (sector 8's rolls on without its guns: a charred mounting, burning, where each one was) */
+  if (!burnt && G.train!.haul)
+    for (const q of c.parts)
+      if (q.gone && q.kind !== 'eng') {
+        m.tube([q.p[0], q.p[1] - 0.6, q.p[2]], [q.p[0], q.p[1] + 0.3, q.p[2]], 1.9, 1.5, 9, STEEL, { dark: 0.05, lit: 0.14, bias: 1.2 });
+        for (let i = 0; i < 3; i++) {
+          const k = S.calm ? 0.4 : (t * 0.9 + i / 3 + q.p[2] * 0.1) % 1;
+          m.glow([q.p[0], q.p[1] + 0.6 + k * 4, q.p[2] + k * 1.5], 1.4 + k * 1.3, k < 0.45 ? '#ff8a2a' : '#7a6a60', 0.6 * (1 - k), 1);
+        }
+      }
   if (burnt) {
     /* gutted and burning */
     for (let i = 0; i < 6; i++) {

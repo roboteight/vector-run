@@ -41,6 +41,8 @@ export const rec = {
   /** (headset, a boss in the open) keep what's beside and behind the craft too: you can turn your head to it */
   all: false,
   parts: [] as Part[],
+  /** the ones that make up the boss, so its meter can go over it */
+  boss: [] as Part[],
   /** the camera-space vertices of the last projected boss mesh, for the stroke that follows */
   last: null as V3[] | null,
 };
@@ -48,6 +50,7 @@ export const rec = {
 export function startRecording() {
   rec.on = true;
   rec.parts = [];
+  rec.boss = [];
   rec.last = null;
 }
 export function stopRecording(): Part[] {

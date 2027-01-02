@@ -35,6 +35,11 @@ export const backTo = (cars: TrainCar[], i: number) => {
 /** how much shorter the train is without this car */
 export const roomOf = (c: TrainCar) => halfOf(c) * 2 + GAP;
 
+/** a gun still working on this car */
+export const armed = (c: TrainCar) => c.wreck == null && c.parts.some((p) => !p.gone && p.kind !== 'eng');
+/** how many guns are left on the train */
+export const gunsLeft = () => G.train?.cars.reduce((n, c) => n + c.parts.filter((p) => !p.gone && p.kind !== 'eng').length, 0) ?? 0;
+
 /** a car's place in the world, and which way it heads */
 export function carPose(c: TrainCar) {
   const z = c.z,
@@ -68,14 +73,27 @@ export const passed = (c: TrainCar) => !!G.train?.pass && c.z < G.z + 8;
 export const engineAlone = () => !!G.train && G.train.cars.every((c) => c.kind === 'loco' || c.wreck != null);
 /** can the engine's reactor be hit yet? Only once it's alone, and its own guns are gone as well */
 export const engineBare = () =>
-  !!G.train && (!!G.train.bare || (engineAlone() && G.train.cars.every((c) => c.kind !== 'loco' || c.parts.every((p) => p.gone || p.kind === 'eng'))));
+  !!G.train && !G.train.haul && (!!G.train.bare || (engineAlone() && G.train.cars.every((c) => c.kind !== 'loco' || c.parts.every((p) => p.gone || p.kind === 'eng'))));
 /** how much of a full battle the train is, 0 (the first one, in sector 2) to 1 (sector 13): the early ones have fewer cars,
     lighter guns and plates, and fewer cars firing at once */
 export const trainFull = (n: number) => Math.max(0, Math.min(1, (n - 2) / 11));
-/** sector 8's: the engine and five flatbeds, with nothing on them to shoot at */
+/** sector 8's, from behind the engine back: the War Machine in pieces on flatbeds, with gun cars between them (Chris: it has to be heavily
+    armed, and armoured well enough to get away) */
+const HAUL: (Exclude<CarKind, 'loco' | 'flat' | 'haul'> | NonNullable<TrainCar['load']>)[] = ['gat', 'head', 'can', 'leg', 'msl', 'tusk', 'gat', 'dish', 'leg', 'msl'];
 export function makeHaul(z0: (span: number) => number): TrainCar[] {
-  const eng: TrainPart = { tp: 1, kind: 'eng', p: [0, 5.6, -10.6], hp: 99, max: 99, arm: 50, hit: 0, sx: null },
-    cars: TrainCar[] = [{ kind: 'loco', z: 0, parts: [eng], fireT: 9, launchT: 9 }, ...(['head', 'leg', 'tusk', 'dish', 'leg'] as const).map((load): TrainCar => ({ kind: 'haul', load, z: 0, parts: [], fireT: 9, launchT: 9 }))],
+  /* (most of each gun's strength is its armour) */
+  const gun = (kind: 'gat' | 'msl' | 'can', p: V3, hp: number): TrainPart => ({ tp: 1, kind, p, hp, max: hp, arm: hp * 0.4, hit: 0, sx: null }),
+    guns = {
+      loco: () => [gun('gat', [0, 9.4, 3], 26), gun('msl', [0, 11.2, -7], 20), { tp: 1, kind: 'eng', p: [0, 5.6, -10.6], hp: 99, max: 99, arm: 50, hit: 0, sx: null } as TrainPart],
+      gat: () => [gun('gat', [0, 7, -5], 26), gun('gat', [0, 7, 5], 26), gun('msl', [0, 8.6, 0], 20)],
+      msl: () => [gun('msl', [0, 5.6, -5], 26), gun('msl', [0, 5.6, 5], 26), gun('gat', [0, 8.4, 0], 20)],
+      can: () => [gun('can', [0, 5.8, 1], 40), gun('gat', [0, 7.9, 7.8], 20)],
+    },
+    car = (k: 'loco' | (typeof HAUL)[number], i: number): TrainCar => {
+      const base = { z: 0, fireT: 1 + (i % 3) * 0.8, launchT: 9 };
+      return k === 'loco' || k === 'gat' || k === 'msl' || k === 'can' ? { ...base, kind: k, parts: guns[k]() } : { ...base, kind: 'haul', load: k, parts: [] };
+    },
+    cars = (['loco', ...HAUL] as const).map(car),
     z = z0(backTo(cars, cars.length - 1));
   cars.forEach((c, i) => (c.z = z - backTo(cars, i)));
   return cars;

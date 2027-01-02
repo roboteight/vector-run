@@ -11,7 +11,7 @@ import { blockadeDown, blockadeMissed } from './escort';
 import { GUN, H, W } from '../config';
 import { crunch, tone } from '../audio/sfx';
 import { announce } from '../dom';
-import { covered, isCity, LANES, roadX, STREET, takeStreet } from '../level/city';
+import { covered, ends, isCity, laneAt, laneRun, LANES, STREET, takeStreet } from '../level/city';
 import { biomeAt, BX, hopOff, LOW, openSky, streetsAt, X, Y, zoneAt } from '../level/track';
 import { hsh } from '../level/rng';
 import { boom, popText } from '../render/fx';
@@ -66,6 +66,14 @@ const any = () => {
   let r = Math.random() * MIX.reduce((s, m) => s + m[1], 0);
   return (MIX.find((m) => (r -= m[1]) < 0) ?? MIX[0])[0];
 };
+/** put a car where its lane is, this far along it */
+function along(a: Car) {
+  const [x, z, yaw] = laneAt(G.L, a.z, a.ln!, a.s!, a.cx);
+  a.x = (biomeAt(a.z) === 'road' ? hopOff(G.L, z) : 0) + x;
+  a.z = z;
+  a.yaw = yaw;
+  return a;
+}
 function traffic(dt: number) {
   const T = (G.traf ??= { cars: [], z: G.z + 10, t: 0 }),
     c = G.L.city!;
@@ -77,9 +85,20 @@ function traffic(dt: number) {
   }
   while (T.z < G.z + AHEAD) {
     const z = T.z,
-      b = biomeAt(z);
-    T.z += b === 'road' ? 7 + Math.random() * 8 : 13 + Math.random() * 15;
-    if ((b !== 'city' && b !== 'road') || biomeAt(z + 30) !== b || biomeAt(z - 30) !== b) continue;
+      b = biomeAt(z),
+      gap = () => (b === 'road' ? 7 + Math.random() * 8 : 13 + Math.random() * 15);
+    T.z += gap();
+    if (b !== 'city' && b !== 'road') continue;
+    /* past the turn at either end, the road runs off to the side: there's traffic all along that too */
+    const { z0, z1 } = ends(G.L, z);
+    for (const [end, k] of [[z0, 0], [z1, 1]] as const)
+      if (z <= end && T.z > end && biomeAt(end) === b)
+        for (const ln of LANES[b]) {
+          const to = laneRun(G.L, z, ln)[k],
+            cx = b === 'city' ? streetsAt(G.L, end)[0] : 0;
+          for (let s = Math.min(end, to) + 12 + Math.random() * 20; s < Math.max(end, to) - 4; s += 16 + gap() * 3) T.cars.push(along(car(any(), 0, LOW[b]!, end, ln > 0 ? 1 : -1, { ln, s, cx })));
+        }
+    if (z < z0 || z > z1) continue;
     const ln = LANES[b],
       i = Math.floor(Math.random() * ln.length),
       dir = ln[i] > 0 ? 1 : -1;
@@ -87,14 +106,18 @@ function traffic(dt: number) {
       if (covered(G.L, z) || G.L.towers.some((t) => z > t.z - 8 && z < t.z + t.d + 8) || c.roads.some((r) => Math.abs(r.z - z) < 16) || c.stops.some((s) => Math.abs(s - z) < STREET / 2 + 3)) continue;
       /* now and then one that flies: just over the street lamps, well below the roofs (level with those, it looked parked on them) */
       const [main, ...others] = streetsAt(G.L, z);
-      if (Math.random() < 0.16) T.cars.push(car(Math.random() < 0.5 ? 'hover' : 'hoverpod', main + (Math.random() < 0.5 ? -1 : 1) * (10.5 + Math.random() * 1.5), LOW.city! + 8.5 + Math.random() * 2.5, z, Math.random() < 0.6 ? 1 : -1, { cx: main }));
-      T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main }));
+      if (Math.random() < 0.16) {
+        const to = Math.random() < 0.6 ? 1 : -1,
+          ln = to * (10.5 + Math.random() * 1.5);
+        T.cars.push(car(Math.random() < 0.5 ? 'hover' : 'hoverpod', main + ln, LOW.city! + 8.5 + Math.random() * 2.5, z, to, { cx: main, ln, s: z }));
+      }
+      T.cars.push(car(any(), main + ln[i], LOW.city!, z, dir, { cx: main, ln: ln[i], s: z }));
       /* (and the next streets', round a crossing) */
       for (const o of others) {
         const j = Math.floor(Math.random() * ln.length);
-        T.cars.push(car(any(), o + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: o }));
+        T.cars.push(car(any(), o + ln[j], LOW.city!, z + 4, ln[j] > 0 ? 1 : -1, { cx: o, ln: ln[j], s: z + 4 }));
       }
-    } else T.cars.push(car(any(), hopOff(G.L, z) + roadX(G.L, z) + ln[i], LOW.road!, z, dir, { ln: ln[i] }));
+    } else T.cars.push(along(car(any(), 0, LOW.road!, z, dir, { ln: ln[i], s: z })));
     /* and the side streets' own */
     const st = c.stops.find((s) => s > z && s <= T.z);
     if (b === 'city' && st)
@@ -152,8 +175,8 @@ function traffic(dt: number) {
       }
       /* keep off the bumper in front */
       for (const o of T.cars) {
-        if (o === a || o.gone || o.cross || o.dir !== a.dir || (a.ln != null ? o.ln !== a.ln : Math.abs(o.x - a.x) > 1)) continue;
-        const d = (o.z - a.z) * a.dir;
+        if (o === a || o.gone || o.cross || o.ln !== a.ln || o.cx !== a.cx) continue;
+        const d = (o.s! - a.s!) * a.dir;
         const long = Math.max(0, civLen(a.car) + civLen(o.car) - 6);
         if (d > 0 && d < 12 + long) go = Math.min(go, o.v * (d < 8 + long ? 0.6 : 1));
       }
@@ -165,13 +188,15 @@ function traffic(dt: number) {
       }
     }
     if (stop) go = 0;
+    /* (slower round the turn at the end) */
+    const { z0, z1 } = ends(G.L, a.z);
+    if (a.s! > z1 - 12 || a.s! < z0 + 12) go = Math.min(go, b === 'road' ? 15 : 8);
     a.v += (go - a.v) * Math.min(1, dt * (go < a.v ? 5 : 1.4));
-    a.z += a.v * a.dir * dt;
-    /* (round the expressway's bends) */
-    if (a.ln != null && b === 'road') {
-      a.x = hopOff(G.L, a.z) + roadX(G.L, a.z) + a.ln;
-      a.yaw = Math.atan((roadX(G.L, a.z + 4) - roadX(G.L, a.z - 4)) / 8);
-    }
+    a.s! += a.v * a.dir * dt;
+    along(a);
+    /* (off out of sight) */
+    const [from, to] = laneRun(G.L, a.z, a.ln!);
+    if (a.s! < from || a.s! > to) a.gone = 1;
   }
   T.cars = T.cars.filter((a) => !a.gone);
   overhead(T, dt);
@@ -280,7 +305,7 @@ function guns(dt: number, on: boolean) {
     }
     r.posts.forEach(one);
     for (const b of r.bars) b.hit = Math.max(0, b.hit - dt);
-    if (on && !r.told && d < 190 && d > 40) {
+    if (on && !r.told && d < Math.max(190, G.v * 7) && d > 40) {
       r.told = 1;
       if (!r.br) radio('copilot', 'Enemy roadblock on the street below!', 'Take out both gun posts to let the traffic through.');
       tone(300, 200, 0.25, 'square', 0.05);

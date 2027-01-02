@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { accessible, expect, fly, test } from './help';
 
 for (const [how, viewport] of Object.entries({ upright: { width: 390, height: 780 }, 'on its side': { width: 844, height: 390 } }))
@@ -31,26 +32,34 @@ for (const [how, viewport] of Object.entries({ upright: { width: 390, height: 78
     });
   });
 
+/** a finger put down at a place on the pad, slid by dx, held there for ms, and lifted; and where that leaves your aim */
+const thumb = async (page: Page) => {
+  const pad = page.getByRole('group', { name: 'Aim', exact: true }),
+    box = (await pad.boundingBox())!;
+  return {
+    aim: () => page.evaluate(() => [window.__inp.rx, window.__inp.ry]),
+    finger: (fx: number, fy: number, dx: number, ms: number) =>
+      pad.evaluate(
+        async (el, [x, y, dx, ms]) => {
+          const on = document.elementFromPoint(x, y) ?? el,
+            at = (type: string, x: number) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
+          el.setPointerCapture = () => {};
+          at('pointerdown', x);
+          if (dx) at('pointermove', x + dx);
+          await new Promise((r) => setTimeout(r, ms));
+          at('pointerup', x + dx);
+        },
+        [box.x + box.width * fx, box.y + box.height * fy, dx, ms],
+      ),
+  };
+};
+
 test.describe('the aiming pad', () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
-  test('follows even a tiny slide, and a tap nudges or centres your aim', async ({ page }) => {
+  test('as a trackpad, follows even a tiny slide, and a tap nudges or centres your aim', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('vector-run-settings', JSON.stringify({ pad: 'slide' })));
     await fly(page, '?cheat=unstoppable');
-    const pad = page.getByRole('group', { name: 'Aim', exact: true }),
-      box = (await pad.boundingBox())!,
-      aim = () => page.evaluate(() => [window.__inp.rx, window.__inp.ry]),
-      /* (a finger put down at a place on the pad, slid by dx over ms, and lifted) */
-      finger = (fx: number, fy: number, dx: number, ms: number) =>
-        pad.evaluate(
-          async (el, [x, y, dx, ms]) => {
-            const at = (type: string, x: number) => (document.elementFromPoint(x, y) ?? el).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
-            el.setPointerCapture = () => {};
-            at('pointerdown', x);
-            if (dx) at('pointermove', x + dx);
-            await new Promise((r) => setTimeout(r, ms));
-            at('pointerup', x + dx);
-          },
-          [box.x + box.width * fx, box.y + box.height * fy, dx, ms],
-        );
+    const { aim, finger } = await thumb(page);
     await finger(0.5, 0.5, 0, 20);
     const mid = await aim();
     await finger(0.5, 0.5, 3, 400);
@@ -63,7 +72,45 @@ test.describe('the aiming pad', () => {
     expect((await aim())[1], 'the up arrow').toBeLessThan(nudged[1]);
     await finger(0.5, 0.5, 0, 20);
     expect(await aim(), 'the middle').toEqual(mid);
-    for (const name of ['Aim up', 'Aim right', 'Aim down', 'Aim left']) await expect(page.getByRole('button', { name })).toBeVisible();
+    for (const name of ['Aim up', 'Aim right', 'Aim down', 'Aim left', 'Centre your aim']) await expect(page.getByRole('button', { name })).toBeVisible();
+  });
+  test('starts as a joystick: held, your aim keeps moving, further out is faster, and let go, it stops', async ({ page }) => {
+    await fly(page, '?cheat=unstoppable');
+    const { aim, finger } = await thumb(page);
+    await finger(0.5, 0.5, 0, 20);
+    const mid = await aim();
+    await finger(0.5, 0.5, 20, 300);
+    const near = await aim();
+    await finger(0.5, 0.5, 0, 20);
+    expect(await aim(), 'a tap in the middle').toEqual(mid);
+    await finger(0.5, 0.5, -60, 300);
+    const far = await aim();
+    expect(near[0], 'to the right').toBeGreaterThan(mid[0] + 15);
+    expect(mid[0] - far[0], 'further out, to the left').toBeGreaterThan((near[0] - mid[0]) * 1.4);
+    await page.waitForTimeout(200);
+    expect(await aim(), 'let go').toEqual(far);
+    await finger(0.5, 0.15, 0, 20);
+    expect((await aim())[1], 'an arrow still nudges').toBeLessThan(far[1]);
+  });
+  test('Options changes it there and then, and remembers', async ({ page }) => {
+    await fly(page, '?cheat=unstoppable');
+    const isStick = () => page.locator('#pad').evaluate((e) => 'joystick' in (e as HTMLElement).dataset);
+    expect(await isStick()).toBe(true);
+    await page.evaluate(() => {
+      const o = document.querySelector<HTMLSelectElement>('#o-pad')!;
+      o.value = 'slide';
+      o.dispatchEvent(new Event('change'));
+    });
+    expect(await isStick()).toBe(false);
+    const { aim, finger } = await thumb(page);
+    await finger(0.5, 0.5, 0, 20);
+    const was = await aim();
+    await finger(0.5, 0.5, 12, 30);
+    const now = await aim();
+    await page.waitForTimeout(200);
+    expect(now[0]).toBeGreaterThan(was[0]);
+    await fly(page, '?cheat=unstoppable');
+    expect(await isStick()).toBe(false);
   });
 });
 
@@ -71,4 +118,60 @@ test('a computer keeps the messages as they were', async ({ page }) => {
   await fly(page);
   await expect(page.locator('#h-chat')).toBeHidden();
   await expect(page.locator('#h-toasts')).toBeVisible();
+});
+
+/* (Chris, 2027-01-01: on a phone the game fills the window, even with the buttons over it; and the buttons are small, with icons) */
+const NAMES = ['Dodge', /^Deflector/, /^Satellite/, /^Airstrike/, 'Swap special weapon', /^Special|fire special/, /^Nova/, 'Options', 'Barrel roll left', 'Barrel roll right', 'Fire'];
+for (const [width, height] of [[390, 780], [320, 568], [844, 390], [667, 375], [820, 1180]])
+  test.describe(`a touch screen ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    test('the game fills it, with every button on it and none over another', async ({ page }) => {
+      await fly(page, '?cheat=unstoppable');
+      const pic = (await page.locator('.screen > canvas').first().boundingBox())!;
+      expect([pic.x, pic.y, Math.round(pic.width), Math.round(pic.height)]).toEqual([0, 0, width, height]);
+      await expect(page.locator('header').first()).toBeHidden();
+      /* (nothing stretched: the picture is drawn in the shape of the screen) */
+      const drawn = await page.locator('.screen > canvas').first().evaluate((c: HTMLCanvasElement) => c.width / c.height);
+      expect(Math.abs(drawn / (width / height) - 1)).toBeLessThan(0.01);
+      const boxes = [{ name: 'Aim', ...(await page.getByRole('group', { name: 'Aim', exact: true }).boundingBox())! }];
+      for (const name of NAMES) boxes.push({ name: String(name), ...(await page.locator('#hud').getByRole('button', { name }).first().boundingBox())! });
+      for (const [i, a] of boxes.entries()) {
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height, `${a.name} is on the screen`).toBe(true);
+        expect(Math.min(a.width, a.height), `${a.name} is big enough to tap`).toBeGreaterThanOrEqual(32);
+        /* (they're all round) */
+        for (const b of boxes.slice(i + 1)) expect(Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2), `${a.name} and ${b.name}`).toBeGreaterThanOrEqual((a.width + b.width) / 2 - 1);
+      }
+      /* (with a boss's words up, the readouts take two lines on a narrow phone) */
+      await page.evaluate(() => (document.querySelector('#h-pw')!.textContent = 'Circling it · Unstoppable'));
+      const gear = (await page.locator('#gear').boundingBox())!,
+        pips = (await page.locator('.pips').first().boundingBox())!;
+      expect(gear.y >= pips.y + pips.height || gear.x >= pips.x + pips.width, 'the gear is clear of your shields').toBe(true);
+      for (const id of ['dodge', 'defl', 'sat', 'air', 'spsw', 'spec', 'bomb']) {
+        expect((await page.locator('#' + id).boundingBox())!.width, `${id} is small`).toBeLessThanOrEqual(46);
+        await expect(page.locator(`#${id} .ic`)).toBeVisible();
+      }
+      await accessible(page, 'with the icon buttons');
+    });
+  });
+test.describe('a phone turned round', () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  test('keeps filling the screen, with your aim where it was', async ({ page }) => {
+    await fly(page, '?cheat=unstoppable');
+    const share = () =>
+      page.evaluate(async () => {
+        const c = await import(/* @vite-ignore */ `${'/src/'}config.ts`);
+        return [window.__inp.rx / c.W, window.__inp.ry / c.H, c.W / c.H].map((v) => Math.round(v * 20) / 20);
+      });
+    expect(await share()).toEqual([0.5, 0.5, 0.5]);
+    await page.setViewportSize({ width: 780, height: 390 });
+    await expect.poll(share).toEqual([0.5, 0.5, 2]);
+  });
+});
+test('a computer keeps its picture, and its buttons their names', async ({ page }) => {
+  await fly(page);
+  await expect(page.locator('#dodge')).toHaveText('Dodge');
+  await expect(page.locator('#sat')).toHaveText(/^Satellite ×\d$/);
+  await expect(page.locator('#dodge .ic')).toBeHidden();
+  const drawn = await page.locator('.screen > canvas').first().evaluate((c: HTMLCanvasElement) => c.width / c.height);
+  expect(drawn).toBeCloseTo(12 / 7, 1);
 });

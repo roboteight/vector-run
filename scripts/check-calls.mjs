@@ -1,4 +1,4 @@
-/* Lists which radio calls are said on the dot (over anyone talking), which are never lost, and which are just chatter, and checks that every
+/* Lists which radio calls are said on the dot (over anyone talking), which are about what's coming up (and break in), which are never lost, and which are just chatter, and checks that every
    on-the-dot phrase in src/ui/radio.ts still matches a call in the game: node scripts/check-calls.mjs [list] */
 import fs from 'node:fs';
 let src = fs.readFileSync('src/ui/radio.ts', 'utf8'),
@@ -10,6 +10,8 @@ const list = (name) => {
   },
   phrases = list('NOW'),
   keeps = list('KEEP'),
+  aheads = list('AHEAD'),
+  ahead = new RegExp(aheads.join('|'), 'i'),
   advice = new RegExp(/ADVICE = \/(.*)\/;/.exec(src)[1].replace(/\^/g, '').replace(/\)\|/, ')|')),
   keep = new RegExp(keeps.join('|')),
   re = new RegExp(phrases.join('|'), 'i'),
@@ -27,8 +29,8 @@ for (const f of fs.readdirSync('src/game').filter((f) => f.endsWith('.ts'))) {
     calls.push({ at: f + ':' + t.slice(0, m.index).split('\n').length, who: m[1], text: t.slice(a + 1, k).replace(/\s+/g, ' ').replace(/’|\\'/g, "'") });
   }
 }
-const kind = (c) => (advice.test(c.text) ? 'kept' : re.test(c.text) ? 'now' : c.who === 'base' || keep.test(c.text) || /dead ahead!|is back!/.test(c.text) ? 'kept' : 'chatter');
-for (const p of [...phrases, ...keeps]) if (!calls.some((c) => new RegExp(p, 'i').test(c.text))) (bad++, console.log('No call has this in it any more:', p));
-if (process.argv[2]) for (const k of ['now', 'kept', 'chatter']) (console.log('\n== ' + k), calls.filter((c) => kind(c) === k).forEach((c) => console.log(c.at, c.who, c.text.slice(c.text.indexOf(',') + 2, 120))));
-console.log(calls.length, 'calls:', ['now', 'kept', 'chatter'].map((k) => calls.filter((c) => kind(c) === k).length + ' ' + k).join(', ') + '.', bad ? bad + ' phrases match nothing' : 'Every phrase matches.');
+const kind = (c) => (advice.test(c.text) ? 'ahead' : re.test(c.text) ? 'now' : ahead.test(c.text) || /dead ahead!|is back!/.test(c.text) ? 'ahead' : c.who === 'base' || keep.test(c.text) ? 'kept' : 'chatter');
+for (const p of [...phrases, ...keeps, ...aheads]) if (!calls.some((c) => new RegExp(p, 'i').test(c.text))) (bad++, console.log('No call has this in it any more:', p));
+if (process.argv[2]) for (const k of ['now', 'ahead', 'kept', 'chatter']) (console.log('\n== ' + k), calls.filter((c) => kind(c) === k).forEach((c) => console.log(c.at, c.who, c.text.slice(c.text.indexOf(',') + 2, 120))));
+console.log(calls.length, 'calls:', ['now', 'ahead', 'kept', 'chatter'].map((k) => calls.filter((c) => kind(c) === k).length + ' ' + k).join(', ') + '.', bad ? bad + ' phrases match nothing' : 'Every phrase matches.');
 process.exit(bad ? 1 : 0);

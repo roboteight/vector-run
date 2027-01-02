@@ -13,14 +13,18 @@ import { boom, popText } from '../render/fx';
 import { S } from '../settings';
 import { G, mode } from '../state';
 import type { Gate, GatePylon, Shard, V2 } from '../types';
-import { radio } from '../ui/radio';
+import { callOver, radio } from '../ui/radio';
 import { hurt } from './combat';
 
 /** the forcefield's colour (a cold violet: enemy technology, not yours) and its pylons' */
 export const GATE_COL = '#b48cff',
   PYL_COL = '#ff9a3d';
-/** how far ahead the radio warns of a gate */
-const WARN = 220;
+/** how far ahead the radio warns of a gate: always this many seconds, however fast you fly, as the call takes six or seven to say and you need to
+    have heard it before you get there. (With a boss about, not until it's in sight) */
+export const WARN_T = 10;
+const WARN = 220,
+  /** the calls about one */
+  CALL = /door.s shut|a ring in our way|field across the trench|Forcefield across/;
 
 /** where on the gate a point on the screen falls, across and up from its centre line */
 function local(g: Gate, sx: number, sy: number): V2 {
@@ -113,6 +117,8 @@ export function shatter(g: Gate, crashed: boolean, ball = false) {
   if (g.gone) return;
   g.gone = 1;
   g.broke = 0;
+  /* (nobody tells you how to open one that's open, unless it's the next one they're on about) */
+  if (!G.L.gates.some((q) => q.warned && !q.gone)) callOver(CALL);
   if (!crashed && !ball) mark(g.iris ? 'door' : 'gate');
   /* both pylons die with it */
   for (const y of g.pyl) if (!y.gone) {
@@ -205,7 +211,7 @@ export function stepGates(dt: number) {
       continue;
     }
     const d = g.z - G.z;
-    if (mode === 'play' && !g.warned && d < (g.ring ? RING_SEE - 20 : WARN) && d > 0) {
+    if (mode === 'play' && !g.warned && d < Math.max(g.ring ? RING_SEE - 20 : WARN, G.boss ? 0 : G.v * WARN_T) && d > 0) {
       g.warned = 1;
       if (g.iris) radio('copilot', 'A wall, right across! And that door’s shut!', 'Shoot the two glowing knots beside it, or the door itself.');
       else if (g.ring) radio('copilot', 'They’ve left a ring in our way! Its field’s up!', 'Shoot out the three generators round its rim, or crack the field until it breaks.');

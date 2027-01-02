@@ -1,4 +1,5 @@
 /* The Options form under the game: applied straight away and remembered. */
+import { dressPad } from './pad';
 import { picker } from './picker';
 import { hushVoice, teachAgain, voicesInit } from '../audio/voice';
 import { $, announce, scr } from '../dom';
@@ -49,6 +50,10 @@ export const OPTS: Record<OptKey, { label: () => string; next: () => void }> = {
     next: () => (S.pic = cycle(['auto', 'sharp', 'smooth'] as const, S.pic)),
   },
   wide: tick('wide', 'Phones go full screen'),
+  pad: {
+    label: () => `Aiming pad: ${S.pad === 'stick' ? 'Joystick' : 'Trackpad'}`,
+    next: () => (S.pad = S.pad === 'stick' ? 'slide' : 'stick'),
+  },
   buzz: tick('buzz', 'Vibration'),
   sound: tick('sound', 'Sound effects'),
   announcer: {
@@ -173,6 +178,13 @@ export function initOptions() {
   pi.addEventListener('change', () => {
     S.pic = pi.value as Settings['pic'];
     save();
+  });
+  const pd = $<HTMLSelectElement>('#o-pad');
+  pd.value = S.pad;
+  pd.addEventListener('change', () => {
+    S.pad = pd.value as Settings['pad'];
+    save();
+    dressPad();
   });
   $('#o-heard').addEventListener('click', resetHeard);
   const an = $<HTMLSelectElement>('#o-announcer');

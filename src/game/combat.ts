@@ -554,7 +554,6 @@ export function kill(o: Target) {
   }
   if (o.gp) return pylonDown(o as GatePylon);
   if (o.type === 'pu') return grant(o as Enemy);
-  if (o.type && G.train?.haul) mark('trFoe');
   const pts = o.cr ? 50 : o.type ? TYPES[o.type].pts : 25,
     col = o.cr ? P()[0] : o.type ? ECOL[o.type] : ECOL.bul;
   G.combo = G.ct > 0 ? Math.min(4, G.combo + 1) : 1;

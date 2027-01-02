@@ -5,7 +5,7 @@ import { face, PERSON } from '../face';
 import { $ } from '../dom';
 import { G, mode } from '../state';
 import { act, type Action, pause, show, trophyLabel } from './menu';
-import { parts } from './simar';
+import { enhance } from './simar';
 import { tips } from './tip';
 import '../../node_modules/simar-ui/dist/parts/menu.min.js';
 
@@ -44,7 +44,7 @@ function draw() {
   list.append(li);
   if (signedIn()) add('Log out', 'ac-out');
   else add('Log in', 'account');
-  parts.menu((sel) => [...me.parentElement!.querySelectorAll(sel)]);
+  enhance(me.parentElement!);
   /* (nothing should hit you while you're up here) */
   list.addEventListener('toggle', (e) => (e as ToggleEvent).newState === 'open' && pause());
   /* (after simar-ui's own, which closes the menu) */

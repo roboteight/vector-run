@@ -1,10 +1,11 @@
 /* The HUD is real HTML over the canvas, so screen readers and forced colours work. Each field only
    touches the DOM when its value changes. */
+import { face, initFaces } from './icons';
 import { escorts } from '../game/flotilla';
 import { sectorName } from '../game/endless';
 import { shieldCol } from '../render/shields';
 import { trainLeft } from '../game/train';
-import { engineBare } from '../game/trainShape';
+import { engineBare, gunsLeft } from '../game/trainShape';
 import { vr } from '../vr/flag';
 import { escapeIn, shipHealth } from '../game/carrier';
 import { airLeft, youFly } from '../game/airfight';
@@ -93,7 +94,7 @@ export function hud() {
     const b = $<HTMLButtonElement>('#boost');
     b.hidden = !v;
     el.sat.hidden = !!v;
-    if (v) b.textContent = v;
+    if (v) face(b, v);
   });
   hs('gun', G.tier, (v) => {
     el.gun.textContent = `Mk ${ROMAN[v]}`;
@@ -116,7 +117,7 @@ export function hud() {
     el.shield.parentElement!.style.setProperty('--sh', shieldCol(v));
   });
   hs('bm', G.bombs, (v) => {
-    el.bomb.textContent = `Nova ×${v}`;
+    face(el.bomb, `Nova ×${v}`);
     el.bomb.disabled = !v;
     /* (each button's name starts with the words on it, so voice control can press it) */
     el.bomb.setAttribute('aria-label', `Nova ×${v}: bombs left${v < 3 ? ', recharging' : ''}`);
@@ -125,14 +126,14 @@ export function hud() {
   hs('nc', G.bombs < 3 ? Math.round(G.nc * 50) * 2 : 0, (v) => el.bomb.style.setProperty('--p', v + '%'));
   const sky = satReach();
   hs('sat', G.sats * 4 + (sky ? 2 : 0) + (G.sat ? 1 : 0), () => {
-    el.sat.textContent = `Satellite ×${G.sats}`;
+    face(el.sat, `Satellite ×${G.sats}`);
     el.sat.disabled = !G.sats || !!G.sat || !sky;
     el.sat.setAttribute('aria-label', `Satellite ×${G.sats}: Guard strikes left this sector${sky ? '' : ', needs open sky'}`);
   });
   /* the airstrike button fills as you earn the next one, and only works in a boss fight */
   const fight = !!G.boss && G.boss.phase === 'fight' && airReach();
   hs('air', G.air * 4 + (fight ? 2 : 0) + (G.wing?.mode === 'strike' ? 1 : 0) + G.airK * 100, () => {
-    el.air.textContent = `Airstrike ×${G.air}`;
+    face(el.air, `Airstrike ×${G.air}`);
     el.air.disabled = !G.air || !fight || G.wing?.mode === 'strike';
     el.air.setAttribute(
       'aria-label',
@@ -142,7 +143,7 @@ export function hud() {
   hs('airk', G.air < AIR_MAX ? Math.round((G.airK / AIR_KILLS) * 50) * 2 : 0, (v) => el.air.style.setProperty('--p', v + '%'));
   hs('df', G.df, (v) => {
     el.defl.setAttribute('aria-pressed', v ? 'true' : 'false');
-    el.defl.textContent = v ? 'Deflector on' : 'Deflector';
+    face(el.defl, v ? 'Deflector on' : 'Deflector');
   });
   hs('de', Math.round(G.de * 50) * 2, (v) => el.defl.style.setProperty('--p', v + '%'));
   /* the roll buttons dim while the roll recharges */
@@ -154,7 +155,7 @@ export function hud() {
     const k = G.ssel,
       kinds = SPECIALS.filter((s) => G.sp[s] > 0).length;
     hs('spec', k && G.sp[k] > 0 ? `${SPEC[k].name} ×${G.sp[k]}` : '', (v) => {
-      el.spec.textContent = v || 'Special ×0';
+      face(el.spec, v || 'Special ×0', v ? k : null);
       el.spec.disabled = !v;
       el.spec.setAttribute(
         'aria-label',
@@ -163,7 +164,7 @@ export function hud() {
     });
     hs('spsw', kinds, (v) => (el.spsw.disabled = v < 2));
   }
-  const tr = G.boss ? null : G.train && G.train.ph !== 'out' && G.train.ph !== 'dead' && !G.train.haul ? G.train : null;
+  const tr = G.boss ? null : G.train && G.train.ph !== 'out' && G.train.ph !== 'dead' ? G.train : null;
   const ship = shipHealth();
   hs('bs', ship ? Math.ceil(ship[0]) : tr ? Math.ceil(trainLeft()) : G.boss && G.boss.phase !== 'die' ? Math.ceil(bossLeft()) : -1, (v) => {
     el.bossW.hidden = v < 0;
@@ -174,7 +175,7 @@ export function hud() {
   });
   hs(
     'bo',
-    ship ? `${G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier'} · ${G.cv!.ph === 'pull' ? 'hit its hull' : `${guns()} gun${guns() === 1 ? '' : 's'} left`}` : tr ? `Armoured train · engine ${engineBare() ? 'exposed' : 'shielded'}` : G.boss ? look.name + (bossDoing() && ` · ${bossDoing()}`) : '',
+    ship ? `${G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier'} · ${G.cv!.ph === 'pull' ? 'hit its hull' : `${guns()} gun${guns() === 1 ? '' : 's'} left`}` : tr ? `Armoured train · ${tr.haul ? `${gunsLeft()} gun${gunsLeft() === 1 ? '' : 's'} left` : `engine ${engineBare() ? 'exposed' : 'shielded'}`}` : G.boss ? look.name + (bossDoing() && ` · ${bossDoing()}`) : '',
     (v) => {
       el.bossT.textContent = v;
       el.boss.setAttribute('aria-label', `${ship ? (G.cv!.flat ? 'Aircraft carrier' : 'Enemy carrier') : tr ? 'Armoured train' : look.name} health`);
@@ -182,3 +183,4 @@ export function hud() {
   );
   hs('pr', Math.min(100, Math.round((G.z / G.L.len) * 100)), (v) => (el.prog.value = v));
 }
+initFaces();
