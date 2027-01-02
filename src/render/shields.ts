@@ -1,6 +1,6 @@
 /* Your shields, always on screen low down, clear of where you aim: faint while all's well, and at full strength for a moment each time
    you lose one (the one you lost drops off) and all the time on your last. A row of shields, one for each (from Chris). The flat view draws it just above the bottom left buttons; the headset in its
-   left display and nowhere else (vr/vr.ts). The small row in the corner is always there (ui/hud.ts). */
+   left display (vr/vr.ts). Nowhere else shows them, and ui/hud.ts has them in words for screen readers. */
 import { maxShield } from '../game/upgrades';
 import { H, W } from '../config';
 import { cv } from '../dom';

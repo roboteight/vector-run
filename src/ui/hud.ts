@@ -3,7 +3,6 @@
 import { face, initFaces } from './icons';
 import { escorts } from '../game/flotilla';
 import { sectorName } from '../game/endless';
-import { shieldCol } from '../render/shields';
 import { trainLeft } from '../game/train';
 import { engineBare, gunsLeft } from '../game/trainShape';
 import { vr } from '../vr/flag';
@@ -34,9 +33,7 @@ const el = {
   gun: $('#h-gun-t'),
   ammo: $('#h-ammo'),
   chg: $<HTMLMeterElement>('#h-chg'),
-  shield: $('#h-shield'),
   shieldT: $('#h-shield-t'),
-  shieldN: $('#h-shield-n'),
   bomb: $<HTMLButtonElement>('#bomb'),
   sat: $<HTMLButtonElement>('#sat'),
   air: $<HTMLButtonElement>('#air'),
@@ -102,19 +99,11 @@ export function hud() {
   });
   hs('ammo', G.loaded ? -2 : G.tier > 1 ? G.ammo : -1, (v) => (el.ammo.textContent = v === -2 ? 'Unlimited shots' : v < 0 ? '' : `${v} shots`));
   hs('chg', G.tier >= 4 ? -1 : G.chg, (v) => (el.chg.value = v < 0 ? 1 : v));
+  /* (for screen readers: you see them at the bottom left, drawn by render/shields.ts) */
   hs('sh', G.shield + maxShield() * 100, (key) => {
     const v = key % 100,
       max = Math.floor(key / 100);
-    el.shield.replaceChildren(
-      ...Array.from({ length: max }, (_, i) => {
-        const p = document.createElement('i');
-        if (i < v) p.className = 'on';
-        return p;
-      }),
-    );
     el.shieldT.textContent = `Shield ${v} of ${max}`;
-    el.shieldN.textContent = `Shield ${v}/${max}`;
-    el.shield.parentElement!.style.setProperty('--sh', shieldCol(v));
   });
   hs('bm', G.bombs, (v) => {
     face(el.bomb, `Nova ×${v}`);

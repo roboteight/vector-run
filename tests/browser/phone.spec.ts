@@ -144,8 +144,8 @@ for (const [width, height] of [[390, 780], [320, 568], [844, 390], [667, 375], [
       /* (with a boss's words up, the readouts take two lines on a narrow phone) */
       await page.evaluate(() => (document.querySelector('#h-pw')!.textContent = 'Circling it · Unstoppable'));
       const gear = (await page.locator('#gear').boundingBox())!,
-        pips = (await page.locator('.pips').first().boundingBox())!;
-      expect(gear.y >= pips.y + pips.height || gear.x >= pips.x + pips.width, 'the gear is clear of your shields').toBe(true);
+        rows = await page.locator('#h-sector, #h-score, #h-pw, #h-gun').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).map(({ right, bottom }) => ({ right, bottom })));
+      for (const r of rows) expect(gear.y >= r.bottom - 1 || gear.x >= r.right - 1, 'the gear is clear of the readouts').toBe(true);
       for (const id of ['dodge', 'defl', 'sat', 'air', 'spsw', 'spec', 'bomb']) {
         expect((await page.locator('#' + id).boundingBox())!.width, `${id} is small`).toBeLessThanOrEqual(46);
         await expect(page.locator(`#${id} .ic`)).toBeVisible();
@@ -175,3 +175,78 @@ test('a computer keeps its picture, and its buttons their names', async ({ page 
   const drawn = await page.locator('.screen > canvas').first().evaluate((c: HTMLCanvasElement) => c.width / c.height);
   expect(drawn).toBeCloseTo(12 / 7, 1);
 });
+
+/* (Chris, 2027-01-02: the trophy card was covered by the messages, and your shields were on screen twice) */
+for (const [width, height, touch] of [[1280, 800, false], [1920, 1080, false], [760, 700, false], [390, 780, true], [320, 568, true], [844, 390, true]] as const)
+  test.describe(`the readouts at ${width} by ${height}${touch ? ', touch' : ''}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    test('a trophy is clear of every message, and the messages are on the left, clear of Options', async ({ page }) => {
+      /* (no trophies with a cheat on) */
+      await fly(page, '?sector=1');
+      await page.evaluate(async () => {
+        const { radio } = await import('/src/ui/radio.ts' as string),
+          { T } = await import('/src/game/trophies.ts' as string),
+          { toast } = await import('/src/ui/toasts.ts' as string);
+        radio('base', 'Base to Guard Vector One, good work.', 'There is plenty more of them where that came from.', 'now');
+        for (const t of ['Extra: Shoot down every segment of a neon worm', 'Lower path', 'Bonus path!']) toast(t, '#ffd23d', 9);
+        T.train();
+      });
+      await expect(page.locator('#h-trophy')).toBeVisible();
+      await page.waitForTimeout(700);
+      const box = (q: string) => page.locator(q).evaluateAll((l) => l.filter((e) => (e as HTMLElement).checkVisibility() && e.getBoundingClientRect().width > 0).map((e) => (({ x, y, right, bottom }) => ({ x, y, right, bottom }))(e.getBoundingClientRect()))),
+        [card] = await box('#h-trophy'),
+        [gear] = await box('#gear'),
+        words = await box('#h-radio, #h-toasts .toast, #h-chat-line, #h-chat, #h-chat-list, #h-gun, #h-score'),
+        clash = (a: typeof card, b: typeof card) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+      expect(words.length).toBeGreaterThan(3);
+      expect(words.filter((w) => clash(w, card))).toEqual([]);
+      expect([card, ...words].filter((w) => clash(w, gear))).toEqual([]);
+      const [column] = await box('#h-left');
+      expect(column.x).toBeLessThan(width / 3);
+      expect(card.x >= 0 && card.right <= width).toBe(true);
+    });
+    test('however many messages there are, they stop above your shields', async ({ page }) => {
+      await fly(page, '?sector=1');
+      await page.evaluate(async () => {
+        const { radio } = await import('/src/ui/radio.ts' as string),
+          { T } = await import('/src/game/trophies.ts' as string),
+          { toast } = await import('/src/ui/toasts.ts' as string);
+        radio('base', 'Base to Guard Vector One, good work.', 'There is plenty more of them where that came from.', 'now');
+        /* (a short one beside long ones: the next must not show past the end of it) */
+        for (let i = 0; i < 6; i++) toast(i % 2 ? `Path ${i}` : `Extra: Shoot down every segment of neon worm ${i}`, '#ffd23d', 9);
+        T.train();
+      });
+      await expect(page.locator('#h-trophy')).toBeVisible();
+      await page.waitForTimeout(700);
+      const { foot, top } = await page.evaluate(() => ({
+        foot: document.querySelector('#h-left')!.getBoundingClientRect().bottom,
+        /* (they're drawn just above the buttons: render/shields.ts. On its side, a phone has its buttons at the top, and they're at the foot) */
+        top: Math.min(...[document.querySelector('.btns.l')!.getBoundingClientRect().top, document.querySelector('.screen > canvas')!.getBoundingClientRect().bottom].filter((y) => y > innerHeight * 0.3)) - 31,
+      }));
+      expect(foot).toBeLessThanOrEqual(top);
+      /* (and not far short of it while lines are waiting for room) */
+      if (!touch) expect(await page.locator('#h-toasts .toast').evaluateAll((l) => l.filter((e) => e.getBoundingClientRect().right <= document.querySelector('#h-left')!.getBoundingClientRect().right + 1).length)).toBeGreaterThan(0);
+      /* and no line is cut through */
+      const cut = await page.evaluate(() => {
+        const b = document.querySelector('#h-toasts')!.getBoundingClientRect();
+        return [...document.querySelectorAll('#h-toasts .toast')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.left < b.right - 1 && r.top < b.bottom - 1 && (r.bottom > b.bottom + 1 || r.right > b.right + 1)).length;
+      });
+      expect(cut).toBe(0);
+      const squashed = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#h-toasts .toast')].filter((e) => e.scrollHeight > e.clientHeight + 3).length);
+      expect(squashed).toBe(0);
+    });
+    test('your shields are on screen once, and still read out', async ({ page }) => {
+      await fly(page, '?sector=1');
+      await expect(page.locator('#hud .pips')).toHaveCount(0);
+      /* (the one left is for screen readers alone) */
+      const seen = await page.locator('#hud :text("Shield")').evaluateAll((l) => l.filter((e) => e.children.length === 0 && /^Shield \d/.test(e.textContent!) && e.getBoundingClientRect().width > 2).length);
+      expect(seen).toBe(0);
+      const said = page.locator('#h-shield-t'),
+        before = await said.textContent();
+      expect(before).toMatch(/^Shield \d of 5$/);
+      await page.evaluate(async () => (await import('/src/game/combat.ts' as string)).hurt());
+      await expect(said).not.toHaveText(before!);
+    });
+  });

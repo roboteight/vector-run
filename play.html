@@ -269,7 +269,7 @@
    <li><b>Part-way through a sector:</b> only the Storm Crow turns up early now. The other machines' sectors have the armoured train instead, and the Gyre rolls through its own.</li>
    <li><b>Options while you play:</b> the gear in the top right corner pauses the game and opens them.</li>
    <li><b>The Leviathan:</b> yellow corner brackets mark each weapon you can hit from where you are, and white ones its core while it's exposed. In the headset, bosses now have a health bar over them. Its guns are armoured until you shoot off two of its turbines. The other two are thrown at you, and chase you: roll when they're close, or shoot them down.</li>
-   <li><b>Clearer hits:</b> your shields stay on screen near the bottom, with the number left. They light up each time you're hit, and stay lit on your last one. The row at the top right goes from green to amber to red.</li>
+   <li><b>Clearer hits:</b> your shields stay on screen near the bottom, with the number left. They light up each time you're hit, and stay lit on your last one. They go from green to amber to red.</li>
    <li><b>Straight shooting:</b> your shots now always fly to where you point, instead of bending toward a target.</li>
    <li><b>Always something to shoot:</b> when the sky is nearly clear, a small, easy group flies in, so there are no long empty stretches.</li>
    <li><b>Solid mountains:</b> where a mountain valley splits, the valleys on either side now end in rocky slopes instead of flat, thin walls.</li>
@@ -345,7 +345,7 @@
    <span><span id="h-score">0</span> <span id="h-combo"></span></span>
    <span id="h-pw"></span>
    <span id="h-gun"><span id="h-gun-t">Mk I</span> <span id="h-ammo"></span> <meter class="meter" id="h-chg" max="14" value="0" aria-label="Cannon charge"></meter></span>
-   <span class="shbox"><span class="vh" id="h-shield-t">Shield 5 of 5</span><span id="h-shield-n" aria-hidden="true">Shield 5/5</span> <span class="pips" id="h-shield" aria-hidden="true"></span></span>
+   <span class="vh" id="h-shield-t">Shield 5 of 5</span>
    <div class="btns l"><button type="button" class="key key--hud" id="dodge">Dodge</button><button type="button" class="key key--hud" id="defl" aria-pressed="false">Deflector</button><button type="button" class="key key--hud" id="boost" data-tooltip="Tap to boost, hold to brake (T)" hidden>Boost</button><button type="button" class="key key--hud" id="sat">Satellite ×1</button><button type="button" class="key key--hud" id="air" disabled>Airstrike ×0</button></div>
    <button type="button" class="key key--hud" id="gear" aria-label="Options" data-tooltip="Options (pauses the game)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/></svg></button>
    <button type="button" id="roll-l" class="roll-side" aria-label="Barrel roll left" title="Barrel roll left (Z)"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path class="ring" d="M9.5 27.5A13 13 0 1 1 27 32.4"/><path class="tip" d="M22.2 29.6 27.4 32.6 25.4 37.4"/><path class="ship" d="M20 11.5 25.5 25 20 21.8 14.5 25Z"/></svg></button>
@@ -355,8 +355,7 @@
    <div class="btns r"><button type="button" class="key key--hud" id="spsw" aria-label="Swap special weapon" disabled>Swap</button><button type="button" class="key key--hud" id="spec" disabled>Special ×0</button><button type="button" class="key key--hud" id="bomb" disabled>Nova ×0</button></div>
    <div id="h-bossw" hidden><span id="h-boss-t">Bastion</span> <meter class="meter" id="h-boss" max="1" value="1" aria-label="Bastion health"></meter></div>
    <div id="h-rev" role="group" aria-label="Pick a special weapon" hidden></div>
-   <div id="h-trophy" aria-hidden="true" hidden></div>
-   <div id="h-left"><div id="h-talk"><button type="button" id="h-chat" aria-label="Last messages" aria-expanded="false" aria-controls="h-chat-list"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5h-9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button><p id="h-chat-line" aria-hidden="true" hidden></p></div><ul id="h-chat-list" hidden></ul><div class="alert" id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
+   <div id="h-left"><div id="h-talk"><button type="button" id="h-chat" aria-label="Last messages" aria-expanded="false" aria-controls="h-chat-list"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16v10.5h-9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button><p id="h-chat-line" aria-hidden="true" hidden></p></div><div id="h-trophy" aria-hidden="true" hidden></div><ul id="h-chat-list" hidden></ul><div class="alert" id="h-radio" aria-hidden="true" hidden></div><div id="h-toasts" aria-hidden="true"></div></div>
    <div id="h-roll" aria-hidden="true" hidden></div>
    <div id="h-clear" aria-hidden="true" hidden><b>All clear</b><small>Returning to the rail</small></div>
    <div id="h-dfo" role="group" aria-labelledby="h-dfo-t" hidden><p id="h-dfo-t">Enemy squadron</p><button type="button" class="key key--hud" id="dfo-join"><span class="arr" aria-hidden="true">▲</span> <span id="dfo-j">Join Dog Fight</span> <span class="beta" id="dfo-b">Beta</span></button><button type="button" class="key key--hud" id="dfo-stay">Stay on Rail</button><p class="hint" id="dfo-h" aria-hidden="true">or aim up and hold to join</p></div>

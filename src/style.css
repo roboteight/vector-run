@@ -374,22 +374,14 @@ canvas.play {
   color: var(--gold);
   text-shadow: 0 0 8px #ffb300;
 }
-.shbox {
-  color: var(--sh, #6dff9c);
-  text-shadow: none;
+/* (the messages always start a row of their own, on the left: with little to read out they'd fit at the right of the first, over Options) */
+#hud::before {
+  content: '';
+  flex: 0 0 100%;
+  order: 1;
 }
-.pips {
-  display: inline-flex;
-  gap: 4px;
-  vertical-align: middle;
-}
-.pips i {
-  width: 16px;
-  height: 14px;
-  border: 2px solid currentColor;
-}
-.pips i.on {
-  background: currentColor;
+.touch .play #hud::before {
+  display: none;
 }
 /* a boss's name and what it's doing, over its health: a row of its own under the readouts, however many rows those take */
 #h-bossw {
@@ -951,9 +943,6 @@ input[type='radio'] {
   .screen {
     outline: 2px solid CanvasText;
   }
-  .pips i.on {
-    background: CanvasText;
-  }
 }
 
 /* bottom button rows: dodge and deflector on the left; special weapons and nova on the right */
@@ -1202,12 +1191,8 @@ input[type='radio'] {
 .tier-platinum {
   --tc: #efe6ff;
 }
-/* the unlock card */
+/* the unlock card: in the messages' column, over them, so nothing covers it */
 #h-trophy {
-  position: absolute;
-  top: 44px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1237,6 +1222,7 @@ input[type='radio'] {
 }
 #h-trophy small {
   display: block;
+  text-align: left;
   font-size: 12px;
   color: var(--tc);
   text-transform: uppercase;
@@ -1248,7 +1234,7 @@ input[type='radio'] {
 @keyframes tro-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -14px);
+    transform: translateY(-14px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1268,7 +1254,24 @@ input[type='radio'] {
   align-items: flex-start;
   gap: 6px;
   max-width: min(300px, 40%);
+  /* (never down over your shields at the bottom left: a line that doesn't fit waits until there's room) */
+  max-height: calc(100% - 150px);
   pointer-events: none;
+}
+#h-bossw:not([hidden]) ~ #h-left {
+  max-height: calc(100% - 200px);
+}
+/* (the buttons are below the picture here) */
+@media (max-width: 950px) {
+  #h-left {
+    max-height: calc(100% - 80px);
+  }
+  #h-bossw:not([hidden]) ~ #h-left {
+    max-height: calc(100% - 130px);
+  }
+}
+#h-left > * {
+  flex: none;
 }
 #h-radio {
   --alert-color: #2ee8ff;
@@ -1708,12 +1711,19 @@ input[type='radio'] {
 /* the message stack on the left: each message slides in under the last and stays a few seconds, so there's time
    to read it */
 #h-toasts {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
-  flex-direction: column;
+  /* (one that doesn't fit goes to a second column, out of sight, rather than being cut through) */
+  flex-flow: column wrap;
+  align-content: flex-start;
   align-items: flex-start;
-  gap: 4px;
+  gap: 4px 400px;
 }
 #h-toasts .toast {
+  flex: none;
+  max-width: 100%;
   --alert-color: var(--c, #2ee8ff);
   padding: 3px 10px 4px;
   color: #ffffff;
@@ -2663,13 +2673,6 @@ input[type='radio'] {
   }
   .touch .play #h-chg {
     width: clamp(20px, var(--hw) * 0.07, 60px);
-  }
-  .touch .play .pips {
-    gap: 2px;
-  }
-  .touch .play .pips i {
-    width: clamp(7px, var(--hw) * 0.016, 16px);
-    height: 11px;
   }
   .touch .play #h-bossw {
     top: 28px;
